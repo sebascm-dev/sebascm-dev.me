@@ -13,9 +13,9 @@ export default function Skills() {
       <div className="mx-auto w-full max-w-5xl px-6">
         <div className="mb-14 flex items-center gap-4">
           <p className="font-mono text-xs uppercase tracking-[0.25em] text-[var(--accent)]">
-            02 · Stack técnico
+            Stack técnico
           </p>
-          <div className="h-px flex-1 bg-gradient-to-r from-[var(--accent)]/30 via-white/[0.06] to-transparent" />
+          <div className="h-px flex-1 bg-white/[0.06]" />
         </div>
 
         <div className="mb-12 max-w-2xl">
@@ -38,20 +38,16 @@ export default function Skills() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, margin: '-60px' }}
                 transition={{ duration: 0.45, delay: ci * 0.08, ease: 'easeOut' }}
-                className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0e1012]/90 p-5 shadow-[0_20px_50px_rgba(0,0,0,0.45)]"
+                className="rounded-2xl border border-white/[0.08] bg-[#111113] p-5"
               >
-                <div className="pointer-events-none absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-cyan-400/40 to-transparent" />
-
                 <div className="mb-5 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-cyan-400/20 bg-cyan-400/10 text-cyan-300">
-                      <CategoryIcon size={16} />
-                    </div>
-                    <h3 className="font-mono text-xs font-semibold uppercase tracking-[0.18em] text-white/85">
+                    <CategoryIcon size={16} className="text-white/45" />
+                    <h3 className="font-mono text-xs font-medium uppercase tracking-[0.18em] text-white/80">
                       {category.name}
                     </h3>
                   </div>
-                  <span className="rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5 font-mono text-[10px] text-white/40 tabular-nums">
+                  <span className="font-mono text-[11px] text-white/30 tabular-nums">
                     {category.skills.length}
                   </span>
                 </div>

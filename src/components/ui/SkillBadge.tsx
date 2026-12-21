@@ -20,33 +20,31 @@ export default function SkillBadge({ skill }: SkillBadgeProps) {
   const activeSegments = skill.level ? LEVEL_SEGMENTS[skill.level] : 0
 
   return (
-    <div className="group flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-2.5 transition-all duration-200 hover:border-cyan-400/35 hover:bg-cyan-400/[0.06]">
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.07] bg-black/40 transition-colors duration-200 group-hover:border-cyan-400/35 group-hover:bg-cyan-400/10">
+    <div className="group flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-2.5 transition-colors duration-150 hover:border-white/[0.15] hover:bg-white/[0.04]">
+      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white/[0.04]">
         {IconComponent && (
           <IconComponent
-            size={15}
-            className="text-white/55 transition-colors duration-200 group-hover:text-cyan-300"
+            size={14}
+            className="text-white/55 transition-colors duration-150 group-hover:text-white"
           />
         )}
       </div>
 
-      <span className="truncate text-sm font-medium text-white/80 transition-colors duration-200 group-hover:text-white">
+      <span className="truncate text-sm font-medium text-white/80 transition-colors duration-150 group-hover:text-white">
         {skill.name}
       </span>
 
       {skill.level && (
         <div className="ml-auto flex items-center gap-2 pl-2">
-          <span className="font-mono text-[10px] capitalize text-white/30 transition-colors group-hover:text-white/50">
+          <span className="font-mono text-[10px] capitalize text-white/30">
             {skill.level}
           </span>
           <span className="flex items-center gap-0.5" aria-hidden="true">
             {[1, 2, 3].map((step) => (
               <span
                 key={step}
-                className={`h-1.5 w-2.5 rounded-full transition-colors ${
-                  step <= activeSegments
-                    ? 'bg-cyan-400/75 group-hover:bg-cyan-300'
-                    : 'bg-white/[0.08]'
+                className={`h-1.5 w-2 rounded-full ${
+                  step <= activeSegments ? 'bg-white/55 group-hover:bg-cyan-400/80 transition-colors' : 'bg-white/[0.08]'
                 }`}
               />
             ))}

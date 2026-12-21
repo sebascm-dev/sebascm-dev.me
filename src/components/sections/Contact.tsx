@@ -82,17 +82,12 @@ export default function Contact({ profile }: ContactProps) {
 
   return (
     <section id="contacto" className="relative z-10 border-t border-[var(--border)] bg-[var(--background)] py-28">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute bottom-0 left-1/2 h-72 w-[40rem] -translate-x-1/2 rounded-full bg-cyan-500/[0.04] blur-3xl"
-      />
-
       <div className="relative mx-auto w-full max-w-5xl px-6">
         <div className="mb-14 flex items-center gap-4">
           <p className="font-mono text-xs uppercase tracking-[0.25em] text-[var(--accent)]">
-            03 · Contacto
+            Contacto
           </p>
-          <div className="h-px flex-1 bg-gradient-to-r from-[var(--accent)]/30 via-white/[0.06] to-transparent" />
+          <div className="h-px flex-1 bg-white/[0.06]" />
         </div>
 
         <div className="grid gap-10 lg:grid-cols-12">
@@ -123,15 +118,15 @@ export default function Contact({ profile }: ContactProps) {
             {/* Tarjetas de canales */}
             <div className="flex flex-col gap-2.5">
               {/* Email con copia rápida */}
-              <div className="group flex items-center gap-3 rounded-xl border border-white/[0.08] bg-[#0e1012] p-3.5 transition-colors hover:border-cyan-400/35">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-cyan-400/20 bg-cyan-400/10 text-cyan-300">
+              <div className="group flex items-center gap-3 rounded-xl border border-white/[0.08] bg-[#111113] p-3.5 transition-colors hover:border-white/[0.16]">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/[0.04] text-white/60">
                   <IconMail size={16} />
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">Email directo</p>
                   <a
                     href={`mailto:${contactEmail}`}
-                    className="block truncate text-sm font-medium text-white/85 transition-colors hover:text-cyan-300"
+                    className="block truncate text-sm font-medium text-white/85 transition-colors hover:text-white"
                   >
                     {contactEmail}
                   </a>
@@ -140,7 +135,7 @@ export default function Contact({ profile }: ContactProps) {
                   type="button"
                   onClick={handleCopyEmail}
                   aria-label="Copiar correo"
-                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-white/55 transition-colors hover:border-cyan-400/40 hover:text-cyan-300"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-white/55 transition-colors hover:border-white/20 hover:text-white"
                 >
                   {copied ? <IconCheck size={14} className="text-emerald-400" /> : <IconCopy size={14} />}
                 </button>
@@ -151,13 +146,13 @@ export default function Contact({ profile }: ContactProps) {
                   href={githubUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="group flex items-center gap-3 rounded-xl border border-white/[0.08] bg-[#0e1012] p-3.5 transition-colors hover:border-cyan-400/35"
+                  className="group flex items-center gap-3 rounded-xl border border-white/[0.08] bg-[#111113] p-3.5 transition-colors hover:border-white/[0.16]"
                 >
                   <SiGithub size={17} className="shrink-0 text-white/55 transition-colors group-hover:text-white" />
                   <span className="text-sm font-medium text-white/75 transition-colors group-hover:text-white">GitHub</span>
                   <IconArrowUpRight
                     size={15}
-                    className="ml-auto text-white/30 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-cyan-300"
+                    className="ml-auto text-white/30 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white/70"
                   />
                 </a>
 
@@ -165,43 +160,40 @@ export default function Contact({ profile }: ContactProps) {
                   href={linkedinUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="group flex items-center gap-3 rounded-xl border border-white/[0.08] bg-[#0e1012] p-3.5 transition-colors hover:border-cyan-400/35"
+                  className="group flex items-center gap-3 rounded-xl border border-white/[0.08] bg-[#111113] p-3.5 transition-colors hover:border-white/[0.16]"
                 >
                   <FaLinkedin size={17} className="shrink-0 text-white/55 transition-colors group-hover:text-white" />
                   <span className="text-sm font-medium text-white/75 transition-colors group-hover:text-white">LinkedIn</span>
                   <IconArrowUpRight
                     size={15}
-                    className="ml-auto text-white/30 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-cyan-300"
+                    className="ml-auto text-white/30 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white/70"
                   />
                 </a>
               </div>
 
               <a
                 href="/api/cv"
-                className="group flex items-center gap-3 rounded-xl border border-cyan-400/25 bg-cyan-400/[0.07] p-3.5 transition-colors hover:border-cyan-400/45 hover:bg-cyan-400/[0.12]"
+                className="group flex items-center gap-3 rounded-xl border border-white/[0.08] bg-[#111113] p-3.5 transition-colors hover:border-white/[0.18]"
               >
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-cyan-400/25 bg-cyan-400/15 text-cyan-300">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/[0.04] text-[var(--accent)]">
                   <IconFileDownload size={16} />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-cyan-200">Descargar CV</p>
-                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-cyan-300/60">Formato PDF actualizado</p>
+                  <p className="text-sm font-semibold text-white">Descargar CV</p>
+                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-white/40">Formato PDF actualizado</p>
                 </div>
                 <IconArrowUpRight
                   size={16}
-                  className="text-cyan-300/70 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                  className="text-white/35 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white"
                 />
               </a>
             </div>
           </div>
 
-          {/* Columna derecha: tarjeta glass del formulario */}
+          {/* Columna derecha: tarjeta limpia del formulario */}
           <div className="lg:col-span-7">
-            <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0e1012]/95 p-6 shadow-[0_24px_60px_rgba(0,0,0,0.55)] sm:p-8">
-              <div className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-cyan-400/60 to-transparent" />
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-cyan-400/[0.03] via-transparent to-transparent" />
-
-              <div className="relative">
+            <div className="rounded-2xl border border-white/[0.08] bg-[#111113] p-6 sm:p-8">
+              <div>
                 <div className="mb-6">
                   <h3 className="text-lg font-semibold text-white">Envíame un mensaje</h3>
                   <p className="mt-1 text-xs text-white/45">
@@ -257,7 +249,7 @@ export default function Contact({ profile }: ContactProps) {
                   <button
                     type="submit"
                     disabled={loading}
-                    className="relative inline-flex w-full items-center justify-center gap-2 overflow-hidden rounded-xl border border-[var(--accent)]/50 bg-[var(--accent)] px-6 py-3.5 text-sm font-semibold text-[#061014] shadow-[0_10px_28px_rgba(34,211,238,0.2)] transition-all hover:brightness-110 disabled:opacity-50 sm:w-auto sm:self-end"
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-6 py-3 text-sm font-semibold text-[#061014] transition-opacity hover:opacity-90 disabled:opacity-50 sm:w-auto sm:self-end"
                   >
                     <IconSend size={15} />
                     {loading ? 'Enviando...' : 'Enviar'}

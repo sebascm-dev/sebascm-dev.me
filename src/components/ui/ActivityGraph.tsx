@@ -205,11 +205,11 @@ const Stat = ({ testId, value, label }: { testId: string; value: string | number
   </div>
 );
 
-/** Minigráfico de barras: altura relativa al máximo, las vacías quedan como una rayita */
+/** Minigráfico de barras: neutro y limpio; solo el día actual lleva el acento */
 const MiniBars = ({ testId, values, current }: { testId: string; values: number[]; current?: number }) => {
   const max = Math.max(1, ...values);
   return (
-    <div data-testid={testId} className="flex h-7 items-end gap-[2px]" aria-hidden="true">
+    <div data-testid={testId} className="flex h-6 items-end gap-[2px]" aria-hidden="true">
       {values.map((value, i) => (
         <span
           key={i}
@@ -217,23 +217,23 @@ const MiniBars = ({ testId, values, current }: { testId: string; values: number[
           data-value={value}
           data-current={i === current ? '' : undefined}
           className={`flex-1 rounded-[1px] ${
-            i === current ? 'bg-cyan-300 shadow-[0_0_6px_#22d3ee]' : value > 0 ? 'bg-cyan-400/45' : 'bg-white/10'
+            i === current ? 'bg-cyan-400' : value > 0 ? 'bg-white/25' : 'bg-white/[0.07]'
           }`}
-          style={{ height: value > 0 ? `${Math.max(12, (value / max) * 100)}%` : '2px' }}
+          style={{ height: value > 0 ? `${Math.max(14, (value / max) * 100)}%` : '2px' }}
         />
       ))}
     </div>
   );
 };
 
-/** Fila de repo: rayita de color como clave, nombre, marcas y su cifra a la derecha */
+/** Fila de repo: punto discreto, nombre, marcas y cifra alineada a la derecha */
 const RepoRow = ({ name, commits, isPrivate, isNew }: { name: string; commits: number; isPrivate: boolean; isNew: boolean }) => (
   <li className="flex items-center gap-2 min-w-0">
-    <span className="h-[2px] w-2.5 flex-shrink-0 rounded-full bg-cyan-400" />
-    <span className="truncate text-[12px] font-medium text-white/80">{name}</span>
+    <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${isNew ? 'bg-cyan-400' : 'bg-white/25'}`} />
+    <span className="truncate text-[12px] text-white/80">{name}</span>
     {isPrivate && <IconLock size={11} className="flex-shrink-0 text-white/30" aria-label="Repositorio privado" />}
-    {isNew && <IconSparkles size={11} className="flex-shrink-0 text-cyan-300" aria-label="Repositorio nuevo" />}
-    <span className="ml-auto pl-2 font-mono text-[12px] font-semibold text-white tabular-nums">{commits}</span>
+    {isNew && <IconSparkles size={11} className="flex-shrink-0 text-cyan-400" aria-label="Repositorio nuevo" />}
+    <span className="ml-auto pl-2 font-mono text-[12px] font-medium text-white/90 tabular-nums">{commits}</span>
   </li>
 );
 
@@ -292,19 +292,13 @@ const RepoFocusCard = ({ focus }: { focus: RepoFocus }) => {
   );
 };
 
-/** Marcador luminoso de precisión sobre el punto activo de la curva */
+/** Marcador nítido y sobrio sobre el punto activo de la curva */
 const CustomActiveDot = ({ cx, cy }: CustomShapeProps) => {
   if (cx == null || cy == null) return null;
   return (
     <g pointerEvents="none">
-      {/* Halo exterior amplio */}
-      <circle cx={cx} cy={cy} r="14" fill="#22d3ee" opacity="0.14" />
-      {/* Anillo de enfoque */}
-      <circle cx={cx} cy={cy} r="7.5" fill="rgba(34, 211, 238, 0.16)" stroke="#67e8f9" strokeWidth="1.25" strokeOpacity="0.85" />
-      {/* Núcleo cian */}
-      <circle cx={cx} cy={cy} r="3.8" fill="#22d3ee" />
-      {/* Destello central */}
-      <circle cx={cx} cy={cy} r="1.6" fill="#ffffff" />
+      <circle cx={cx} cy={cy} r="9" fill="#22d3ee" opacity="0.12" />
+      <circle cx={cx} cy={cy} r="4.5" fill="#0a0a0a" stroke="#22d3ee" strokeWidth="2" />
     </g>
   );
 };
@@ -336,16 +330,10 @@ const DayCard = ({ point, series }: { point: ScaledHeroPoint; series?: ScaledHer
 
   return (
     <>
-      {/* Día exacto del punto con indicador luminoso */}
-      <div className="flex items-center justify-between gap-2">
-        <p className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.2em] text-cyan-300/90">
-          <span className="h-1.5 w-1.5 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]" aria-hidden="true" />
-          {formatWeekday(point.end)}
-        </p>
-        <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-[2px] font-mono text-[9px] uppercase tracking-[0.14em] text-white/45">
-          {dayTotal > 0 ? 'Actividad' : 'Ventana 30d'}
-        </span>
-      </div>
+      {/* Día exacto del punto */}
+      <p className="font-mono text-[11px] capitalize tracking-wide text-white/60">
+        {formatWeekday(point.end)}
+      </p>
 
       {/* Cifras: el día y su contexto de 30 días */}
       <div className="mt-2.5 grid grid-cols-2 gap-3">
@@ -417,26 +405,20 @@ export const CustomTooltip = ({ active, payload, series, focus }: CustomTooltipP
       className="pointer-events-none select-none"
       style={{ position: 'relative', zIndex: 50, transform: 'translateY(-50%)' }}
     >
-      {/* Fundido flotante: entra suavemente con elevación y leve escala */}
+      {/* Tarjeta flotante limpia y sobria: profundidad real por sombra, sin glow neón */}
       <motion.div
-        initial={{ opacity: 0, y: 6, scale: 0.97 }}
-        animate={{ opacity: visible ? 1 : 0, y: visible ? 0 : 6, scale: visible ? 1 : 0.97 }}
+        initial={{ opacity: 0, y: 4 }}
+        animate={{ opacity: visible ? 1 : 0, y: visible ? 0 : 4 }}
         transition={{ duration: TOOLTIP_FADE_S, ease: 'easeOut' }}
       >
         <div
-          className="relative w-72 overflow-hidden rounded-2xl border border-cyan-400/35 bg-[#0a0d10]/92 backdrop-blur-2xl"
+          className="relative w-72 overflow-hidden rounded-xl border border-white/[0.11] bg-[#121214]/95 backdrop-blur-xl"
           style={{
             boxShadow:
-              '0 24px 56px rgba(0, 0, 0, 0.85), 0 0 28px rgba(34, 211, 238, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.08)',
+              '0 18px 44px -8px rgba(0, 0, 0, 0.82), 0 4px 12px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06)',
           }}
         >
-          {/* Barra superior de acento */}
-          <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-cyan-400 to-transparent" />
-
-          {/* Glow interno sutil */}
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-cyan-400/[0.08] via-transparent to-transparent" />
-
-          <div className="relative px-4 pt-3.5 pb-4">
+          <div className="px-4 py-3.5">
             {content.focus ? <RepoFocusCard focus={content.focus} /> : <DayCard point={content.point} series={series} />}
           </div>
         </div>
@@ -590,7 +572,7 @@ export default function ActivityGraph({ tooltipEnabled = true }: { tooltipEnable
             {tooltipEnabled && (
               <Tooltip
                 content={<CustomTooltip series={data} focus={focusActive ? focusView?.focus : null} />}
-                cursor={{ stroke: '#22d3ee', strokeWidth: 1, strokeDasharray: '3 4', strokeOpacity: 0.55 }}
+                cursor={{ stroke: 'rgba(255, 255, 255, 0.22)', strokeWidth: 1, strokeDasharray: '3 4' }}
                 // En modo portal Recharts mete el tooltip en tooltipAnchor, que flota con translate3d
                 portal={tooltipAnchor}
                 wrapperStyle={{
