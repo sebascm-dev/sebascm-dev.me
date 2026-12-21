@@ -92,6 +92,7 @@ describe('CustomCursor', () => {
       fireEvent.pointerMove(document, { clientX: 10, clientY: 20 })
     })
     expect(cursor).toHaveAttribute('data-state', 'default')
+    expect(cursor).toHaveStyle({ transform: 'translate3d(10px, 20px, 0)' })
 
     act(() => {
       fireEvent.pointerOver(screen.getByRole('button'))

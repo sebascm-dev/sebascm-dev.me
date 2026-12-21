@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { motion, useMotionValue, useReducedMotion, useSpring } from 'framer-motion';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useReducedMotion } from 'framer-motion';
 
 /** Estado visual del cursor */
 export type CursorState = 'hidden' | 'default' | 'interactive' | 'text';
@@ -40,12 +40,9 @@ const ACTIVE_CLASS = 'custom-cursor';
 
 /** Tamaño (px) y aspecto del círculo en cada estado */
 const APPEARANCE: Record<Exclude<CursorState, 'hidden' | 'text'>, { size: number; fill: string; border: string; glow: string }> = {
-  default: { size: 12, fill: 'rgba(34, 211, 238, 0)', border: 'rgba(34, 211, 238, 0.7)', glow: '0 0 0 rgba(34, 211, 238, 0)' },
-  interactive: { size: 40, fill: 'rgba(34, 211, 238, 0.15)', border: 'rgba(103, 232, 249, 1)', glow: '0 0 18px rgba(34, 211, 238, 0.45)' },
+  default: { size: 12, fill: 'rgba(34, 211, 238, 0)', border: 'rgba(34, 211, 238, 0.85)', glow: '0 0 0 rgba(34, 211, 238, 0)' },
+  interactive: { size: 38, fill: 'rgba(34, 211, 238, 0.14)', border: 'rgba(103, 232, 249, 1)', glow: '0 0 18px rgba(34, 211, 238, 0.45)' },
 };
-
-/** Muelle del seguimiento: rápido pero sin tirones */
-const FOLLOW_SPRING = { stiffness: 900, damping: 50, mass: 0.35 };
 
 /** Qué aspecto debe tener el cursor sobre `target` */
 export function cursorStateFor(target: Element | null): CursorState {
@@ -69,7 +66,8 @@ const hasFinePointer = () => window.matchMedia(FINE_POINTER_QUERY).matches;
 const elementOf = (target: EventTarget | null) => (target instanceof Element ? target : null);
 
 /**
- * Cursor circular propio: sigue al ratón y crece sobre lo que se puede pulsar.
+ * Cursor circular propio: sigue al ratón en tiempo real (sin muelle ni retraso)
+ * aplicando translate3d directo sobre el DOM y crece sobre elementos interactivos.
  * No se activa en pantallas táctiles y respeta la preferencia de movimiento reducido.
  */
 export default function CustomCursor() {
@@ -79,11 +77,8 @@ export default function CustomCursor() {
   const [state, setState] = useState<CursorState>('hidden');
   const [pressed, setPressed] = useState(false);
 
-  // La posición va por motion values: moverse no vuelve a renderizar React
-  const x = useMotionValue(-100);
-  const y = useMotionValue(-100);
-  const springX = useSpring(x, FOLLOW_SPRING);
-  const springY = useSpring(y, FOLLOW_SPRING);
+  // Posición directa en el DOM: 0 re-renders de React y 0 frames de retraso por spring
+  const positionRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!enabled) return;
@@ -91,21 +86,25 @@ export default function CustomCursor() {
     root.classList.add(ACTIVE_CLASS);
 
     const onMove = (event: PointerEvent) => {
-      x.set(event.clientX);
-      y.set(event.clientY);
+      if (positionRef.current) {
+        positionRef.current.style.transform = `translate3d(${event.clientX}px, ${event.clientY}px, 0)`;
+      }
       // El primer movimiento lo hace visible; después manda el elemento bajo el cursor
       setState((current) => (current === 'hidden' ? cursorStateFor(elementOf(event.target)) : current));
     };
-    const onOver = (event: PointerEvent) => setState(cursorStateFor(elementOf(event.target)));
-    const onLeave = () => setState('hidden');
+    const onOver = (event: PointerEvent) => {
+      const next = cursorStateFor(elementOf(event.target));
+      setState((current) => (current === next ? current : next));
+    };
+    const onLeave = () => setState((current) => (current === 'hidden' ? current : 'hidden'));
     const onDown = () => setPressed(true);
     const onUp = () => setPressed(false);
 
-    document.addEventListener('pointermove', onMove);
-    document.addEventListener('pointerover', onOver);
-    document.addEventListener('pointerdown', onDown);
-    document.addEventListener('pointerup', onUp);
-    root.addEventListener('pointerleave', onLeave);
+    document.addEventListener('pointermove', onMove, { passive: true });
+    document.addEventListener('pointerover', onOver, { passive: true });
+    document.addEventListener('pointerdown', onDown, { passive: true });
+    document.addEventListener('pointerup', onUp, { passive: true });
+    root.addEventListener('pointerleave', onLeave, { passive: true });
     return () => {
       root.classList.remove(ACTIVE_CLASS);
       document.removeEventListener('pointermove', onMove);
@@ -114,7 +113,7 @@ export default function CustomCursor() {
       document.removeEventListener('pointerup', onUp);
       root.removeEventListener('pointerleave', onLeave);
     };
-  }, [enabled, x, y]);
+  }, [enabled]);
 
   if (!enabled) return null;
 
@@ -123,24 +122,29 @@ export default function CustomCursor() {
   const size = look.size * (pressed ? 0.8 : 1);
 
   return (
-    <motion.div
+    <div
+      ref={positionRef}
       data-testid="custom-cursor"
       data-state={state}
       data-pressed={pressed}
       aria-hidden="true"
-      className="pointer-events-none fixed left-0 top-0 z-[9999] rounded-full border"
-      // Con movimiento reducido el círculo va pegado al ratón, sin muelle
-      style={{ x: reducedMotion ? x : springX, y: reducedMotion ? y : springY, translateX: '-50%', translateY: '-50%' }}
-      initial={false}
-      animate={{
-        width: size,
-        height: size,
-        opacity: visible ? 1 : 0,
-        backgroundColor: look.fill,
-        borderColor: look.border,
-        boxShadow: look.glow,
-      }}
-      transition={{ duration: reducedMotion ? 0 : 0.18, ease: 'easeOut' }}
-    />
+      className="pointer-events-none fixed left-0 top-0 z-[9999] will-change-transform"
+      style={{ transform: 'translate3d(-100px, -100px, 0)' }}
+    >
+      {/* Anillo visual centrado sobre la coordenada exacta del puntero */}
+      <div
+        className={`-translate-x-1/2 -translate-y-1/2 rounded-full border ${
+          reducedMotion ? '' : 'transition-[width,height,opacity,background-color,border-color,box-shadow] duration-150 ease-out'
+        }`}
+        style={{
+          width: `${size}px`,
+          height: `${size}px`,
+          opacity: visible ? 1 : 0,
+          backgroundColor: look.fill,
+          borderColor: look.border,
+          boxShadow: look.glow,
+        }}
+      />
+    </div>
   );
 }
