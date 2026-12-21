@@ -4,24 +4,39 @@ import styles from './login.module.css'
 export type Position = { x: number; y: number; angle: number; scale: number; jitter: number }
 
 // Se llama al escribir, nunca durante el render. Los glifos existentes conservan su posición.
+// Elige siempre el punto con mayor separación respecto a los ya presentes (y dentro de márgenes
+// seguros) para que al escribir rápido ningún carácter quede oculto encima de otro o recortado.
 export function scatter(previous: Position[], count: number) {
-  const points = previous.slice(0, Math.min(count, 128))
-  while (points.length < Math.min(count, 128)) {
-    let x = 0
-    let y = 0
-    for (let attempt = 0; attempt < 18; attempt++) {
-      const candidateX = Math.random() * 84 - 42
-      const candidateY = Math.random() * 78 - 39
-      if (Math.abs(candidateX) < 31 && Math.abs(candidateY) < 16) continue
-      x = candidateX
-      y = candidateY
-      if (points.every((other) => Math.hypot(other.x - x, other.y - y) > 9)) break
+  const target = Math.min(count, 128)
+  const points = previous.slice(0, target)
+  while (points.length < target) {
+    let bestX = -32
+    let bestY = -24
+    let bestMinDist = -1
+
+    for (let attempt = 0; attempt < 28; attempt++) {
+      const candidateX = Math.random() * 76 - 38
+      const candidateY = Math.random() * 68 - 34
+      // Dejamos libre la franja central donde convergen las letras y se muestra el Gmail arriba
+      if (Math.abs(candidateX) < 28 && candidateY > -22 && candidateY < 14) continue
+
+      const minDist = points.length
+        ? Math.min(...points.map((other) => Math.hypot(other.x - candidateX, other.y - candidateY)))
+        : 999
+
+      if (minDist > bestMinDist) {
+        bestMinDist = minDist
+        bestX = candidateX
+        bestY = candidateY
+      }
+      if (minDist > 12) break
     }
+
     points.push({
-      x,
-      y,
-      angle: Math.random() * 140 - 70,
-      scale: 0.75 + Math.random() * 1.25,
+      x: bestX,
+      y: bestY,
+      angle: Math.random() * 120 - 60,
+      scale: 0.8 + Math.random() * 0.85,
       jitter: Math.random(),
     })
   }

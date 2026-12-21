@@ -2,6 +2,7 @@
 
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ClipboardEvent,
@@ -10,7 +11,7 @@ import {
 } from 'react'
 import { useRouter } from 'next/navigation'
 import { useReducedMotion } from 'framer-motion'
-import { login } from '@/app/actions/auth'
+import type { LoginResult } from '@/app/actions/auth'
 import { LOGIN_PORTAL_KEY } from '@/components/admin/AdminPortalReveal'
 import Glyphs, { scatter, type Position } from './Glyphs'
 import { playBackspaceClick, playEnterClick, playKeyClick } from './sound'
@@ -19,7 +20,9 @@ import styles from './login.module.css'
 type Phase = 'email' | 'password' | 'gather' | 'orbit' | 'collapse' | 'open'
 const isGmail = (value: string) => /^[^\s@]+@gmail\.com$/i.test(value)
 
-const readPlainText = (el: HTMLElement) => (el.textContent ?? '').replace(/[\r\n]/g, '')
+// contentEditable inserta espacios duros (\u00A0) al escribir espacios; los normalizamos a espacio normal
+const readPlainText = (el: HTMLElement) =>
+  (el.textContent ?? '').replace(/\u00A0/g, ' ').replace(/[\r\n]/g, '')
 
 function placeCaretAtEnd(el: HTMLElement) {
   el.focus()
@@ -32,12 +35,30 @@ function placeCaretAtEnd(el: HTMLElement) {
   selection.addRange(range)
 }
 
+async function requestLogin(email: string, password: string): Promise<LoginResult> {
+  try {
+    const response = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ email, password }),
+    })
+    const data = (await response.json()) as LoginResult
+    if (typeof data?.success === 'boolean') return data
+    return { success: false, error: 'No se pudo conectar. Inténtalo de nuevo.' }
+  } catch {
+    return { success: false, error: 'No se pudo conectar. Inténtalo de nuevo.' }
+  }
+}
+
 export default function LoginForm() {
   const router = useRouter()
   const reduced = useReducedMotion()
   const scene = useRef<HTMLFormElement>(null)
   const address = useRef<HTMLDivElement>(null)
   const secret = useRef<HTMLDivElement>(null)
+  const prevEmailLen = useRef(0)
+  const prevSecretLen = useRef(0)
   const [phase, setPhase] = useState<Phase>('email')
   const [email, setEmail] = useState('')
   const [letters, setLetters] = useState<Position[]>([])
@@ -67,9 +88,9 @@ export default function LoginForm() {
     }
   }, [])
 
-  // Usamos superficies contentEditable (no <input>) para que Chromium nunca
-  // lance ni el gestor de contraseñas ni "Gestiona tus direcciones...".
-  useEffect(() => {
+  // useLayoutEffect mueve el foco síncronamente antes del pintado al cambiar de paso:
+  // así, aunque se empiece a teclear la contraseña justo al pulsar Intro, no se pierde ni una tecla.
+  useLayoutEffect(() => {
     if (editing && address.current) {
       if (readPlainText(address.current) !== email) {
         address.current.textContent = email
@@ -77,6 +98,7 @@ export default function LoginForm() {
       placeCaretAtEnd(address.current)
     } else if (enteringPassword && secret.current) {
       secret.current.textContent = ''
+      prevSecretLen.current = 0
       placeCaretAtEnd(secret.current)
     }
     // Solo al cambiar de fase: mientras escribe en `email`, el propio contentEditable lleva el cursor
@@ -87,6 +109,7 @@ export default function LoginForm() {
     if (busy) return
     playBackspaceClick()
     if (secret.current) secret.current.textContent = ''
+    prevSecretLen.current = 0
     setStars([])
     setError('')
     setPhase('email')
@@ -94,8 +117,9 @@ export default function LoginForm() {
 
   function syncAddress(raw: string) {
     const value = raw.slice(0, 254)
-    if (value.length > email.length) playKeyClick()
-    else if (value.length < email.length) playBackspaceClick()
+    if (value.length > prevEmailLen.current) playKeyClick()
+    else if (value.length < prevEmailLen.current) playBackspaceClick()
+    prevEmailLen.current = value.length
     setEmail(value)
     setLetters((prev) => scatter(prev, value.length))
     setError('')
@@ -103,11 +127,10 @@ export default function LoginForm() {
 
   function syncSecret(raw: string) {
     const value = raw.slice(0, 128)
-    setStars((prev) => {
-      if (value.length > prev.length) playKeyClick()
-      else if (value.length < prev.length) playBackspaceClick()
-      return scatter(prev, value.length)
-    })
+    if (value.length > prevSecretLen.current) playKeyClick()
+    else if (value.length < prevSecretLen.current) playBackspaceClick()
+    prevSecretLen.current = value.length
+    setStars((prev) => scatter(prev, value.length))
     setError('')
   }
 
@@ -174,21 +197,20 @@ export default function LoginForm() {
     }
 
     playEnterClick()
-    // Start verification immediately. Only the animation waits for the other track.
+    // Start verification immediately via /api/auth/login (no automatic LoginPage RSC redirect).
     if (field) {
       field.textContent = ''
       field.blur()
     }
-    const result = login(email, secretValue).catch(() => ({
-      success: false as const, error: 'No se pudo conectar. Inténtalo de nuevo.',
-    }))
+    prevSecretLen.current = 0
+    const result = requestLogin(email, secretValue)
     setError('')
     setPhase('gather')
     const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
     if (!reduced) await wait(340)
     if (!scene.current) return
     setPhase('orbit')
-    const [response] = await Promise.all([result, reduced ? Promise.resolve() : wait(480)])
+    const [response] = await Promise.all([result, reduced ? Promise.resolve() : wait(520)])
     if (!scene.current) return
     if (!response.success) {
       setStars([])
@@ -196,9 +218,10 @@ export default function LoginForm() {
       setError(response.error)
       return
     }
+    // Precarga /admin mientras las estrellas convergen al punto central luminoso
     router.prefetch('/admin')
     setPhase('collapse')
-    if (!reduced) await wait(540)
+    if (!reduced) await wait(620)
     if (!scene.current) return
     setPhase('open')
     if (!reduced) {
@@ -253,14 +276,14 @@ export default function LoginForm() {
           onInput={(event) => {
             const raw = event.currentTarget.textContent ?? ''
             if (/[\r\n]/.test(raw)) {
-              const clean = raw.replace(/[\r\n]/g, '')
+              const clean = readPlainText(event.currentTarget)
               event.currentTarget.textContent = clean
               placeCaretAtEnd(event.currentTarget)
               syncAddress(clean)
               void submit()
               return
             }
-            syncAddress(raw)
+            syncAddress(readPlainText(event.currentTarget))
           }}
         />
       )}
@@ -285,14 +308,14 @@ export default function LoginForm() {
           onInput={(event) => {
             const raw = event.currentTarget.textContent ?? ''
             if (/[\r\n]/.test(raw)) {
-              const clean = raw.replace(/[\r\n]/g, '')
+              const clean = readPlainText(event.currentTarget)
               event.currentTarget.textContent = clean
               placeCaretAtEnd(event.currentTarget)
               syncSecret(clean)
               void submit()
               return
             }
-            syncSecret(raw)
+            syncSecret(readPlainText(event.currentTarget))
           }}
         />
       )}

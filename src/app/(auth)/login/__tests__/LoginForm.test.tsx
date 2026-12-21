@@ -1,18 +1,20 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { vi, describe, it, expect, beforeEach } from 'vitest'
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { LOGIN_PORTAL_KEY } from '@/components/admin/AdminPortalReveal'
 import LoginForm from '../LoginForm'
 
 const mocks = vi.hoisted(() => ({
-  login: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), reduced: vi.fn(),
+  fetch: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), reduced: vi.fn(),
 }))
-vi.mock('@/app/actions/auth', () => ({ login: mocks.login }))
 vi.mock('next/navigation', () => ({ useRouter: () => mocks }))
 vi.mock('framer-motion', () => ({ useReducedMotion: mocks.reduced }))
 
 const email = () => screen.getByRole('textbox', { name: 'Correo electrónico' })
 const password = () => screen.getByRole('textbox', { name: 'Contraseña' })
+
+const jsonResponse = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
 async function start() {
   const user = userEvent.setup()
@@ -26,6 +28,11 @@ describe('LoginForm', () => {
     vi.clearAllMocks()
     sessionStorage.clear()
     mocks.reduced.mockReturnValue(true)
+    vi.stubGlobal('fetch', mocks.fetch)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
   })
 
   it('uses contentEditable instead of native inputs so browser autofill never triggers', () => {
@@ -49,7 +56,14 @@ describe('LoginForm', () => {
     await user.keyboard('{Enter}')
     expect(password()).toHaveFocus()
     expect(screen.queryByRole('textbox', { name: 'Correo electrónico' })).not.toBeInTheDocument()
-    expect(mocks.login).not.toHaveBeenCalled()
+    expect(mocks.fetch).not.toHaveBeenCalled()
+  })
+
+  it('draws every star when typing a long password rapidly right after Enter', async () => {
+    const user = userEvent.setup({ delay: null })
+    render(<LoginForm />)
+    await user.keyboard('prueba@gmail.com{Enter}MiClaveRapida1234!')
+    expect(document.querySelectorAll('[data-kind="stars"] span')).toHaveLength(18)
   })
 
   it('masks and deletes stars, and clears the password on Escape', async () => {
@@ -66,12 +80,18 @@ describe('LoginForm', () => {
     expect(password()).toHaveTextContent('')
   })
 
-  it('checks once on second Enter and only opens the panel on success', async () => {
-    mocks.login.mockResolvedValue({ success: true })
+  it('posts once to /api/auth/login on second Enter and only opens the panel on success', async () => {
+    mocks.fetch.mockResolvedValue(jsonResponse({ success: true }))
     const user = await start()
     await user.keyboard('test1234{Enter}')
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/admin'))
-    expect(mocks.login).toHaveBeenCalledExactlyOnceWith('prueba@gmail.com', 'test1234')
+    expect(mocks.fetch).toHaveBeenCalledExactlyOnceWith(
+      '/api/auth/login',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ email: 'prueba@gmail.com', password: 'test1234' }),
+      })
+    )
     expect(screen.queryByRole('textbox', { name: 'Contraseña' })).not.toBeInTheDocument()
     expect(sessionStorage.getItem(LOGIN_PORTAL_KEY)).toBeNull()
   })
@@ -79,7 +99,7 @@ describe('LoginForm', () => {
   it('collects stars into an orbit while waiting, then collapses and expands', async () => {
     mocks.reduced.mockReturnValue(false)
     let finish!: () => void
-    mocks.login.mockReturnValue(new Promise(resolve => { finish = () => resolve({ success: true }) }))
+    mocks.fetch.mockReturnValue(new Promise(resolve => { finish = () => resolve(jsonResponse({ success: true })) }))
     const user = await start()
     await user.keyboard('example{Enter}')
     const form = screen.getByRole('form')
@@ -88,13 +108,13 @@ describe('LoginForm', () => {
     expect(mocks.replace).not.toHaveBeenCalled()
     finish()
     await waitFor(() => expect(form).toHaveAttribute('data-phase', 'collapse'))
-    await waitFor(() => expect(form).toHaveAttribute('data-phase', 'open'))
+    await waitFor(() => expect(form).toHaveAttribute('data-phase', 'open'), { timeout: 2000 })
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/admin'))
     expect(sessionStorage.getItem(LOGIN_PORTAL_KEY)).not.toBeNull()
   })
 
   it('allows a retry after invalid credentials, preserving the address only', async () => {
-    mocks.login.mockResolvedValue({ success: false, error: 'Credenciales incorrectas' })
+    mocks.fetch.mockResolvedValue(jsonResponse({ success: false, error: 'Credenciales incorrectas' }, 401))
     const user = await start()
     await user.keyboard('wrong{Enter}')
     expect(await screen.findByRole('alert')).toHaveTextContent('Credenciales incorrectas')
@@ -106,7 +126,7 @@ describe('LoginForm', () => {
   })
 
   it('handles rejected requests without opening the panel', async () => {
-    mocks.login.mockRejectedValue(new Error('offline'))
+    mocks.fetch.mockRejectedValue(new Error('offline'))
     const user = await start()
     await user.keyboard('demo{Enter}')
     expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo conectar')

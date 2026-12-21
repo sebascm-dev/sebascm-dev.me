@@ -51,7 +51,7 @@
   text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9);
   transform: translate(var(--x), var(--y)) rotate(var(--angle)) scale(var(--scale));
   transition: transform 520ms cubic-bezier(.24, 1.35, .36, 1), font-size 340ms, color 240ms;
-  animation: pop-in 280ms cubic-bezier(.22, 1.15, .36, 1) both;
+  animation: pop-in 220ms cubic-bezier(.22, 1.1, .36, 1) both;
 }
 
 .glyphs[data-kind="stars"] span {
@@ -99,8 +99,8 @@
   transform: translate(0, 0) scale(.42);
   opacity: 0;
   transition:
-    transform 420ms cubic-bezier(.42, 0, .2, 1),
-    opacity 140ms ease-out 300ms;
+    transform 460ms cubic-bezier(.36, 0, .18, 1),
+    opacity 150ms ease-out 340ms;
 }
 .scene:is([data-phase="collapse"], [data-phase="open"]) .glyphs[data-mode="above"] {
   opacity: 0;
@@ -159,8 +159,8 @@
     0 0 60px 16px rgba(34, 211, 238, 0.35);
   transform: translate(-50%, -50%);
   animation:
-    core-ignite 320ms cubic-bezier(.22, 1.35, .36, 1) 210ms both,
-    core-pulse 900ms ease-in-out 530ms infinite;
+    core-ignite 320ms cubic-bezier(.22, 1.35, .36, 1) 260ms both,
+    core-pulse 900ms ease-in-out 580ms infinite;
 }
 
 @starting-style {
@@ -170,11 +170,11 @@
 }
 
 @keyframes appear { from { opacity: 0; } }
-/* Rebote elástico de entrada (menos -> más -> menos -> reposo) sin interferir con transform */
+/* Rebote sutil de entrada (menos -> un poco más -> reposo) sin interferir con transform */
 @keyframes pop-in {
-  0% { opacity: 0; scale: 0.35; }
-  58% { opacity: 1; scale: 1.24; }
-  82% { opacity: 1; scale: 0.94; }
+  0% { opacity: 0; scale: 0.72; }
+  60% { opacity: 1; scale: 1.1; }
+  84% { opacity: 1; scale: 0.97; }
   100% { opacity: 1; scale: 1; }
 }
 @keyframes flash { 0%, 100% { opacity: 0; } 22% { opacity: .85; } }
