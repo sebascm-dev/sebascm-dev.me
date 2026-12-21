@@ -1,7 +1,7 @@
-// Server component — metadata + renders LoginForm
+// Static Server Component — metadata + renders LoginForm.
+// Already-signed-in admins are redirected in src/proxy.ts so /login stays
+// statically prerendered on the CDN and prefetches in full from /.
 import type { Metadata } from 'next'
-import { redirect } from 'next/navigation'
-import { getAdminUser } from '@/lib/auth'
 import HeroBackground from '@/components/ui/HeroBackground'
 import LoginForm from './LoginForm'
 
@@ -14,12 +14,7 @@ export const metadata: Metadata = {
   },
 }
 
-export default async function LoginPage() {
-  // Send the signed-in admin straight to the panel. Only the admin: redirecting
-  // any session would loop, because /admin sends non-admins back here.
-  const admin = await getAdminUser()
-  if (admin) redirect('/admin')
-
+export default function LoginPage() {
   return (
     <div className="fixed inset-0 overflow-hidden bg-[#0a0a0a]">
       <HeroBackground />

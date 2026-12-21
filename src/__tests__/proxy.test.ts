@@ -28,8 +28,8 @@ describe('proxy — matcher config', () => {
     expect(matches('/admin/settings')).toBe(true)
   })
 
-  it('does NOT match /login', () => {
-    expect(matches('/login')).toBe(false)
+  it('matches /login to redirect already signed-in admins without making /login dynamic', () => {
+    expect(matches('/login')).toBe(true)
   })
 
   it('does NOT match / (root)', () => {
@@ -38,6 +38,56 @@ describe('proxy — matcher config', () => {
 
   it('does NOT match /about', () => {
     expect(matches('/about')).toBe(false)
+  })
+})
+
+describe('proxy — login redirect', () => {
+  const LOGIN_URL = 'https://sebascm.me/login'
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    process.env.ADMIN_EMAIL = 'admin@test.com'
+  })
+
+  afterEach(() => {
+    delete process.env.ADMIN_EMAIL
+  })
+
+  it('fast-paths /login without calling Supabase when there is no sb-* cookie', async () => {
+    const result = await proxy(new NextRequest(LOGIN_URL))
+
+    expect(mockUpdateSession).not.toHaveBeenCalled()
+    expect(result.status).toBe(200)
+  })
+
+  it('redirects a signed-in admin from /login straight to /admin', async () => {
+    mockUpdateSession.mockResolvedValue({
+      response: NextResponse.next(),
+      user: { id: 'u1', email: 'admin@test.com' },
+    })
+
+    const request = new NextRequest(LOGIN_URL, {
+      headers: { cookie: 'sb-proj-auth-token=valid' },
+    })
+    const result = await proxy(request)
+
+    expect(result.status).toBe(307)
+    expect(result.headers.get('location')).toBe('https://sebascm.me/admin')
+  })
+
+  it('lets a non-admin with a cookie stay on /login without looping', async () => {
+    const sessionResponse = NextResponse.next()
+    mockUpdateSession.mockResolvedValue({
+      response: sessionResponse,
+      user: { id: 'u2', email: 'other@test.com' },
+    })
+
+    const request = new NextRequest(LOGIN_URL, {
+      headers: { cookie: 'sb-proj-auth-token=other' },
+    })
+    const result = await proxy(request)
+
+    expect(result).toBe(sessionResponse)
   })
 })
 
