@@ -47,6 +47,7 @@ export default function HeroProjectStack({ projects }: { projects: Project[] }) 
           >
             <Link
               href={`/proyectos/${project.slug}`}
+              prefetch
               className="relative group block w-full h-full rounded-xl border border-white/15 bg-white/[0.06] backdrop-blur-2xl overflow-hidden shadow-2xl shadow-black/40"
             >
               <div className="pointer-events-none absolute inset-x-2 top-0 h-px bg-gradient-to-r from-transparent via-white/50 to-transparent z-10" />

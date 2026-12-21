@@ -9,6 +9,7 @@ import { IconLogout, IconSettings } from '@tabler/icons-react'
 import { AdminNav } from '@/components/admin/AdminNav'
 import { AdminPortalReveal } from '@/components/admin/AdminPortalReveal'
 import { Breadcrumb } from '@/components/admin/Breadcrumb'
+import { LinkPendingHint } from '@/components/admin/LinkPendingHint'
 import { Fira_Code, Fira_Sans } from 'next/font/google'
 
 const firaCode = Fira_Code({
@@ -54,10 +55,11 @@ export default async function AdminLayout({
               height={36}
               className="rounded-full object-cover w-9 h-9"
             />
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-white truncate">Sebastián</p>
               <p className="text-xs text-gray-500 truncate">{about.email}</p>
             </div>
+            <LinkPendingHint />
           </Link>
 
           <AdminNav />
@@ -70,7 +72,8 @@ export default async function AdminLayout({
               className="flex items-center gap-2.5 w-full px-3 py-2 rounded-lg text-sm text-gray-400 hover:text-white hover:bg-[#1a1a1a] transition-colors"
             >
               <IconSettings size={16} />
-              Ajustes
+              <span>Ajustes</span>
+              <LinkPendingHint />
             </Link>
             <form action={logout}>
               <button

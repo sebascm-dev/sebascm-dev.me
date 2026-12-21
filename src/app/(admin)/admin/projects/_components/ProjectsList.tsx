@@ -1,6 +1,6 @@
 'use client'
 
-import { useTransition } from 'react'
+import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -43,6 +43,9 @@ function DeleteButton({ id, title }: { id: number; title: string }) {
 }
 
 export function ProjectsList({ projects }: { projects: Project[] }) {
+  // Precarga la ficha concreta al pasar el ratón o enfocar "Editar" (sin disparar N peticiones al abrir la lista)
+  const [warmProjectId, setWarmProjectId] = useState<number | null>(null)
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
@@ -51,6 +54,7 @@ export function ProjectsList({ projects }: { projects: Project[] }) {
         </p>
         <Link
           href="/admin/projects/new"
+          prefetch
           className="cursor-pointer inline-flex items-center gap-2 px-4 py-2 bg-[#22d3ee] text-black text-sm font-semibold rounded-lg hover:bg-[#06b6d4] transition-colors"
         >
           <IconPlus size={16} />
@@ -94,6 +98,9 @@ export function ProjectsList({ projects }: { projects: Project[] }) {
               <div className="shrink-0 flex items-center gap-2">
                 <Link
                   href={`/admin/projects/${project.id}`}
+                  prefetch={warmProjectId === project.id ? true : false}
+                  onMouseEnter={() => setWarmProjectId(project.id)}
+                  onFocus={() => setWarmProjectId(project.id)}
                   className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-[#1a1a1a] px-2.5 py-1.5 text-xs text-gray-300 hover:text-white hover:border-[#22d3ee]/50 transition-colors"
                 >
                   <IconPencil size={13} />

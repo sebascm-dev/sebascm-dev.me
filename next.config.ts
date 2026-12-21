@@ -2,7 +2,13 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   experimental: {
-    // viewTransition ya no es experimental desde Next 16.3: funciona sin configuracion
+    // Mantiene las rutas dinámicas del panel en la caché del router cliente 60 s
+    // (0 ms al cambiar entre pestañas; las mutaciones invalidan al instante con revalidatePath/updateTag).
+    staleTimes: {
+      dynamic: 60,
+      static: 300,
+    },
+    optimizePackageImports: ['framer-motion', 'recharts', '@tabler/icons-react', 'react-icons'],
     serverActions: {
       bodySizeLimit: '5mb',
     },

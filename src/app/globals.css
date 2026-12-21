@@ -473,3 +473,13 @@ html.custom-cursor :is(
     opacity: 0;
   }
 }
+
+/* Aparece solo si una navegación tarda >120 ms; cero parpadeo en saltos instantáneos */
+@keyframes link-pending-appear {
+  from { opacity: 0; scale: 0.6; }
+  to { opacity: 0.85; scale: 1; }
+}
+
+.link-pending-dot {
+  animation: link-pending-appear 160ms ease-out 120ms both;
+}

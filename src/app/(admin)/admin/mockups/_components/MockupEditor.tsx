@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
-import { toCanvas } from 'html-to-image'
 import { toast } from '@/lib/toast'
 import {
   DEFAULT_MOCKUP_STATE,
@@ -304,6 +303,8 @@ export function MockupEditor() {
     // The ratio comes from the live node width, so the file lands on the exact
     // resolution whatever the preview size is. No backgroundColor is passed:
     // the canvas paints its own, and a library fill would flatten transparency.
+    // Carga html-to-image solo al exportar para aligerar la entrada a /admin/mockups.
+    const { toCanvas } = await import('html-to-image')
     return toCanvas(node, { pixelRatio: resolvePixelRatio(node.offsetWidth, output.width), cacheBust: true })
   }, [state.width, state.height, state.exportScale])
 

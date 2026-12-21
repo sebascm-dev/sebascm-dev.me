@@ -57,6 +57,11 @@ export default function EasterEggListener() {
 
       bufferRef.current = next
 
+      // Precarga /login al llegar a "log" para que el salto al completar "login" sea instantáneo
+      if (bufferRef.current.length === 3) {
+        router.prefetch?.('/login')
+      }
+
       // Check for match
       if (bufferRef.current.join('') === SECRET.join('')) {
         bufferRef.current = []

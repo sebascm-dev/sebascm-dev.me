@@ -10,7 +10,7 @@ type Project = InferSelectModel<typeof projects>
 export default function ProjectCard({ project }: { project: Project }) {
   return (
     <div className="group relative rounded-2xl border border-[var(--border)] bg-[#0a0a0a] overflow-hidden hover:border-[var(--accent)]/40 transition-colors duration-300">
-      <Link href={`/proyectos/${project.slug}`} className="absolute inset-0 z-10" aria-label={`Ver ${project.title}`} />
+      <Link href={`/proyectos/${project.slug}`} prefetch className="absolute inset-0 z-10" aria-label={`Ver ${project.title}`} />
 
       <div className="aspect-video bg-black relative overflow-hidden">
         {project.coverUrl ? (

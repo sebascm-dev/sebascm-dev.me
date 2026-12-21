@@ -4,9 +4,10 @@ import { vi, describe, it, expect, beforeEach } from 'vitest'
 import type { RangeKey } from '@/lib/github/types'
 
 const mockReplace = vi.hoisted(() => vi.fn())
+const mockPrefetch = vi.hoisted(() => vi.fn())
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: mockReplace }),
+  useRouter: () => ({ replace: mockReplace, prefetch: mockPrefetch }),
   usePathname: () => '/admin/github',
 }))
 
@@ -84,5 +85,17 @@ describe('RangeFilter', () => {
     await user.keyboard('{ArrowRight}')
     expect(mockReplace).toHaveBeenLastCalledWith('/admin/github?range=7d', { scroll: false })
     expect(screen.getByRole('radio', { name: '7 días' })).toHaveFocus()
+  })
+
+  it('prefetches an inactive range once on hover', async () => {
+    const user = userEvent.setup()
+    renderFilter('30d')
+
+    const target = screen.getByRole('radio', { name: '90 días' })
+    await user.hover(target)
+    await user.unhover(target)
+    await user.hover(target)
+
+    expect(mockPrefetch).toHaveBeenCalledExactlyOnceWith('/admin/github?range=90d')
   })
 })

@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useCallback, useContext, useMemo, useTransition, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useMemo, useRef, useTransition, type ReactNode } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { DEFAULT_RANGE } from '@/lib/github/range'
 import type { RangeKey } from '@/lib/github/types'
@@ -8,6 +8,7 @@ import type { RangeKey } from '@/lib/github/types'
 interface RangeTransitionValue {
   isPending: boolean
   changeRange: (range: RangeKey) => void
+  prefetchRange: (range: RangeKey) => void
 }
 
 const RangeTransitionContext = createContext<RangeTransitionValue | null>(null)
@@ -17,19 +18,36 @@ export function RangeTransitionProvider({ children }: { children: ReactNode }) {
   const router = useRouter()
   const pathname = usePathname()
   const [isPending, startTransition] = useTransition()
+  const prefetched = useRef<Set<RangeKey>>(new Set())
+
+  const hrefFor = useCallback(
+    (range: RangeKey) => (range === DEFAULT_RANGE ? pathname : `${pathname}?range=${range}`),
+    [pathname]
+  )
 
   const changeRange = useCallback(
     (range: RangeKey) => {
-      // The default range keeps a clean URL
-      const href = range === DEFAULT_RANGE ? pathname : `${pathname}?range=${range}`
+      const href = hrefFor(range)
       startTransition(() => {
         router.replace(href, { scroll: false })
       })
     },
-    [pathname, router]
+    [hrefFor, router]
   )
 
-  const value = useMemo(() => ({ isPending, changeRange }), [isPending, changeRange])
+  const prefetchRange = useCallback(
+    (range: RangeKey) => {
+      if (prefetched.current.has(range)) return
+      prefetched.current.add(range)
+      router.prefetch?.(hrefFor(range))
+    },
+    [hrefFor, router]
+  )
+
+  const value = useMemo(
+    () => ({ isPending, changeRange, prefetchRange }),
+    [isPending, changeRange, prefetchRange]
+  )
 
   return <RangeTransitionContext.Provider value={value}>{children}</RangeTransitionContext.Provider>
 }

@@ -26,7 +26,7 @@ export default async function GithubPage({ searchParams }: GithubPageProps) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-4">
             <RangeFilter value={range} />
-            <Link href="/admin/settings#actividad" className="text-xs text-cyan-400 hover:underline">
+            <Link href="/admin/settings#actividad" prefetch className="text-xs text-cyan-400 hover:underline">
               Elegir proyectos de la gráfica pública
             </Link>
           </div>

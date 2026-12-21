@@ -3,8 +3,9 @@ import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
 
 // Mock next/navigation
 const mockPush = vi.fn()
+const mockPrefetch = vi.fn()
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: mockPush }),
+  useRouter: () => ({ push: mockPush, prefetch: mockPrefetch }),
 }))
 
 // Import AFTER mocks
@@ -14,6 +15,7 @@ describe('EasterEggListener', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     mockPush.mockClear()
+    mockPrefetch.mockClear()
   })
 
   afterEach(() => {
@@ -36,6 +38,7 @@ describe('EasterEggListener', () => {
     })
 
     expect(mockPush).not.toHaveBeenCalled()
+    expect(mockPrefetch).toHaveBeenCalledWith('/login')
   })
 
   it('triggers router.push("/login") on full sequence l-o-g-i-n', () => {
@@ -122,6 +125,7 @@ describe('EasterEggListener', () => {
     })
 
     expect(mockPush).not.toHaveBeenCalled()
+    expect(mockPrefetch).toHaveBeenCalledWith('/login')
   })
 
   it('removes event listener on unmount', () => {

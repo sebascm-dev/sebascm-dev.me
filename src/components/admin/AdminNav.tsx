@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { usePathname } from 'next/navigation'
 import Link from 'next/link'
 import { IconLayoutDashboard, IconBrandGithub, IconFolderCode, IconDeviceImac } from '@tabler/icons-react'
+import { LinkPendingHint } from './LinkPendingHint'
 
 const navItems = [
   { href: '/admin', label: 'Dashboard', icon: IconLayoutDashboard },
@@ -14,7 +15,8 @@ const navItems = [
 
 export function AdminNav() {
   const pathname = usePathname()
-  // Defer the expensive history query until the user points to GitHub.
+  // Precarga GitHub al mostrar intención (hover/focus/toque) para que el clic sea instantáneo
+  // sin lanzar consultas a GitHub en frío nada más entrar al dashboard.
   const [warmGithub, setWarmGithub] = useState(false)
 
   const isActive = (href: string) =>
@@ -25,13 +27,17 @@ export function AdminNav() {
       {navItems.map((item) => {
         const active = isActive(item.href)
         const Icon = item.icon
+        const warmIfGithub = () => {
+          if (item.href === '/admin/github' && !warmGithub) setWarmGithub(true)
+        }
         return (
           <div key={item.href}>
             <Link
               href={item.href}
               prefetch={active ? false : item.href === '/admin/github' && !warmGithub ? null : true}
-              onMouseEnter={() => { if (item.href === '/admin/github') setWarmGithub(true) }}
-              onFocus={() => { if (item.href === '/admin/github') setWarmGithub(true) }}
+              onMouseEnter={warmIfGithub}
+              onFocus={warmIfGithub}
+              onPointerDown={warmIfGithub}
               className={
                 active
                   ? 'flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-[var(--font-fira-sans)] text-white bg-[#1a1a1a] cursor-pointer'
@@ -42,7 +48,8 @@ export function AdminNav() {
                 size={16}
                 className={active ? 'text-[#22d3ee]' : undefined}
               />
-              {item.label}
+              <span>{item.label}</span>
+              <LinkPendingHint />
             </Link>
           </div>
         )
