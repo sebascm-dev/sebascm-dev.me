@@ -8,6 +8,9 @@ const nextConfig: NextConfig = {
       dynamic: 300,
       static: 300,
     },
+    // Inyecta el CSS atómico de Tailwind en <head> en la carga inicial:
+    // elimina la petición bloqueante de CSS (~450 ms menos de FCP/LCP en primera visita).
+    inlineCss: true,
     // Empaqueta _tree + __PAGE__ de rutas como /login (~2.3 KB gz) en una sola petición de prefetch
     // en lugar de hacer dos idas y vueltas secuenciales.
     prefetchInlining: {

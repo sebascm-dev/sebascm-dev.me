@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { IconArrowUp } from '@tabler/icons-react'
 
 export default function ScrollToTop() {
   const [isVisible, setIsVisible] = useState(false)
@@ -38,7 +37,20 @@ export default function ScrollToTop() {
         aria-hidden="true"
         className="absolute inset-0 rounded-full border-2 border-[var(--accent)] pointer-events-none opacity-0 group-hover:animate-ping"
       />
-      <IconArrowUp className="relative z-10 w-6 h-6 transition-transform duration-150 group-hover:scale-105" />
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="relative z-10 w-6 h-6 transition-transform duration-150 group-hover:scale-105"
+      >
+        <path d="M12 5l0 14" />
+        <path d="M18 11l-6 -6" />
+        <path d="M6 11l6 -6" />
+      </svg>
     </button>
   )
 }
