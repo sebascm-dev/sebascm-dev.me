@@ -19,15 +19,15 @@ const SMOOTHING_RADIUS_DAYS = 24
 const HIGHLIGHT_RADIUS_DAYS = 2
 
 /** Small headroom above the highest point: the chart area itself already starts below the hero text */
-const HEADROOM = 1.1
+const HEADROOM = 1.15
 
 /**
- * Offset for the square-root scale. A plain sqrt is vertical at 0, so almost-zero activity
- * jumps off the baseline; sqrt(x + c) - sqrt(c) keeps 0 at 0 but starts with a gentle slope.
+ * Logarithmic compression for the drawn height. A square root still lets an extreme
+ * burst (e.g. 2000 commits/month) flatten regular active months (25-120 commits) to
+ * the floor; ln(1 + x) keeps 0 at 0, rises gently from 0, and gives normal months
+ * clear relief (~40-65% height) while peaks still stand at the top.
  */
-const SCALE_OFFSET = 0.25
-
-const scaleLevel = (value: number) => Math.sqrt(value + SCALE_OFFSET) - Math.sqrt(SCALE_OFFSET)
+const scaleLevel = (value: number) => Math.log1p(Math.max(0, value))
 
 /** Minimum top of the Y axis: a quiet year should not fill the whole hero */
 const MIN_DOMAIN_LEVEL = scaleLevel(10)
@@ -188,9 +188,10 @@ export function repoActivity(points: HeroPoint[], repos: string[]): RepoActivity
 }
 
 /**
- * Adds a drawing height to each point from its smoothed activity. An offset square root
- * compresses big months (100 vs 5 commits: ~5.3x instead of 20x) while keeping visible relief,
- * keeps 0 at 0 and rises gently from it. Raw commit counts stay untouched.
+ * Adds a drawing height to each point from its smoothed activity. A logarithmic scale
+ * (`ln(1 + x)`) compresses extreme peaks (e.g. 2000 vs 25 commits: ~2.4x instead of 80x)
+ * so quieter months remain legible alongside intense sprints, keeps 0 at 0 and rises
+ * gently from it. Raw commit counts stay untouched.
  */
 export function scaleActivity(points: HeroPoint[]): ScaledHeroPoint[] {
   return points.map((point) => ({ ...point, level: scaleLevel(point.smoothed) }))

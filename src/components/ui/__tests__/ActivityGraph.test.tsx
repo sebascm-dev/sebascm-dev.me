@@ -291,6 +291,11 @@ describe('tooltipPosition', () => {
   it('never goes past the right edge', () => {
     expect(tooltipPosition({ x: 150, y: 10 }, 400)).toEqual({ x: 400 - 288, y: 10 })
   })
+
+  it('clamps vertically inside the chart container when height is provided', () => {
+    expect(tooltipPosition({ x: 1000, y: 10 }, 2000, 500)).toEqual({ x: 1000 - 16 - 288, y: 135 })
+    expect(tooltipPosition({ x: 1000, y: 495 }, 2000, 500)).toEqual({ x: 1000 - 16 - 288, y: 365 })
+  })
 })
 
 describe('useLingeringValue', () => {

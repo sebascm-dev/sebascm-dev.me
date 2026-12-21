@@ -211,11 +211,14 @@ describe('scaleActivity', () => {
     dayCommits: {},
   })
 
-  it('compresses big differences with a square root, keeping visible relief', () => {
-    const [high, , low] = scaleActivity([point(100), point(0), point(5)])
-    // Linear ratio is 20x; the offset square root keeps it between 3x and 6x
-    expect(high.level / low.level).toBeGreaterThan(3)
-    expect(high.level / low.level).toBeLessThan(6)
+  it('compresses extreme bursts logarithmically so normal months keep visible relief', () => {
+    const [extreme, normal, low] = scaleActivity([point(2000), point(50), point(5)])
+    // Normal active month (50) should stay clearly visible (~50% of an extreme 2000-commit peak)
+    expect(normal.level / extreme.level).toBeGreaterThan(0.45)
+    expect(normal.level / extreme.level).toBeLessThan(0.65)
+    // Peak still clearly stands above low months
+    expect(extreme.level / low.level).toBeGreaterThan(3)
+    expect(extreme.level / low.level).toBeLessThan(5)
   })
 
   it('rises gently from zero, so near-zero activity does not jump off the baseline', () => {
@@ -227,7 +230,7 @@ describe('scaleActivity', () => {
   it('draws the smoothed value, keeps idle ranges at zero and leaves the raw counts untouched', () => {
     const points = scaleActivity([point(0), point(9)])
     expect(points[0].level).toBe(0)
-    expect(points[1].level).toBeCloseTo(Math.sqrt(9.25) - 0.5)
+    expect(points[1].level).toBeCloseTo(Math.log1p(9))
     expect(points.map((p) => p.commits)).toEqual([0, 9])
   })
 
@@ -238,11 +241,11 @@ describe('scaleActivity', () => {
 
 describe('yDomainMax', () => {
   it('leaves headroom above the highest level', () => {
-    expect(yDomainMax([1, 4, 2])).toBeCloseTo(4 * 1.1)
+    expect(yDomainMax([1, 4, 2])).toBeCloseTo(4 * 1.15)
   })
 
   it('uses a floor so a quiet year does not fill the hero', () => {
-    const floor = (Math.sqrt(10.25) - 0.5) * 1.1
+    const floor = Math.log1p(10) * 1.15
     expect(yDomainMax([0.2, 0.5])).toBeCloseTo(floor)
     expect(yDomainMax([])).toBeCloseTo(floor)
   })
