@@ -22,7 +22,8 @@ export default function LoginForm() {
   const [stars, setStars] = useState<Position[]>([])
   const [error, setError] = useState('')
   const editing = phase === 'email'
-  const busy = !editing && phase !== 'password'
+  const enteringPassword = phase === 'password'
+  const busy = !editing && !enteringPassword
   const ready = isGmail(email)
   const finished = phase === 'collapse' || phase === 'open'
 
@@ -44,55 +45,68 @@ export default function LoginForm() {
     }
   }, [])
 
+  // Solo montamos un input por fase y sin type="password"/autoComplete de login
+  // para evitar que el gestor de contraseñas de Chrome tape la pantalla.
+  useEffect(() => {
+    if (editing && address.current) {
+      address.current.focus()
+      const end = address.current.value.length
+      address.current.setSelectionRange(end, end)
+    } else if (enteringPassword && secret.current) {
+      secret.current.focus()
+    }
+  }, [editing, enteringPassword])
+
   function editEmail() {
     if (busy) return
     if (secret.current) secret.current.value = ''
     setStars([])
     setError('')
     setPhase('email')
-    address.current?.focus()
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy || !secret.current || !address.current) return
+    if (busy) return
     if (editing) {
-      if (!ready || !address.current.validity.valid) {
+      if (!ready) {
         setError('Escribe tu dirección de Gmail completa.')
-        address.current.focus()
+        address.current?.focus()
         return
       }
       setError('')
       setPhase('password')
-      secret.current.focus()
       return
     }
-    if (!secret.current.value) {
+
+    const field = secret.current
+    const secretValue = field?.value ?? ''
+    if (!secretValue) {
       setError('Escribe tu contraseña.')
-      secret.current.focus()
+      field?.focus()
       return
     }
 
     // Start verification immediately. Only the animation waits for the other track.
-    const field = secret.current
-    const result = login(email, field.value).catch(() => ({
+    if (field) {
+      field.value = ''
+      field.blur()
+    }
+    const result = login(email, secretValue).catch(() => ({
       success: false as const, error: 'No se pudo conectar. Inténtalo de nuevo.',
     }))
     setError('')
     setPhase('gather')
-    field.blur()
     const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
     if (!reduced) await wait(340)
     if (!scene.current) return
     setPhase('orbit')
     const [response] = await Promise.all([result, reduced ? Promise.resolve() : wait(480)])
     if (!scene.current) return
-    field.value = ''
     if (!response.success) {
       setStars([])
       setPhase('password')
       setError(response.error)
-      field.focus()
       return
     }
     router.prefetch('/admin')
@@ -110,7 +124,7 @@ export default function LoginForm() {
       className={styles.scene}
       data-phase={phase}
       onSubmit={submit}
-      method="post"
+      autoComplete="off"
       noValidate
       aria-busy={busy}
       aria-label="Acceso al panel"
@@ -122,55 +136,74 @@ export default function LoginForm() {
         Escribe tu Gmail y pulsa Intro. Después escribe la contraseña y pulsa Intro para entrar.
         Pulsa Escape para cambiar el correo.
       </p>
-      <input
-        ref={address}
-        className={styles.input}
-        type="email"
-        aria-label="Correo electrónico"
-        aria-describedby="instructions"
-        autoFocus
-        autoComplete="username"
-        autoCapitalize="none"
-        spellCheck={false}
-        enterKeyHint="next"
-        maxLength={254}
-        readOnly={!editing}
-        tabIndex={editing ? 0 : -1}
-        onChange={(e) => {
-          const value = e.target.value
-          setEmail(value)
-          setLetters(scatter(letters, value.length))
-          setError('')
-        }}
-      />
-      <input
-        ref={secret}
-        className={styles.input}
-        type="password"
-        aria-label="Contraseña"
-        autoComplete="current-password"
-        enterKeyHint="go"
-        tabIndex={phase === 'password' ? 0 : -1}
-        readOnly={busy}
-        onChange={(e) => {
-          setStars(scatter(stars, e.target.value.length))
-          setError('')
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape' || (event.key === 'Backspace' && !event.currentTarget.value)) {
-            event.preventDefault()
-            editEmail()
-          }
-        }}
-      />
+      {editing && (
+        <input
+          key="step-address"
+          ref={address}
+          className={styles.input}
+          type="text"
+          inputMode="email"
+          aria-label="Correo electrónico"
+          aria-describedby="instructions"
+          aria-autocomplete="none"
+          autoFocus
+          autoComplete="nope"
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          data-lpignore="true"
+          data-1p-ignore="true"
+          data-bwignore="true"
+          data-form-type="other"
+          enterKeyHint="next"
+          maxLength={254}
+          value={email}
+          onChange={(e) => {
+            const value = e.target.value
+            setEmail(value)
+            setLetters(scatter(letters, value.length))
+            setError('')
+          }}
+        />
+      )}
+      {enteringPassword && (
+        <input
+          key="step-secret"
+          ref={secret}
+          className={`${styles.input} ${styles.secret}`}
+          type="text"
+          aria-label="Contraseña"
+          aria-autocomplete="none"
+          autoFocus
+          autoComplete="nope"
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          data-lpignore="true"
+          data-1p-ignore="true"
+          data-bwignore="true"
+          data-form-type="other"
+          enterKeyHint="go"
+          onChange={(e) => {
+            setStars(scatter(stars, e.target.value.length))
+            setError('')
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' || (event.key === 'Backspace' && !event.currentTarget.value)) {
+              event.preventDefault()
+              editEmail()
+            }
+          }}
+        />
+      )}
 
       <Glyphs positions={letters} text={email} mode={!editing ? 'above' : ready ? 'line' : 'loose'} />
       {!editing && <div className={styles.flash} aria-hidden />}
       {!editing && (
-        <Glyphs positions={stars} mode={phase === 'password' ? 'loose' : phase === 'gather' ? 'line' : 'ring'} />
+        <Glyphs positions={stars} mode={enteringPassword ? 'loose' : phase === 'gather' ? 'line' : 'ring'} />
       )}
       {finished && <div className={styles.portal} aria-hidden />}
-      {phase === 'password' && (
+      {enteringPassword && (
         <button type="button" className={styles.edit} onClick={editEmail} aria-label="Cambiar correo" />
       )}
       <div className={styles.controls}>

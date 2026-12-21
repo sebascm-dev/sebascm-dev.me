@@ -30,6 +30,7 @@ describe('LoginForm', () => {
     const user = userEvent.setup()
     const { container } = render(<LoginForm />)
     expect(email()).toHaveFocus()
+    expect(screen.queryByLabelText('Contraseña')).not.toBeInTheDocument()
     expect(container.querySelector('[data-kind]')).toBeNull()
     await user.keyboard('prueba@gmail.co')
     expect(container.querySelector('[data-mode="loose"]')).toBeInTheDocument()
@@ -39,6 +40,7 @@ describe('LoginForm', () => {
     expect(container.querySelector('[data-mode="line"]')).toHaveTextContent('prueba@gmail.com')
     await user.keyboard('{Enter}')
     expect(password()).toHaveFocus()
+    expect(screen.queryByLabelText('Correo electrónico')).not.toBeInTheDocument()
     expect(mocks.login).not.toHaveBeenCalled()
   })
 
@@ -49,8 +51,11 @@ describe('LoginForm', () => {
     expect(document.body.textContent).not.toContain('abcd')
     await user.keyboard('{Escape}')
     expect(email()).toHaveFocus()
-    expect(password()).toHaveValue('')
+    expect(email()).toHaveValue('prueba@gmail.com')
+    expect(screen.queryByLabelText('Contraseña')).not.toBeInTheDocument()
     expect(document.querySelector('[data-kind="stars"]')).toBeNull()
+    await user.keyboard('{Enter}')
+    expect(password()).toHaveValue('')
   })
 
   it('checks once on second Enter and only opens the panel on success', async () => {
@@ -59,7 +64,7 @@ describe('LoginForm', () => {
     await user.keyboard('test1234{Enter}')
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/admin', { transitionTypes: ['login-success'] }))
     expect(mocks.login).toHaveBeenCalledExactlyOnceWith('prueba@gmail.com', 'test1234')
-    expect(password()).toHaveValue('')
+    expect(screen.queryByLabelText('Contraseña')).not.toBeInTheDocument()
   })
 
   it('collects stars into an orbit while waiting, then collapses and expands', async () => {
@@ -84,7 +89,7 @@ describe('LoginForm', () => {
     await user.keyboard('wrong{Enter}')
     expect(await screen.findByRole('alert')).toHaveTextContent('Credenciales incorrectas')
     expect(password()).toHaveValue('')
-    expect(email()).toHaveValue('prueba@gmail.com')
+    expect(document.querySelector('[data-kind="email"]')).toHaveTextContent('prueba@gmail.com')
     expect(password()).toHaveFocus()
     expect(mocks.replace).not.toHaveBeenCalled()
     expect(mocks.prefetch).not.toHaveBeenCalled()

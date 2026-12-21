@@ -21,6 +21,11 @@
   font-size: 16px;
 }
 
+/* Oculta caracteres en navegadores WebKit/Blink sin disparar el gestor de contraseñas */
+.secret {
+  -webkit-text-security: disc;
+}
+
 .glyphs {
   --size: clamp(21px, 3.4cqmin, 40px);
   --radius: min(8cqmin, 58px);
