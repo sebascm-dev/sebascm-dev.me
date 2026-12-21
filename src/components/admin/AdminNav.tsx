@@ -1,6 +1,5 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import Link, { useLinkStatus } from 'next/link'
 import { IconLayoutDashboard, IconBrandGithub, IconFolderCode, IconDeviceImac } from '@tabler/icons-react'
@@ -37,29 +36,6 @@ function NavLinkInner({ icon: Icon, label, active }: { icon: NavIcon; label: str
 
 export function AdminNav() {
   const pathname = usePathname()
-  // Precarga GitHub al mostrar intención (hover/focus/toque) o en segundo plano tras 1 s de inactividad,
-  // así también es instantáneo en móvil o en clics rápidos sin pasar antes el cursor.
-  const [warmGithub, setWarmGithub] = useState(false)
-
-  useEffect(() => {
-    if (warmGithub || pathname.startsWith('/admin/github')) return
-
-    let idleId: number | null = null
-    const timer = window.setTimeout(() => {
-      if (typeof window.requestIdleCallback === 'function') {
-        idleId = window.requestIdleCallback(() => setWarmGithub(true), { timeout: 1500 })
-      } else {
-        setWarmGithub(true)
-      }
-    }, 400)
-
-    return () => {
-      window.clearTimeout(timer)
-      if (idleId !== null && typeof window.cancelIdleCallback === 'function') {
-        window.cancelIdleCallback(idleId)
-      }
-    }
-  }, [pathname, warmGithub])
 
   const isActive = (href: string) =>
     href === '/admin' ? pathname === '/admin' : pathname.startsWith(href)
@@ -68,17 +44,12 @@ export function AdminNav() {
     <nav className="flex-1 px-3 py-4 space-y-1">
       {navItems.map((item) => {
         const active = isActive(item.href)
-        const warmIfGithub = () => {
-          if (item.href === '/admin/github' && !warmGithub) setWarmGithub(true)
-        }
         return (
           <div key={item.href}>
+            {/* /admin/github lee ahora del snapshot en Supabase (~20 ms): se precarga igual que el resto */}
             <Link
               href={item.href}
-              prefetch={active ? false : item.href === '/admin/github' && !warmGithub ? null : true}
-              onMouseEnter={warmIfGithub}
-              onFocus={warmIfGithub}
-              onPointerDown={warmIfGithub}
+              prefetch={active ? false : true}
               className="block cursor-pointer"
             >
               <NavLinkInner icon={item.icon} label={item.label} active={active} />

@@ -1,12 +1,14 @@
 import { NextResponse } from 'next/server'
 import { sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
+import { refreshGithubSnapshots } from '@/lib/github/snapshot'
 
 export const dynamic = 'force-dynamic'
 
 /**
  * Daily keepalive ping invoked by Vercel Cron so Supabase's free tier
- * does not pause the project after 7 days of inactivity.
+ * does not pause the project after 7 days of inactivity, and keeps
+ * the persistent GitHub dashboard snapshots warm every morning.
  */
 export async function GET(request: Request) {
   const cronSecret = process.env.CRON_SECRET
@@ -19,8 +21,15 @@ export async function GET(request: Request) {
 
   try {
     await db.execute(sql`select 1`)
+    let githubSynced = false
+    try {
+      await refreshGithubSnapshots()
+      githubSynced = true
+    } catch (error) {
+      console.error('[cron/keepalive] github snapshot refresh failed (non-fatal)', error)
+    }
     return NextResponse.json(
-      { ok: true, timestamp: new Date().toISOString() },
+      { ok: true, githubSynced, timestamp: new Date().toISOString() },
       { headers: { 'Cache-Control': 'no-store' } }
     )
   } catch (error) {

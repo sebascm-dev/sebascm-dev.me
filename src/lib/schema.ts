@@ -1,4 +1,4 @@
-import { pgTable, serial, text, varchar, integer, timestamp, boolean, date, index } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, varchar, integer, timestamp, boolean, date, index, jsonb } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 
 // Perfil personal — un solo registro
@@ -92,3 +92,12 @@ export const projectsRelations = relations(projects, ({ many }) => ({
 export const projectImagesRelations = relations(projectImages, ({ one }) => ({
   project: one(projects, { fields: [projectImages.projectId], references: [projects.id] }),
 }));
+
+// Snapshots persistentes de actividad (12m, superconjunto de todos los rangos) y repos de GitHub.
+// Evita paginar 30+ páginas GraphQL en cada entrada fría a /admin/github (~20 ms desde Postgres).
+export const githubCache = pgTable("github_cache", {
+  key: varchar("key", { length: 64 }).primaryKey(),
+  payload: jsonb("payload").notNull(),
+  fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

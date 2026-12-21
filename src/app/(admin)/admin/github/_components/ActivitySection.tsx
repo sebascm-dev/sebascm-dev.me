@@ -1,7 +1,7 @@
 import { Suspense } from 'react'
 import { FEED_LIMIT, summarizeActivity } from '@/lib/github/activity'
 import { formatNumber, plural } from '@/lib/github/format'
-import { getActivityData } from '@/lib/github/queries'
+import { getActivitySnapshotData } from '@/lib/github/snapshot'
 import { madridDate } from '@/lib/github/range'
 import { settle } from '@/lib/github/settle'
 import type { PullRequestCounts, RangeKey } from '@/lib/github/types'
@@ -24,7 +24,7 @@ function pullRequestCaption({ merged, open }: PullRequestCounts) {
 
 /** Hero, calendar, feed and detail: everything derived from one commit list */
 export async function ActivitySection({ range }: { range: RangeKey }) {
-  const result = await settle(getActivityData(range))
+  const result = await settle(getActivitySnapshotData(range))
 
   if (!result.ok) {
     console.error('[admin/github] activity failed to load', result.error)

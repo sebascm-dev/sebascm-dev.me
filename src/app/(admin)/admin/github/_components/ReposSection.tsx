@@ -1,13 +1,13 @@
 import { countPerRepo } from '@/lib/github/activity'
 import { plural } from '@/lib/github/format'
-import { getActivityData, getReposData } from '@/lib/github/queries'
+import { getActivitySnapshotData, getReposSnapshotData } from '@/lib/github/snapshot'
 import { settle } from '@/lib/github/settle'
 import type { RangeKey } from '@/lib/github/types'
 import { RepoTable } from './RepoTable'
 import { SectionError } from './SectionError'
 
 export async function ReposSection({ range }: { range: RangeKey }) {
-  const [repos, activity] = await Promise.all([settle(getReposData()), settle(getActivityData(range))])
+  const [repos, activity] = await Promise.all([settle(getReposSnapshotData()), settle(getActivitySnapshotData(range))])
 
   if (!repos.ok) {
     console.error('[admin/github] repositories failed to load', repos.error)

@@ -1,5 +1,5 @@
 import { formatRelative } from '@/lib/github/format'
-import { getActivityData } from '@/lib/github/queries'
+import { getActivitySnapshotData } from '@/lib/github/snapshot'
 import { settle } from '@/lib/github/settle'
 import type { RangeKey } from '@/lib/github/types'
 import { RefreshButton } from './RefreshButton'
@@ -7,7 +7,7 @@ import { RefreshButton } from './RefreshButton'
 /** "Actualizado hace X" + refresh; shares the deduplicated activity fetch with the sections */
 export async function SyncStatus({ range }: { range: RangeKey }) {
   // When the fetch fails the activity section shows the error; here we only hide the timestamp
-  const result = await settle(getActivityData(range))
+  const result = await settle(getActivitySnapshotData(range))
 
   return (
     <div className="flex items-center gap-3">

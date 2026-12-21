@@ -8,7 +8,7 @@ vi.mock('../client', async (importOriginal) => {
   return { ...actual, githubGraphql: mockGraphql, getViewer: mockGetViewer }
 })
 
-import { fetchActivityData, fetchHeroCommits, fetchReposData } from '../queries'
+import { fetchActivityData, fetchActivityDataIncremental, fetchHeroCommits, fetchReposData } from '../queries'
 import { getRangeWindows } from '../range'
 
 const windows = getRangeWindows('30d', new Date('2026-09-15T10:00:00Z'))
@@ -240,6 +240,17 @@ describe('fetchActivityData', () => {
     expect(result.totalRepos).toBe(3)
   })
 
+  it('omits additions and deletions on page 2+ to avoid expensive Git diffs on old commits', async () => {
+    await fetchActivityData(windows)
+
+    const historyCalls = mockGraphql.mock.calls.filter(([query]) => String(query).includes('query RepoHistory'))
+    const alphaPage1 = historyCalls.find(([, vars]) => (vars as Variables).name === 'alpha' && (vars as Variables).after === null)
+    const alphaPage2 = historyCalls.find(([, vars]) => (vars as Variables).name === 'alpha' && (vars as Variables).after === 'c1')
+
+    expect(String(alphaPage1?.[0])).toContain('additions deletions')
+    expect(String(alphaPage2?.[0])).not.toContain('additions')
+  })
+
   it('fails as a whole when any history page fails', async () => {
     mockGraphql.mockImplementation(async (query: string, variables: Variables = {}) => {
       if (query.includes('query RepoHistory') && variables.after === 'c1') throw new Error('boom')
@@ -247,6 +258,75 @@ describe('fetchActivityData', () => {
     })
 
     await expect(fetchActivityData(windows)).rejects.toThrow('boom')
+  })
+})
+
+describe('fetchActivityDataIncremental', () => {
+  it('only queries repositories pushed since the overlap cursor and merges deduplicated commits', async () => {
+    mockGraphql.mockImplementation(async (query: string, variables: Variables = {}) => {
+      if (query.includes('query ActivityRepos')) {
+        const base = activityResponses(query, variables)
+        const nodes = (base.data as { user: { repositories: { nodes: Record<string, unknown>[] } } }).user.repositories.nodes
+        return {
+          ...base,
+          data: {
+            user: {
+              repositories: {
+                nodes: [
+                  { ...nodes[0], pushedAt: '2026-09-15T09:00:00Z' },
+                  { ...nodes[1], pushedAt: '2026-08-01T00:00:00Z' },
+                  nodes[2],
+                ],
+              },
+            },
+          },
+        }
+      }
+      if (query.includes('query RepoHistory')) {
+        return {
+          fetchedAt: '2026-09-15T10:00:00Z',
+          data: {
+            repository: {
+              defaultBranchRef: {
+                target: {
+                  history: {
+                    pageInfo: { hasNextPage: false, endCursor: null },
+                    nodes: [
+                      historyNode('a1', '2026-09-14T10:00:00Z'),
+                      historyNode('a3', '2026-09-15T08:30:00Z'),
+                    ],
+                  },
+                },
+              },
+            },
+          },
+        }
+      }
+      return activityResponses(query, variables)
+    })
+
+    const existing = {
+      commits: [
+        { oid: 'a1', repo: 'alpha', isPrivate: false, branch: 'main', committedAt: '2026-09-14T10:00:00Z', message: 'old', url: 'https://github.com/commit/a1', additions: 1, deletions: 0 },
+        { oid: 'b1', repo: 'beta', isPrivate: true, branch: 'master', committedAt: '2026-09-12T10:00:00Z', message: 'beta commit', url: 'https://github.com/commit/b1', additions: 3, deletions: 1 },
+        { oid: 'ancient', repo: 'alpha', isPrivate: false, branch: 'main', committedAt: '2020-01-01T00:00:00Z', message: 'expired', url: 'https://github.com/commit/ancient', additions: 0, deletions: 0 },
+      ],
+      pullRequests: [],
+      releases: [],
+      repoCreations: [],
+      totalRepos: 3,
+      fetchedAt: '2026-09-14T12:00:00.000Z',
+    }
+
+    const result = await fetchActivityDataIncremental(existing, windows, 0)
+
+    const queriedRepos = mockGraphql.mock.calls
+      .filter(([query]) => String(query).includes('query RepoHistory'))
+      .map(([, vars]) => (vars as Variables).name)
+
+    expect(queriedRepos).toEqual(['alpha'])
+    expect(result.commits.map((c) => c.oid).sort()).toEqual(['a1', 'a3', 'b1'])
+    expect(result.commits.find((c) => c.oid === 'a1')?.message).toBe('commit a1')
   })
 })
 

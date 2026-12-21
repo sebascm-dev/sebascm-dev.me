@@ -54,6 +54,25 @@ const REPO_HISTORY_QUERY = `
   }
 `
 
+// Sin additions/deletions para páginas 2..N y gráfica pública: evita que GitHub calcule
+// miles de git diffs que nunca pueden entrar en el feed de los 50 eventos más recientes.
+const REPO_HISTORY_LIGHT_QUERY = `
+  query RepoHistory($owner: String!, $name: String!, $since: GitTimestamp!, $author: ID!, $after: String) {
+    repository(owner: $owner, name: $name) {
+      defaultBranchRef {
+        target {
+          ... on Commit {
+            history(first: 100, since: $since, author: { id: $author }, after: $after) {
+              pageInfo { hasNextPage endCursor }
+              nodes { oid committedDate messageHeadline url }
+            }
+          }
+        }
+      }
+    }
+  }
+`
+
 const PULL_REQUESTS_QUERY = `
   query PullRequests($q: String!) {
     search(query: $q, type: ISSUE, first: 50) {
@@ -115,8 +134,8 @@ interface HistoryNode {
   committedDate: string
   messageHeadline: string
   url: string
-  additions: number
-  deletions: number
+  additions?: number
+  deletions?: number
 }
 
 interface RepoHistoryResponse {
@@ -165,7 +184,8 @@ async function fetchRepoHistory(
   repo: ActivityRepoNode,
   since: string,
   authorId: string,
-  revalidate?: number
+  revalidate?: number,
+  includeFirstPageDiffs: boolean = true
 ): Promise<{ commits: Commit[]; fetchedAt: string[] }> {
   const commits: Commit[] = []
   const fetchedAt: string[] = []
@@ -173,8 +193,11 @@ async function fetchRepoHistory(
   let after: string | null = null
 
   do {
+    // Solo la primera página (los 100 commits más recientes del repo) puede llegar al feed (top 50);
+    // omitir additions/deletions en páginas 2..N ahorra casi la mitad del tiempo de GraphQL.
+    const query = includeFirstPageDiffs && after === null ? REPO_HISTORY_QUERY : REPO_HISTORY_LIGHT_QUERY
     const result: { data: RepoHistoryResponse; fetchedAt: string } = await githubGraphql<RepoHistoryResponse>(
-      REPO_HISTORY_QUERY,
+      query,
       { owner: GITHUB_OWNER, name: repo.name, since, author: authorId, after },
       revalidate
     )
@@ -192,8 +215,8 @@ async function fetchRepoHistory(
         committedAt: node.committedDate,
         message: node.messageHeadline,
         url: node.url,
-        additions: node.additions,
-        deletions: node.deletions,
+        additions: node.additions ?? 0,
+        deletions: node.deletions ?? 0,
       })
     }
     after = history.pageInfo.hasNextPage ? history.pageInfo.endCursor : null
@@ -202,31 +225,8 @@ async function fetchRepoHistory(
   return { commits, fetchedAt }
 }
 
-/** Everything the activity section needs for a range; fails as a whole if any request fails */
-export async function fetchActivityData(windows: RangeWindows): Promise<ActivityData> {
-  const [viewer, reposResult] = await Promise.all([
-    getViewer(),
-    githubGraphql<{ user: { repositories: { nodes: ActivityRepoNode[] } } }>(ACTIVITY_REPOS_QUERY, {
-      login: GITHUB_OWNER,
-    }),
-  ])
-  const repos = reposResult.data.user.repositories.nodes
-
-  // Saltamos repos sin push desde `windows.since`: ahorra consultas GraphQL en caché fría
-  const activeRepos = repos.filter(
-    (repo) => repo.defaultBranchRef && (!repo.pushedAt || repo.pushedAt >= windows.since)
-  )
-
-  const [histories, pullRequestsResult] = await Promise.all([
-    Promise.all(
-      activeRepos.map((repo) => fetchRepoHistory(repo, windows.since, viewer.id))
-    ),
-    githubGraphql<{ search: { nodes: PullRequestNode[] } }>(PULL_REQUESTS_QUERY, {
-      q: `author:${viewer.login} is:pr updated:>=${windows.previous.start}`,
-    }),
-  ])
-
-  const pullRequests: PullRequest[] = pullRequestsResult.data.search.nodes
+function mapPullRequests(nodes: PullRequestNode[]): PullRequest[] {
+  return nodes
     .filter((node): node is PullRequestNode & { number: number } => typeof node.number === 'number')
     .map((node) => ({
       number: node.number,
@@ -240,34 +240,140 @@ export async function fetchActivityData(windows: RangeWindows): Promise<Activity
       mergedAt: node.mergedAt,
       closedAt: node.closedAt,
     }))
+}
+
+function mapReleases(repos: ActivityRepoNode[]) {
+  return repos.flatMap((repo) =>
+    repo.releases.nodes
+      .filter((release): release is typeof release & { publishedAt: string } => Boolean(release.publishedAt))
+      .map((release) => ({
+        repo: repo.name,
+        isPrivate: repo.isPrivate,
+        name: release.name ?? '',
+        tagName: release.tagName,
+        url: release.url,
+        publishedAt: release.publishedAt,
+      }))
+  )
+}
+
+function mapRepoCreations(repos: ActivityRepoNode[]): RepoCreation[] {
+  return repos.map((repo) => ({
+    repo: repo.name,
+    isPrivate: repo.isPrivate,
+    url: repo.url,
+    createdAt: repo.createdAt,
+  }))
+}
+
+/** Everything the activity section needs for a range; fails as a whole if any request fails */
+export async function fetchActivityData(windows: RangeWindows, revalidate?: number): Promise<ActivityData> {
+  const [viewer, reposResult] = await Promise.all([
+    getViewer(),
+    githubGraphql<{ user: { repositories: { nodes: ActivityRepoNode[] } } }>(
+      ACTIVITY_REPOS_QUERY,
+      { login: GITHUB_OWNER },
+      revalidate
+    ),
+  ])
+  const repos = reposResult.data.user.repositories.nodes
+
+  // Saltamos repos sin push desde `windows.since`: ahorra consultas GraphQL en caché fría
+  const activeRepos = repos.filter(
+    (repo) => repo.defaultBranchRef && (!repo.pushedAt || repo.pushedAt >= windows.since)
+  )
+
+  const [histories, pullRequestsResult] = await Promise.all([
+    Promise.all(
+      activeRepos.map((repo) => fetchRepoHistory(repo, windows.since, viewer.id, revalidate))
+    ),
+    githubGraphql<{ search: { nodes: PullRequestNode[] } }>(
+      PULL_REQUESTS_QUERY,
+      { q: `author:${viewer.login} is:pr updated:>=${windows.previous.start}` },
+      revalidate
+    ),
+  ])
 
   return {
     commits: histories.flatMap((history) => history.commits),
-    pullRequests,
-    releases: repos.flatMap((repo) =>
-      repo.releases.nodes
-        .filter((release): release is typeof release & { publishedAt: string } => Boolean(release.publishedAt))
-        .map((release) => ({
-          repo: repo.name,
-          isPrivate: repo.isPrivate,
-          name: release.name ?? '',
-          tagName: release.tagName,
-          url: release.url,
-          publishedAt: release.publishedAt,
-        }))
-    ),
-    repoCreations: repos.map((repo) => ({
-      repo: repo.name,
-      isPrivate: repo.isPrivate,
-      url: repo.url,
-      createdAt: repo.createdAt,
-    })),
+    pullRequests: mapPullRequests(pullRequestsResult.data.search.nodes),
+    releases: mapReleases(repos),
+    repoCreations: mapRepoCreations(repos),
     totalRepos: repos.length,
     fetchedAt: oldest([
       reposResult.fetchedAt,
       pullRequestsResult.fetchedAt,
       ...histories.flatMap((history) => history.fetchedAt),
     ]),
+  }
+}
+
+/** Margen de solape (24 h) al sincronizar commits incrementales para cubrir desfases de reloj o force-push */
+const INCREMENTAL_OVERLAP_MS = 24 * 60 * 60 * 1000
+
+/**
+ * Sincronización incremental sobre un snapshot previo: solo consulta el historial de los
+ * repositorios con `pushedAt` posterior al cursor, evitando repaginar miles de commits antiguos.
+ */
+export async function fetchActivityDataIncremental(
+  existing: ActivityData,
+  windows: RangeWindows,
+  revalidate: number = 0
+): Promise<ActivityData> {
+  const existingMs = Date.parse(existing.fetchedAt)
+  if (!Number.isFinite(existingMs)) {
+    return fetchActivityData(windows, revalidate)
+  }
+
+  const overlapIso = new Date(existingMs - INCREMENTAL_OVERLAP_MS).toISOString()
+  const incrementalSince = overlapIso > windows.since ? overlapIso : windows.since
+
+  const [viewer, reposResult] = await Promise.all([
+    getViewer(),
+    githubGraphql<{ user: { repositories: { nodes: ActivityRepoNode[] } } }>(
+      ACTIVITY_REPOS_QUERY,
+      { login: GITHUB_OWNER },
+      revalidate
+    ),
+  ])
+  const repos = reposResult.data.user.repositories.nodes
+  const currentRepoNames = new Set(repos.map((repo) => repo.name))
+
+  const touchedRepos = repos.filter(
+    (repo) => repo.defaultBranchRef && (!repo.pushedAt || repo.pushedAt >= incrementalSince)
+  )
+
+  const [histories, pullRequestsResult] = await Promise.all([
+    Promise.all(
+      touchedRepos.map((repo) => fetchRepoHistory(repo, incrementalSince, viewer.id, revalidate))
+    ),
+    githubGraphql<{ search: { nodes: PullRequestNode[] } }>(
+      PULL_REQUESTS_QUERY,
+      { q: `author:${viewer.login} is:pr updated:>=${windows.previous.start}` },
+      revalidate
+    ),
+  ])
+
+  // Fusiona commits previos vigentes dentro de la ventana con los nuevos, deduplicando por repo+oid
+  const commitsByKey = new Map<string, Commit>()
+  for (const commit of existing.commits) {
+    if (commit.committedAt >= windows.since && currentRepoNames.has(commit.repo)) {
+      commitsByKey.set(`${commit.repo}:${commit.oid}`, commit)
+    }
+  }
+  for (const commit of histories.flatMap((history) => history.commits)) {
+    if (commit.committedAt >= windows.since) {
+      commitsByKey.set(`${commit.repo}:${commit.oid}`, commit)
+    }
+  }
+
+  return {
+    commits: [...commitsByKey.values()],
+    pullRequests: mapPullRequests(pullRequestsResult.data.search.nodes),
+    releases: mapReleases(repos),
+    repoCreations: mapRepoCreations(repos),
+    totalRepos: repos.length,
+    fetchedAt: new Date().toISOString(),
   }
 }
 
@@ -294,7 +400,7 @@ export async function fetchHeroCommits(
   const histories = await Promise.all(
     repos
       .filter((repo) => repo.defaultBranchRef && (!repo.pushedAt || repo.pushedAt >= since))
-      .map((repo) => fetchRepoHistory(repo, since, viewer.id, HERO_REVALIDATE_SECONDS))
+      .map((repo) => fetchRepoHistory(repo, since, viewer.id, HERO_REVALIDATE_SECONDS, false))
   )
 
   return {
@@ -310,10 +416,11 @@ export async function fetchHeroCommits(
 }
 
 /** Range-independent repository metadata and language sizes */
-export async function fetchReposData(): Promise<ReposData> {
+export async function fetchReposData(revalidate?: number): Promise<ReposData> {
   const { data, fetchedAt } = await githubGraphql<{ user: { repositories: { nodes: RepoOverviewNode[] } } }>(
     REPOS_OVERVIEW_QUERY,
-    { login: GITHUB_OWNER }
+    { login: GITHUB_OWNER },
+    revalidate
   )
   const nodes = data.user.repositories.nodes
 
