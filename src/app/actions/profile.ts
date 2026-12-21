@@ -1,6 +1,7 @@
 'use server'
 
-import { revalidatePath } from 'next/cache'
+import { cache } from 'react'
+import { revalidatePath, unstable_cache, updateTag } from 'next/cache'
 import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { profile } from '@/lib/schema'
@@ -12,9 +13,24 @@ export type ProfileActionResult = {
   error?: string
 }
 
-export async function getProfile() {
+const PROFILE_CACHE_TAG = 'profile'
+
+async function fetchProfileRow() {
   const rows = await db.select().from(profile).limit(1)
   return rows[0] ?? null
+}
+
+// Caché selectiva compartida entre el layout del admin, /admin/profile, /api/cv y la home.
+// Se invalida al instante al guardar desde updateProfile().
+const readCachedProfile = cache(
+  unstable_cache(fetchProfileRow, ['profile'], {
+    revalidate: 300,
+    tags: [PROFILE_CACHE_TAG],
+  })
+)
+
+export async function getProfile() {
+  return readCachedProfile()
 }
 
 export async function updateProfile(_prevState: ProfileActionResult, formData: FormData): Promise<ProfileActionResult> {
@@ -22,7 +38,7 @@ export async function updateProfile(_prevState: ProfileActionResult, formData: F
   if (!admin) return { success: false, error: 'No autorizado.' }
 
   try {
-    const existing = await getProfile()
+    const existing = await fetchProfileRow()
 
     // --- Avatar ---
     let avatarUrl = (formData.get('existingAvatarUrl') as string) || null
@@ -94,7 +110,9 @@ export async function updateProfile(_prevState: ProfileActionResult, formData: F
       await db.insert(profile).values(values)
     }
 
+    updateTag(PROFILE_CACHE_TAG)
     revalidatePath('/admin/profile')
+    revalidatePath('/')
     return { success: true }
   } catch (err) {
     console.error('[updateProfile error]', err)

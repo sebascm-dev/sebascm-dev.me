@@ -1,10 +1,10 @@
 'use server'
 
-import { revalidatePath } from 'next/cache'
+import { revalidatePath, updateTag } from 'next/cache'
 import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { settings } from '@/lib/schema'
-import { getSettings } from '@/lib/settings'
+import { getSettings, SETTINGS_CACHE_TAG } from '@/lib/settings'
 import { getActivityRepositories } from '@/lib/github/queries'
 import { getAdminUser } from '@/lib/auth'
 
@@ -41,6 +41,7 @@ export async function updateSettings(_prevState: SettingsActionResult, formData:
       await db.insert(settings).values(values)
     }
 
+    updateTag(SETTINGS_CACHE_TAG)
     revalidatePath('/admin/settings')
     revalidatePath('/api/github/activity')
     revalidatePath('/')

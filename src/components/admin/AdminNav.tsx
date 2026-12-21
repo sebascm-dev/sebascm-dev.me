@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { usePathname } from 'next/navigation'
 import Link from 'next/link'
 import { IconLayoutDashboard, IconBrandGithub, IconFolderCode, IconDeviceImac } from '@tabler/icons-react'
@@ -13,6 +14,8 @@ const navItems = [
 
 export function AdminNav() {
   const pathname = usePathname()
+  // Defer the expensive history query until the user points to GitHub.
+  const [warmGithub, setWarmGithub] = useState(false)
 
   const isActive = (href: string) =>
     href === '/admin' ? pathname === '/admin' : pathname.startsWith(href)
@@ -26,6 +29,9 @@ export function AdminNav() {
           <div key={item.href}>
             <Link
               href={item.href}
+              prefetch={active ? false : item.href === '/admin/github' && !warmGithub ? null : true}
+              onMouseEnter={() => { if (item.href === '/admin/github') setWarmGithub(true) }}
+              onFocus={() => { if (item.href === '/admin/github') setWarmGithub(true) }}
               className={
                 active
                   ? 'flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-[var(--font-fira-sans)] text-white bg-[#1a1a1a] cursor-pointer'

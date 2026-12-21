@@ -1,18 +1,24 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
-import type { User } from '@supabase/supabase-js'
 import { getSupabaseEnv } from './env'
 
+export interface VerifiedProxyUser {
+  id: string
+  email?: string
+}
+
 /**
- * Refreshes the Supabase session for a request and validates it with GoTrue.
+ * Refreshes the Supabase session when needed and validates the JWT locally
+ * against the project's asymmetric JWKS (`getClaims()`).
  *
- * This instance signs tokens with HS256 and publishes no JWKS, so the server
- * cannot verify them locally: getUser() asks GoTrue on every call. Never use
- * getSession() for authorization here, it only decodes the cookie.
+ * Supabase Cloud signs tokens with ES256 and serves `/.well-known/jwks.json`
+ * (cached in memory for 10 min), avoiding a ~500 ms GoTrue roundtrip on every
+ * admin navigation. If a symmetric HS256 token is ever seen, `getClaims()`
+ * falls back to `getUser()` automatically.
  */
 export async function updateSession(
   request: NextRequest
-): Promise<{ response: NextResponse; user: User | null }> {
+): Promise<{ response: NextResponse; user: VerifiedProxyUser | null }> {
   const { url, anonKey } = getSupabaseEnv()
   let response = NextResponse.next({ request })
 
@@ -39,6 +45,13 @@ export async function updateSession(
     },
   })
 
-  const { data, error } = await supabase.auth.getUser()
-  return { response, user: error ? null : data.user }
+  const { data, error } = await supabase.auth.getClaims()
+  const claims = data?.claims
+  if (error || !claims) return { response, user: null }
+
+  const email = typeof claims.email === 'string' ? claims.email : undefined
+  return {
+    response,
+    user: { id: claims.sub, email },
+  }
 }

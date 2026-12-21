@@ -2,10 +2,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { NextRequest } from 'next/server'
 
-const mockGetUser = vi.hoisted(() => vi.fn())
+const mockGetClaims = vi.hoisted(() => vi.fn())
 const mockCreateServerClient = vi.hoisted(() =>
-  vi.fn<(...args: unknown[]) => { auth: { getUser: typeof mockGetUser } }>(() => ({
-    auth: { getUser: mockGetUser },
+  vi.fn<(...args: unknown[]) => { auth: { getClaims: typeof mockGetClaims } }>(() => ({
+    auth: { getClaims: mockGetClaims },
   }))
 )
 
@@ -34,7 +34,7 @@ describe('updateSession', () => {
     vi.clearAllMocks()
     process.env.SUPABASE_URL = 'https://supabase.test'
     process.env.SUPABASE_ANON_KEY = 'anon-test-key'
-    mockGetUser.mockResolvedValue({ data: { user: null }, error: null })
+    mockGetClaims.mockResolvedValue({ data: null, error: null })
   })
 
   afterEach(() => {
@@ -42,18 +42,20 @@ describe('updateSession', () => {
     delete process.env.SUPABASE_ANON_KEY
   })
 
-  it('validates the session against Supabase and returns the user', async () => {
-    const user = { id: 'u1', email: 'admin@test.com' }
-    mockGetUser.mockResolvedValue({ data: { user }, error: null })
+  it('validates the JWT claims locally and returns the verified user', async () => {
+    mockGetClaims.mockResolvedValue({
+      data: { claims: { sub: 'u1', email: 'admin@test.com' } },
+      error: null,
+    })
 
     const result = await updateSession(new NextRequest(ADMIN_URL))
 
-    expect(mockGetUser).toHaveBeenCalledTimes(1)
-    expect(result.user).toEqual(user)
+    expect(mockGetClaims).toHaveBeenCalledTimes(1)
+    expect(result.user).toEqual({ id: 'u1', email: 'admin@test.com' })
   })
 
   it('returns no user when Supabase rejects the session', async () => {
-    mockGetUser.mockResolvedValue({ data: { user: null }, error: { message: 'invalid JWT' } })
+    mockGetClaims.mockResolvedValue({ data: null, error: { message: 'invalid JWT' } })
 
     const result = await updateSession(new NextRequest(ADMIN_URL))
 
@@ -75,13 +77,13 @@ describe('updateSession', () => {
   })
 
   it('writes refreshed session cookies and no-cache headers to the response', async () => {
-    mockGetUser.mockImplementation(async () => {
+    mockGetClaims.mockImplementation(async () => {
       // Simulates @supabase/ssr refreshing an expired access token mid-request
       cookieMethods().setAll(
         [{ name: 'sb-test-auth-token', value: 'refreshed', options: { path: '/' } }],
         { 'Cache-Control': 'private, no-store' }
       )
-      return { data: { user: { id: 'u1', email: 'admin@test.com' } }, error: null }
+      return { data: { claims: { sub: 'u1', email: 'admin@test.com' } }, error: null }
     })
 
     const { response } = await updateSession(new NextRequest(ADMIN_URL))

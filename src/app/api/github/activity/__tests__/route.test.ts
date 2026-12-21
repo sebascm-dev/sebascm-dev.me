@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Commit, RepoCreation } from '@/lib/github/types'
 
+vi.mock('next/cache', () => ({ unstable_cache: (fn: unknown) => fn }))
+
 const mockSettings = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/settings', () => ({ getSettings: mockSettings }))
 

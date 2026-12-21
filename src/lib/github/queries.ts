@@ -1,6 +1,7 @@
 // Server-only. GitHub GraphQL queries for the admin dashboard and the public hero graph.
 import { cache } from 'react'
-import { getViewer, GITHUB_OWNER, githubGraphql } from './client'
+import { unstable_cache } from 'next/cache'
+import { GITHUB_CACHE_TAG, getViewer, GITHUB_OWNER, githubGraphql } from './client'
 import { addDays, getRangeWindows } from './range'
 import type {
   ActivityData,
@@ -25,6 +26,7 @@ const ACTIVITY_REPOS_QUERY = `
           url
           isPrivate
           createdAt
+          pushedAt
           defaultBranchRef { name }
           releases(first: 10, orderBy: { field: CREATED_AT, direction: DESC }) {
             nodes { name tagName url publishedAt }
@@ -103,6 +105,7 @@ interface ActivityRepoNode {
   url: string
   isPrivate: boolean
   createdAt: string
+  pushedAt?: string | null
   defaultBranchRef: { name: string } | null
   releases: { nodes: { name: string | null; tagName: string; url: string; publishedAt: string | null }[] }
 }
@@ -209,11 +212,14 @@ export async function fetchActivityData(windows: RangeWindows): Promise<Activity
   ])
   const repos = reposResult.data.user.repositories.nodes
 
+  // Saltamos repos sin push desde `windows.since`: ahorra consultas GraphQL en caché fría
+  const activeRepos = repos.filter(
+    (repo) => repo.defaultBranchRef && (!repo.pushedAt || repo.pushedAt >= windows.since)
+  )
+
   const [histories, pullRequestsResult] = await Promise.all([
     Promise.all(
-      repos
-        .filter((repo) => repo.defaultBranchRef)
-        .map((repo) => fetchRepoHistory(repo, windows.since, viewer.id))
+      activeRepos.map((repo) => fetchRepoHistory(repo, windows.since, viewer.id))
     ),
     githubGraphql<{ search: { nodes: PullRequestNode[] } }>(PULL_REQUESTS_QUERY, {
       q: `author:${viewer.login} is:pr updated:>=${windows.previous.start}`,
@@ -286,7 +292,9 @@ export async function fetchHeroCommits(
   const since = `${addDays(window.start, -1)}T00:00:00Z`
 
   const histories = await Promise.all(
-    repos.filter((repo) => repo.defaultBranchRef).map((repo) => fetchRepoHistory(repo, since, viewer.id, HERO_REVALIDATE_SECONDS))
+    repos
+      .filter((repo) => repo.defaultBranchRef && (!repo.pushedAt || repo.pushedAt >= since))
+      .map((repo) => fetchRepoHistory(repo, since, viewer.id, HERO_REVALIDATE_SECONDS))
   )
 
   return {
@@ -340,10 +348,16 @@ export async function fetchReposData(): Promise<ReposData> {
   }
 }
 
+// Keyed by the date windows as well as the range. Manual refresh expires both caches.
+const cachedActivity = unstable_cache(fetchActivityData, ['github-activity', GITHUB_OWNER], {
+  revalidate: 300,
+  tags: [GITHUB_CACHE_TAG],
+})
+
 /** Deduplicated per request: the filter row and the sections share one fetch */
 export const getActivityData = cache(async (range: RangeKey) => {
   const windows = getRangeWindows(range)
-  return { data: await fetchActivityData(windows), windows }
+  return { data: await cachedActivity(windows), windows }
 })
 
 export const getReposData = cache(fetchReposData)

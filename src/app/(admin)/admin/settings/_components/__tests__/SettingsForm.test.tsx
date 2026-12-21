@@ -13,10 +13,10 @@ vi.mock('@/lib/db', () => ({
     update: () => ({ set: (values: unknown) => ({ where: () => mocks.save(values) }) }),
   },
 }))
-vi.mock('@/lib/settings', () => ({ getSettings: mocks.getSettings }))
+vi.mock('@/lib/settings', () => ({ getSettings: mocks.getSettings, SETTINGS_CACHE_TAG: 'settings' }))
 vi.mock('@/lib/auth', () => ({ getAdminUser: mocks.getAdmin }))
 vi.mock('@/lib/github/queries', () => ({ getActivityRepositories: mocks.repos }))
-vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), updateTag: vi.fn() }))
 vi.mock('@/lib/toast', () => ({ toast: { success: mocks.success, error: vi.fn() } }))
 
 const repos = [

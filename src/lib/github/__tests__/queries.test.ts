@@ -207,6 +207,39 @@ describe('fetchActivityData', () => {
     expect(result.fetchedAt).toBe('2026-09-15T09:50:00.000Z')
   })
 
+  it('skips commit history for repositories untouched before the query window', async () => {
+    mockGraphql.mockImplementation(async (query: string, variables: Variables = {}) => {
+      if (query.includes('query ActivityRepos')) {
+        const base = activityResponses(query, variables)
+        const nodes = (base.data as { user: { repositories: { nodes: Record<string, unknown>[] } } }).user.repositories.nodes
+        return {
+          ...base,
+          data: {
+            user: {
+              repositories: {
+                nodes: [
+                  { ...nodes[0], pushedAt: '2026-09-14T10:00:00Z' },
+                  { ...nodes[1], pushedAt: '2026-01-01T00:00:00Z' },
+                  nodes[2],
+                ],
+              },
+            },
+          },
+        }
+      }
+      return activityResponses(query, variables)
+    })
+
+    const result = await fetchActivityData(windows)
+
+    const queriedRepos = mockGraphql.mock.calls
+      .filter(([query]) => String(query).includes('query RepoHistory'))
+      .map(([, variables]) => (variables as Variables).name)
+
+    expect(queriedRepos).toEqual(['alpha', 'alpha'])
+    expect(result.totalRepos).toBe(3)
+  })
+
   it('fails as a whole when any history page fails', async () => {
     mockGraphql.mockImplementation(async (query: string, variables: Variables = {}) => {
       if (query.includes('query RepoHistory') && variables.after === 'c1') throw new Error('boom')
