@@ -21,9 +21,9 @@ export default async function Home() {
     <>
       <Hero profile={profile} projects={projects} activityTooltipEnabled={activityTooltipEnabled} />
       <Projects projects={projects} />
-      <About />
+      <About profile={profile} />
       <Skills />
-      <Contact />
+      <Contact profile={profile} />
     </>
   )
 }

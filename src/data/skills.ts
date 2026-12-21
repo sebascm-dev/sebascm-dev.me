@@ -6,7 +6,7 @@ export const skillCategories: SkillCategory[] = [
     skills: [
       { name: 'Next.js', icon: 'SiNextdotjs', level: 'intermedio' },
       { name: 'React', icon: 'SiReact', level: 'intermedio' },
-      { name: 'TypeScript', icon: 'SiTypescript', level: 'básico' },
+      { name: 'TypeScript', icon: 'SiTypescript', level: 'intermedio' },
       { name: 'Tailwind CSS', icon: 'SiTailwindcss', level: 'intermedio' },
       { name: 'Framer Motion', icon: 'SiFramer', level: 'básico' },
     ],
@@ -15,15 +15,20 @@ export const skillCategories: SkillCategory[] = [
     name: 'Backend & Datos',
     skills: [
       { name: 'Supabase', icon: 'SiSupabase', level: 'intermedio' },
+      { name: 'PostgreSQL', icon: 'SiPostgresql', level: 'intermedio' },
+      { name: 'Drizzle ORM', icon: 'SiDrizzle', level: 'intermedio' },
       { name: 'Node.js', icon: 'SiNodedotjs', level: 'básico' },
+      { name: 'Cloudflare R2', icon: 'SiCloudflare', level: 'básico' },
     ],
   },
   {
-    name: 'Herramientas',
+    name: 'Infra & Workflow',
     skills: [
-      { name: 'Git', icon: 'SiGit', level: 'básico' },
-      { name: 'Vercel', icon: 'SiVercel', level: 'básico' },
-      { name: 'VS Code', icon: 'SiVisualstudiocode', level: 'intermedio' },
+      { name: 'Vercel', icon: 'SiVercel', level: 'intermedio' },
+      { name: 'Git', icon: 'SiGit', level: 'intermedio' },
+      { name: 'GitHub', icon: 'SiGithub', level: 'intermedio' },
+      { name: 'Vitest', icon: 'SiVitest', level: 'básico' },
+      { name: 'GitHub Actions', icon: 'SiGithubactions', level: 'básico' },
     ],
   },
 ]
