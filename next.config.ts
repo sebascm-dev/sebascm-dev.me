@@ -8,12 +8,19 @@ const nextConfig: NextConfig = {
       dynamic: 300,
       static: 300,
     },
+    // Empaqueta _tree + __PAGE__ de rutas como /login (~2.3 KB gz) en una sola petición de prefetch
+    // en lugar de hacer dos idas y vueltas secuenciales.
+    prefetchInlining: {
+      maxSize: 16384,
+      maxBundleSize: 32768,
+    },
     optimizePackageImports: ['framer-motion', 'recharts', '@tabler/icons-react', 'react-icons'],
     serverActions: {
       bodySizeLimit: '5mb',
     },
   },
   images: {
+    formats: ['image/avif', 'image/webp'],
     remotePatterns: [
       {
         // Las imágenes se sirven por /api/images, en el propio dominio — evita las IPs

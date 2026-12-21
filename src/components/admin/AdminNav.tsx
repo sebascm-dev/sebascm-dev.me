@@ -47,11 +47,11 @@ export function AdminNav() {
     let idleId: number | null = null
     const timer = window.setTimeout(() => {
       if (typeof window.requestIdleCallback === 'function') {
-        idleId = window.requestIdleCallback(() => setWarmGithub(true), { timeout: 2000 })
+        idleId = window.requestIdleCallback(() => setWarmGithub(true), { timeout: 1500 })
       } else {
         setWarmGithub(true)
       }
-    }, 1000)
+    }, 400)
 
     return () => {
       window.clearTimeout(timer)

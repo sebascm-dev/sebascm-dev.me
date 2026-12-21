@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   fetch: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), reduced: vi.fn(),
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => mocks }))
-vi.mock('framer-motion', () => ({ useReducedMotion: mocks.reduced }))
+vi.mock('@/lib/use-reduced-motion', () => ({ useReducedMotion: mocks.reduced }))
 
 const email = () => screen.getByRole('textbox', { name: 'Correo electrónico' })
 const password = () => screen.getByRole('textbox', { name: 'Contraseña' })
@@ -107,6 +107,7 @@ describe('LoginForm', () => {
     await waitFor(() => expect(form).toHaveAttribute('data-phase', 'orbit'))
     expect(mocks.replace).not.toHaveBeenCalled()
     finish()
+    await waitFor(() => expect(mocks.prefetch).toHaveBeenCalledWith('/admin'))
     await waitFor(() => expect(form).toHaveAttribute('data-phase', 'opening'))
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/admin'))
     const raw = sessionStorage.getItem(LOGIN_PORTAL_KEY)

@@ -10,10 +10,33 @@ import {
 } from '@tabler/icons-react'
 import { saveProject, detectProjectStack, generateProjectFromRepo, type ProjectActionResult } from '@/app/actions/projects'
 import { toast } from '@/lib/toast'
+import dynamic from 'next/dynamic'
 import { ImageGallery } from './ImageGallery'
-import { ProjectPreview } from './ProjectPreview'
 import { TechStackPicker } from './TechStackPicker'
 import { GeneratingOverlay } from './GeneratingOverlay'
+
+// Carga diferida del parser Markdown + catálogo de iconos (~570 KB) para que el formulario
+// de /admin/projects/new y /admin/projects/[id] abra al instante sin esperar a ese chunk.
+const ProjectPreview = dynamic(
+  () => import('./ProjectPreview').then((mod) => ({ default: mod.ProjectPreview })),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex flex-col h-full min-h-0 rounded-xl border border-[#1a1a1a] bg-black overflow-hidden">
+        <div className="shrink-0 flex items-center gap-1.5 px-3 py-2 border-b border-[#1a1a1a] bg-[#0d0d0d]">
+          <span className="w-2 h-2 rounded-full bg-[#2a2a2a]" />
+          <span className="w-2 h-2 rounded-full bg-[#2a2a2a]" />
+          <span className="w-2 h-2 rounded-full bg-[#2a2a2a]" />
+        </div>
+        <div className="p-6 space-y-4 animate-pulse">
+          <div className="aspect-video rounded-xl bg-[#111]" />
+          <div className="h-5 w-48 rounded bg-[#141414]" />
+          <div className="h-3 w-full rounded bg-[#111]" />
+        </div>
+      </div>
+    ),
+  },
+)
 import type { projects, projectImages } from '@/lib/schema'
 import type { InferSelectModel } from 'drizzle-orm'
 

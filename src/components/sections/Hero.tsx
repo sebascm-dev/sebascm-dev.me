@@ -1,8 +1,5 @@
-'use client'
-
-import { motion, Variants } from 'framer-motion'
 import { about } from '@/data/about'
-import ActivityGraph from '@/components/ui/ActivityGraph'
+import ActivityGraphLoader from '@/components/ui/ActivityGraphLoader'
 import HeroBackground from '@/components/ui/HeroBackground'
 import HeroProjectStack from '@/components/ui/HeroProjectStack'
 import { IconMapPin, IconBrandGithub, IconMail } from '@tabler/icons-react'
@@ -21,19 +18,6 @@ interface HeroProps {
   showActivity: boolean
   activityTooltipEnabled?: boolean
   initialActivityPoints?: HeroPoint[] | null
-}
-
-const container: Variants = {
-  hidden: { opacity: 0 },
-  show: {
-    opacity: 1,
-    transition: { staggerChildren: 0.045 },
-  },
-}
-
-const item: Variants = {
-  hidden: { opacity: 0, y: 20 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.25, ease: [0, 0, 0.58, 1] } },
 }
 
 export default function Hero({
@@ -60,6 +44,7 @@ export default function Hero({
 
   // Disponibilidad
   const available = profile?.available ?? true
+
   return (
     <section
       id="hero"
@@ -69,7 +54,7 @@ export default function Hero({
       <HeroBackground />
 
       {showActivity && (
-        <ActivityGraph
+        <ActivityGraphLoader
           tooltipEnabled={activityTooltipEnabled}
           initialPoints={initialActivityPoints}
         />
@@ -82,47 +67,52 @@ export default function Hero({
         </div>
       )}
 
-      {/* Contenido: anclado arriba para dejar libre la zona de los picos del gráfico */}
+      {/* Contenido: Server Component con entrada escalonada en CSS puro (se pinta con el HTML, sin esperar a JS) */}
       <div className="flex-1 flex items-start">
-        {/* pb-72 sm:pb-56: reserva sitio bajo los botones para el gráfico de actividad en pantallas bajas */}
-        {/* El contenedor deja pasar el ratón al gráfico; solo el contenido real lo captura */}
         <div className="w-full max-w-5xl mx-auto px-6 pt-24 sm:pt-28 sm:[@media(max-height:800px)]:pt-24 pb-72 sm:pb-56 pointer-events-none relative z-10">
-          <motion.div variants={container} initial="hidden" animate="show" className="pointer-events-auto">
+          <div className="pointer-events-auto">
 
             {/* Nombre */}
-            <motion.p
-              variants={item}
-              className="font-mono text-xs text-[var(--accent)] mb-5 sm:[@media(max-height:800px)]:mb-3 tracking-[0.25em] uppercase"
+            <p
+              className="hero-enter font-mono text-xs text-[var(--accent)] mb-5 sm:[@media(max-height:800px)]:mb-3 tracking-[0.25em] uppercase"
+              style={{ animationDelay: '0ms' }}
             >
               Hola, soy
-            </motion.p>
+            </p>
 
-            <motion.h1
-              variants={item}
-              className="text-6xl sm:text-8xl font-bold tracking-tight leading-[0.9] mb-5 sm:[@media(max-height:800px)]:mb-3"
+            <h1
+              className="hero-enter text-6xl sm:text-8xl font-bold tracking-tight leading-[0.9] mb-5 sm:[@media(max-height:800px)]:mb-3"
+              style={{ animationDelay: '45ms' }}
             >
               {firstName}
               <br />
               <span className="text-[var(--foreground)]/25">{lastName}</span>
-            </motion.h1>
+            </h1>
 
             {/* Rol con línea decorativa */}
-            <motion.div variants={item} className="flex items-center gap-3 mb-5 sm:[@media(max-height:800px)]:mb-3">
+            <div
+              className="hero-enter flex items-center gap-3 mb-5 sm:[@media(max-height:800px)]:mb-3"
+              style={{ animationDelay: '90ms' }}
+            >
               <div className="h-[1px] w-8 bg-[var(--accent)]/40" />
               <p className="text-lg sm:text-xl text-[var(--accent)] font-medium">
                 {role}
               </p>
-            </motion.div>
+            </div>
 
-            <motion.p
-              variants={item}
-              className="text-sm sm:text-base text-[var(--foreground)]/50 max-w-2xl leading-relaxed mb-8 sm:[@media(max-height:800px)]:mb-4"
+            <p
+              className="hero-enter text-sm sm:text-base text-[var(--foreground)]/50 max-w-2xl leading-relaxed mb-8 sm:[@media(max-height:800px)]:mb-4"
+              style={{ animationDelay: '135ms' }}
             >
               {tagline}
-            </motion.p>
+            </p>
 
             {/* CTAs + localización (data-hero-actions: el gráfico de actividad empieza justo debajo) */}
-            <motion.div data-hero-actions variants={item} className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+            <div
+              data-hero-actions
+              className="hero-enter flex flex-col sm:flex-row items-start sm:items-center gap-4"
+              style={{ animationDelay: '180ms' }}
+            >
               <a
                 href={profile?.github || about.github}
                 target="_blank"
@@ -145,18 +135,16 @@ export default function Hero({
                 <IconMapPin size={12} />
                 {location}
               </span>
-            </motion.div>
+            </div>
 
-          </motion.div>
+          </div>
         </div>
       </div>
 
       {/* Badge estado laboral — abajo a la izquierda, en línea con "Actividad en tiempo real" del otro extremo */}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.16, duration: 0.24 }}
-        className="absolute bottom-4 left-6 z-20 flex items-center gap-4"
+      <div
+        className="hero-fade-in absolute bottom-4 left-6 z-20 flex items-center gap-4"
+        style={{ animationDelay: '160ms' }}
       >
         {available ? (
           <>
@@ -178,7 +166,7 @@ export default function Hero({
             {profile?.jobTitle ? `Trabajando en ${profile.jobTitle}` : 'No disponible'}
           </span>
         )}
-      </motion.div>
+      </div>
     </section>
   )
 }

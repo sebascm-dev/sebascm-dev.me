@@ -10,7 +10,7 @@ import {
   type KeyboardEvent,
 } from 'react'
 import { useRouter } from 'next/navigation'
-import { useReducedMotion } from 'framer-motion'
+import { useReducedMotion } from '@/lib/use-reduced-motion'
 import type { LoginResult } from '@/app/actions/auth'
 import { LOGIN_PORTAL_KEY } from '@/components/admin/AdminPortalReveal'
 import Glyphs, { scatter, type Position } from './Glyphs'
@@ -203,7 +203,12 @@ export default function LoginForm() {
     }
     prevSecretLen.current = 0
     const starCount = secretValue.length
-    const result = requestLogin(email, secretValue)
+    const result = requestLogin(email, secretValue).then((res) => {
+      // En cuanto la cookie queda establecida, precargamos /admin en paralelo a la órbita
+      // para que el salto al acabar la animación mínima sea inmediato.
+      if (res.success && !reduced) router.prefetch?.('/admin')
+      return res
+    })
     setError('')
     setPhase('gather')
     const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))

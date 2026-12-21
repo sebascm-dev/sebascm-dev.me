@@ -101,6 +101,7 @@ export function ProjectsList({ projects }: { projects: Project[] }) {
                   prefetch={warmProjectId === project.id ? true : false}
                   onMouseEnter={() => setWarmProjectId(project.id)}
                   onFocus={() => setWarmProjectId(project.id)}
+                  onPointerDown={() => setWarmProjectId(project.id)}
                   className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-[#1a1a1a] px-2.5 py-1.5 text-xs text-gray-300 hover:text-white hover:border-[#22d3ee]/50 transition-colors"
                 >
                   <IconPencil size={13} />

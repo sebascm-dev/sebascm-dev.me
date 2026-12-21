@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
 import { IconSparkles } from '@tabler/icons-react'
 
 const MESSAGES = [
@@ -35,18 +34,9 @@ export function GeneratingOverlay({ active }: { active: boolean }) {
     <div className="fixed inset-0 left-56 z-40 flex items-center justify-center bg-black/50 backdrop-blur-md">
       <div className="flex flex-col items-center gap-4 text-center px-6">
         <IconSparkles size={28} className="text-[#22d3ee] animate-pulse" />
-        <AnimatePresence mode="wait">
-          <motion.p
-            key={messageIndex}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.3 }}
-            className="text-white text-sm font-medium"
-          >
-            {MESSAGES[messageIndex]}
-          </motion.p>
-        </AnimatePresence>
+        <p key={messageIndex} className="animate-char-enter text-white text-sm font-medium">
+          {MESSAGES[messageIndex]}
+        </p>
         <p className="text-gray-500 text-xs">Puede tardar unos minutos — no cierres la pestaña.</p>
       </div>
     </div>

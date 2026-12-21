@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { useReducedMotion } from 'framer-motion';
+import { useReducedMotion } from '@/lib/use-reduced-motion';
 
 /** Estado visual del cursor */
 export type CursorState = 'hidden' | 'default' | 'interactive' | 'text';

@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { motion } from 'framer-motion'
 import Image from 'next/image'
 import Link from 'next/link'
 import { IconFolderCode } from '@tabler/icons-react'
@@ -28,22 +27,23 @@ export default function HeroProjectStack({ projects }: { projects: Project[] }) 
         const layout = CARD_LAYOUT[i]
         const isHovered = hovered === i
         const isPushed = hovered !== null && !isHovered
+        const x = isPushed ? layout.pushX : 0
+        const y = isHovered ? -14 : isPushed ? layout.pushY : 0
+        const rotate = isHovered ? 0 : layout.rotate
+        const scale = isHovered ? 1.08 : isPushed ? 0.96 : 1
 
         return (
-          <motion.div
+          <div
             key={project.id}
-            className="absolute w-64 aspect-video"
-            style={{ top: layout.top, left: layout.left, zIndex: isHovered ? 50 : 30 - i * 10 }}
-            initial={false}
-            animate={{
-              rotate: isHovered ? 0 : layout.rotate,
-              x: isPushed ? layout.pushX : 0,
-              y: isHovered ? -14 : isPushed ? layout.pushY : 0,
-              scale: isHovered ? 1.08 : isPushed ? 0.96 : 1,
+            className="absolute w-64 aspect-video transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-reduce:transition-none will-change-transform"
+            style={{
+              top: layout.top,
+              left: layout.left,
+              zIndex: isHovered ? 50 : 30 - i * 10,
+              transform: `translate3d(${x}px, ${y}px, 0) rotate(${rotate}deg) scale(${scale})`,
             }}
-            transition={{ type: 'spring', stiffness: 320, damping: 16, mass: 0.6 }}
-            onHoverStart={() => setHovered(i)}
-            onHoverEnd={() => setHovered(null)}
+            onMouseEnter={() => setHovered(i)}
+            onMouseLeave={() => setHovered(null)}
           >
             <Link
               href={`/proyectos/${project.slug}`}
@@ -77,7 +77,7 @@ export default function HeroProjectStack({ projects }: { projects: Project[] }) 
                 </p>
               </div>
             </Link>
-          </motion.div>
+          </div>
         )
       })}
     </div>

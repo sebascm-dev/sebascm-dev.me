@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -358,9 +357,6 @@ export function useLingeringValue<T>(value: T | null): { value: T | null; active
   return { value: value ?? last, active: value !== null };
 }
 
-/** Duración (s) del fundido de entrada y salida del tooltip */
-const TOOLTIP_FADE_S = 0.18;
-
 /** Exportado solo para los tests del tooltip */
 export const CustomTooltip = ({ active, payload, series, focus }: CustomTooltipProps) => {
   const point = payload?.[0]?.payload;
@@ -383,11 +379,10 @@ export const CustomTooltip = ({ active, payload, series, focus }: CustomTooltipP
       className="pointer-events-none select-none"
       style={{ position: 'relative', zIndex: 50 }}
     >
-      <motion.div
-        className="relative isolate border-b border-white/15 pb-2.5"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: visible ? 1 : 0 }}
-        transition={{ duration: TOOLTIP_FADE_S, ease: 'easeOut' }}
+      <div
+        className={`relative isolate border-b border-white/15 pb-2.5 transition-opacity duration-[180ms] ease-out ${
+          visible ? 'opacity-100' : 'opacity-0'
+        }`}
       >
         <div
           aria-hidden="true"
@@ -398,7 +393,7 @@ export const CustomTooltip = ({ active, payload, series, focus }: CustomTooltipP
           }}
         />
         {content.focus ? <RepoFocusCard focus={content.focus} /> : <DayCard point={content.point} series={series} />}
-      </motion.div>
+      </div>
     </div>
   );
 };
@@ -508,12 +503,9 @@ export default function ActivityGraph({
 
   return (
     <>
-    <motion.div
+    <div
       ref={wrapperRef}
-      className="absolute inset-0 w-full h-full pointer-events-none z-0 select-none"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.2, ease: 'easeOut' }}
+      className="hero-fade-in absolute inset-0 w-full h-full pointer-events-none z-0 select-none"
     >
       {/* El chart empieza bajo los botones del hero, así el pico nunca invade el texto */}
       <div
@@ -656,15 +648,12 @@ export default function ActivityGraph({
       </div>
 
       {/* Cortina de reveal izquierda→derecha */}
-      <motion.div
-        className="absolute left-0 right-0 bottom-[5%] pointer-events-none z-20"
+      <div
+        className="hero-curtain absolute left-0 right-0 bottom-[5%] pointer-events-none z-20 will-change-transform"
         style={{ top: chartTop ?? '10%', background: '#0a0a0a', transformOrigin: 'right' }}
-        initial={{ scaleX: 1 }}
-        animate={{ scaleX: 0 }}
-        transition={{ duration: 0.65, ease: [0.4, 0, 0.2, 1] }}
       />
 
-    </motion.div>
+    </div>
 
     {/* El detalle comparte los dos márgenes del rótulo, incluso al cambiar de fuente. */}
     <div className="pointer-events-none absolute bottom-14 right-6 z-20 flex w-[calc(100%-3rem)] items-center justify-end gap-2 sm:bottom-4 sm:w-80 lg:w-auto">

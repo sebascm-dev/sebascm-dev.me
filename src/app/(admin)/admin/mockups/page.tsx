@@ -1,5 +1,5 @@
 import { requireAdmin } from '@/lib/auth'
-import { MockupEditor } from './_components/MockupEditor'
+import { MockupEditorLoader } from './_components/MockupEditorLoader'
 
 export default async function MockupsPage() {
   await requireAdmin()
@@ -9,7 +9,7 @@ export default async function MockupsPage() {
       <p className="text-xs font-semibold text-gray-500 uppercase tracking-widest font-[var(--font-fira-code)] mb-4">
         Mockups
       </p>
-      <MockupEditor />
+      <MockupEditorLoader />
     </div>
   )
 }
