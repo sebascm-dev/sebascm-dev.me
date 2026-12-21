@@ -1,6 +1,13 @@
 'use client'
 
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react'
 import { useRouter } from 'next/navigation'
 import { useReducedMotion } from 'framer-motion'
 import { login } from '@/app/actions/auth'
@@ -12,12 +19,25 @@ import styles from './login.module.css'
 type Phase = 'email' | 'password' | 'gather' | 'orbit' | 'collapse' | 'open'
 const isGmail = (value: string) => /^[^\s@]+@gmail\.com$/i.test(value)
 
+const readPlainText = (el: HTMLElement) => (el.textContent ?? '').replace(/[\r\n]/g, '')
+
+function placeCaretAtEnd(el: HTMLElement) {
+  el.focus()
+  const selection = window.getSelection()
+  if (!selection) return
+  const range = document.createRange()
+  range.selectNodeContents(el)
+  range.collapse(false)
+  selection.removeAllRanges()
+  selection.addRange(range)
+}
+
 export default function LoginForm() {
   const router = useRouter()
   const reduced = useReducedMotion()
   const scene = useRef<HTMLFormElement>(null)
-  const address = useRef<HTMLInputElement>(null)
-  const secret = useRef<HTMLInputElement>(null)
+  const address = useRef<HTMLDivElement>(null)
+  const secret = useRef<HTMLDivElement>(null)
   const [phase, setPhase] = useState<Phase>('email')
   const [email, setEmail] = useState('')
   const [letters, setLetters] = useState<Position[]>([])
@@ -47,34 +67,96 @@ export default function LoginForm() {
     }
   }, [])
 
-  // Solo montamos un input por fase y sin type="password"/autoComplete de login
-  // para evitar que el gestor de contraseñas de Chrome tape la pantalla.
+  // Usamos superficies contentEditable (no <input>) para que Chromium nunca
+  // lance ni el gestor de contraseñas ni "Gestiona tus direcciones...".
   useEffect(() => {
     if (editing && address.current) {
-      address.current.focus()
-      const end = address.current.value.length
-      address.current.setSelectionRange(end, end)
+      if (readPlainText(address.current) !== email) {
+        address.current.textContent = email
+      }
+      placeCaretAtEnd(address.current)
     } else if (enteringPassword && secret.current) {
-      secret.current.focus()
+      secret.current.textContent = ''
+      placeCaretAtEnd(secret.current)
     }
+    // Solo al cambiar de fase: mientras escribe en `email`, el propio contentEditable lleva el cursor
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing, enteringPassword])
 
   function editEmail() {
     if (busy) return
     playBackspaceClick()
-    if (secret.current) secret.current.value = ''
+    if (secret.current) secret.current.textContent = ''
     setStars([])
     setError('')
     setPhase('email')
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  function syncAddress(raw: string) {
+    const value = raw.slice(0, 254)
+    if (value.length > email.length) playKeyClick()
+    else if (value.length < email.length) playBackspaceClick()
+    setEmail(value)
+    setLetters((prev) => scatter(prev, value.length))
+    setError('')
+  }
+
+  function syncSecret(raw: string) {
+    const value = raw.slice(0, 128)
+    setStars((prev) => {
+      if (value.length > prev.length) playKeyClick()
+      else if (value.length < prev.length) playBackspaceClick()
+      return scatter(prev, value.length)
+    })
+    setError('')
+  }
+
+  function handlePaste(event: ClipboardEvent<HTMLDivElement>, target: 'email' | 'password') {
     event.preventDefault()
+    const pasted = event.clipboardData.getData('text/plain').replace(/[\r\n]/g, '')
+    if (!pasted) return
+    const el = event.currentTarget
+    const next = (readPlainText(el) + pasted).slice(0, target === 'email' ? 254 : 128)
+    el.textContent = next
+    placeCaretAtEnd(el)
+    if (target === 'email') syncAddress(next)
+    else syncSecret(next)
+  }
+
+  function handleBeforeInput(event: FormEvent<HTMLDivElement>) {
+    const inputType = (event.nativeEvent as InputEvent).inputType
+    if (inputType === 'insertParagraph' || inputType === 'insertLineBreak') {
+      event.preventDefault()
+      void submit()
+    }
+  }
+
+  function handleAddressKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      void submit()
+    }
+  }
+
+  function handleSecretKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      void submit()
+      return
+    }
+    if (event.key === 'Escape' || (event.key === 'Backspace' && !readPlainText(event.currentTarget))) {
+      event.preventDefault()
+      editEmail()
+    }
+  }
+
+  async function submit(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault()
     if (busy) return
     if (editing) {
       if (!ready) {
         setError('Escribe tu dirección de Gmail completa.')
-        address.current?.focus()
+        if (address.current) placeCaretAtEnd(address.current)
         return
       }
       playEnterClick()
@@ -84,18 +166,17 @@ export default function LoginForm() {
     }
 
     const field = secret.current
-    const secretValue = field?.value ?? ''
+    const secretValue = field ? readPlainText(field) : ''
     if (!secretValue) {
       setError('Escribe tu contraseña.')
-      field?.focus()
+      if (field) placeCaretAtEnd(field)
       return
     }
 
     playEnterClick()
-
     // Start verification immediately. Only the animation waits for the other track.
     if (field) {
-      field.value = ''
+      field.textContent = ''
       field.blur()
     }
     const result = login(email, secretValue).catch(() => ({
@@ -139,7 +220,10 @@ export default function LoginForm() {
       aria-busy={busy}
       aria-label="Acceso al panel"
       onClick={(event) => {
-        if (!busy && event.target === event.currentTarget) (editing ? address : secret).current?.focus()
+        if (!busy && event.target === event.currentTarget) {
+          const active = (editing ? address : secret).current
+          if (active) placeCaretAtEnd(active)
+        }
       }}
     >
       <p id="instructions" className="sr-only">
@@ -147,67 +231,68 @@ export default function LoginForm() {
         Pulsa Escape para cambiar el correo.
       </p>
       {editing && (
-        <input
+        <div
           key="step-address"
           ref={address}
           className={styles.input}
-          type="text"
-          inputMode="email"
+          role="textbox"
           aria-label="Correo electrónico"
           aria-describedby="instructions"
-          aria-autocomplete="none"
-          autoFocus
-          autoComplete="nope"
+          aria-multiline="false"
+          contentEditable
+          suppressContentEditableWarning
+          tabIndex={0}
+          inputMode="email"
+          enterKeyHint="next"
           autoCorrect="off"
           autoCapitalize="none"
           spellCheck={false}
-          data-lpignore="true"
-          data-1p-ignore="true"
-          data-bwignore="true"
-          data-form-type="other"
-          enterKeyHint="next"
-          maxLength={254}
-          value={email}
-          onChange={(e) => {
-            const value = e.target.value
-            if (value.length > email.length) playKeyClick()
-            else if (value.length < email.length) playBackspaceClick()
-            setEmail(value)
-            setLetters(scatter(letters, value.length))
-            setError('')
+          onBeforeInput={handleBeforeInput}
+          onPaste={(event) => handlePaste(event, 'email')}
+          onKeyDown={handleAddressKeyDown}
+          onInput={(event) => {
+            const raw = event.currentTarget.textContent ?? ''
+            if (/[\r\n]/.test(raw)) {
+              const clean = raw.replace(/[\r\n]/g, '')
+              event.currentTarget.textContent = clean
+              placeCaretAtEnd(event.currentTarget)
+              syncAddress(clean)
+              void submit()
+              return
+            }
+            syncAddress(raw)
           }}
         />
       )}
       {enteringPassword && (
-        <input
+        <div
           key="step-secret"
           ref={secret}
           className={`${styles.input} ${styles.secret}`}
-          type="text"
+          role="textbox"
           aria-label="Contraseña"
-          aria-autocomplete="none"
-          autoFocus
-          autoComplete="nope"
+          aria-multiline="false"
+          contentEditable
+          suppressContentEditableWarning
+          tabIndex={0}
+          enterKeyHint="go"
           autoCorrect="off"
           autoCapitalize="none"
           spellCheck={false}
-          data-lpignore="true"
-          data-1p-ignore="true"
-          data-bwignore="true"
-          data-form-type="other"
-          enterKeyHint="go"
-          onChange={(e) => {
-            const nextLength = e.target.value.length
-            if (nextLength > stars.length) playKeyClick()
-            else if (nextLength < stars.length) playBackspaceClick()
-            setStars(scatter(stars, nextLength))
-            setError('')
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape' || (event.key === 'Backspace' && !event.currentTarget.value)) {
-              event.preventDefault()
-              editEmail()
+          onBeforeInput={handleBeforeInput}
+          onPaste={(event) => handlePaste(event, 'password')}
+          onKeyDown={handleSecretKeyDown}
+          onInput={(event) => {
+            const raw = event.currentTarget.textContent ?? ''
+            if (/[\r\n]/.test(raw)) {
+              const clean = raw.replace(/[\r\n]/g, '')
+              event.currentTarget.textContent = clean
+              placeCaretAtEnd(event.currentTarget)
+              syncSecret(clean)
+              void submit()
+              return
             }
+            syncSecret(raw)
           }}
         />
       )}
@@ -236,7 +321,9 @@ export default function LoginForm() {
               <button
                 type="button"
                 className={styles.confirm}
-                onClick={() => secret.current?.focus()}
+                onClick={() => {
+                  if (secret.current) placeCaretAtEnd(secret.current)
+                }}
               >
                 Contraseña
               </button>

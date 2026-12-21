@@ -11,8 +11,8 @@ vi.mock('@/app/actions/auth', () => ({ login: mocks.login }))
 vi.mock('next/navigation', () => ({ useRouter: () => mocks }))
 vi.mock('framer-motion', () => ({ useReducedMotion: mocks.reduced }))
 
-const email = () => screen.getByLabelText('Correo electrónico')
-const password = () => screen.getByLabelText('Contraseña')
+const email = () => screen.getByRole('textbox', { name: 'Correo electrónico' })
+const password = () => screen.getByRole('textbox', { name: 'Contraseña' })
 
 async function start() {
   const user = userEvent.setup()
@@ -28,11 +28,17 @@ describe('LoginForm', () => {
     mocks.reduced.mockReturnValue(true)
   })
 
+  it('uses contentEditable instead of native inputs so browser autofill never triggers', () => {
+    const { container } = render(<LoginForm />)
+    expect(container.querySelector('input')).toBeNull()
+    expect(email()).toHaveAttribute('contenteditable', 'true')
+  })
+
   it('starts blank and only gathers the letters when a full Gmail address is present', async () => {
     const user = userEvent.setup()
     const { container } = render(<LoginForm />)
     expect(email()).toHaveFocus()
-    expect(screen.queryByLabelText('Contraseña')).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Contraseña' })).not.toBeInTheDocument()
     expect(container.querySelector('[data-kind]')).toBeNull()
     await user.keyboard('prueba@gmail.co')
     expect(container.querySelector('[data-mode="loose"]')).toBeInTheDocument()
@@ -42,7 +48,7 @@ describe('LoginForm', () => {
     expect(container.querySelector('[data-mode="line"]')).toHaveTextContent('prueba@gmail.com')
     await user.keyboard('{Enter}')
     expect(password()).toHaveFocus()
-    expect(screen.queryByLabelText('Correo electrónico')).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Correo electrónico' })).not.toBeInTheDocument()
     expect(mocks.login).not.toHaveBeenCalled()
   })
 
@@ -50,14 +56,14 @@ describe('LoginForm', () => {
     const user = await start()
     await user.keyboard('abcde{Backspace}')
     expect(document.querySelector('[data-kind="stars"]')).toHaveTextContent('****')
-    expect(document.body.textContent).not.toContain('abcd')
+    expect(document.querySelector('[data-kind="stars"]')?.textContent).not.toContain('a')
     await user.keyboard('{Escape}')
     expect(email()).toHaveFocus()
-    expect(email()).toHaveValue('prueba@gmail.com')
-    expect(screen.queryByLabelText('Contraseña')).not.toBeInTheDocument()
+    expect(email()).toHaveTextContent('prueba@gmail.com')
+    expect(screen.queryByRole('textbox', { name: 'Contraseña' })).not.toBeInTheDocument()
     expect(document.querySelector('[data-kind="stars"]')).toBeNull()
     await user.keyboard('{Enter}')
-    expect(password()).toHaveValue('')
+    expect(password()).toHaveTextContent('')
   })
 
   it('checks once on second Enter and only opens the panel on success', async () => {
@@ -66,7 +72,7 @@ describe('LoginForm', () => {
     await user.keyboard('test1234{Enter}')
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/admin'))
     expect(mocks.login).toHaveBeenCalledExactlyOnceWith('prueba@gmail.com', 'test1234')
-    expect(screen.queryByLabelText('Contraseña')).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Contraseña' })).not.toBeInTheDocument()
     expect(sessionStorage.getItem(LOGIN_PORTAL_KEY)).toBeNull()
   })
 
@@ -92,7 +98,7 @@ describe('LoginForm', () => {
     const user = await start()
     await user.keyboard('wrong{Enter}')
     expect(await screen.findByRole('alert')).toHaveTextContent('Credenciales incorrectas')
-    expect(password()).toHaveValue('')
+    expect(password()).toHaveTextContent('')
     expect(document.querySelector('[data-kind="email"]')).toHaveTextContent('prueba@gmail.com')
     expect(password()).toHaveFocus()
     expect(mocks.replace).not.toHaveBeenCalled()

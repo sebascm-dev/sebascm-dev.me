@@ -19,6 +19,9 @@
   opacity: 0;
   pointer-events: none;
   font-size: 16px;
+  white-space: pre;
+  outline: none;
+  caret-color: transparent;
 }
 
 /* Oculta caracteres en navegadores WebKit/Blink sin disparar el gestor de contraseñas */
