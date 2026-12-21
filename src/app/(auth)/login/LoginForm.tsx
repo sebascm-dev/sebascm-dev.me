@@ -1,121 +1,202 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
-import { login, type LoginResult } from '@/app/actions/auth'
-import { IconArrowRight, IconEye, IconEyeOff, IconLoader2 } from '@tabler/icons-react'
+import { useReducedMotion } from 'framer-motion'
+import { login } from '@/app/actions/auth'
+import Glyphs, { scatter, type Position } from './Glyphs'
+import styles from './login.module.css'
 
-type FormStatus = 'idle' | 'pending' | 'error'
+type Phase = 'email' | 'password' | 'gather' | 'orbit' | 'collapse' | 'open'
+const isGmail = (value: string) => /^[^\s@]+@gmail\.com$/i.test(value)
 
 export default function LoginForm() {
   const router = useRouter()
-  const passwordRef = useRef<HTMLInputElement>(null)
-  const [status, setStatus] = useState<FormStatus>('idle')
-  const [errorMsg, setErrorMsg] = useState('')
+  const reduced = useReducedMotion()
+  const scene = useRef<HTMLFormElement>(null)
+  const address = useRef<HTMLInputElement>(null)
+  const secret = useRef<HTMLInputElement>(null)
+  const [phase, setPhase] = useState<Phase>('email')
   const [email, setEmail] = useState('')
-  const [visible, setVisible] = useState(false)
-  const [password, setPassword] = useState('')
+  const [letters, setLetters] = useState<Position[]>([])
+  const [stars, setStars] = useState<Position[]>([])
+  const [error, setError] = useState('')
+  const editing = phase === 'email'
+  const busy = !editing && phase !== 'password'
+  const ready = isGmail(email)
+  const finished = phase === 'collapse' || phase === 'open'
 
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    if (status === 'pending') return
-    setVisible(false)
-    setStatus('pending')
-    setErrorMsg('')
-
-    let result: LoginResult
-    try {
-      result = await login(email, password)
-    } catch {
-      // The Server Action never ran: network down or server unavailable
-      setStatus('error')
-      setErrorMsg('No se pudo conectar. Inténtalo de nuevo.')
-      return
+  // Keep the centre above the on-screen keyboard, including on mobile Safari.
+  useEffect(() => {
+    const viewport = window.visualViewport
+    const form = scene.current
+    if (!viewport || !form) return
+    const resize = () => {
+      form.style.height = viewport.height + 'px'
+      form.style.top = viewport.offsetTop + 'px'
     }
-
-    if (!result.success) {
-      setStatus('error')
-      setErrorMsg(result.error)
-      // Clear password, keep email
-      setPassword('')
-      passwordRef.current?.focus()
-      return
+    resize()
+    viewport.addEventListener('resize', resize)
+    viewport.addEventListener('scroll', resize)
+    return () => {
+      viewport.removeEventListener('resize', resize)
+      viewport.removeEventListener('scroll', resize)
     }
+  }, [])
 
-    router.push('/admin')
-    // Refresh so Server Components re-render with the new session cookies
-    router.refresh()
+  function editEmail() {
+    if (busy) return
+    if (secret.current) secret.current.value = ''
+    setStars([])
+    setError('')
+    setPhase('email')
+    address.current?.focus()
   }
 
-  const isPending = status === 'pending'
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy || !secret.current || !address.current) return
+    if (editing) {
+      if (!ready || !address.current.validity.valid) {
+        setError('Escribe tu dirección de Gmail completa.')
+        address.current.focus()
+        return
+      }
+      setError('')
+      setPhase('password')
+      secret.current.focus()
+      return
+    }
+    if (!secret.current.value) {
+      setError('Escribe tu contraseña.')
+      secret.current.focus()
+      return
+    }
 
-  const field = 'h-12 w-full rounded-lg border border-white/15 bg-white/[0.035] px-3.5 text-base text-white placeholder:text-zinc-500 transition-colors hover:border-white/30 focus:border-cyan-300/80 focus:outline-none read-only:opacity-70 [color-scheme:dark]'
+    // Start verification immediately. Only the animation waits for the other track.
+    const field = secret.current
+    const result = login(email, field.value).catch(() => ({
+      success: false as const, error: 'No se pudo conectar. Inténtalo de nuevo.',
+    }))
+    setError('')
+    setPhase('gather')
+    field.blur()
+    const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+    if (!reduced) await wait(340)
+    if (!scene.current) return
+    setPhase('orbit')
+    const [response] = await Promise.all([result, reduced ? Promise.resolve() : wait(480)])
+    if (!scene.current) return
+    field.value = ''
+    if (!response.success) {
+      setStars([])
+      setPhase('password')
+      setError(response.error)
+      field.focus()
+      return
+    }
+    router.prefetch('/admin')
+    setPhase('collapse')
+    if (!reduced) await wait(300)
+    if (!scene.current) return
+    setPhase('open')
+    if (!reduced && !document.startViewTransition) await wait(430)
+    if (scene.current) router.replace('/admin', { transitionTypes: ['login-success'] })
+  }
 
   return (
-    <form onSubmit={handleSubmit} aria-busy={isPending} className="w-full max-w-[23rem]">
-      <h1 className="mb-10 text-4xl font-semibold tracking-[-0.05em] text-white sm:text-[2.5rem]">
-        Acceso al panel
-      </h1>
-      <label htmlFor="email" className="mb-2 block text-sm font-medium text-zinc-300">
-        Correo electrónico
-      </label>
+    <form
+      ref={scene}
+      className={styles.scene}
+      data-phase={phase}
+      onSubmit={submit}
+      method="post"
+      noValidate
+      aria-busy={busy}
+      aria-label="Acceso al panel"
+      onClick={(event) => {
+        if (!busy && event.target === event.currentTarget) (editing ? address : secret).current?.focus()
+      }}
+    >
+      <p id="instructions" className="sr-only">
+        Escribe tu Gmail y pulsa Intro. Después escribe la contraseña y pulsa Intro para entrar.
+        Pulsa Escape para cambiar el correo.
+      </p>
       <input
-        id="email"
-        name="email"
+        ref={address}
+        className={styles.input}
         type="email"
+        aria-label="Correo electrónico"
+        aria-describedby="instructions"
+        autoFocus
         autoComplete="username"
         autoCapitalize="none"
         spellCheck={false}
-        required
-        readOnly={isPending}
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
-        placeholder="nombre@ejemplo.com"
-        className={field}
+        enterKeyHint="next"
+        maxLength={254}
+        readOnly={!editing}
+        tabIndex={editing ? 0 : -1}
+        onChange={(e) => {
+          const value = e.target.value
+          setEmail(value)
+          setLetters(scatter(letters, value.length))
+          setError('')
+        }}
+      />
+      <input
+        ref={secret}
+        className={styles.input}
+        type="password"
+        aria-label="Contraseña"
+        autoComplete="current-password"
+        enterKeyHint="go"
+        tabIndex={phase === 'password' ? 0 : -1}
+        readOnly={busy}
+        onChange={(e) => {
+          setStars(scatter(stars, e.target.value.length))
+          setError('')
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' || (event.key === 'Backspace' && !event.currentTarget.value)) {
+            event.preventDefault()
+            editEmail()
+          }
+        }}
       />
 
-      <label htmlFor="password" className="mt-6 mb-2 block text-sm font-medium text-zinc-300">
-        Contraseña
-      </label>
-      <div className="relative">
-        <input
-          id="password"
-          name="password"
-          type={visible ? 'text' : 'password'}
-          ref={passwordRef}
-          autoComplete="current-password"
-          required
-          readOnly={isPending}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className={field + ' pr-12'}
-        />
-        <button
-          type="button"
-          disabled={isPending}
-          aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-          onClick={() => setVisible(!visible)}
-          className="absolute inset-y-0 right-0 grid w-12 cursor-pointer place-items-center rounded-lg text-zinc-400 hover:text-white focus-visible:outline-cyan-300"
-        >
-          {visible ? <IconEyeOff size={19} /> : <IconEye size={19} />}
-        </button>
-      </div>
-
-      {status === 'error' && (
-        <p role="alert" className="mt-4 text-sm text-red-300">{errorMsg}</p>
+      <Glyphs positions={letters} text={email} mode={!editing ? 'above' : ready ? 'line' : 'loose'} />
+      {!editing && <div className={styles.flash} aria-hidden />}
+      {!editing && (
+        <Glyphs positions={stars} mode={phase === 'password' ? 'loose' : phase === 'gather' ? 'line' : 'ring'} />
       )}
-
-      <button
-        type="submit"
-        disabled={isPending}
-        className="mt-8 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-zinc-100 text-sm font-semibold text-zinc-950 transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-300 disabled:cursor-wait disabled:bg-zinc-300"
-      >
-        {isPending ? (
-          <><IconLoader2 size={18} aria-hidden className="motion-safe:animate-spin" /> Entrando…</>
-        ) : (
-          <>Entrar <IconArrowRight size={18} aria-hidden /></>
+      {finished && <div className={styles.portal} aria-hidden />}
+      {phase === 'password' && (
+        <button type="button" className={styles.edit} onClick={editEmail} aria-label="Cambiar correo" />
+      )}
+      <div className={styles.controls}>
+        {error && <p role="alert" className="text-sm text-rose-200">{error}</p>}
+        {!busy && (
+          <>
+            <button
+              type="submit"
+              aria-label={editing ? 'Continuar' : 'Entrar'}
+              className={(editing && !ready) || (!editing && !stars.length) || error ? 'sr-only' : styles.confirm}
+            >
+              {editing ? 'Intro' : 'Entrar'} ↵
+            </button>
+            {!editing && !stars.length && !error && (
+              <button
+                type="button"
+                className={styles.confirm}
+                onClick={() => secret.current?.focus()}
+              >
+                Contraseña
+              </button>
+            )}
+          </>
         )}
-      </button>
+      </div>
+      <span className="sr-only" role="status">{busy ? 'Entrando…' : ''}</span>
     </form>
   )
 }

@@ -1,6 +1,5 @@
 import type { Metadata } from 'next'
 import { Geist, Geist_Mono } from 'next/font/google'
-import { ViewTransition } from 'react'
 import { Toaster } from 'sonner'
 import './globals.css'
 import { about } from '@/data/about'
@@ -44,7 +43,7 @@ export default function RootLayout({
   return (
     <html lang="es" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`} data-scroll-behavior="smooth">
       <body className="min-h-full flex flex-col bg-[var(--background)] text-[var(--foreground)]" suppressHydrationWarning>
-        <ViewTransition>{children}</ViewTransition>
+        {children}
         <ScrollToTop />
         <Toaster position="top-right" richColors closeButton />
       </body>

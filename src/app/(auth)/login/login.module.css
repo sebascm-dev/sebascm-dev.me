@@ -1,0 +1,171 @@
+.scene {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  overflow: hidden;
+  isolation: isolate;
+  container-type: size;
+  cursor: text;
+  color: #ededed;
+  font-family: var(--font-geist-mono), monospace;
+}
+
+.input {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2px;
+  height: 1em;
+  opacity: 0;
+  pointer-events: none;
+  font-size: 16px;
+}
+
+.glyphs {
+  --size: clamp(21px, 3.4cqmin, 40px);
+  --radius: min(8cqmin, 58px);
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  pointer-events: none;
+}
+
+.glyphs span {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 1em;
+  height: 1em;
+  top: -0.5em;
+  left: -0.5em;
+  font-size: var(--size);
+  line-height: 1;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9);
+  transform: translate(var(--x), var(--y)) rotate(var(--angle)) scale(var(--scale));
+  transition: transform 520ms cubic-bezier(.24, 1.35, .36, 1), font-size 340ms, color 240ms;
+  animation: appear 140ms ease-out;
+}
+
+.glyphs[data-kind="stars"] span {
+  color: #22d3ee;
+  text-shadow: 0 0 14px rgba(34, 211, 238, 0.45);
+  padding-top: .28em;
+}
+
+/* Al agruparse en el centro, cada letra llega con una variación mínima de ritmo para un rebote natural */
+.glyphs[data-mode="line"] span {
+  transition-duration: calc(460ms + var(--jitter, 0) * 140ms), 340ms, 240ms;
+  transition-delay: calc(var(--jitter, 0) * 45ms), 0ms, 0ms;
+}
+
+.glyphs:is([data-mode="line"], [data-mode="above"]) span {
+  font-size: min(var(--size), calc(141cqw / var(--count)));
+  transform: translateX(calc(var(--offset) * .62em));
+}
+
+/* Breve pausa tras el destello verde para que el Gmail suba justo después de confirmarse */
+.glyphs[data-mode="above"] span {
+  font-size: min(20px, 4.4cqw, calc(141cqw / var(--count)));
+  transform: translate(calc(var(--offset) * .62em), clamp(-114px, -16cqh, -62px));
+  color: rgba(237, 237, 237, 0.55);
+  transition-delay: 140ms, 140ms, 140ms;
+}
+
+.glyphs[data-kind="stars"][data-mode="line"] span {
+  transition-duration: calc(290ms + var(--jitter, 0) * 80ms), 260ms, 200ms;
+  transition-delay: calc(var(--jitter, 0) * 30ms), 0ms, 0ms;
+}
+
+.glyphs[data-mode="ring"] {
+  animation: orbit 1.45s linear infinite;
+}
+
+.glyphs[data-mode="ring"] span {
+  transform: translate(calc(var(--rx) * var(--radius)), calc(var(--ry) * var(--radius)));
+  font-size: min(24px, calc(440px / var(--count)), calc(44cqmin / var(--count)));
+  transition: transform 300ms cubic-bezier(.25, .8, .32, 1), font-size 260ms;
+}
+
+.scene:is([data-phase="collapse"], [data-phase="open"]) .glyphs[data-mode="ring"] span {
+  transform: translate(0, 0) scale(.15);
+}
+.scene:is([data-phase="collapse"], [data-phase="open"]) .glyphs[data-mode="above"] {
+  opacity: 0;
+  transition: opacity 220ms;
+}
+
+.edit {
+  position: absolute;
+  left: 50%;
+  top: calc(50% - clamp(62px, 16cqh, 114px));
+  transform: translate(-50%, -50%);
+  width: min(90%, 400px);
+  height: 44px;
+  cursor: pointer;
+}
+
+.controls {
+  position: absolute;
+  top: calc(50% + clamp(40px, 9cqh, 82px));
+  width: 100%;
+  text-align: center;
+  pointer-events: none;
+}
+
+.confirm {
+  padding: 12px;
+  font: 500 13px var(--font-geist-mono), monospace;
+  color: rgba(237, 237, 237, 0.65);
+  cursor: pointer;
+  pointer-events: auto;
+  animation: appear 240ms 260ms backwards;
+}
+
+.confirm:hover { color: #ffffff; }
+
+.flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(52, 211, 153, 0.30), rgba(16, 185, 129, 0.06) 62%, transparent 82%);
+  animation: flash 520ms ease-out both;
+}
+
+.portal {
+  position: absolute;
+  inset: 0;
+  background: #0a0a0a;
+  animation: open 440ms 270ms cubic-bezier(.65, 0, .23, 1) both;
+}
+
+@supports (view-transition-class: panel-open) {
+  .portal {
+    clip-path: circle(3px);
+    background: #cffafe;
+    animation: appear 160ms 180ms both;
+  }
+}
+
+@starting-style {
+  .glyphs[data-mode="line"][data-kind="email"] span {
+    transform: translate(var(--x), var(--y)) rotate(var(--angle)) scale(var(--scale));
+  }
+}
+
+@keyframes appear { from { opacity: 0; } }
+@keyframes flash { 0%, 100% { opacity: 0; } 22% { opacity: .85; } }
+@keyframes orbit { to { transform: rotate(360deg); } }
+@keyframes open {
+  from { clip-path: circle(3px); background: #cffafe; }
+  35% { background: #13343b; }
+  to { clip-path: circle(75vmax); background: #0a0a0a; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene *, .glyphs span { transition: none !important; animation: none !important; }
+  .flash { display: none; }
+  .glyphs[data-mode="loose"] span {
+    font-size: min(var(--size), calc(141cqw / var(--count)));
+    transform: translateX(calc(var(--offset) * .62em));
+  }
+}

@@ -1,4 +1,5 @@
 // Admin shell layout — Server Component with defense-in-depth auth check
+import { ViewTransition } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { requireAdmin } from '@/lib/auth'
@@ -34,59 +35,63 @@ export default async function AdminLayout({
   const avatarSrc = profileData?.avatarUrl ?? about.photo
 
   return (
-    <div className={`min-h-screen bg-[#0a0a0a] text-white flex ${firaCode.variable} ${firaSans.variable} font-[var(--font-fira-sans)]`}>
+    <ViewTransition enter={{ 'login-success': 'panel-open', default: 'none' }} default="none">
+      <div className={`min-h-screen bg-[#0a0a0a] text-white flex ${firaCode.variable} ${firaSans.variable} font-[var(--font-fira-sans)]`}>
 
-      {/* Sidebar */}
-      <aside className="w-56 shrink-0 flex flex-col border-r border-[#1a1a1a] bg-[#0d0d0d] sticky top-0 h-screen">
+        {/* Sidebar */}
+        <aside className="w-56 shrink-0 flex flex-col border-r border-[#1a1a1a] bg-[#0d0d0d] sticky top-0 h-screen">
 
-        {/* User profile — click to go to profile settings */}
-        <Link
-          href="/admin/profile"
-          className="px-4 py-4 border-b border-[#1a1a1a] flex items-center gap-3 hover:bg-[#1a1a1a] transition-colors"
-        >
-          <Image
-            src={avatarSrc}
-            alt={about.name}
-            width={36}
-            height={36}
-            className="rounded-full object-cover w-9 h-9"
-          />
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-white truncate">Sebastián</p>
-            <p className="text-xs text-gray-500 truncate">{about.email}</p>
-          </div>
-        </Link>
-
-        <AdminNav />
-
-        {/* Ajustes + Logout — pinned to bottom */}
-        <div className="px-3 py-4 border-t border-[#1a1a1a] space-y-1">
+          {/* User profile — click to go to profile settings */}
           <Link
-            href="/admin/settings"
-            className="flex items-center gap-2.5 w-full px-3 py-2 rounded-lg text-sm text-gray-400 hover:text-white hover:bg-[#1a1a1a] transition-colors"
+            href="/admin/profile"
+            prefetch
+            className="px-4 py-4 border-b border-[#1a1a1a] flex items-center gap-3 hover:bg-[#1a1a1a] transition-colors"
           >
-            <IconSettings size={16} />
-            Ajustes
+            <Image
+              src={avatarSrc}
+              alt={about.name}
+              width={36}
+              height={36}
+              className="rounded-full object-cover w-9 h-9"
+            />
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-white truncate">Sebastián</p>
+              <p className="text-xs text-gray-500 truncate">{about.email}</p>
+            </div>
           </Link>
-          <form action={logout}>
-            <button
-              type="submit"
-              className="flex items-center gap-2.5 w-full px-3 py-2 rounded-lg text-sm text-gray-400 hover:text-white hover:bg-[#1a1a1a] transition-colors cursor-pointer"
-            >
-              <IconLogout size={16} />
-              Cerrar sesión
-            </button>
-          </form>
-        </div>
-      </aside>
 
-      {/* Main content */}
-      <main className="flex-1 p-8 overflow-auto">
-        <div className="w-full">
-          <Breadcrumb />
-          {children}
-        </div>
-      </main>
-    </div>
+          <AdminNav />
+
+          {/* Ajustes + Logout — pinned to bottom */}
+          <div className="px-3 py-4 border-t border-[#1a1a1a] space-y-1">
+            <Link
+              href="/admin/settings"
+              prefetch
+              className="flex items-center gap-2.5 w-full px-3 py-2 rounded-lg text-sm text-gray-400 hover:text-white hover:bg-[#1a1a1a] transition-colors"
+            >
+              <IconSettings size={16} />
+              Ajustes
+            </Link>
+            <form action={logout}>
+              <button
+                type="submit"
+                className="flex items-center gap-2.5 w-full px-3 py-2 rounded-lg text-sm text-gray-400 hover:text-white hover:bg-[#1a1a1a] transition-colors cursor-pointer"
+              >
+                <IconLogout size={16} />
+                Cerrar sesión
+              </button>
+            </form>
+          </div>
+        </aside>
+
+        {/* Main content */}
+        <main className="flex-1 p-8 overflow-auto">
+          <div className="w-full">
+            <Breadcrumb />
+            {children}
+          </div>
+        </main>
+      </div>
+    </ViewTransition>
   )
 }

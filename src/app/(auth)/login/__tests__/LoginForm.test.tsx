@@ -1,120 +1,100 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi, describe, it, expect, beforeEach } from 'vitest'
-
-// Vitest hoists vi.mock calls — use vi.hoisted() for variables used in factories
-const mockLogin = vi.hoisted(() => vi.fn())
-const mockRouterPush = vi.hoisted(() => vi.fn())
-const mockRouterRefresh = vi.hoisted(() => vi.fn())
-
-vi.mock('@/app/actions/auth', () => ({
-  login: mockLogin,
-}))
-
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: mockRouterPush, refresh: mockRouterRefresh }),
-}))
-
 import LoginForm from '../LoginForm'
 
-/** Fills both fields and submits the form */
-async function submit(email: string, password: string) {
+const mocks = vi.hoisted(() => ({
+  login: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), reduced: vi.fn(),
+}))
+vi.mock('@/app/actions/auth', () => ({ login: mocks.login }))
+vi.mock('next/navigation', () => ({ useRouter: () => mocks }))
+vi.mock('framer-motion', () => ({ useReducedMotion: mocks.reduced }))
+
+const email = () => screen.getByLabelText('Correo electrónico')
+const password = () => screen.getByLabelText('Contraseña')
+
+async function start() {
   const user = userEvent.setup()
-  await user.type(screen.getByLabelText('Correo electrónico'), email)
-  await user.type(screen.getByLabelText('Contraseña'), password)
-  await user.click(screen.getByRole('button', { name: /entra/i }))
+  render(<LoginForm />)
+  await user.keyboard('prueba@gmail.com{Enter}')
+  return user
 }
 
 describe('LoginForm', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.reduced.mockReturnValue(true)
   })
 
-  it('renders email field, password field, and submit button', () => {
-    render(<LoginForm />)
-
-    expect(screen.getByLabelText('Correo electrónico')).toBeInTheDocument()
-    expect(screen.getByLabelText('Contraseña')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /entrar/i })).toBeInTheDocument()
-  })
-
-  it('can reveal and conceal the password without submitting', async () => {
+  it('starts blank and only gathers the letters when a full Gmail address is present', async () => {
     const user = userEvent.setup()
-    render(<LoginForm />)
-    const password = screen.getByLabelText('Contraseña')
-    await user.type(password, 'demo')
-    await user.click(screen.getByRole('button', { name: 'Mostrar contraseña' }))
-    expect(password).toHaveAttribute('type', 'text')
-    await user.click(screen.getByRole('button', { name: 'Ocultar contraseña' }))
-    expect(password).toHaveAttribute('type', 'password')
-    expect(password).toHaveValue('demo')
-    expect(mockLogin).not.toHaveBeenCalled()
+    const { container } = render(<LoginForm />)
+    expect(email()).toHaveFocus()
+    expect(container.querySelector('[data-kind]')).toBeNull()
+    await user.keyboard('prueba@gmail.co')
+    expect(container.querySelector('[data-mode="loose"]')).toBeInTheDocument()
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    await user.keyboard('m')
+    expect(container.querySelector('[data-mode="line"]')).toHaveTextContent('prueba@gmail.com')
+    await user.keyboard('{Enter}')
+    expect(password()).toHaveFocus()
+    expect(mocks.login).not.toHaveBeenCalled()
   })
 
-  it('disables button and shows "Entrando…" while pending', async () => {
-    // login never resolves — stays pending
-    mockLogin.mockReturnValue(new Promise(() => {}))
-
-    render(<LoginForm />)
-    await submit('admin@test.com', 'password123')
-
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: /entra/i })).toBeDisabled()
-      expect(screen.getByRole('button', { name: /entra/i })).toHaveTextContent(/entrando/i)
-    })
+  it('masks and deletes stars, and clears the password on Escape', async () => {
+    const user = await start()
+    await user.keyboard('abcde{Backspace}')
+    expect(document.querySelector('[data-kind="stars"]')).toHaveTextContent('****')
+    expect(document.body.textContent).not.toContain('abcd')
+    await user.keyboard('{Escape}')
+    expect(email()).toHaveFocus()
+    expect(password()).toHaveValue('')
+    expect(document.querySelector('[data-kind="stars"]')).toBeNull()
   })
 
-  it('sends the typed credentials to the login action', async () => {
-    mockLogin.mockResolvedValue({ success: true })
-
-    render(<LoginForm />)
-    await submit('admin@test.com', 'password123')
-
-    await waitFor(() => {
-      expect(mockLogin).toHaveBeenCalledWith('admin@test.com', 'password123')
-    })
+  it('checks once on second Enter and only opens the panel on success', async () => {
+    mocks.login.mockResolvedValue({ success: true })
+    const user = await start()
+    await user.keyboard('test1234{Enter}')
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/admin', { transitionTypes: ['login-success'] }))
+    expect(mocks.login).toHaveBeenCalledExactlyOnceWith('prueba@gmail.com', 'test1234')
+    expect(password()).toHaveValue('')
   })
 
-  it('shows the error from the action and clears the password on failure', async () => {
-    mockLogin.mockResolvedValue({ success: false, error: 'Credenciales incorrectas' })
-
-    render(<LoginForm />)
-    const emailInput = screen.getByLabelText('Correo electrónico')
-    const passwordInput = screen.getByLabelText('Contraseña')
-    await submit('admin@test.com', 'wrongpassword')
-
-    await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent(/credenciales incorrectas/i)
-    })
-
-    // Password cleared, email kept
-    expect(passwordInput).toHaveValue('')
-    expect(emailInput).toHaveValue('admin@test.com')
-    expect(mockRouterPush).not.toHaveBeenCalled()
+  it('collects stars into an orbit while waiting, then collapses and expands', async () => {
+    mocks.reduced.mockReturnValue(false)
+    let finish!: () => void
+    mocks.login.mockReturnValue(new Promise(resolve => { finish = () => resolve({ success: true }) }))
+    const user = await start()
+    await user.keyboard('example{Enter}')
+    const form = screen.getByRole('form')
+    expect(form).toHaveAttribute('data-phase', 'gather')
+    await waitFor(() => expect(form).toHaveAttribute('data-phase', 'orbit'))
+    expect(mocks.replace).not.toHaveBeenCalled()
+    finish()
+    await waitFor(() => expect(form).toHaveAttribute('data-phase', 'collapse'))
+    await waitFor(() => expect(form).toHaveAttribute('data-phase', 'open'))
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/admin', { transitionTypes: ['login-success'] }))
   })
 
-  it('shows a connection error when the login action cannot be reached', async () => {
-    mockLogin.mockRejectedValue(new Error('Failed to fetch'))
-
-    render(<LoginForm />)
-    await submit('admin@test.com', 'password123')
-
-    await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent(/no se pudo conectar/i)
-    })
-    expect(screen.getByRole('button', { name: /entra/i })).not.toBeDisabled()
+  it('allows a retry after invalid credentials, preserving the address only', async () => {
+    mocks.login.mockResolvedValue({ success: false, error: 'Credenciales incorrectas' })
+    const user = await start()
+    await user.keyboard('wrong{Enter}')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Credenciales incorrectas')
+    expect(password()).toHaveValue('')
+    expect(email()).toHaveValue('prueba@gmail.com')
+    expect(password()).toHaveFocus()
+    expect(mocks.replace).not.toHaveBeenCalled()
+    expect(mocks.prefetch).not.toHaveBeenCalled()
   })
 
-  it('redirects to /admin on successful login', async () => {
-    mockLogin.mockResolvedValue({ success: true })
-
-    render(<LoginForm />)
-    await submit('admin@test.com', 'correctpassword')
-
-    await waitFor(() => {
-      expect(mockRouterPush).toHaveBeenCalledWith('/admin')
-    })
-    // Refresh so Server Components re-render with the new session cookies
-    expect(mockRouterRefresh).toHaveBeenCalled()
+  it('handles rejected requests without opening the panel', async () => {
+    mocks.login.mockRejectedValue(new Error('offline'))
+    const user = await start()
+    await user.keyboard('demo{Enter}')
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo conectar')
+    expect(mocks.replace).not.toHaveBeenCalled()
   })
 })
