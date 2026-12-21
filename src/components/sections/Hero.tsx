@@ -3,13 +3,16 @@
 import { motion, Variants } from 'framer-motion'
 import { about } from '@/data/about'
 import ActivityGraph from '@/components/ui/ActivityGraph'
+import HeroBackground from '@/components/ui/HeroBackground'
 import HeroProjectStack from '@/components/ui/HeroProjectStack'
 import { IconMapPin, IconBrandGithub, IconMail } from '@tabler/icons-react'
 import type { profile as profileTable, projects as projectsTable } from '@/lib/schema'
 import type { InferSelectModel } from 'drizzle-orm'
 
-type Profile = InferSelectModel<typeof profileTable>
-type Project = InferSelectModel<typeof projectsTable>
+type Profile = Pick<InferSelectModel<typeof profileTable>,
+  'firstName' | 'lastName1' | 'lastName2' | 'location' | 'province' | 'degree' |
+  'jobTitle' | 'bio' | 'available' | 'email' | 'github'>
+type Project = Pick<InferSelectModel<typeof projectsTable>, 'id' | 'slug' | 'title' | 'coverUrl'>
 
 interface HeroProps {
   profile?: Profile | null
@@ -22,13 +25,13 @@ const container: Variants = {
   hidden: { opacity: 0 },
   show: {
     opacity: 1,
-    transition: { staggerChildren: 0.12 },
+    transition: { staggerChildren: 0.045 },
   },
 }
 
 const item: Variants = {
   hidden: { opacity: 0, y: 20 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.5, ease: [0, 0, 0.58, 1] } },
+  show: { opacity: 1, y: 0, transition: { duration: 0.25, ease: [0, 0, 0.58, 1] } },
 }
 
 export default function Hero({ profile, projects = [], showActivity, activityTooltipEnabled = true }: HeroProps) {
@@ -54,24 +57,8 @@ export default function Hero({ profile, projects = [], showActivity, activityToo
       id="hero"
       className="min-h-screen flex flex-col pointer-events-none relative overflow-hidden"
     >
-      {/* Grid de fondo con "respiración" — pulso lento y sutil de opacidad */}
-      <motion.div
-        aria-hidden
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          backgroundImage:
-            'linear-gradient(to right, rgba(255,255,255,0.035) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.035) 1px, transparent 1px)',
-          backgroundSize: '56px 56px',
-          maskImage: 'radial-gradient(ellipse 100% 100% at 50% 45%, black 55%, transparent 100%)',
-          WebkitMaskImage: 'radial-gradient(ellipse 100% 100% at 50% 45%, black 55%, transparent 100%)',
-        }}
-        animate={{ opacity: [0.3, 0.65, 0.3] }}
-        transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
-      />
-
-      {/* Fades permanentes — siempre visibles desde el inicio */}
-      <div className="absolute inset-x-0 top-0 h-24 pointer-events-none z-10" style={{ background: 'linear-gradient(to bottom, #0a0a0a, rgba(10,10,10,0))' }} />
-      <div className="absolute inset-x-0 bottom-0 h-[40%] pointer-events-none z-10" style={{ background: 'linear-gradient(to top, #0a0a0a, rgba(10,10,10,0))' }} />
+      {/* Fondo compartido: cuadrícula con pulso lento y fundidos superior/inferior */}
+      <HeroBackground />
 
       {showActivity && <ActivityGraph tooltipEnabled={activityTooltipEnabled} />}
 
@@ -155,7 +142,7 @@ export default function Hero({ profile, projects = [], showActivity, activityToo
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        transition={{ delay: 1, duration: 0.6 }}
+        transition={{ delay: 0.16, duration: 0.24 }}
         className="absolute bottom-4 left-6 z-20 flex items-center gap-4"
       >
         {available ? (

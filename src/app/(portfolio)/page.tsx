@@ -1,21 +1,24 @@
-import { connection } from 'next/server'
 import Hero from '@/components/sections/Hero'
 import { getProfile } from '@/app/actions/profile'
 import { getRecentPublishedProjects } from '@/app/actions/projects'
 import { getSettings } from '@/lib/settings'
 
+// The profile, project and settings actions invalidate this route on save.
+export const revalidate = 300
+
 export default async function Home() {
-  // Render at request time instead of prerendering at build time. The database
-  // lives on the internal Docker network of the VPS, which the build step is
-  // not guaranteed to reach; without this, a deploy fails whenever it can't.
-  await connection()
   const [profile, projects, settings] = await Promise.all([getProfile(), getRecentPublishedProjects(3), getSettings()])
   const activityTooltipEnabled = settings?.activityTooltipEnabled ?? true
 
   return (
     <Hero
-      profile={profile}
-      projects={projects}
+      profile={profile && {
+        firstName: profile.firstName, lastName1: profile.lastName1, lastName2: profile.lastName2,
+        location: profile.location, province: profile.province, degree: profile.degree,
+        jobTitle: profile.jobTitle, bio: profile.bio, available: profile.available,
+        email: profile.email, github: profile.github,
+      }}
+      projects={projects.map(({ id, slug, title, coverUrl }) => ({ id, slug, title, coverUrl }))}
       activityTooltipEnabled={activityTooltipEnabled}
       showActivity={!!settings?.activityRepoIds.length}
     />

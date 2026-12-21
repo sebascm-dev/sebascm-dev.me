@@ -308,3 +308,42 @@ html.custom-cursor :is(
   ) {
   cursor: text !important;
 }
+
+/* Cuadrícula de fondo del Hero y /login con pulso lento de opacidad */
+@keyframes hero-grid-breathe {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 0.65; }
+}
+
+.hero-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 100% 100% at 50% 45%, black 55%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 100% 100% at 50% 45%, black 55%, transparent 100%);
+  animation: hero-grid-breathe 6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-grid-bg {
+    animation: none;
+    opacity: 0.45;
+  }
+}
+
+/* Only the successful sign-in opens radially. Tab navigation stays immediate. */
+::view-transition {
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-new(.panel-open) {
+    animation: panel-open 420ms cubic-bezier(.55, 0, .24, 1) both;
+  }
+}
+
+@keyframes panel-open {
+  from { clip-path: circle(3px at center); }
+  to { clip-path: circle(75vmax at center); }
+}

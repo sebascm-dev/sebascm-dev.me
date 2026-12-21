@@ -475,7 +475,7 @@ export default function ActivityGraph({ tooltipEnabled = true }: { tooltipEnable
 
     measure();
     // El texto del hero entra con una animación que lo desplaza unos px: se vuelve a medir al acabar
-    const timer = setTimeout(measure, 1000);
+    const timer = setTimeout(measure, 500);
     const observer = new ResizeObserver(measure);
     observer.observe(wrapper);
     return () => {
@@ -497,7 +497,7 @@ export default function ActivityGraph({ tooltipEnabled = true }: { tooltipEnable
       className="absolute inset-0 w-full h-full pointer-events-none z-0 select-none"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      transition={{ duration: 1.2, ease: 'easeIn' }}
+      transition={{ duration: 0.2, ease: 'easeOut' }}
     >
       {/* El chart empieza bajo los botones del hero, así el pico nunca invade el texto */}
       <div
@@ -645,7 +645,7 @@ export default function ActivityGraph({ tooltipEnabled = true }: { tooltipEnable
         style={{ top: chartTop ?? '10%', background: '#0a0a0a', transformOrigin: 'right' }}
         initial={{ scaleX: 1 }}
         animate={{ scaleX: 0 }}
-        transition={{ duration: 6, ease: [0.4, 0, 0.2, 1] }}
+        transition={{ duration: 0.65, ease: [0.4, 0, 0.2, 1] }}
       />
 
     </motion.div>

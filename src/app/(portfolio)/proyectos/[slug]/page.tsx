@@ -9,6 +9,9 @@ import { getPublishedProjectBySlug } from '@/app/actions/projects'
 import { findTechIcon } from '@/lib/tech-icons'
 import { MARKDOWN_COMPONENTS } from '@/lib/markdown-components'
 
+// Las acciones de proyectos invalidan /proyectos/[slug] al guardar o borrar imágenes.
+export const revalidate = 300
+
 function formatPeriod(start: string | null, end: string | null): string | null {
   if (!start) return null
   return end ? `${start} — ${end}` : `${start} — actualidad`

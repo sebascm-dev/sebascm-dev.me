@@ -8,7 +8,7 @@ import { IconFolderCode } from '@tabler/icons-react'
 import type { projects } from '@/lib/schema'
 import type { InferSelectModel } from 'drizzle-orm'
 
-type Project = InferSelectModel<typeof projects>
+type Project = Pick<InferSelectModel<typeof projects>, 'id' | 'slug' | 'title' | 'coverUrl'>
 
 const CARD_LAYOUT = [
   { top: '0rem', left: '1.25rem', rotate: -6, pushX: -20, pushY: -12 },
