@@ -1,10 +1,5 @@
-// Portfolio home — all sections
 import { connection } from 'next/server'
 import Hero from '@/components/sections/Hero'
-import About from '@/components/sections/About'
-import Projects from '@/components/sections/Projects'
-import Skills from '@/components/sections/Skills'
-import Contact from '@/components/sections/Contact'
 import { getProfile } from '@/app/actions/profile'
 import { getRecentPublishedProjects } from '@/app/actions/projects'
 import { getSettings } from '@/lib/settings'
@@ -18,12 +13,11 @@ export default async function Home() {
   const activityTooltipEnabled = settings?.activityTooltipEnabled ?? true
 
   return (
-    <>
-      <Hero profile={profile} projects={projects} activityTooltipEnabled={activityTooltipEnabled} showActivity={!!settings?.activityRepoIds.length} />
-      <Projects projects={projects} />
-      <About profile={profile} />
-      <Skills />
-      <Contact profile={profile} />
-    </>
+    <Hero
+      profile={profile}
+      projects={projects}
+      activityTooltipEnabled={activityTooltipEnabled}
+      showActivity={!!settings?.activityRepoIds.length}
+    />
   )
 }

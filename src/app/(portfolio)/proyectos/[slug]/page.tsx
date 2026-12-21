@@ -23,10 +23,10 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
     <article className="pt-32 pb-24">
       <div className="max-w-3xl mx-auto px-6">
         <Link
-          href="/#proyectos"
+          href="/"
           className="inline-flex items-center gap-1.5 text-sm text-[var(--foreground)]/50 hover:text-[var(--accent)] transition-colors mb-8"
         >
-          <IconArrowLeft size={14} /> Proyectos
+          <IconArrowLeft size={14} /> Inicio
         </Link>
 
         {project.coverUrl && (

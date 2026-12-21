@@ -4,7 +4,7 @@ import { motion, Variants } from 'framer-motion'
 import { about } from '@/data/about'
 import ActivityGraph from '@/components/ui/ActivityGraph'
 import HeroProjectStack from '@/components/ui/HeroProjectStack'
-import { IconArrowDown, IconMapPin, IconFolderCode, IconMail } from '@tabler/icons-react'
+import { IconMapPin, IconBrandGithub, IconMail } from '@tabler/icons-react'
 import type { profile as profileTable, projects as projectsTable } from '@/lib/schema'
 import type { InferSelectModel } from 'drizzle-orm'
 
@@ -124,15 +124,17 @@ export default function Hero({ profile, projects = [], showActivity, activityToo
             {/* CTAs + localización (data-hero-actions: el gráfico de actividad empieza justo debajo) */}
             <motion.div data-hero-actions variants={item} className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
               <a
-                href="#proyectos"
+                href={profile?.github || about.github}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="relative overflow-hidden inline-flex items-center gap-2 justify-center px-6 py-2.5 rounded-lg border border-[var(--accent)]/40 bg-[var(--accent)]/15 backdrop-blur-xl text-[var(--accent)] font-semibold text-sm shadow-[0_8px_24px_rgba(34,211,238,0.15)] hover:bg-[var(--accent)]/25 transition-colors"
               >
                 <div className="pointer-events-none absolute inset-x-2 top-0 h-px bg-gradient-to-r from-transparent via-white/60 to-transparent" />
-                <IconFolderCode size={16} />
-                Ver Proyectos
+                <IconBrandGithub size={16} />
+                Ver GitHub
               </a>
               <a
-                href="#contacto"
+                href={`mailto:${profile?.email || about.email}`}
                 className="relative overflow-hidden inline-flex items-center gap-2 justify-center px-6 py-2.5 rounded-lg border border-white/15 bg-white/[0.06] backdrop-blur-xl text-[var(--foreground)]/70 font-semibold text-sm hover:bg-white/10 hover:text-[var(--foreground)] transition-colors"
               >
                 <div className="pointer-events-none absolute inset-x-2 top-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent" />
@@ -176,22 +178,6 @@ export default function Hero({ profile, projects = [], showActivity, activityToo
             {profile?.jobTitle ? `Trabajando en ${profile.jobTitle}` : 'No disponible'}
           </span>
         )}
-      </motion.div>
-
-      {/* Indicador de scroll */}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 1.2, duration: 0.6 }}
-        className="absolute bottom-8 left-1/2 -translate-x-1/2 hidden md:flex flex-col items-center gap-2 text-[var(--foreground)]/20 pointer-events-none z-10"
-      >
-        <span className="text-[10px] font-mono tracking-[0.2em] uppercase">Scroll</span>
-        <motion.div
-          animate={{ y: [0, 6, 0] }}
-          transition={{ repeat: Infinity, duration: 1.8, ease: 'easeInOut' }}
-        >
-          <IconArrowDown size={14} />
-        </motion.div>
       </motion.div>
     </section>
   )
