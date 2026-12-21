@@ -18,8 +18,8 @@ const SMOOTHING_RADIUS_DAYS = 24
 /** Days lit around each commit when a repo is highlighted, so a single day is still visible */
 const HIGHLIGHT_RADIUS_DAYS = 2
 
-/** Small headroom above the highest point: the chart area itself already starts below the hero text */
-const HEADROOM = 1.15
+/** Headroom above the highest point so peak crests never clip against the top of the chart */
+const HEADROOM = 1.25
 
 /**
  * Logarithmic compression for the drawn height. A square root still lets an extreme

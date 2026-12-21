@@ -241,11 +241,11 @@ describe('scaleActivity', () => {
 
 describe('yDomainMax', () => {
   it('leaves headroom above the highest level', () => {
-    expect(yDomainMax([1, 4, 2])).toBeCloseTo(4 * 1.15)
+    expect(yDomainMax([1, 4, 2])).toBeCloseTo(4 * 1.25)
   })
 
   it('uses a floor so a quiet year does not fill the hero', () => {
-    const floor = Math.log1p(10) * 1.15
+    const floor = Math.log1p(10) * 1.25
     expect(yDomainMax([0.2, 0.5])).toBeCloseTo(floor)
     expect(yDomainMax([])).toBeCloseTo(floor)
   })

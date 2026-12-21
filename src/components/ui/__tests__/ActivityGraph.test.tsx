@@ -1,6 +1,6 @@
 import { fireEvent, render, renderHook, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { chartTopFor, CommitDayDot, CustomTooltip, RepoMarker, tooltipPosition, useLingeringValue } from '../ActivityGraph'
+import { chartTopFor, CommitDayDot, CustomTooltip, RepoMarker, useLingeringValue } from '../ActivityGraph'
 import type { ScaledHeroPoint } from '@/lib/github/hero'
 
 const week = (overrides: Partial<ScaledHeroPoint> = {}): ScaledHeroPoint => ({
@@ -276,25 +276,6 @@ describe('CustomTooltip repo focus', () => {
     expect(screen.getByText('Público')).toBeInTheDocument()
     expect(screen.getByText(/sin commits en el último año/i)).toBeInTheDocument()
     expect(within(screen.getByTestId('focus-average')).getByText('0')).toBeInTheDocument()
-  })
-})
-
-describe('tooltipPosition', () => {
-  it('places the tooltip just left of the cursor, vertically centred on it', () => {
-    expect(tooltipPosition({ x: 1000, y: 250 }, 2000)).toEqual({ x: 1000 - 16 - 288, y: 250 })
-  })
-
-  it('flips to the right of the cursor when it would overflow the left edge', () => {
-    expect(tooltipPosition({ x: 100, y: 250 }, 2000)).toEqual({ x: 116, y: 250 })
-  })
-
-  it('never goes past the right edge', () => {
-    expect(tooltipPosition({ x: 150, y: 10 }, 400)).toEqual({ x: 400 - 288, y: 10 })
-  })
-
-  it('clamps vertically inside the chart container when height is provided', () => {
-    expect(tooltipPosition({ x: 1000, y: 10 }, 2000, 500)).toEqual({ x: 1000 - 16 - 288, y: 135 })
-    expect(tooltipPosition({ x: 1000, y: 495 }, 2000, 500)).toEqual({ x: 1000 - 16 - 288, y: 365 })
   })
 })
 

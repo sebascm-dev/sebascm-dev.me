@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ResponsiveContainer,
@@ -30,33 +30,6 @@ const HERO_ACTIONS_SELECTOR = '[data-hero-actions]';
 export function chartTopFor(actionsBottom: number | null, containerHeight: number): number | null {
   if (actionsBottom == null || containerHeight <= 0) return null;
   return actionsBottom + CHART_GAP_BELOW_ACTIONS;
-}
-
-/** Ancho del tooltip (w-72) y hueco entre el cursor y el tooltip, en px */
-const TOOLTIP_WIDTH = 288;
-const TOOLTIP_GAP = 16;
-
-interface Point2D {
-  x: number;
-  y: number;
-}
-
-/**
- * Posición del tooltip flotante: justo a la izquierda del cursor y con su centro vertical
- * a la altura del ratón (el propio tooltip se desplaza -50 % en vertical). Si no cabe por la
- * izquierda, pasa a la derecha. Si se indica `containerHeight`, se acota en vertical para que
- * la tarjeta flotante nunca se recorte arriba ni abajo.
- */
-export function tooltipPosition(cursor: Point2D, containerWidth: number, containerHeight?: number): Point2D {
-  const left = cursor.x - TOOLTIP_GAP - TOOLTIP_WIDTH;
-  const x = left < 0 ? cursor.x + TOOLTIP_GAP : left;
-  const clampedX = Math.min(x, Math.max(0, containerWidth - TOOLTIP_WIDTH));
-  let y = cursor.y;
-  if (containerHeight != null && containerHeight > 0) {
-    const verticalPad = Math.min(135, containerHeight / 2);
-    y = Math.max(verticalPad, Math.min(cursor.y, containerHeight - verticalPad));
-  }
-  return { x: clampedX, y };
 }
 
 /** Repos destacados al pasar el ratón por el punto donde se crearon */
@@ -397,18 +370,17 @@ export const CustomTooltip = ({ active, payload, series, focus }: CustomTooltipP
   const content = visible && point ? { point, focus } : shown;
   if (!content) return null;
 
-  // translateY(-50%): el centro vertical del tooltip queda a la altura del cursor
   return (
     <div
       data-testid="tooltip-card"
       data-state={visible ? 'visible' : 'hidden'}
       className="pointer-events-none select-none"
-      style={{ position: 'relative', zIndex: 50, transform: 'translateY(-50%)' }}
+      style={{ position: 'relative', zIndex: 50 }}
     >
-      {/* Tarjeta flotante limpia y sobria: profundidad real por sombra, sin glow neón */}
+      {/* Tarjeta flotante limpia y sobria anclada sobre el indicador de actividad en tiempo real */}
       <motion.div
-        initial={{ opacity: 0, y: 4 }}
-        animate={{ opacity: visible ? 1 : 0, y: visible ? 0 : 4 }}
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: visible ? 1 : 0, y: visible ? 0 : 8 }}
         transition={{ duration: TOOLTIP_FADE_S, ease: 'easeOut' }}
       >
         <div
@@ -433,9 +405,8 @@ export default function ActivityGraph({ tooltipEnabled = true }: { tooltipEnable
   const [chartTop, setChartTop] = useState<number | null>(null);
   const [hover, setHover] = useState<RepoHover | null>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const chartBoxRef = useRef<DOMRect | null>(null);
-  // Ancla flotante del tooltip movida directo en el DOM: 0 re-renders de Recharts al mover el ratón
-  const [tooltipAnchor, setTooltipAnchor] = useState<HTMLDivElement | null>(null);
+  // Portal fijo en la esquina inferior derecha, justo encima de "Actividad en tiempo real"
+  const [tooltipLayer, setTooltipLayer] = useState<HTMLDivElement | null>(null);
   const hasData = data.length > 0;
 
   // Datos del repo destacado: tramos a encender y ficha del tooltip.
@@ -469,22 +440,6 @@ export default function ActivityGraph({ tooltipEnabled = true }: { tooltipEnable
       current?.createdOn === next?.createdOn && current?.repos.join() === next?.repos.join() ? current : next
     );
 
-  const handleMouseEnter = (event: MouseEvent<HTMLDivElement>) => {
-    chartBoxRef.current = event.currentTarget.getBoundingClientRect();
-  };
-
-  const handleMouseMove = (event: MouseEvent<HTMLDivElement>) => {
-    if (!tooltipAnchor) return;
-    const box = chartBoxRef.current ?? event.currentTarget.getBoundingClientRect();
-    chartBoxRef.current = box;
-    const pos = tooltipPosition(
-      { x: event.clientX - box.left, y: event.clientY - box.top },
-      box.width,
-      box.height
-    );
-    tooltipAnchor.style.transform = `translate3d(${pos.x}px, ${pos.y}px, 0)`;
-  };
-
   useEffect(() => {
     async function fetchData() {
       try {
@@ -510,7 +465,6 @@ export default function ActivityGraph({ tooltipEnabled = true }: { tooltipEnable
     const measure = () => {
       const actions = wrapper.parentElement?.querySelector(HERO_ACTIONS_SELECTOR);
       const box = wrapper.getBoundingClientRect();
-      chartBoxRef.current = null;
       const actionsBottom = actions ? actions.getBoundingClientRect().bottom - box.top : null;
       setChartTop(chartTopFor(actionsBottom, box.height));
     };
@@ -545,13 +499,10 @@ export default function ActivityGraph({ tooltipEnabled = true }: { tooltipEnable
       <div
         className="absolute left-0 right-0 bottom-[5%] pointer-events-auto"
         style={{ top: chartTop ?? '10%', overflow: 'visible' }}
-        onMouseEnter={tooltipEnabled ? handleMouseEnter : undefined}
-        onMouseMove={tooltipEnabled ? handleMouseMove : undefined}
-        // La última posición se conserva al salir: el tooltip se desvanece suavemente en su sitio
         onMouseLeave={tooltipEnabled ? () => setHover(null) : undefined}
       >
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={focusView?.chartData ?? chartData} margin={{ top: 20, right: 0, left: 0, bottom: 30 }} accessibilityLayer={false}>
+          <AreaChart data={focusView?.chartData ?? chartData} margin={{ top: 28, right: 0, left: 0, bottom: 30 }} accessibilityLayer={false}>
             <defs>
               <linearGradient id="colorActivity" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#22d3ee" stopOpacity={0.14} />
@@ -573,8 +524,8 @@ export default function ActivityGraph({ tooltipEnabled = true }: { tooltipEnable
               <Tooltip
                 content={<CustomTooltip series={data} focus={focusActive ? focusView?.focus : null} />}
                 cursor={{ stroke: 'rgba(255, 255, 255, 0.22)', strokeWidth: 1, strokeDasharray: '3 4' }}
-                // En modo portal Recharts mete el tooltip en tooltipAnchor, que flota con translate3d
-                portal={tooltipAnchor}
+                // Portal anclado justo encima del rótulo "Actividad en tiempo real"
+                portal={tooltipLayer}
                 wrapperStyle={{
                   zIndex: 200,
                   position: 'static',
@@ -695,16 +646,11 @@ export default function ActivityGraph({ tooltipEnabled = true }: { tooltipEnable
 
     </motion.div>
 
-    {/* Capa del tooltip flotante: misma caja que el gráfico, con ancla animada por GPU sin re-renders */}
+    {/* Tarjeta flotante fija justo encima de "Actividad en tiempo real" */}
     <div
-      className="absolute left-0 right-0 bottom-[5%] pointer-events-none z-20"
-      style={{ top: chartTop ?? '10%' }}
-    >
-      <div
-        ref={setTooltipAnchor}
-        className="absolute left-0 top-0 will-change-transform transition-transform duration-150 ease-out"
-      />
-    </div>
+      ref={setTooltipLayer}
+      className="pointer-events-none absolute bottom-12 right-6 z-20"
+    />
 
     {/* Label de la gráfica — fuera del z-0 para no quedar tapado por los gradients */}
     <div className="absolute bottom-4 right-6 flex items-center gap-2 pointer-events-none z-20">
