@@ -19,6 +19,7 @@ const ACTIVITY_REPOS_QUERY = `
     user(login: $login) {
       repositories(first: 100, ownerAffiliations: OWNER) {
         nodes {
+          id
           name
           url
           isPrivate
@@ -95,6 +96,7 @@ const REPOS_OVERVIEW_QUERY = `
 `
 
 interface ActivityRepoNode {
+  id: string
   name: string
   url: string
   isPrivate: boolean
@@ -261,22 +263,23 @@ export async function fetchActivityData(windows: RangeWindows): Promise<Activity
   }
 }
 
-/**
- * Real commits and repo creations for the public hero graph.
- * Skips pull requests and releases: the hero only draws commits.
- */
+// The selector and the public graph use the same GitHub IDs, even after a rename.
+export async function getActivityRepositories() {
+  const { data } = await githubGraphql<{ user: { repositories: { nodes: ActivityRepoNode[] } } }>(
+    ACTIVITY_REPOS_QUERY,
+    { login: GITHUB_OWNER },
+    HERO_REVALIDATE_SECONDS
+  )
+  return data.user.repositories.nodes
+}
+
 export async function fetchHeroCommits(
-  window: DateWindow
+  window: DateWindow,
+  selectedIds: string[]
 ): Promise<{ commits: Commit[]; repoCreations: RepoCreation[] }> {
-  const [viewer, reposResult] = await Promise.all([
-    getViewer(),
-    githubGraphql<{ user: { repositories: { nodes: ActivityRepoNode[] } } }>(
-      ACTIVITY_REPOS_QUERY,
-      { login: GITHUB_OWNER },
-      HERO_REVALIDATE_SECONDS
-    ),
-  ])
-  const repos = reposResult.data.user.repositories.nodes
+  const [viewer, available] = await Promise.all([getViewer(), getActivityRepositories()])
+  const selected = new Set(selectedIds)
+  const repos = available.filter((repo) => selected.has(repo.id))
   // One extra day: Madrid is ahead of UTC (same reasoning as getRangeWindows)
   const since = `${addDays(window.start, -1)}T00:00:00Z`
 

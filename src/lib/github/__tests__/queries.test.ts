@@ -35,6 +35,7 @@ function activityResponses(query: string, variables: Variables) {
           repositories: {
             nodes: [
               {
+                id: 'id-alpha',
                 name: 'alpha',
                 url: 'https://github.com/sebascm-dev/alpha',
                 isPrivate: false,
@@ -48,6 +49,7 @@ function activityResponses(query: string, variables: Variables) {
                 },
               },
               {
+                id: 'id-beta',
                 name: 'beta',
                 url: 'https://github.com/sebascm-dev/beta',
                 isPrivate: true,
@@ -56,6 +58,7 @@ function activityResponses(query: string, variables: Variables) {
                 releases: { nodes: [] },
               },
               {
+                id: 'id-empty',
                 name: 'empty',
                 url: 'https://github.com/sebascm-dev/empty',
                 isPrivate: false,
@@ -280,7 +283,7 @@ describe('fetchHeroCommits', () => {
   const heroWindow = { start: '2026-09-01', end: '2026-09-15' }
 
   it('fetches only commit history and repo creations, starting one day early for Madrid time', async () => {
-    const result = await fetchHeroCommits(heroWindow)
+    const result = await fetchHeroCommits(heroWindow, ['id-alpha', 'id-beta', 'id-empty'])
 
     const queries = mockGraphql.mock.calls.map(([query]) => String(query))
     expect(queries.some((query) => query.includes('query PullRequests'))).toBe(false)
@@ -294,8 +297,16 @@ describe('fetchHeroCommits', () => {
     expect(result.repoCreations.map((repo) => repo.repo)).toEqual(['alpha', 'beta', 'empty'])
   })
 
+  it('only requests selected histories and omits unselected creation markers', async () => {
+    const result = await fetchHeroCommits(heroWindow, ['id-beta', 'id-missing'])
+    expect(result.commits.map((commit) => commit.repo)).toEqual(['beta'])
+    expect(result.repoCreations.map((creation) => creation.repo)).toEqual(['beta'])
+    const historyCalls = mockGraphql.mock.calls.filter(([query]) => query.includes('query RepoHistory'))
+    expect(historyCalls.map(([, variables]) => variables.name)).toEqual(['beta'])
+  })
+
   it('caches every GitHub request for an hour', async () => {
-    await fetchHeroCommits(heroWindow)
+    await fetchHeroCommits(heroWindow, ['id-alpha', 'id-beta', 'id-empty'])
 
     const revalidates = mockGraphql.mock.calls.map(([, , revalidate]) => revalidate)
     expect(revalidates.length).toBeGreaterThan(0)

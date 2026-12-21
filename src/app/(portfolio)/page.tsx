@@ -7,7 +7,7 @@ import Skills from '@/components/sections/Skills'
 import Contact from '@/components/sections/Contact'
 import { getProfile } from '@/app/actions/profile'
 import { getRecentPublishedProjects } from '@/app/actions/projects'
-import { getSettings } from '@/app/actions/settings'
+import { getSettings } from '@/lib/settings'
 
 export default async function Home() {
   // Render at request time instead of prerendering at build time. The database
@@ -19,7 +19,7 @@ export default async function Home() {
 
   return (
     <>
-      <Hero profile={profile} projects={projects} activityTooltipEnabled={activityTooltipEnabled} />
+      <Hero profile={profile} projects={projects} activityTooltipEnabled={activityTooltipEnabled} showActivity={!!settings?.activityRepoIds.length} />
       <Projects projects={projects} />
       <About profile={profile} />
       <Skills />

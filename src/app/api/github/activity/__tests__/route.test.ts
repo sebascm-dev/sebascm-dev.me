@@ -2,6 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Commit, RepoCreation } from '@/lib/github/types'
 
+const mockSettings = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/settings', () => ({ getSettings: mockSettings }))
+
 const mockFetchHeroCommits = vi.hoisted(() => vi.fn())
 
 vi.mock('@/lib/github/queries', () => ({ fetchHeroCommits: mockFetchHeroCommits }))
@@ -22,6 +25,7 @@ const commit = (repo: string, committedAt: string, isPrivate = false): Commit =>
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mockSettings.mockResolvedValue({ activityRepoIds: ['id-web', 'id-secret'] })
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-09-16T10:00:00Z'))
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -46,7 +50,7 @@ describe('GET /api/github/activity', () => {
     const body = await response.json()
 
     expect(response.status).toBe(200)
-    expect(mockFetchHeroCommits).toHaveBeenCalledWith({ start: '2025-08-20', end: '2026-09-16' })
+    expect(mockFetchHeroCommits).toHaveBeenCalledWith({ start: '2025-08-20', end: '2026-09-16' }, ['id-web', 'id-secret'])
     expect(body.points).toHaveLength(364)
     expect(body.points[0]).toMatchObject({ start: '2025-08-20', end: '2025-09-18' })
     expect(body.points.at(-1)).toMatchObject({
@@ -60,6 +64,18 @@ describe('GET /api/github/activity', () => {
       newRepos: ['secret'],
       dayCommits: {},
     })
+  })
+
+  it.each([null, { activityRepoIds: [] }])('hides the graph without an explicit selection (%j)', async (settings) => {
+    mockSettings.mockResolvedValue(settings)
+    const response = await GET()
+    await expect(response.json()).resolves.toEqual({ points: [] })
+    expect(mockFetchHeroCommits).not.toHaveBeenCalled()
+  })
+
+  it('hides the graph when all selected repositories have disappeared', async () => {
+    mockFetchHeroCommits.mockResolvedValue({ commits: [], repoCreations: [] })
+    await expect((await GET()).json()).resolves.toEqual({ points: [] })
   })
 
   it('answers 500 with an empty list when GitHub fails', async () => {

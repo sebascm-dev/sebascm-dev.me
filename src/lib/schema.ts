@@ -41,6 +41,7 @@ export const profile = pgTable("profile", {
 // Ajustes del sitio público — un solo registro, flags de features
 export const settings = pgTable("settings", {
   id: serial("id").primaryKey(),
+  activityRepoIds: text("activity_repo_ids").array().notNull().default([]),
   activityTooltipEnabled: boolean("activity_tooltip_enabled").default(true),
   updatedAt: timestamp("updated_at").defaultNow(),
 });

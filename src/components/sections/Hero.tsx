@@ -14,6 +14,7 @@ type Project = InferSelectModel<typeof projectsTable>
 interface HeroProps {
   profile?: Profile | null
   projects?: Project[]
+  showActivity: boolean
   activityTooltipEnabled?: boolean
 }
 
@@ -30,7 +31,7 @@ const item: Variants = {
   show: { opacity: 1, y: 0, transition: { duration: 0.5, ease: [0, 0, 0.58, 1] } },
 }
 
-export default function Hero({ profile, projects = [], activityTooltipEnabled = true }: HeroProps) {
+export default function Hero({ profile, projects = [], showActivity, activityTooltipEnabled = true }: HeroProps) {
   // Nombre: del perfil si está completo, fallback a about
   const firstName = profile?.firstName ?? about.name.split(' ')[0]
   const lastName = [profile?.lastName1, profile?.lastName2].filter(Boolean).join(' ') || about.name.split(' ').slice(1).join(' ')
@@ -72,7 +73,7 @@ export default function Hero({ profile, projects = [], activityTooltipEnabled = 
       <div className="absolute inset-x-0 top-0 h-24 pointer-events-none z-10" style={{ background: 'linear-gradient(to bottom, #0a0a0a, rgba(10,10,10,0))' }} />
       <div className="absolute inset-x-0 bottom-0 h-[40%] pointer-events-none z-10" style={{ background: 'linear-gradient(to top, #0a0a0a, rgba(10,10,10,0))' }} />
 
-      <ActivityGraph tooltipEnabled={activityTooltipEnabled} />
+      {showActivity && <ActivityGraph tooltipEnabled={activityTooltipEnabled} />}
 
       {/* Stack de últimos proyectos — solo en pantallas anchas, donde no pisa el texto */}
       {projects.length > 0 && (

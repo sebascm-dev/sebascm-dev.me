@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { Suspense } from 'react'
 import { requireAdmin } from '@/lib/auth'
 import { parseRange } from '@/lib/github/range'
@@ -23,7 +24,12 @@ export default async function GithubPage({ searchParams }: GithubPageProps) {
 
       <RangeTransitionProvider>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <RangeFilter value={range} />
+          <div className="flex flex-wrap items-center gap-4">
+            <RangeFilter value={range} />
+            <Link href="/admin/settings#actividad" className="text-xs text-cyan-400 hover:underline">
+              Elegir proyectos de la gráfica pública
+            </Link>
+          </div>
           <Suspense fallback={<SyncStatusSkeleton />}>
             <SyncStatus range={range} />
           </Suspense>
