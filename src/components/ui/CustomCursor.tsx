@@ -21,7 +21,6 @@ const INTERACTIVE_SELECTOR = [
   'input[type="reset"]',
   'input[type="checkbox"]',
   'input[type="radio"]',
-  '[data-repo-hit]',
   '[data-cursor="pointer"]',
 ].join(', ');
 

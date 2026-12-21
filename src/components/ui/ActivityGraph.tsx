@@ -109,53 +109,58 @@ export const RepoMarker = ({ cx, cy, index = 0, payload, onHover }: RepoMarkerPr
   if (cx == null || cy == null || !payload?.newRepos.length) return null;
 
   const names = payload.newRepos;
-  // Línea base del primer nombre; los siguientes se apilan hacia abajo
   const labelTop = cy + LABEL_OFFSET + (index % 2) * LABEL_STAGGER + 8;
 
   return (
-    <g>
-      {/* Guía y nombres de los repos, apilados hacia abajo; en pantallas estrechas se pisarían */}
-      <g className="repo-labels hidden sm:block">
-        <line x1={cx} y1={cy + 6} x2={cx} y2={labelTop - 10} stroke="#22d3ee" strokeWidth={1} strokeOpacity={0.3} />
-        {names.map((name, i) => (
-          <text
-            key={name}
-            x={cx}
-            y={labelTop + i * LABEL_LINE_HEIGHT}
-            textAnchor="middle"
-            fontSize="10"
-            fontFamily="monospace"
-            fill="#67e8f9"
-            // Contorno del color del fondo para que el nombre se lea sobre la curva
-            stroke="#0a0a0a"
-            strokeWidth={3}
-            paintOrder="stroke"
-            opacity="0.9"
+    <g className="repo-markers">
+      {names.map((name, i) => {
+        // Si coinciden varios proyectos el mismo día, cada uno tiene su propio destino.
+        const x = cx + (i - (names.length - 1) / 2) * 24;
+        const href = payload.repoSites && Object.hasOwn(payload.repoSites, name) ? payload.repoSites[name] : null;
+        const marker = (
+          <g
+            onMouseEnter={() => onHover?.({ repos: [name], createdOn: payload.end })}
+            onMouseLeave={() => onHover?.(null)}
           >
-            {name}
-          </text>
-        ))}
-      </g>
-      {/* Halo exterior */}
-      <circle cx={cx} cy={cy} r="10" fill="#22d3ee" opacity="0.08" />
-      {/* Halo medio */}
-      <circle cx={cx} cy={cy} r="6" fill="#22d3ee" opacity="0.15" />
-      {/* Punto principal */}
-      <circle cx={cx} cy={cy} r="3.5" fill="#67e8f9" />
-      {/* Brillo central */}
-      <circle cx={cx} cy={cy} r="1.5" fill="white" opacity="0.8" />
-      {/* Zona de hover, más grande que el punto para que sea fácil de atrapar */}
-      <circle
-        data-repo-hit
-        cx={cx}
-        cy={cy}
-        r="12"
-        fill="transparent"
-        pointerEvents="all"
-        style={{ cursor: 'pointer' }}
-        onMouseEnter={() => onHover?.({ repos: names, createdOn: payload.end })}
-        onMouseLeave={() => onHover?.(null)}
-      />
+            <g className="repo-labels hidden sm:block">
+              <line x1={x} y1={cy + 6} x2={x} y2={labelTop - 10} stroke="#22d3ee" strokeWidth={1} strokeOpacity={0.3} />
+              <text
+                x={x}
+                y={labelTop + i * LABEL_LINE_HEIGHT}
+                textAnchor="middle"
+                fontSize="10"
+                fontFamily="monospace"
+                fill="#67e8f9"
+                stroke="#0a0a0a"
+                strokeWidth={3}
+                paintOrder="stroke"
+                opacity="0.9"
+              >
+                {name}
+              </text>
+            </g>
+            <circle cx={x} cy={cy} r="10" fill="#22d3ee" opacity="0.08" />
+            <circle cx={x} cy={cy} r="6" fill="#22d3ee" opacity="0.15" />
+            <circle cx={x} cy={cy} r="3.5" fill="#67e8f9" />
+            <circle cx={x} cy={cy} r="1.5" fill="white" opacity="0.8" />
+            <circle data-repo-hit cx={x} cy={cy} r="12" fill="transparent" pointerEvents="all" />
+          </g>
+        );
+        return href ? (
+          <a
+            key={name}
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Abrir la web de ${name} en otra pestaña`}
+            className="cursor-pointer hover:underline focus:not-focus-visible:outline-none focus-visible:outline-cyan-400"
+          >
+            {marker}
+          </a>
+        ) : (
+          <g key={name}>{marker}</g>
+        );
+      })}
     </g>
   );
 };

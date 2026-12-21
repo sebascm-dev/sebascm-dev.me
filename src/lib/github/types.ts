@@ -54,6 +54,7 @@ export interface Release {
 }
 
 export interface RepoCreation {
+  homepageUrl?: string | null
   repo: string
   isPrivate: boolean
   url: string

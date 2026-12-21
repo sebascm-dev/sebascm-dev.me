@@ -138,6 +138,22 @@ describe('RepoMarker', () => {
       </svg>
     )
 
+  it('links the dot and label to each project website and keeps unlinked markers passive', () => {
+    const { container } = renderMarker(week({
+      newRepos: ['app', 'other', 'missing'],
+      repoSites: { app: 'https://example.org/app', other: 'https://example.org/other' },
+    }))
+    const dots = container.querySelectorAll('[data-repo-hit]')
+    for (const [index, name] of ['app', 'other'].entries()) {
+      const anchor = dots[index].closest('a')
+      expect(anchor).toHaveAttribute('href', 'https://example.org/' + name)
+      expect(anchor).toHaveAttribute('target', '_blank')
+      expect(anchor).toHaveAttribute('rel', 'noopener noreferrer')
+      expect(anchor).toContainElement(screen.getByText(name))
+    }
+    expect(dots[2].closest('a')).toBeNull()
+  })
+
   it('draws nothing for weeks without new repos', () => {
     const { container } = renderMarker(week())
     expect(container.querySelector('circle')).toBeNull()

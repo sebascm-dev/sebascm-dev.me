@@ -41,6 +41,19 @@ describe('heroHistoryWindow', () => {
 })
 
 describe('buildDailyPoints', () => {
+  it('exposes only valid project websites on the creation day, never the repository URL', () => {
+    const day = '2026-09-15'
+    const created = (name: string) => creation(name, day + 'T10:00:00Z', true)
+    const points = buildDailyPoints([], [
+      { ...created('app'), homepageUrl: 'https://example.org/demo' },
+      { ...created('unsafe'), homepageUrl: 'javascript:alert(1)' },
+      { ...created('invalid'), homepageUrl: 'invalid' },
+      created('missing'),
+    ], { start: day, end: '2026-09-16' })
+    expect(points[0].repoSites).toEqual({ app: 'https://example.org/demo' })
+    expect(points[1].repoSites).toBeUndefined()
+  })
+
   const window = { start: '2026-01-31', end: '2026-02-02' }
 
   it('returns one point per day, each covering the 30 days that end on it', () => {

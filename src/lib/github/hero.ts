@@ -51,6 +51,8 @@ export interface HeroPoint {
   repos: HeroRepo[]
   /** Repos created exactly on `end` (public and private) */
   newRepos: string[]
+  /** Validated project websites from GitHub About, only on the creation day. */
+  repoSites?: Record<string, string>
   /** Commits per repo made exactly on `end` */
   dayCommits: Record<string, number>
 }
@@ -94,9 +96,15 @@ export function buildDailyPoints(
   }
 
   const createdOn = new Map<string, string[]>()
+  const sites = new Map<string, Record<string, string>>()
   for (const repo of repoCreations) {
     const day = dayOf(repo.createdAt)
     createdOn.set(day, [...(createdOn.get(day) ?? []), repo.repo])
+    if (!repo.homepageUrl || !URL.canParse(repo.homepageUrl)) continue
+    const site = new URL(repo.homepageUrl)
+    if (['http:', 'https:'].includes(site.protocol) && !site.username && !site.password) {
+      sites.set(day, { ...sites.get(day), [repo.repo]: site.href })
+    }
   }
 
   const history = heroHistoryWindow(window)
@@ -144,6 +152,7 @@ export function buildDailyPoints(
       smoothed: smoothedAround(end),
       repos: [...repoCounts.values()].sort((a, b) => b.commits - a.commits || a.name.localeCompare(b.name)),
       newRepos: createdOn.get(end) ?? [],
+      repoSites: sites.get(end),
       dayCommits: Object.fromEntries(
         [...new Set((commitsByDay.get(end) ?? []).map((commit) => commit.repo))].map((repo) => [
           repo,

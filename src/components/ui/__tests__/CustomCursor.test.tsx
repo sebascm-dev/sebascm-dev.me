@@ -29,9 +29,13 @@ describe('cursorStateFor', () => {
       <a href="/x"><span id="in-link">link</span></a>
       <button id="button">go</button>
       <div role="button" id="role">role</div>
-      <svg><circle data-repo-hit id="repo"></circle></svg>
+      <svg>
+        <a href="https://example.com"><circle data-repo-hit id="repo"></circle></a>
+        <circle data-repo-hit id="no-site"></circle>
+      </svg>
       <div data-cursor="pointer" id="custom">custom</div>
     `)
+    expect(cursorStateFor(root.querySelector('#no-site'))).toBe('default')
     for (const id of ['in-link', 'button', 'role', 'repo', 'custom']) {
       expect(cursorStateFor(root.querySelector(`#${id}`))).toBe('interactive')
     }

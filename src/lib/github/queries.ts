@@ -20,6 +20,7 @@ const ACTIVITY_REPOS_QUERY = `
       repositories(first: 100, ownerAffiliations: OWNER) {
         nodes {
           id
+          homepageUrl
           name
           url
           isPrivate
@@ -96,6 +97,7 @@ const REPOS_OVERVIEW_QUERY = `
 `
 
 interface ActivityRepoNode {
+  homepageUrl: string | null
   id: string
   name: string
   url: string
@@ -293,6 +295,7 @@ export async function fetchHeroCommits(
       repo: repo.name,
       isPrivate: repo.isPrivate,
       url: repo.url,
+      homepageUrl: repo.homepageUrl,
       createdAt: repo.createdAt,
     })),
   }

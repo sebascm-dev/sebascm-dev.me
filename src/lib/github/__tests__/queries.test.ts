@@ -50,6 +50,7 @@ function activityResponses(query: string, variables: Variables) {
               },
               {
                 id: 'id-beta',
+                homepageUrl: 'https://example.org/demo',
                 name: 'beta',
                 url: 'https://github.com/sebascm-dev/beta',
                 isPrivate: true,
@@ -300,7 +301,7 @@ describe('fetchHeroCommits', () => {
   it('only requests selected histories and omits unselected creation markers', async () => {
     const result = await fetchHeroCommits(heroWindow, ['id-beta', 'id-missing'])
     expect(result.commits.map((commit) => commit.repo)).toEqual(['beta'])
-    expect(result.repoCreations.map((creation) => creation.repo)).toEqual(['beta'])
+    expect(result.repoCreations).toEqual([expect.objectContaining({ repo: 'beta', homepageUrl: 'https://example.org/demo' })])
     const historyCalls = mockGraphql.mock.calls.filter(([query]) => query.includes('query RepoHistory'))
     expect(historyCalls.map(([, variables]) => variables.name)).toEqual(['beta'])
   })
