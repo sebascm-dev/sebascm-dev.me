@@ -13,6 +13,23 @@ const nextConfig: NextConfig = {
         // Las imágenes se sirven por /api/images, en el propio dominio — evita las IPs
         // anycast de Cloudflare bloqueadas en España (ver R2_PUBLIC_URL)
         protocol: 'https',
+        hostname: 'sebascm-dev.com',
+      },
+      {
+        protocol: 'https',
+        hostname: 'www.sebascm-dev.com',
+      },
+      {
+        protocol: 'https',
+        hostname: '*.vercel.app',
+      },
+      {
+        protocol: 'https',
+        hostname: '*.supabase.co',
+      },
+      {
+        // Dominios viejos — se mantienen por si queda alguna URL sin migrar
+        protocol: 'https',
         hostname: 'sebascm.me',
       },
       {
@@ -20,7 +37,6 @@ const nextConfig: NextConfig = {
         hostname: 'www.sebascm.me',
       },
       {
-        // Dominios viejos — se mantienen por si queda alguna URL sin migrar
         protocol: 'https',
         hostname: 'cdn.sebascm.me',
       },

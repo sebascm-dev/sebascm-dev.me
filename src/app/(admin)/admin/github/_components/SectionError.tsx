@@ -12,7 +12,7 @@ function describe(error: unknown): { headline: string; detail: string } {
   if (error instanceof GithubAuthError) {
     return {
       headline: 'El token de GitHub no es válido o caducó.',
-      detail: 'Renuévalo en Coolify (variable GITHUB_TOKEN) y vuelve a intentarlo.',
+      detail: 'Renuévalo en Vercel (variable GITHUB_TOKEN) y vuelve a intentarlo.',
     }
   }
   if (error instanceof GithubRateLimitError) {

@@ -16,10 +16,9 @@ const globalForDb = globalThis as typeof globalThis & {
   __dbPool?: Pool;
 };
 
-// El modo SSL lo decide la connection string, no el código: una URL interna de
-// Docker va sin TLS, y basta añadirle `?sslmode=require` si algún día la base
-// de datos deja de estar en una red privada.
-const pool = globalForDb.__dbPool ?? new Pool({ connectionString });
+// En Supabase Cloud + Vercel serverless usamos el Transaction Pooler (puerto 6543)
+// con `?uselibpqcompat=true&sslmode=require` y un límite bajo de conexiones por instancia.
+const pool = globalForDb.__dbPool ?? new Pool({ connectionString, max: 5 });
 
 if (process.env.NODE_ENV !== "production") {
   globalForDb.__dbPool = pool;

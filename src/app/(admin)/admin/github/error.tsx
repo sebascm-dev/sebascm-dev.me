@@ -27,7 +27,7 @@ export default function GithubError({ error, retry }: GithubErrorProps) {
       </p>
       <p className="max-w-sm text-sm text-gray-400">
         Vuelve a intentarlo. Si el problema continúa, revisa que <code className="text-gray-200">GITHUB_TOKEN</code> siga
-        siendo válido en Coolify.
+        siendo válido en Vercel.
       </p>
       {error.digest && <p className="text-xs text-gray-400">Referencia: {error.digest}</p>}
       <button

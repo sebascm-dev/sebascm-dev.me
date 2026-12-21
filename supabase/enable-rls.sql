@@ -15,8 +15,10 @@
 -- Run this in the Supabase Studio SQL Editor AFTER `drizzle-kit push`.
 -- Re-running it is safe.
 
-ALTER TABLE public.profile  ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.projects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.profile        ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.settings       ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.projects       ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.project_images ENABLE ROW LEVEL SECURITY;
 
 -- Deny by default: no policies are defined on purpose.
 --

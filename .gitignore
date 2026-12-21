@@ -45,3 +45,6 @@ next-env.d.ts
 .claude
 # Brainstorming visual companion (local mockups)
 .superpowers/
+
+# supabase CLI local state
+supabase/.temp/
