@@ -1,6 +1,7 @@
 import { about } from '@/data/about'
 import ActivityGraphLoader from '@/components/ui/ActivityGraphLoader'
 import HeroBackground from '@/components/ui/HeroBackground'
+import HeroPondLoader from '@/components/ui/HeroPondLoader'
 import HeroProjectStack from '@/components/ui/HeroProjectStack'
 import { IconMapPin, IconBrandGithub, IconMail } from '@tabler/icons-react'
 import type { profile as profileTable, projects as projectsTable } from '@/lib/schema'
@@ -60,9 +61,14 @@ export default function Hero({
         />
       )}
 
-      {/* Stack de últimos proyectos — solo en pantallas anchas, donde no pisa el texto */}
+      {/* Estanque pixel-art con agua animada en WebGL — pegado al borde superior derecho por donde entra el arroyo */}
+      <div className="hero-fade-in hidden xl:block absolute top-0 right-2 w-[340px] min-[1400px]:right-8 min-[1400px]:w-[420px] 2xl:right-12 2xl:w-[480px] z-[5] pointer-events-auto">
+        <HeroPondLoader />
+      </div>
+
+      {/* Stack de últimos proyectos — desplazado bajo el estanque si hay proyectos publicados */}
       {projects.length > 0 && (
-        <div className="hidden xl:block absolute top-28 right-[8%] z-20 pointer-events-auto">
+        <div className="hidden xl:block absolute top-[340px] right-[8%] z-20 pointer-events-auto">
           <HeroProjectStack projects={projects} />
         </div>
       )}
