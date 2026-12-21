@@ -3,26 +3,23 @@
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { login, type LoginResult } from '@/app/actions/auth'
-import AnimatedInput from '@/components/ui/AnimatedInput'
+import { IconArrowRight, IconEye, IconEyeOff, IconLoader2 } from '@tabler/icons-react'
 
 type FormStatus = 'idle' | 'pending' | 'error'
 
-/**
- * Login form for the hidden admin panel.
- * - Dark card with cyan accent
- * - Same error message for wrong email AND wrong password (no user enumeration)
- * - Auto-focus on email field via autoFocus attribute
- */
 export default function LoginForm() {
   const router = useRouter()
   const passwordRef = useRef<HTMLInputElement>(null)
   const [status, setStatus] = useState<FormStatus>('idle')
   const [errorMsg, setErrorMsg] = useState('')
   const [email, setEmail] = useState('')
+  const [visible, setVisible] = useState(false)
   const [password, setPassword] = useState('')
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (status === 'pending') return
+    setVisible(false)
     setStatus('pending')
     setErrorMsg('')
 
@@ -41,7 +38,7 @@ export default function LoginForm() {
       setErrorMsg(result.error)
       // Clear password, keep email
       setPassword('')
-      if (passwordRef.current) passwordRef.current.focus()
+      passwordRef.current?.focus()
       return
     }
 
@@ -52,84 +49,73 @@ export default function LoginForm() {
 
   const isPending = status === 'pending'
 
+  const field = 'h-12 w-full rounded-lg border border-white/15 bg-white/[0.035] px-3.5 text-base text-white placeholder:text-zinc-500 transition-colors hover:border-white/30 focus:border-cyan-300/80 focus:outline-none read-only:opacity-70 [color-scheme:dark]'
+
   return (
-    <div
-      className="w-full max-w-sm rounded-2xl p-8"
-      style={{
-        background: 'linear-gradient(145deg, #141414 0%, #0f0f0f 100%)',
-        boxShadow: '0 0 0 1px rgba(34,211,238,0.1), 0 0 60px rgba(34,211,238,0.06), 0 24px 48px rgba(0,0,0,0.4)',
-      }}
-    >
-      {/* Header */}
-      <div className="mb-8">
-        <p className="text-xs font-medium tracking-[0.2em] uppercase text-[#22d3ee] mb-2">
-          sebascm.dev
-        </p>
-        <h1 className="text-2xl font-semibold text-white leading-tight">
-          Bienvenido de vuelta
-        </h1>
+    <form onSubmit={handleSubmit} aria-busy={isPending} className="w-full max-w-[23rem]">
+      <h1 className="mb-10 text-4xl font-semibold tracking-[-0.05em] text-white sm:text-[2.5rem]">
+        Acceso al panel
+      </h1>
+      <label htmlFor="email" className="mb-2 block text-sm font-medium text-zinc-300">
+        Correo electrónico
+      </label>
+      <input
+        id="email"
+        name="email"
+        type="email"
+        autoComplete="username"
+        autoCapitalize="none"
+        spellCheck={false}
+        required
+        readOnly={isPending}
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        placeholder="nombre@ejemplo.com"
+        className={field}
+      />
+
+      <label htmlFor="password" className="mt-6 mb-2 block text-sm font-medium text-zinc-300">
+        Contraseña
+      </label>
+      <div className="relative">
+        <input
+          id="password"
+          name="password"
+          type={visible ? 'text' : 'password'}
+          ref={passwordRef}
+          autoComplete="current-password"
+          required
+          readOnly={isPending}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          className={field + ' pr-12'}
+        />
+        <button
+          type="button"
+          disabled={isPending}
+          aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+          onClick={() => setVisible(!visible)}
+          className="absolute inset-y-0 right-0 grid w-12 cursor-pointer place-items-center rounded-lg text-zinc-400 hover:text-white focus-visible:outline-cyan-300"
+        >
+          {visible ? <IconEyeOff size={19} /> : <IconEye size={19} />}
+        </button>
       </div>
 
-      <form onSubmit={handleSubmit} noValidate className="space-y-4">
-        <div>
-          <label
-            htmlFor="email"
-            className="block text-xs font-medium tracking-wide text-zinc-400 mb-1.5"
-          >
-            Email
-          </label>
-          <AnimatedInput
-            id="email"
-            type="email"
-            autoFocus
-            autoComplete="email"
-            required
-            disabled={isPending}
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="tu@email.com"
-            className="w-full rounded-lg px-4 py-2.5 bg-zinc-900 text-white text-sm border border-zinc-800 focus:border-[#22d3ee]"
-          />
-        </div>
+      {status === 'error' && (
+        <p role="alert" className="mt-4 text-sm text-red-300">{errorMsg}</p>
+      )}
 
-        <div>
-          <label
-            htmlFor="password"
-            className="block text-xs font-medium tracking-wide text-zinc-400 mb-1.5"
-          >
-            Contraseña
-          </label>
-          <AnimatedInput
-            id="password"
-            type="password"
-            ref={passwordRef}
-            autoComplete="current-password"
-            required
-            disabled={isPending}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded-lg px-4 py-2.5 bg-zinc-900 text-white text-sm border border-zinc-800 focus:border-[#22d3ee] disabled:opacity-40"
-          />
-        </div>
-
-        {status === 'error' && (
-          <p
-            role="alert"
-            className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2 text-center"
-          >
-            {errorMsg}
-          </p>
+      <button
+        type="submit"
+        disabled={isPending}
+        className="mt-8 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-zinc-100 text-sm font-semibold text-zinc-950 transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-300 disabled:cursor-wait disabled:bg-zinc-300"
+      >
+        {isPending ? (
+          <><IconLoader2 size={18} aria-hidden className="motion-safe:animate-spin" /> Entrando…</>
+        ) : (
+          <>Entrar <IconArrowRight size={18} aria-hidden /></>
         )}
-
-        <button
-          type="submit"
-          disabled={isPending}
-          className="w-full mt-2 py-2.5 rounded-lg text-sm font-semibold text-[#0a0a0a] bg-[#22d3ee] hover:bg-[#06b6d4] active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 cursor-pointer"
-          style={{ boxShadow: isPending ? 'none' : '0 0 24px rgba(34,211,238,0.25)' }}
-        >
-          {isPending ? 'Entrando…' : 'Entrar'}
-        </button>
-      </form>
-    </div>
+      </button>
+    </form>
   )
 }

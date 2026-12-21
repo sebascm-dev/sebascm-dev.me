@@ -20,9 +20,9 @@ import LoginForm from '../LoginForm'
 /** Fills both fields and submits the form */
 async function submit(email: string, password: string) {
   const user = userEvent.setup()
-  await user.type(screen.getByLabelText(/email/i), email)
-  await user.type(screen.getByLabelText(/contraseña/i), password)
-  await user.click(screen.getByRole('button'))
+  await user.type(screen.getByLabelText('Correo electrónico'), email)
+  await user.type(screen.getByLabelText('Contraseña'), password)
+  await user.click(screen.getByRole('button', { name: /entra/i }))
 }
 
 describe('LoginForm', () => {
@@ -33,9 +33,22 @@ describe('LoginForm', () => {
   it('renders email field, password field, and submit button', () => {
     render(<LoginForm />)
 
-    expect(screen.getByLabelText(/email/i)).toBeInTheDocument()
-    expect(screen.getByLabelText(/contraseña/i)).toBeInTheDocument()
+    expect(screen.getByLabelText('Correo electrónico')).toBeInTheDocument()
+    expect(screen.getByLabelText('Contraseña')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /entrar/i })).toBeInTheDocument()
+  })
+
+  it('can reveal and conceal the password without submitting', async () => {
+    const user = userEvent.setup()
+    render(<LoginForm />)
+    const password = screen.getByLabelText('Contraseña')
+    await user.type(password, 'demo')
+    await user.click(screen.getByRole('button', { name: 'Mostrar contraseña' }))
+    expect(password).toHaveAttribute('type', 'text')
+    await user.click(screen.getByRole('button', { name: 'Ocultar contraseña' }))
+    expect(password).toHaveAttribute('type', 'password')
+    expect(password).toHaveValue('demo')
+    expect(mockLogin).not.toHaveBeenCalled()
   })
 
   it('disables button and shows "Entrando…" while pending', async () => {
@@ -46,8 +59,8 @@ describe('LoginForm', () => {
     await submit('admin@test.com', 'password123')
 
     await waitFor(() => {
-      expect(screen.getByRole('button')).toBeDisabled()
-      expect(screen.getByRole('button')).toHaveTextContent(/entrando/i)
+      expect(screen.getByRole('button', { name: /entra/i })).toBeDisabled()
+      expect(screen.getByRole('button', { name: /entra/i })).toHaveTextContent(/entrando/i)
     })
   })
 
@@ -66,8 +79,8 @@ describe('LoginForm', () => {
     mockLogin.mockResolvedValue({ success: false, error: 'Credenciales incorrectas' })
 
     render(<LoginForm />)
-    const emailInput = screen.getByLabelText(/email/i)
-    const passwordInput = screen.getByLabelText(/contraseña/i)
+    const emailInput = screen.getByLabelText('Correo electrónico')
+    const passwordInput = screen.getByLabelText('Contraseña')
     await submit('admin@test.com', 'wrongpassword')
 
     await waitFor(() => {
@@ -89,7 +102,7 @@ describe('LoginForm', () => {
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(/no se pudo conectar/i)
     })
-    expect(screen.getByRole('button')).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: /entra/i })).not.toBeDisabled()
   })
 
   it('redirects to /admin on successful login', async () => {
