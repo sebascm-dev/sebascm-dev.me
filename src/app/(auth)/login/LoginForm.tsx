@@ -17,7 +17,7 @@ import Glyphs, { scatter, type Position } from './Glyphs'
 import { playBackspaceClick, playEnterClick, playKeyClick } from './sound'
 import styles from './login.module.css'
 
-type Phase = 'email' | 'password' | 'gather' | 'orbit' | 'collapse' | 'open'
+type Phase = 'email' | 'password' | 'gather' | 'orbit' | 'opening'
 const isGmail = (value: string) => /^[^\s@]+@gmail\.com$/i.test(value)
 
 // contentEditable inserta espacios duros (\u00A0) al escribir espacios; los normalizamos a espacio normal
@@ -68,7 +68,6 @@ export default function LoginForm() {
   const enteringPassword = phase === 'password'
   const busy = !editing && !enteringPassword
   const ready = isGmail(email)
-  const finished = phase === 'collapse' || phase === 'open'
 
   // Keep the centre above the on-screen keyboard, including on mobile Safari.
   useEffect(() => {
@@ -203,14 +202,16 @@ export default function LoginForm() {
       field.blur()
     }
     prevSecretLen.current = 0
+    const starCount = secretValue.length
     const result = requestLogin(email, secretValue)
     setError('')
     setPhase('gather')
     const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
     if (!reduced) await wait(340)
     if (!scene.current) return
+    const orbitStart = performance.now()
     setPhase('orbit')
-    const [response] = await Promise.all([result, reduced ? Promise.resolve() : wait(520)])
+    const [response] = await Promise.all([result, reduced ? Promise.resolve() : wait(460)])
     if (!scene.current) return
     if (!response.success) {
       setStars([])
@@ -218,15 +219,15 @@ export default function LoginForm() {
       setError(response.error)
       return
     }
-    // Precarga /admin mientras las estrellas convergen al punto central luminoso
-    router.prefetch('/admin')
-    setPhase('collapse')
-    if (!reduced) await wait(620)
-    if (!scene.current) return
-    setPhase('open')
+    // Las estrellas siguen orbitando mientras /admin termina de cargar.
+    // Solo cuando /admin ya está montado detrás, AdminPortalReveal comprime al centro y expande.
+    setPhase('opening')
     if (!reduced) {
       try {
-        sessionStorage.setItem(LOGIN_PORTAL_KEY, String(Date.now()))
+        sessionStorage.setItem(
+          LOGIN_PORTAL_KEY,
+          JSON.stringify({ ts: Date.now(), count: starCount, orbitStart })
+        )
       } catch {}
     }
     router.replace('/admin')
@@ -325,7 +326,6 @@ export default function LoginForm() {
       {!editing && (
         <Glyphs positions={stars} mode={enteringPassword ? 'loose' : phase === 'gather' ? 'line' : 'ring'} />
       )}
-      {finished && <div className={styles.core} aria-hidden />}
       {enteringPassword && (
         <button type="button" className={styles.edit} onClick={editEmail} aria-label="Cambiar correo" />
       )}

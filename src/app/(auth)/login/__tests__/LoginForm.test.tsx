@@ -96,7 +96,7 @@ describe('LoginForm', () => {
     expect(sessionStorage.getItem(LOGIN_PORTAL_KEY)).toBeNull()
   })
 
-  it('collects stars into an orbit while waiting, then collapses and expands', async () => {
+  it('keeps stars orbiting until /admin mounts, then hands off the orbit state for compression and reveal', async () => {
     mocks.reduced.mockReturnValue(false)
     let finish!: () => void
     mocks.fetch.mockReturnValue(new Promise(resolve => { finish = () => resolve(jsonResponse({ success: true })) }))
@@ -107,10 +107,11 @@ describe('LoginForm', () => {
     await waitFor(() => expect(form).toHaveAttribute('data-phase', 'orbit'))
     expect(mocks.replace).not.toHaveBeenCalled()
     finish()
-    await waitFor(() => expect(form).toHaveAttribute('data-phase', 'collapse'))
-    await waitFor(() => expect(form).toHaveAttribute('data-phase', 'open'), { timeout: 2000 })
+    await waitFor(() => expect(form).toHaveAttribute('data-phase', 'opening'))
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/admin'))
-    expect(sessionStorage.getItem(LOGIN_PORTAL_KEY)).not.toBeNull()
+    const raw = sessionStorage.getItem(LOGIN_PORTAL_KEY)
+    expect(raw).not.toBeNull()
+    expect(JSON.parse(raw!)).toMatchObject({ count: 7 })
   })
 
   it('allows a retry after invalid credentials, preserving the address only', async () => {
