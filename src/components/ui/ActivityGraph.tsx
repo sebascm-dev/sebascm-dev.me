@@ -173,8 +173,8 @@ export const CommitDayDot = ({ cx, cy, payload, repos, active }: CustomShapeProp
 /** Cifra destacada: el valor manda y la etiqueta lo acompaña en tono apagado */
 const Stat = ({ testId, value, label }: { testId: string; value: string | number; label: string }) => (
   <div data-testid={testId} className="min-w-0">
-    <div className="text-[22px] leading-none font-semibold text-white tabular-nums tracking-tight">{value}</div>
-    <div className="mt-1 text-[10px] leading-tight text-white/40">{label}</div>
+    <div className="font-mono text-[18px] leading-none font-medium text-white tabular-nums tracking-tight">{value}</div>
+    <div className="mt-1 text-[10px] leading-tight text-white/60">{label}</div>
   </div>
 );
 
@@ -182,15 +182,15 @@ const Stat = ({ testId, value, label }: { testId: string; value: string | number
 const MiniBars = ({ testId, values, current }: { testId: string; values: number[]; current?: number }) => {
   const max = Math.max(1, ...values);
   return (
-    <div data-testid={testId} className="flex h-6 items-end gap-[2px]" aria-hidden="true">
+    <div data-testid={testId} className="flex h-5 items-end gap-px" aria-hidden="true">
       {values.map((value, i) => (
         <span
           key={i}
           data-bar
           data-value={value}
           data-current={i === current ? '' : undefined}
-          className={`flex-1 rounded-[1px] ${
-            i === current ? 'bg-cyan-400' : value > 0 ? 'bg-white/25' : 'bg-white/[0.07]'
+          className={`min-w-0 flex-1 rounded-[1px] ${
+            i === current ? 'bg-cyan-400' : value > 0 ? 'bg-cyan-200/40' : 'bg-transparent'
           }`}
           style={{ height: value > 0 ? `${Math.max(14, (value / max) * 100)}%` : '2px' }}
         />
@@ -203,7 +203,7 @@ const MiniBars = ({ testId, values, current }: { testId: string; values: number[
 const RepoRow = ({ name, commits, isPrivate, isNew }: { name: string; commits: number; isPrivate: boolean; isNew: boolean }) => (
   <li className="flex items-center gap-2 min-w-0">
     <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${isNew ? 'bg-cyan-400' : 'bg-white/25'}`} />
-    <span className="truncate text-[12px] text-white/80">{name}</span>
+    <span className="truncate font-mono text-[11px] text-white/80">{name}</span>
     {isPrivate && <IconLock size={11} className="flex-shrink-0 text-white/30" aria-label="Repositorio privado" />}
     {isNew && <IconSparkles size={11} className="flex-shrink-0 text-cyan-400" aria-label="Repositorio nuevo" />}
     <span className="ml-auto pl-2 font-mono text-[12px] font-medium text-white/90 tabular-nums">{commits}</span>
@@ -212,7 +212,7 @@ const RepoRow = ({ name, commits, isPrivate, isNew }: { name: string; commits: n
 
 /** Rótulo de sección en mono, como el resto de detalles técnicos del hero */
 const SectionLabel = ({ children }: { children: string }) => (
-  <p className="mb-1.5 font-mono text-[9px] uppercase tracking-[0.2em] text-white/30">{children}</p>
+  <p className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-white/55">{children}</p>
 );
 
 /** Ficha del repo destacado: identidad, fechas, cifras del año y su actividad por semanas */
@@ -244,22 +244,22 @@ const RepoFocusCard = ({ focus }: { focus: RepoFocus }) => {
           {isPrivate ? 'Privado' : 'Público'}
         </span>
       </div>
-      <div className="mt-1.5 space-y-0.5 font-mono text-[10px] text-white/40">
-        <p>Creado el {formatDay(focus.createdOn)}</p>
-        {focus.total === 0 && <p>Sin commits en el último año</p>}
+      <div className="mt-1 flex items-end gap-4 font-mono text-[10px] text-white/60">
+        <div>
+          <p>Creado el {formatDay(focus.createdOn)}</p>
+          {focus.total === 0 && <p>Sin commits en el último año</p>}
+        </div>
+        <div className="min-w-0 flex-1">
+          <MiniBars testId="focus-bars" values={focus.weekly} />
+        </div>
       </div>
 
       {/* Cifras del año */}
-      <div className="mt-3 grid grid-cols-3 gap-3 border-t border-white/[0.06] pt-3">
+      <div className="mt-2 grid grid-cols-3 gap-3">
+        <span className="sr-only">Último año</span>
         <Stat testId="focus-total" value={focus.total} label={focus.total === 1 ? 'commit' : 'commits'} />
         <Stat testId="focus-days" value={focus.activeDays} label={focus.activeDays === 1 ? 'día activo' : 'días activos'} />
         <Stat testId="focus-average" value={averageFormatter.format(average)} label="por día activo" />
-      </div>
-
-      {/* Actividad del repo semana a semana */}
-      <div className="mt-3">
-        <SectionLabel>Último año, por semanas</SectionLabel>
-        <MiniBars testId="focus-bars" values={focus.weekly} />
       </div>
     </>
   );
@@ -302,28 +302,29 @@ const DayCard = ({ point, series }: { point: ScaledHeroPoint; series?: ScaledHer
       : [];
 
   return (
-    <>
-      {/* Día exacto del punto */}
-      <p className="font-mono text-[11px] capitalize tracking-wide text-white/60">
-        {formatWeekday(point.end)}
-      </p>
-
-      {/* Cifras: el día y su contexto de 30 días */}
-      <div className="mt-2.5 grid grid-cols-2 gap-3">
-        <Stat testId="day-total" value={dayTotal} label={dayTotal === 1 ? 'commit este día' : 'commits este día'} />
-        <Stat testId="range-total" value={point.commits} label="en los últimos 30 días" />
+    <div className="grid grid-cols-[42%_1fr] gap-3 sm:gap-5">
+      <div className="min-w-0 font-mono tabular-nums">
+        <SectionLabel>{formatWeekday(point.end)}</SectionLabel>
+        <div className="flex items-end gap-3">
+          <p data-testid="day-total" className="flex items-baseline gap-1.5 text-xs text-white/80">
+            <span className="text-xl leading-none text-white">{dayTotal}</span>
+            {dayTotal === 1 ? 'commit' : 'commits'}<span className="sr-only"> este día</span>
+          </p>
+          {bars.length > 0 && (
+            <div className="min-w-0 flex-1 border-b border-white/10 max-lg:hidden">
+              <MiniBars testId="day-bars" values={bars} current={bars.length - 1} />
+            </div>
+          )}
+        </div>
+        <p data-testid="range-total" className="mt-1 flex items-center gap-1 text-[11px] text-white/60">
+          <span className="text-white/80">{point.commits}</span>
+          <span>en <span className="sr-only">los últimos </span>30 días</span>
+        </p>
       </div>
 
-      {bars.length > 0 && (
-        <div className="mt-3">
-          <MiniBars testId="day-bars" values={bars} current={bars.length - 1} />
-        </div>
-      )}
-
-      {/* Repos del día, o de los últimos 30 días si ese día no hubo commits */}
       {visibleRepos.length > 0 && (
-        <div className="mt-3 border-t border-white/[0.06] pt-2.5" data-testid="repo-list">
-          <SectionLabel>{dayRepos.length > 0 ? 'Este día' : 'Últimos 30 días'}</SectionLabel>
+        <div className="min-w-0" data-testid="repo-list">
+          <SectionLabel>{dayRepos.length > 0 ? 'Repos · este día' : 'Últimos 30 días'}</SectionLabel>
           <ul className="space-y-1">
             {visibleRepos.map((repo) => (
               <RepoRow
@@ -338,7 +339,7 @@ const DayCard = ({ point, series }: { point: ScaledHeroPoint; series?: ScaledHer
           {hiddenRepos > 0 && <p className="mt-1 text-[10px] text-white/30">+{hiddenRepos} repos más</p>}
         </div>
       )}
-    </>
+    </div>
   );
 };
 
@@ -377,23 +378,21 @@ export const CustomTooltip = ({ active, payload, series, focus }: CustomTooltipP
       className="pointer-events-none select-none"
       style={{ position: 'relative', zIndex: 50 }}
     >
-      {/* Tarjeta flotante limpia y sobria anclada sobre el indicador de actividad en tiempo real */}
       <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: visible ? 1 : 0, y: visible ? 0 : 8 }}
+        className="relative isolate border-b border-white/15 pb-2.5"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: visible ? 1 : 0 }}
         transition={{ duration: TOOLTIP_FADE_S, ease: 'easeOut' }}
       >
         <div
-          className="relative w-72 overflow-hidden rounded-xl border border-white/[0.11] bg-[#121214]/95 backdrop-blur-xl"
+          aria-hidden="true"
+          className="absolute -inset-x-8 -top-8 bottom-0 -z-10 bg-background/95"
           style={{
-            boxShadow:
-              '0 18px 44px -8px rgba(0, 0, 0, 0.82), 0 4px 12px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06)',
+            maskImage: 'linear-gradient(to bottom, transparent, black 32px), linear-gradient(to right, transparent, black 32px)',
+            maskComposite: 'intersect',
           }}
-        >
-          <div className="px-4 py-3.5">
-            {content.focus ? <RepoFocusCard focus={content.focus} /> : <DayCard point={content.point} series={series} />}
-          </div>
-        </div>
+        />
+        {content.focus ? <RepoFocusCard focus={content.focus} /> : <DayCard point={content.point} series={series} />}
       </motion.div>
     </div>
   );
@@ -497,12 +496,12 @@ export default function ActivityGraph({ tooltipEnabled = true }: { tooltipEnable
     >
       {/* El chart empieza bajo los botones del hero, así el pico nunca invade el texto */}
       <div
-        className="absolute left-0 right-0 bottom-[5%] pointer-events-auto"
+        className="absolute left-0 right-0 bottom-36 sm:bottom-24 pointer-events-auto"
         style={{ top: chartTop ?? '10%', overflow: 'visible' }}
         onMouseLeave={tooltipEnabled ? () => setHover(null) : undefined}
       >
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={focusView?.chartData ?? chartData} margin={{ top: 28, right: 0, left: 0, bottom: 30 }} accessibilityLayer={false}>
+          <AreaChart data={focusView?.chartData ?? chartData} margin={{ top: 18, right: 0, left: 0, bottom: 12 }} accessibilityLayer={false}>
             <defs>
               <linearGradient id="colorActivity" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#22d3ee" stopOpacity={0.14} />
@@ -646,14 +645,9 @@ export default function ActivityGraph({ tooltipEnabled = true }: { tooltipEnable
 
     </motion.div>
 
-    {/* Tarjeta flotante fija justo encima de "Actividad en tiempo real" */}
-    <div
-      ref={setTooltipLayer}
-      className="pointer-events-none absolute bottom-12 right-6 z-20"
-    />
-
-    {/* Label de la gráfica — fuera del z-0 para no quedar tapado por los gradients */}
-    <div className="absolute bottom-4 right-6 flex items-center gap-2 pointer-events-none z-20">
+    {/* El detalle comparte los dos márgenes del rótulo, incluso al cambiar de fuente. */}
+    <div className="pointer-events-none absolute bottom-14 right-6 z-20 flex w-[calc(100%-3rem)] items-center justify-end gap-2 sm:bottom-4 sm:w-80 lg:w-auto">
+      <div ref={setTooltipLayer} className="absolute inset-x-0 bottom-full mb-2.5" />
       {/* Punto "en directo": halo que late alrededor de un punto fijo */}
       <span className="relative flex h-2 w-2">
         <span className="absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-60 animate-ping" />
@@ -661,7 +655,7 @@ export default function ActivityGraph({ tooltipEnabled = true }: { tooltipEnable
       </span>
       <span className="text-[10px] font-mono uppercase tracking-[0.2em]">
         <span className="text-cyan-300/90">Actividad en tiempo real</span>
-        <span className="text-white/30"> · commits del último año</span>
+        <span className="hidden text-white/45 lg:inline"> · commits del último año</span>
       </span>
     </div>
     </>

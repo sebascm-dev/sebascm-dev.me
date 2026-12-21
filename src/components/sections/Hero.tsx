@@ -83,22 +83,22 @@ export default function Hero({ profile, projects = [], activityTooltipEnabled = 
 
       {/* Contenido: anclado arriba para dejar libre la zona de los picos del gráfico */}
       <div className="flex-1 flex items-start">
-        {/* pb-56: reserva sitio bajo los botones para el gráfico de actividad en pantallas bajas */}
+        {/* pb-72 sm:pb-56: reserva sitio bajo los botones para el gráfico de actividad en pantallas bajas */}
         {/* El contenedor deja pasar el ratón al gráfico; solo el contenido real lo captura */}
-        <div className="w-full max-w-5xl mx-auto px-6 pt-24 sm:pt-28 pb-56 pointer-events-none relative z-10">
+        <div className="w-full max-w-5xl mx-auto px-6 pt-24 sm:pt-28 sm:[@media(max-height:800px)]:pt-24 pb-72 sm:pb-56 pointer-events-none relative z-10">
           <motion.div variants={container} initial="hidden" animate="show" className="pointer-events-auto">
 
             {/* Nombre */}
             <motion.p
               variants={item}
-              className="font-mono text-xs text-[var(--accent)] mb-5 tracking-[0.25em] uppercase"
+              className="font-mono text-xs text-[var(--accent)] mb-5 sm:[@media(max-height:800px)]:mb-3 tracking-[0.25em] uppercase"
             >
               Hola, soy
             </motion.p>
 
             <motion.h1
               variants={item}
-              className="text-6xl sm:text-8xl font-bold tracking-tight leading-[0.9] mb-5"
+              className="text-6xl sm:text-8xl font-bold tracking-tight leading-[0.9] mb-5 sm:[@media(max-height:800px)]:mb-3"
             >
               {firstName}
               <br />
@@ -106,7 +106,7 @@ export default function Hero({ profile, projects = [], activityTooltipEnabled = 
             </motion.h1>
 
             {/* Rol con línea decorativa */}
-            <motion.div variants={item} className="flex items-center gap-3 mb-5">
+            <motion.div variants={item} className="flex items-center gap-3 mb-5 sm:[@media(max-height:800px)]:mb-3">
               <div className="h-[1px] w-8 bg-[var(--accent)]/40" />
               <p className="text-lg sm:text-xl text-[var(--accent)] font-medium">
                 {role}
@@ -115,7 +115,7 @@ export default function Hero({ profile, projects = [], activityTooltipEnabled = 
 
             <motion.p
               variants={item}
-              className="text-sm sm:text-base text-[var(--foreground)]/50 max-w-2xl leading-relaxed mb-8"
+              className="text-sm sm:text-base text-[var(--foreground)]/50 max-w-2xl leading-relaxed mb-8 sm:[@media(max-height:800px)]:mb-4"
             >
               {tagline}
             </motion.p>
@@ -182,7 +182,7 @@ export default function Hero({ profile, projects = [], activityTooltipEnabled = 
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ delay: 1.2, duration: 0.6 }}
-        className="absolute bottom-8 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 text-[var(--foreground)]/20 pointer-events-none z-10"
+        className="absolute bottom-8 left-1/2 -translate-x-1/2 hidden md:flex flex-col items-center gap-2 text-[var(--foreground)]/20 pointer-events-none z-10"
       >
         <span className="text-[10px] font-mono tracking-[0.2em] uppercase">Scroll</span>
         <motion.div
