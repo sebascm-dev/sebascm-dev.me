@@ -88,11 +88,16 @@
 .glyphs[data-mode="ring"] span {
   transform: translate(calc(var(--rx) * var(--radius)), calc(var(--ry) * var(--radius)));
   font-size: min(24px, calc(440px / var(--count)), calc(44cqmin / var(--count)));
-  transition: transform 300ms cubic-bezier(.25, .8, .32, 1), font-size 260ms;
+  transition: transform 300ms cubic-bezier(.25, .8, .32, 1), font-size 260ms, opacity 160ms;
 }
 
+/* Al validarse, todas las estrellas convergen al punto central y se funden en el núcleo */
 .scene:is([data-phase="collapse"], [data-phase="open"]) .glyphs[data-mode="ring"] span {
-  transform: translate(0, 0) scale(.15);
+  transform: translate(0, 0) scale(.42);
+  opacity: 0;
+  transition:
+    transform 420ms cubic-bezier(.42, 0, .2, 1),
+    opacity 140ms ease-out 300ms;
 }
 .scene:is([data-phase="collapse"], [data-phase="open"]) .glyphs[data-mode="above"] {
   opacity: 0;
@@ -136,19 +141,23 @@
   animation: flash 520ms ease-out both;
 }
 
-.portal {
+/* Punto central luminoso en el que se funden todas las estrellas antes de abrir /admin */
+.core {
   position: absolute;
-  inset: 0;
-  background: #0a0a0a;
-  animation: open 440ms 270ms cubic-bezier(.65, 0, .23, 1) both;
-}
-
-@supports (view-transition-class: panel-open) {
-  .portal {
-    clip-path: circle(3px);
-    background: #cffafe;
-    animation: appear 160ms 180ms both;
-  }
+  top: 50%;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: radial-gradient(circle, #ffffff 0%, #cffafe 48%, #22d3ee 100%);
+  box-shadow:
+    0 0 24px 6px rgba(34, 211, 238, 0.85),
+    0 0 60px 16px rgba(34, 211, 238, 0.35);
+  transform: translate(-50%, -50%);
+  animation:
+    core-ignite 320ms cubic-bezier(.22, 1.35, .36, 1) 210ms both,
+    core-pulse 900ms ease-in-out 530ms infinite;
 }
 
 @starting-style {
@@ -167,10 +176,14 @@
 }
 @keyframes flash { 0%, 100% { opacity: 0; } 22% { opacity: .85; } }
 @keyframes orbit { to { transform: rotate(360deg); } }
-@keyframes open {
-  from { clip-path: circle(3px); background: #cffafe; }
-  35% { background: #13343b; }
-  to { clip-path: circle(75vmax); background: #0a0a0a; }
+@keyframes core-ignite {
+  0% { opacity: 0; scale: 0.1; }
+  62% { opacity: 1; scale: 1.45; }
+  100% { opacity: 1; scale: 1; }
+}
+@keyframes core-pulse {
+  0%, 100% { scale: 1; }
+  50% { scale: 1.18; }
 }
 
 @media (prefers-reduced-motion: reduce) {

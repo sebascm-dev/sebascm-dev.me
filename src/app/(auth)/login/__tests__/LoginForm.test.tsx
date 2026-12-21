@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi, describe, it, expect, beforeEach } from 'vitest'
+import { LOGIN_PORTAL_KEY } from '@/components/admin/AdminPortalReveal'
 import LoginForm from '../LoginForm'
 
 const mocks = vi.hoisted(() => ({
@@ -23,6 +24,7 @@ async function start() {
 describe('LoginForm', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    sessionStorage.clear()
     mocks.reduced.mockReturnValue(true)
   })
 
@@ -62,9 +64,10 @@ describe('LoginForm', () => {
     mocks.login.mockResolvedValue({ success: true })
     const user = await start()
     await user.keyboard('test1234{Enter}')
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/admin', { transitionTypes: ['login-success'] }))
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/admin'))
     expect(mocks.login).toHaveBeenCalledExactlyOnceWith('prueba@gmail.com', 'test1234')
     expect(screen.queryByLabelText('Contraseña')).not.toBeInTheDocument()
+    expect(sessionStorage.getItem(LOGIN_PORTAL_KEY)).toBeNull()
   })
 
   it('collects stars into an orbit while waiting, then collapses and expands', async () => {
@@ -80,7 +83,8 @@ describe('LoginForm', () => {
     finish()
     await waitFor(() => expect(form).toHaveAttribute('data-phase', 'collapse'))
     await waitFor(() => expect(form).toHaveAttribute('data-phase', 'open'))
-    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/admin', { transitionTypes: ['login-success'] }))
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/admin'))
+    expect(sessionStorage.getItem(LOGIN_PORTAL_KEY)).not.toBeNull()
   })
 
   it('allows a retry after invalid credentials, preserving the address only', async () => {

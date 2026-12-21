@@ -1,5 +1,4 @@
 // Admin shell layout — Server Component with defense-in-depth auth check
-import { ViewTransition } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { requireAdmin } from '@/lib/auth'
@@ -8,6 +7,7 @@ import { about } from '@/data/about'
 import { getProfile } from '@/app/actions/profile'
 import { IconLogout, IconSettings } from '@tabler/icons-react'
 import { AdminNav } from '@/components/admin/AdminNav'
+import { AdminPortalReveal } from '@/components/admin/AdminPortalReveal'
 import { Breadcrumb } from '@/components/admin/Breadcrumb'
 import { Fira_Code, Fira_Sans } from 'next/font/google'
 
@@ -35,7 +35,7 @@ export default async function AdminLayout({
   const avatarSrc = profileData?.avatarUrl ?? about.photo
 
   return (
-    <ViewTransition enter={{ 'login-success': 'panel-open', default: 'none' }} default="none">
+    <AdminPortalReveal>
       <div className={`min-h-screen bg-[#0a0a0a] text-white flex ${firaCode.variable} ${firaSans.variable} font-[var(--font-fira-sans)]`}>
 
         {/* Sidebar */}
@@ -92,6 +92,6 @@ export default async function AdminLayout({
           </div>
         </main>
       </div>
-    </ViewTransition>
+    </AdminPortalReveal>
   )
 }

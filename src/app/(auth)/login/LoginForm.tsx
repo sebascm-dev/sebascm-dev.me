@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { useReducedMotion } from 'framer-motion'
 import { login } from '@/app/actions/auth'
+import { LOGIN_PORTAL_KEY } from '@/components/admin/AdminPortalReveal'
 import Glyphs, { scatter, type Position } from './Glyphs'
 import { playBackspaceClick, playEnterClick, playKeyClick } from './sound'
 import styles from './login.module.css'
@@ -116,11 +117,15 @@ export default function LoginForm() {
     }
     router.prefetch('/admin')
     setPhase('collapse')
-    if (!reduced) await wait(300)
+    if (!reduced) await wait(540)
     if (!scene.current) return
     setPhase('open')
-    if (!reduced && !document.startViewTransition) await wait(430)
-    if (scene.current) router.replace('/admin', { transitionTypes: ['login-success'] })
+    if (!reduced) {
+      try {
+        sessionStorage.setItem(LOGIN_PORTAL_KEY, String(Date.now()))
+      } catch {}
+    }
+    router.replace('/admin')
   }
 
   return (
@@ -212,7 +217,7 @@ export default function LoginForm() {
       {!editing && (
         <Glyphs positions={stars} mode={enteringPassword ? 'loose' : phase === 'gather' ? 'line' : 'ring'} />
       )}
-      {finished && <div className={styles.portal} aria-hidden />}
+      {finished && <div className={styles.core} aria-hidden />}
       {enteringPassword && (
         <button type="button" className={styles.edit} onClick={editEmail} aria-label="Cambiar correo" />
       )}

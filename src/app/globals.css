@@ -332,18 +332,78 @@ html.custom-cursor :is(
   }
 }
 
-/* Only the successful sign-in opens radially. Tab navigation stays immediate. */
-::view-transition {
+/* Apertura radial del panel /admin justo tras converger las estrellas del login */
+.admin-portal-backdrop,
+.admin-portal-ring {
+  display: none;
+}
+
+.admin-portal-host[data-portal="open"] {
+  position: relative;
+  min-height: 100vh;
+  overflow: hidden;
+  background: #0a0a0a;
+}
+
+.admin-portal-host[data-portal="open"] .admin-portal-backdrop {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: #0a0a0a;
   pointer-events: none;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  ::view-transition-new(.panel-open) {
-    animation: panel-open 420ms cubic-bezier(.55, 0, .24, 1) both;
-  }
+.admin-portal-host[data-portal="open"] .admin-portal-content {
+  position: relative;
+  z-index: 10;
+  min-height: 100vh;
+  animation: admin-portal-reveal 720ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: clip-path;
 }
 
-@keyframes panel-open {
-  from { clip-path: circle(3px at center); }
-  to { clip-path: circle(75vmax at center); }
+.admin-portal-host[data-portal="open"] .admin-portal-ring {
+  display: block;
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 50;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  border: 2px solid rgba(165, 243, 252, 0.92);
+  box-shadow:
+    0 0 28px 6px rgba(34, 211, 238, 0.7),
+    inset 0 0 22px 2px rgba(34, 211, 238, 0.35);
+  animation: admin-portal-wave 720ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes admin-portal-reveal {
+  from { clip-path: circle(8px at 50vw 50vh); }
+  to { clip-path: circle(112vmax at 50vw 50vh); }
+}
+
+@keyframes admin-portal-wave {
+  0% {
+    width: 16px;
+    height: 16px;
+    opacity: 1;
+    background: radial-gradient(circle, rgba(236, 254, 255, 0.95) 0%, rgba(34, 211, 238, 0.5) 60%, transparent 100%);
+  }
+  25% {
+    opacity: 0.95;
+    background: transparent;
+  }
+  75% {
+    opacity: 0.45;
+  }
+  100% {
+    width: 224vmax;
+    height: 224vmax;
+    opacity: 0;
+    background: transparent;
+  }
 }
