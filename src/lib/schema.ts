@@ -1,4 +1,4 @@
-import { pgTable, serial, text, varchar, integer, timestamp, boolean, date } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, varchar, integer, timestamp, boolean, date, index } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 
 // Perfil personal — un solo registro
@@ -68,7 +68,9 @@ export const projects = pgTable("projects", {
   published: boolean("published").default(false),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
-});
+}, (table) => [
+  index("projects_published_created_at_idx").on(table.published, table.createdAt),
+]);
 
 // Imágenes de un proyecto además de la portada: mockups e imágenes referenciadas desde el markdown
 export const projectImages = pgTable("project_images", {
@@ -79,7 +81,9 @@ export const projectImages = pgTable("project_images", {
   kind: varchar("kind", { length: 20 }).notNull().default("mockup"), // 'mockup' | 'content'
   sortOrder: integer("sort_order").notNull().default(0),
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => [
+  index("project_images_project_id_sort_order_idx").on(table.projectId, table.sortOrder),
+]);
 
 export const projectsRelations = relations(projects, ({ many }) => ({
   images: many(projectImages),

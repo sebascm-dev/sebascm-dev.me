@@ -16,9 +16,16 @@ const globalForDb = globalThis as typeof globalThis & {
   __dbPool?: Pool;
 };
 
-// En Supabase Cloud + Vercel serverless usamos el Transaction Pooler (puerto 6543)
-// con `?uselibpqcompat=true&sslmode=require` y un límite bajo de conexiones por instancia.
-const pool = globalForDb.__dbPool ?? new Pool({ connectionString, max: 5 });
+// En Supabase Cloud + Vercel Fluid Compute usamos el Transaction Pooler (puerto 6543)
+// con conexiones vivas 30 s para reutilizar sockets calientes entre navegaciones.
+const pool =
+  globalForDb.__dbPool ??
+  new Pool({
+    connectionString,
+    max: 5,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 5_000,
+  });
 
 if (process.env.NODE_ENV !== "production") {
   globalForDb.__dbPool = pool;

@@ -1,6 +1,7 @@
 'use server'
 
-import { revalidatePath } from 'next/cache'
+import { cache } from 'react'
+import { revalidatePath, unstable_cache, updateTag } from 'next/cache'
 import { eq, desc, and } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { projects, projectImages } from '@/lib/schema'
@@ -30,35 +31,89 @@ function linesToArray(value: string): string[] {
   return value.split('\n').map((line) => line.trim()).filter(Boolean)
 }
 
-// --- Lecturas ---
+// --- Lecturas (caché selectiva invalidada al instante con updateTag al guardar/borrar) ---
+
+const PROJECTS_CACHE_TAG = 'projects'
+
+const readProjectsList = cache(
+  unstable_cache(
+    async () => db.select().from(projects).orderBy(desc(projects.createdAt)),
+    ['projects-list'],
+    { revalidate: 300, tags: [PROJECTS_CACHE_TAG] }
+  )
+)
+
+const readProjectWithImages = cache(
+  unstable_cache(
+    async (id: number) =>
+      db.query.projects.findFirst({
+        where: eq(projects.id, id),
+        with: { images: { orderBy: (image, { asc }) => asc(image.sortOrder) } },
+      }),
+    ['project-by-id'],
+    { revalidate: 300, tags: [PROJECTS_CACHE_TAG] }
+  )
+)
+
+const readRecentPublishedProjects = cache(
+  unstable_cache(
+    async (limit: number) =>
+      db
+        .select()
+        .from(projects)
+        .where(eq(projects.published, true))
+        .orderBy(desc(projects.createdAt))
+        .limit(limit),
+    ['projects-recent-published'],
+    { revalidate: 300, tags: [PROJECTS_CACHE_TAG] }
+  )
+)
+
+const readPublishedProjectBySlug = cache(
+  unstable_cache(
+    async (slug: string) =>
+      db.query.projects.findFirst({
+        where: and(eq(projects.slug, slug), eq(projects.published, true)),
+        with: { images: { orderBy: (image, { asc }) => asc(image.sortOrder) } },
+      }),
+    ['project-by-slug'],
+    { revalidate: 300, tags: [PROJECTS_CACHE_TAG] }
+  )
+)
+
+const readPublishedProjectSlugs = cache(
+  unstable_cache(
+    async () =>
+      db
+        .select({ slug: projects.slug })
+        .from(projects)
+        .where(eq(projects.published, true)),
+    ['projects-published-slugs'],
+    { revalidate: 300, tags: [PROJECTS_CACHE_TAG] }
+  )
+)
 
 export async function listProjects() {
-  return db.select().from(projects).orderBy(desc(projects.createdAt))
+  return readProjectsList()
 }
 
 export async function getProjectWithImages(id: number) {
-  return db.query.projects.findFirst({
-    where: eq(projects.id, id),
-    with: { images: { orderBy: (image, { asc }) => asc(image.sortOrder) } },
-  })
+  return readProjectWithImages(id)
 }
 
 /** Últimos N proyectos publicados, para la home */
 export async function getRecentPublishedProjects(limit = 3) {
-  return db
-    .select()
-    .from(projects)
-    .where(eq(projects.published, true))
-    .orderBy(desc(projects.createdAt))
-    .limit(limit)
+  return readRecentPublishedProjects(limit)
 }
 
 /** Proyecto publicado por slug, con sus imágenes — para la página de detalle */
 export async function getPublishedProjectBySlug(slug: string) {
-  return db.query.projects.findFirst({
-    where: and(eq(projects.slug, slug), eq(projects.published, true)),
-    with: { images: { orderBy: (image, { asc }) => asc(image.sortOrder) } },
-  })
+  return readPublishedProjectBySlug(slug)
+}
+
+/** Slugs de proyectos publicados — usado por generateStaticParams para prerrender */
+export async function getPublishedProjectSlugs() {
+  return readPublishedProjectSlugs()
 }
 
 // --- Escrituras ---
@@ -126,7 +181,9 @@ export async function saveProject(_prevState: ProjectActionResult, formData: For
     await uploadGalleryFiles(formData, 'mockupImages', 'mockup', slug, projectId!)
     await uploadGalleryFiles(formData, 'contentImages', 'content', slug, projectId!)
 
+    updateTag(PROJECTS_CACHE_TAG)
     revalidatePath('/admin/projects')
+    revalidatePath(`/admin/projects/${projectId}`)
     revalidatePath('/')
     revalidatePath(`/proyectos/${slug}`)
     return { success: true, id: projectId! }
@@ -155,7 +212,10 @@ export async function deleteProject(id: number): Promise<ProjectActionResult> {
   if (!admin) return { success: false, error: 'No autorizado.' }
 
   try {
-    const project = await getProjectWithImages(id)
+    const project = await db.query.projects.findFirst({
+      where: eq(projects.id, id),
+      with: { images: { orderBy: (image, { asc }) => asc(image.sortOrder) } },
+    })
     if (!project) return { success: false, error: 'Proyecto no encontrado.' }
 
     if (project.coverKey) await deleteFile(project.coverKey)
@@ -165,8 +225,10 @@ export async function deleteProject(id: number): Promise<ProjectActionResult> {
 
     await db.delete(projects).where(eq(projects.id, id))
 
+    updateTag(PROJECTS_CACHE_TAG)
     revalidatePath('/admin/projects')
     revalidatePath('/')
+    revalidatePath(`/proyectos/${project.slug}`)
     return { success: true }
   } catch (err) {
     console.error('[deleteProject error]', err)
@@ -185,6 +247,7 @@ export async function deleteProjectImage(imageId: number, projectSlug: string): 
     await deleteFile(image.key)
     await db.delete(projectImages).where(eq(projectImages.id, imageId))
 
+    updateTag(PROJECTS_CACHE_TAG)
     revalidatePath('/admin/projects')
     revalidatePath(`/proyectos/${projectSlug}`)
     return { success: true }

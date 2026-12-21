@@ -5,12 +5,20 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeRaw from 'rehype-raw'
 import { IconArrowLeft, IconBrandGithub, IconArrowUpRight } from '@tabler/icons-react'
-import { getPublishedProjectBySlug } from '@/app/actions/projects'
+import { getPublishedProjectBySlug, getPublishedProjectSlugs } from '@/app/actions/projects'
 import { findTechIcon } from '@/lib/tech-icons'
 import { MARKDOWN_COMPONENTS } from '@/lib/markdown-components'
 
 // Las acciones de proyectos invalidan /proyectos/[slug] al guardar o borrar imágenes.
 export const revalidate = 300
+
+export async function generateStaticParams() {
+  try {
+    return await getPublishedProjectSlugs()
+  } catch {
+    return []
+  }
+}
 
 function formatPeriod(start: string | null, end: string | null): string | null {
   if (!start) return null
@@ -27,6 +35,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       <div className="max-w-3xl mx-auto px-6">
         <Link
           href="/"
+          prefetch
           className="inline-flex items-center gap-1.5 text-sm text-[var(--foreground)]/50 hover:text-[var(--accent)] transition-colors mb-8"
         >
           <IconArrowLeft size={14} /> Inicio

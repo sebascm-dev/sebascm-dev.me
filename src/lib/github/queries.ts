@@ -272,7 +272,7 @@ export async function fetchActivityData(windows: RangeWindows): Promise<Activity
 }
 
 // The selector and the public graph use the same GitHub IDs, even after a rename.
-export async function getActivityRepositories() {
+export async function fetchActivityRepositories() {
   const { data } = await githubGraphql<{ user: { repositories: { nodes: ActivityRepoNode[] } } }>(
     ACTIVITY_REPOS_QUERY,
     { login: GITHUB_OWNER },
@@ -285,7 +285,7 @@ export async function fetchHeroCommits(
   window: DateWindow,
   selectedIds: string[]
 ): Promise<{ commits: Commit[]; repoCreations: RepoCreation[] }> {
-  const [viewer, available] = await Promise.all([getViewer(), getActivityRepositories()])
+  const [viewer, available] = await Promise.all([getViewer(), fetchActivityRepositories()])
   const selected = new Set(selectedIds)
   const repos = available.filter((repo) => selected.has(repo.id))
   // One extra day: Madrid is ahead of UTC (same reasoning as getRangeWindows)
@@ -348,9 +348,19 @@ export async function fetchReposData(): Promise<ReposData> {
   }
 }
 
-// Keyed by the date windows as well as the range. Manual refresh expires both caches.
+// Keyed by the date windows as well as the range. Manual refresh expires all caches.
 const cachedActivity = unstable_cache(fetchActivityData, ['github-activity', GITHUB_OWNER], {
   revalidate: 300,
+  tags: [GITHUB_CACHE_TAG],
+})
+
+const cachedRepos = unstable_cache(fetchReposData, ['github-repos', GITHUB_OWNER], {
+  revalidate: 300,
+  tags: [GITHUB_CACHE_TAG],
+})
+
+const cachedActivityRepos = unstable_cache(fetchActivityRepositories, ['github-activity-repos', GITHUB_OWNER], {
+  revalidate: HERO_REVALIDATE_SECONDS,
   tags: [GITHUB_CACHE_TAG],
 })
 
@@ -360,4 +370,6 @@ export const getActivityData = cache(async (range: RangeKey) => {
   return { data: await cachedActivity(windows), windows }
 })
 
-export const getReposData = cache(fetchReposData)
+export const getReposData = cache(() => cachedRepos())
+
+export const getActivityRepositories = cache(() => cachedActivityRepos())
