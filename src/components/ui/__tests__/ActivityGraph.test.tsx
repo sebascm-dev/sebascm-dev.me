@@ -1,6 +1,6 @@
 import { fireEvent, render, renderHook, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { chartTopFor, CommitDayDot, CustomTooltip, RepoMarker, useLingeringValue } from '../ActivityGraph'
+import ActivityGraph, { chartTopFor, CommitDayDot, CustomTooltip, RepoMarker, useLingeringValue } from '../ActivityGraph'
 import type { ScaledHeroPoint } from '@/lib/github/hero'
 
 const week = (overrides: Partial<ScaledHeroPoint> = {}): ScaledHeroPoint => ({
@@ -340,5 +340,28 @@ describe('CommitDayDot', () => {
       </svg>
     )
     expect(container.querySelector('circle')).toBeNull()
+  })
+})
+
+describe('ActivityGraph initialPoints', () => {
+  it('skips the client fetch when the server already injected initialPoints', () => {
+    const originalResizeObserver = globalThis.ResizeObserver
+    globalThis.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as typeof ResizeObserver
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ points: [] }), { status: 200 })
+    )
+
+    try {
+      render(<ActivityGraph initialPoints={[week()]} />)
+      expect(fetchSpy).not.toHaveBeenCalled()
+    } finally {
+      fetchSpy.mockRestore()
+      globalThis.ResizeObserver = originalResizeObserver
+    }
   })
 })

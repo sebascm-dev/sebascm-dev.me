@@ -27,6 +27,20 @@ describe('EasterEggListener', () => {
     expect(container.firstChild).toBeNull()
   })
 
+  it('prefetches /login once from the first "l" keystroke without triggering navigation', () => {
+    render(<EasterEggListener />)
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'l' }))
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'x' }))
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'l' }))
+    })
+
+    expect(mockPush).not.toHaveBeenCalled()
+    expect(mockPrefetch).toHaveBeenCalledTimes(1)
+    expect(mockPrefetch).toHaveBeenCalledWith('/login')
+  })
+
   it('does NOT trigger on partial sequence', () => {
     render(<EasterEggListener />)
 

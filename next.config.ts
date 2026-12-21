@@ -2,10 +2,10 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   experimental: {
-    // Mantiene las rutas dinámicas del panel en la caché del router cliente 60 s
-    // (0 ms al cambiar entre pestañas; las mutaciones invalidan al instante con revalidatePath/updateTag).
+    // Mantiene las rutas dinámicas del panel en la caché del router cliente 5 min (alineado con revalidate: 300;
+    // las mutaciones invalidan al instante con updateTag/revalidatePath/router.refresh).
     staleTimes: {
-      dynamic: 60,
+      dynamic: 300,
       static: 300,
     },
     optimizePackageImports: ['framer-motion', 'recharts', '@tabler/icons-react', 'react-icons'],

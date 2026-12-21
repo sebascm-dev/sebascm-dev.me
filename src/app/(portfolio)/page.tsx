@@ -1,13 +1,22 @@
 import Hero from '@/components/sections/Hero'
 import { getProfile } from '@/app/actions/profile'
 import { getRecentPublishedProjects } from '@/app/actions/projects'
+import { getPublicHeroPoints } from '@/lib/github/public-activity'
 import { getSettings } from '@/lib/settings'
 
 // The profile, project and settings actions invalidate this route on save.
 export const revalidate = 300
 
 export default async function Home() {
-  const [profile, projects, settings] = await Promise.all([getProfile(), getRecentPublishedProjects(3), getSettings()])
+  const [profile, projects, settings] = await Promise.all([
+    getProfile(),
+    getRecentPublishedProjects(3),
+    getSettings(),
+  ])
+  const activityRepoIds = settings?.activityRepoIds ?? []
+  const initialActivityPoints = activityRepoIds.length
+    ? await getPublicHeroPoints(activityRepoIds).catch(() => null)
+    : []
   const activityTooltipEnabled = settings?.activityTooltipEnabled ?? true
 
   return (
@@ -20,7 +29,8 @@ export default async function Home() {
       }}
       projects={projects.map(({ id, slug, title, coverUrl }) => ({ id, slug, title, coverUrl }))}
       activityTooltipEnabled={activityTooltipEnabled}
-      showActivity={!!settings?.activityRepoIds.length}
+      showActivity={activityRepoIds.length > 0}
+      initialActivityPoints={initialActivityPoints}
     />
   )
 }

@@ -19,6 +19,7 @@ export default function EasterEggListener() {
   // Buffer holds the last N keys typed (where N = SECRET.length)
   const bufferRef = useRef<string[]>([])
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const prefetchedRef = useRef(false)
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -57,8 +58,10 @@ export default function EasterEggListener() {
 
       bufferRef.current = next
 
-      // Precarga /login al llegar a "log" para que el salto al completar "login" sea instantáneo
-      if (bufferRef.current.length === 3) {
+      // Precarga /login desde la primera tecla ("l") para que tenga margen de bajar
+      // el payload RSC y el chunk JS antes de completar "login" (una sola vez por visita).
+      if (bufferRef.current.length === 1 && !prefetchedRef.current) {
+        prefetchedRef.current = true
         router.prefetch?.('/login')
       }
 

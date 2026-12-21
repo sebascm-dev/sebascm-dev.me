@@ -403,9 +403,19 @@ export const CustomTooltip = ({ active, payload, series, focus }: CustomTooltipP
   );
 };
 
-export default function ActivityGraph({ tooltipEnabled = true }: { tooltipEnabled?: boolean }) {
-  const [data, setData] = useState<ScaledHeroPoint[]>([]);
-  const [loading, setLoading] = useState(true);
+export default function ActivityGraph({
+  tooltipEnabled = true,
+  initialPoints,
+}: {
+  tooltipEnabled?: boolean
+  initialPoints?: HeroPoint[] | null
+}) {
+  const [fetchedData, setFetchedData] = useState<ScaledHeroPoint[] | null>(null)
+  const [loading, setLoading] = useState(() => initialPoints == null)
+  const data = useMemo(
+    () => (initialPoints != null ? scaleActivity(initialPoints) : fetchedData ?? []),
+    [initialPoints, fetchedData]
+  )
   const [chartTop, setChartTop] = useState<number | null>(null);
   const [hover, setHover] = useState<RepoHover | null>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -445,21 +455,27 @@ export default function ActivityGraph({ tooltipEnabled = true }: { tooltipEnable
     );
 
   useEffect(() => {
+    if (initialPoints != null) return
+    let cancelled = false
+
     async function fetchData() {
       try {
-        const response = await fetch('/api/github/activity');
-        if (!response.ok) throw new Error(`Activity API responded ${response.status}`);
-        const json: { points?: HeroPoint[] } = await response.json();
-        setData(scaleActivity(json.points ?? []));
+        const response = await fetch('/api/github/activity')
+        if (!response.ok) throw new Error(`Activity API responded ${response.status}`)
+        const json: { points?: HeroPoint[] } = await response.json()
+        if (!cancelled) setFetchedData(scaleActivity(json.points ?? []))
       } catch (error) {
-        console.error('Error loading activity graph:', error);
+        console.error('Error loading activity graph:', error)
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false)
       }
     }
 
-    fetchData();
-  }, []);
+    fetchData()
+    return () => {
+      cancelled = true
+    }
+  }, [initialPoints])
 
   // Coloca el techo del gráfico justo debajo de los botones y lo recalcula al redimensionar
   useEffect(() => {
@@ -505,7 +521,7 @@ export default function ActivityGraph({ tooltipEnabled = true }: { tooltipEnable
         style={{ top: chartTop ?? '10%', overflow: 'visible' }}
         onMouseLeave={tooltipEnabled ? () => setHover(null) : undefined}
       >
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 1200, height: 320 }}>
           <AreaChart data={focusView?.chartData ?? chartData} margin={{ top: 18, right: 0, left: 0, bottom: 12 }} accessibilityLayer={false}>
             <defs>
               <linearGradient id="colorActivity" x1="0" y1="0" x2="0" y2="1">

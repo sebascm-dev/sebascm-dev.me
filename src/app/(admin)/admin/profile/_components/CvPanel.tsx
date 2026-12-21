@@ -1,6 +1,7 @@
 'use client'
 
-import { useRef, useState, useTransition, useImperativeHandle, forwardRef } from 'react'
+import { useRef, useTransition, useImperativeHandle, forwardRef } from 'react'
+import { useRouter } from 'next/navigation'
 import { updateProfile } from '@/app/actions/profile'
 
 interface CvPanelProps {
@@ -14,10 +15,10 @@ export interface CvPanelHandle {
 }
 
 export const CvPanel = forwardRef<CvPanelHandle, CvPanelProps>(function CvPanel(
-  { cvUrl: initialCvUrl },
+  { cvUrl },
   ref,
 ) {
-  const [cvUrl, setCvUrl] = useState(initialCvUrl)
+  const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -41,7 +42,7 @@ export const CvPanel = forwardRef<CvPanelHandle, CvPanelProps>(function CvPanel(
     startTransition(async () => {
       const result = await updateProfile({ success: false }, formData)
       if (result.success) {
-        window.location.reload()
+        router.refresh()
       }
     })
   }
@@ -51,8 +52,10 @@ export const CvPanel = forwardRef<CvPanelHandle, CvPanelProps>(function CvPanel(
       {cvUrl ? (
         <div className="rounded-lg overflow-hidden border border-[#1a1a1a] flex-1 min-h-0 relative">
           <iframe
+            key={cvUrl}
             src={`${cvUrl}#toolbar=0&navpanes=0&scrollbar=0&view=FitH`}
             title="CV Preview"
+            loading="lazy"
             style={{
               position: 'absolute',
               top: '-12px',
