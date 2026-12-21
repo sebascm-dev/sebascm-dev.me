@@ -496,7 +496,7 @@ export default function ActivityGraph({ tooltipEnabled = true }: { tooltipEnable
     >
       {/* El chart empieza bajo los botones del hero, así el pico nunca invade el texto */}
       <div
-        className="absolute left-0 right-0 bottom-36 sm:bottom-24 pointer-events-auto"
+        className="absolute left-0 right-0 bottom-36 sm:bottom-24 pointer-events-auto [&_g:focus:not(:focus-visible)]:outline-none"
         style={{ top: chartTop ?? '10%', overflow: 'visible' }}
         onMouseLeave={tooltipEnabled ? () => setHover(null) : undefined}
       >
