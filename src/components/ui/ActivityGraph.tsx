@@ -523,7 +523,7 @@ export default function ActivityGraph({ tooltipEnabled = true }: { tooltipEnable
             {tooltipEnabled && (
               <Tooltip
                 content={<CustomTooltip series={data} focus={focusActive ? focusView?.focus : null} />}
-                cursor={{ stroke: 'rgba(255, 255, 255, 0.22)', strokeWidth: 1, strokeDasharray: '3 4' }}
+                cursor={false}
                 // Portal anclado justo encima del rótulo "Actividad en tiempo real"
                 portal={tooltipLayer}
                 wrapperStyle={{
