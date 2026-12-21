@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useReducedMotion } from 'framer-motion'
 import { login } from '@/app/actions/auth'
 import Glyphs, { scatter, type Position } from './Glyphs'
+import { playBackspaceClick, playEnterClick, playKeyClick } from './sound'
 import styles from './login.module.css'
 
 type Phase = 'email' | 'password' | 'gather' | 'orbit' | 'collapse' | 'open'
@@ -59,6 +60,7 @@ export default function LoginForm() {
 
   function editEmail() {
     if (busy) return
+    playBackspaceClick()
     if (secret.current) secret.current.value = ''
     setStars([])
     setError('')
@@ -74,6 +76,7 @@ export default function LoginForm() {
         address.current?.focus()
         return
       }
+      playEnterClick()
       setError('')
       setPhase('password')
       return
@@ -86,6 +89,8 @@ export default function LoginForm() {
       field?.focus()
       return
     }
+
+    playEnterClick()
 
     // Start verification immediately. Only the animation waits for the other track.
     if (field) {
@@ -160,6 +165,8 @@ export default function LoginForm() {
           value={email}
           onChange={(e) => {
             const value = e.target.value
+            if (value.length > email.length) playKeyClick()
+            else if (value.length < email.length) playBackspaceClick()
             setEmail(value)
             setLetters(scatter(letters, value.length))
             setError('')
@@ -185,7 +192,10 @@ export default function LoginForm() {
           data-form-type="other"
           enterKeyHint="go"
           onChange={(e) => {
-            setStars(scatter(stars, e.target.value.length))
+            const nextLength = e.target.value.length
+            if (nextLength > stars.length) playKeyClick()
+            else if (nextLength < stars.length) playBackspaceClick()
+            setStars(scatter(stars, nextLength))
             setError('')
           }}
           onKeyDown={(event) => {

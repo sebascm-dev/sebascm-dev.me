@@ -48,7 +48,7 @@
   text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9);
   transform: translate(var(--x), var(--y)) rotate(var(--angle)) scale(var(--scale));
   transition: transform 520ms cubic-bezier(.24, 1.35, .36, 1), font-size 340ms, color 240ms;
-  animation: appear 140ms ease-out;
+  animation: pop-in 280ms cubic-bezier(.22, 1.15, .36, 1) both;
 }
 
 .glyphs[data-kind="stars"] span {
@@ -158,6 +158,13 @@
 }
 
 @keyframes appear { from { opacity: 0; } }
+/* Rebote elástico de entrada (menos -> más -> menos -> reposo) sin interferir con transform */
+@keyframes pop-in {
+  0% { opacity: 0; scale: 0.35; }
+  58% { opacity: 1; scale: 1.24; }
+  82% { opacity: 1; scale: 0.94; }
+  100% { opacity: 1; scale: 1; }
+}
 @keyframes flash { 0%, 100% { opacity: 0; } 22% { opacity: .85; } }
 @keyframes orbit { to { transform: rotate(360deg); } }
 @keyframes open {
