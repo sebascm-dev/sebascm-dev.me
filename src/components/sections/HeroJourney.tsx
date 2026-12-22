@@ -3,37 +3,56 @@ import Link from 'next/link'
 import { IconArrowUpRight, IconBrandGithub, IconChevronDown, IconMail, IconMapPin } from '@tabler/icons-react'
 import type { JourneyStop } from '@/lib/journey-stops'
 
-const BOARD = 'journey-board block w-full text-[#3b2414] no-underline'
+/** En el móvil va en la primera pantalla, encima de los botones; en tableta, debajo de ellos */
+export function RiverHint({ className }: { className: string }) {
+  return (
+    <p className={`items-center gap-1.5 font-mono text-xs text-[var(--foreground)]/60 ${className}`}>
+      Sigue el río
+      <IconChevronDown size={14} aria-hidden="true" className="journey-hint text-[var(--accent)]" />
+    </p>
+  )
+}
 
-function Board({ stop }: { stop: JourneyStop }) {
+/** Legibles sobre la hierba en sombra que pinta ProjectGroves debajo */
+const LEGIBLE = '[text-shadow:0_1px_2px_rgba(0,0,0,0.85)]'
+
+function Stop({ stop }: { stop: JourneyStop }) {
   const content = (
     <>
       {stop.image && (
-        <span className="relative mb-2.5 block aspect-[8/5] overflow-hidden border-2 border-[#4a2f1a]">
-          <Image src={stop.image} alt="" fill sizes="(max-width: 640px) 60vw, 320px" className="object-cover object-top" />
+        <span data-journey-pool className="relative mb-6 block aspect-[8/5]">
+          <Image src={stop.image} alt="" fill sizes="(max-width: 640px) 63vw, 330px" className="rounded-[36px] object-cover object-top" />
         </span>
       )}
-      <span className="block font-mono text-[15px] font-bold leading-tight [overflow-wrap:anywhere]">{stop.title}</span>
-      {stop.summary && <span className="mt-1 block text-[13px] leading-snug text-[#5b3b1d]">{stop.summary}</span>}
-      {stop.href && (
-        <span className="mt-2 flex items-center gap-1 text-[13px] font-bold text-[#0b4f5c]">
-          {stop.external ? 'Ver la web' : 'Ver el proyecto'}
-          <IconArrowUpRight size={14} stroke={2.6} aria-hidden="true" />
+      <span data-journey-text className={`relative block px-1 ${LEGIBLE}`}>
+        <span className={`block font-mono text-[15px] font-bold leading-tight text-[#f6f9ee] [overflow-wrap:anywhere] ${stop.href ? '' : 'pr-9'}`}>
+          {stop.title}
         </span>
-      )}
+        {stop.summary && <span className="mt-1 block text-[13px] leading-snug text-[#d5e4d0]">{stop.summary}</span>}
+        {stop.href ? (
+          <span className="mt-1.5 flex items-center gap-1 text-[13px] font-bold text-[#8df0ec]">
+            {stop.external ? 'Ver la web' : 'Ver el proyecto'}
+            <IconArrowUpRight size={14} stroke={2.6} aria-hidden="true" />
+          </span>
+        ) : (
+          // Aún en obras: va a su ritmo
+          <span aria-hidden="true" className="journey-turtle absolute -right-1.5 top-0" />
+        )}
+      </span>
     </>
   )
-  const focus = 'transition-transform duration-150 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent)]'
-  if (!stop.href) return <div className={BOARD}>{content}</div>
+  const link =
+    'block rounded-3xl text-inherit no-underline transition-[filter] duration-150 active:brightness-125 focus-visible:outline-2 focus-visible:outline-offset-8 focus-visible:outline-[var(--accent)]'
+  if (!stop.href) return <div>{content}</div>
   if (stop.external) {
     return (
-      <a href={stop.href} target="_blank" rel="noopener noreferrer" className={`${BOARD} ${focus}`}>
+      <a href={stop.href} target="_blank" rel="noopener noreferrer" className={link}>
         {content}
       </a>
     )
   }
   return (
-    <Link href={stop.href} className={`${BOARD} ${focus}`}>
+    <Link href={stop.href} className={link}>
       {content}
     </Link>
   )
@@ -50,11 +69,8 @@ export default function HeroJourney({ stops, email, github, location }: {
   location: string
 }) {
   return (
-    <div className="pointer-events-none relative z-10 mx-auto w-full max-w-[560px] px-5 lg:hidden">
-      <p className="flex items-center gap-1.5 pb-12 pl-1 font-mono text-xs text-[var(--foreground)]/60">
-        Sigue el río
-        <IconChevronDown size={14} aria-hidden="true" className="journey-hint text-[var(--accent)]" />
-      </p>
+    <div className="pointer-events-none relative z-10 mx-auto w-full max-w-[560px] px-5 max-sm:pt-9 lg:hidden">
+      <RiverHint className="hidden pb-12 pl-1 sm:flex" />
 
       {stops.length > 0 && (
         <section aria-labelledby="journey-projects">
@@ -68,7 +84,7 @@ export default function HeroJourney({ stops, email, github, location }: {
                   data-journey-stop={side}
                   className={`journey-stop pointer-events-auto mb-40 w-[63%] max-w-[330px] ${side === 'right' ? 'ml-auto' : ''}`}
                 >
-                  <Board stop={stop} />
+                  <Stop stop={stop} />
                 </li>
               )
             })}
@@ -80,18 +96,23 @@ export default function HeroJourney({ stops, email, github, location }: {
       <div aria-hidden="true" className="h-16" />
       <div aria-hidden="true" data-journey-nest className="h-[min(64vw,250px)]" />
 
-      <section aria-labelledby="journey-contact" className="pb-28 pl-1 pt-10">
-        <div className="pointer-events-auto max-w-[74%]">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/images/scene/mailbox.webp" alt="" width={52} height={60} className="mb-3" style={{ imageRendering: 'pixelated' }} />
-          <h2 id="journey-contact" className="mb-2 text-3xl font-bold tracking-tight">¿Hablamos?</h2>
-          <p className="mb-5 text-sm leading-relaxed text-[var(--foreground)]/70">
-            Cuéntame qué necesitas y te respondo por correo.
-          </p>
-          <div className="flex flex-col items-start gap-3">
+      <section aria-labelledby="journey-contact" className="pb-20 pl-1 pt-5">
+        <div className="pointer-events-auto max-w-[calc(100%-62px)]">
+          <div className="mb-3 flex items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/images/scene/mailbox.webp" alt="" width={43} height={50} className="shrink-0" style={{ imageRendering: 'pixelated' }} />
+            <div>
+              <h2 id="journey-contact" className="text-2xl font-bold leading-tight tracking-tight">¿Hablamos?</h2>
+              <p className="flex items-center gap-1 text-xs text-[var(--foreground)]/60">
+                <IconMapPin size={12} aria-hidden="true" className="shrink-0" />
+                {location}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
             <a
               href={`mailto:${email}`}
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--accent)]/40 bg-[#0c2a30] px-5 text-sm font-semibold text-[var(--accent)]"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--accent)]/40 bg-[#0c2a30] px-4 text-sm font-semibold text-[var(--accent)]"
             >
               <IconMail size={16} aria-hidden="true" />
               Escríbeme
@@ -100,15 +121,11 @@ export default function HeroJourney({ stops, email, github, location }: {
               href={github}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/15 bg-[#161616] px-5 text-sm font-semibold text-[var(--foreground)]/80"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/15 bg-[#161616] px-4 text-sm font-semibold text-[var(--foreground)]/80"
             >
               <IconBrandGithub size={16} aria-hidden="true" />
               GitHub
             </a>
-            <span className="mt-1 flex items-center gap-1.5 text-xs text-[var(--foreground)]/60">
-              <IconMapPin size={12} aria-hidden="true" />
-              {location}
-            </span>
           </div>
         </div>
       </section>

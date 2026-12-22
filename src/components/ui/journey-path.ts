@@ -19,7 +19,9 @@ export interface JourneyLayout {
   intro: { top: number; bottom: number }
   /** Caja del nombre: ahí no crecen plantas */
   title: { left: number; top: number; width: number; height: number }
-  /** Tablones de proyecto: el río pasa por el lado contrario */
+  /** Caja de la biografía, por lo mismo */
+  bio?: { left: number; top: number; width: number; height: number }
+  /** Pozas de proyecto: el río pasa por el lado contrario */
   stops: { side: Side; top: number; bottom: number }[]
   /** Hueco del prado del nido, siempre a la izquierda */
   nest: { top: number; height: number }
@@ -102,6 +104,21 @@ export function alongAtY(path: RiverPath, y: number): number {
   }
   const [a, b] = [vertices[low - 1], vertices[low]]
   return lengths[low - 1] + ((y - a.y) / Math.max(1e-6, b.y - a.y)) * (lengths[low] - lengths[low - 1])
+}
+
+/** Abscisa del eje del río a la altura `y` */
+export function axisXAt({ vertices }: RiverPath, y: number): number {
+  let low = 0
+  let high = vertices.length - 1
+  if (y <= vertices[low].y) return vertices[low].x
+  if (y >= vertices[high].y) return vertices[high].x
+  while (high - low > 1) {
+    const middle = (low + high) >> 1
+    if (vertices[middle].y <= y) low = middle
+    else high = middle
+  }
+  const [a, b] = [vertices[low], vertices[high]]
+  return a.x + ((b.x - a.x) * (y - a.y)) / Math.max(1e-6, b.y - a.y)
 }
 
 /** Prado del final: lo más grande que cabe a la izquierda del río */
