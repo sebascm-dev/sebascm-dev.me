@@ -62,7 +62,7 @@ export default function Hero({
       )}
 
       {/* Estanque pixel-art con agua animada en WebGL — pegado al borde superior derecho por donde entra el arroyo */}
-      <div className="hero-fade-in hidden xl:block absolute top-0 right-2 w-[340px] min-[1400px]:right-8 min-[1400px]:w-[420px] 2xl:right-12 2xl:w-[480px] z-[5] pointer-events-auto">
+      <div className="hero-fade-in hidden xl:block absolute top-0 right-2 w-[340px] min-[1400px]:right-8 min-[1400px]:w-[420px] 2xl:right-12 2xl:w-[480px] z-20 pointer-events-auto">
         <HeroPondLoader />
       </div>
 

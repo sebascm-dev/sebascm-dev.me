@@ -2,6 +2,8 @@
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { useReducedMotion } from '@/lib/use-reduced-motion'
+import { createMaskNavGrid } from './duck-ai'
+import HeroDuckLayer, { type HeroDuckHandle } from './HeroDuckLayer'
 import {
   POND_FRAGMENT_SHADER,
   POND_HEIGHT,
@@ -14,9 +16,12 @@ import {
 } from './pond-shader'
 
 export interface HeroPondHandle {
-  /** Inyecta una onda en coordenadas UV normalizadas (0..1); pensada para el cursor y el futuro pato 3D */
+  /** Inyecta una onda en coordenadas UV normalizadas (0..1); pensada para el cursor y el pato 3D */
   addRipple: (u: number, v: number, strength?: number) => void
 }
+
+const NAV_SAMPLE_W = 64
+const NAV_SAMPLE_H = 51
 
 function compileShader(gl: WebGLRenderingContext, type: number, source: string): WebGLShader | null {
   const shader = gl.createShader(type)
@@ -53,17 +58,40 @@ function createTexture(gl: WebGLRenderingContext, unit: number, image: HTMLImage
   return texture
 }
 
+/** Extrae el canal azul (cuenca profunda navegable) de pond-mask.png para guiar al pato 3D */
+function extractDepthNavGrid(maskImage: HTMLImageElement) {
+  try {
+    const offscreen = document.createElement('canvas')
+    offscreen.width = NAV_SAMPLE_W
+    offscreen.height = NAV_SAMPLE_H
+    const ctx = offscreen.getContext('2d', { willReadFrequently: true })
+    if (!ctx) return null
+    ctx.drawImage(maskImage, 0, 0, NAV_SAMPLE_W, NAV_SAMPLE_H)
+    const { data } = ctx.getImageData(0, 0, NAV_SAMPLE_W, NAV_SAMPLE_H)
+    const depth = new Uint8Array(NAV_SAMPLE_W * NAV_SAMPLE_H)
+    for (let i = 0; i < depth.length; i++) {
+      depth[i] = data[i * 4 + 2]
+    }
+    return createMaskNavGrid(depth, NAV_SAMPLE_W, NAV_SAMPLE_H)
+  } catch {
+    return null
+  }
+}
+
 /**
- * Estanque pixel-art animado con shader WebGL ligero:
+ * Estanque pixel-art animado con shader WebGL ligero + pato 3D en vista cenital pixelada:
  * - Solo mueve los píxeles de agua (piedras y arena permanecen 100 % fijas mediante máscara RGB).
- * - Genera ondas interactivas al mover o pulsar el puntero (mismo buffer preparado para el futuro pato 3D).
+ * - El pato 3D navega dentro de la máscara real de agua, deja estelas en el shader, mira al cursor,
+ *   acude a los clics en el agua y hace «cuac» si haces clic sobre él.
  * - Se pausa automáticamente si la pestaña está oculta o fuera de pantalla y respeta `prefers-reduced-motion`.
  */
 const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
   const reducedMotion = useReducedMotion()
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const duckRef = useRef<HeroDuckHandle>(null)
   const [webglReady, setWebglReady] = useState(false)
+  const [hoveringDuck, setHoveringDuck] = useState(false)
 
   // Ring buffer de ondas (u, v, startTimeSec, strength)
   const ripplesRef = useRef(new Float32Array(POND_MAX_RIPPLES * 4))
@@ -126,7 +154,6 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
 
     gl.useProgram(program)
 
-    // Quad a pantalla completa del canvas
     buffer = gl.createBuffer()
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
     gl.bufferData(
@@ -148,7 +175,6 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
     gl.uniform1i(uMask, 1)
     gl.uniform2f(uPixelGrid, POND_PIXEL_GRID[0], POND_PIXEL_GRID[1])
 
-    // Inicializamos tiempos de ondas en negativo para que arranquen inactivas
     for (let i = 0; i < POND_MAX_RIPPLES; i++) {
       ripplesRef.current[i * 4 + 2] = -10
       ripplesRef.current[i * 4 + 3] = 0
@@ -207,6 +233,9 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
     Promise.all([loadImage(POND_TEXTURE_SRC), loadImage(POND_MASK_SRC)])
       .then(([pondImg, maskImg]) => {
         if (disposed) return
+        const nav = extractDepthNavGrid(maskImg)
+        if (nav) duckRef.current?.setNavGrid(nav)
+
         const t0 = createTexture(gl, 0, pondImg)
         const t1 = createTexture(gl, 1, maskImg)
         if (!t0 || !t1) return
@@ -230,27 +259,44 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
     }
   }, [reducedMotion])
 
-  const emitPointerRipple = (clientX: number, clientY: number, strength: number) => {
+  const uvFromClient = (clientX: number, clientY: number) => {
     const rect = containerRef.current?.getBoundingClientRect()
-    if (!rect || rect.width <= 0 || rect.height <= 0) return
-    const u = (clientX - rect.left) / rect.width
-    const v = (clientY - rect.top) / rect.height
-    addRipple(u, v, strength)
+    if (!rect || rect.width <= 0 || rect.height <= 0) return null
+    return {
+      u: (clientX - rect.left) / rect.width,
+      v: (clientY - rect.top) / rect.height,
+    }
   }
 
   return (
     <div
       ref={containerRef}
       data-testid="hero-pond"
-      className="relative aspect-[5/4] w-full select-none"
+      data-cursor={hoveringDuck ? 'pointer' : undefined}
+      className={`relative aspect-[5/4] w-full select-none ${hoveringDuck ? 'cursor-pointer' : ''}`}
       onPointerMove={(event) => {
+        const uv = uvFromClient(event.clientX, event.clientY)
+        if (!uv) return
+        duckRef.current?.setPointer(uv.u, uv.v)
+        const overDuck = duckRef.current?.isHit(uv.u, uv.v) ?? false
+        setHoveringDuck((prev) => (prev === overDuck ? prev : overDuck))
+
         const now = performance.now()
         if (now - lastMoveRippleRef.current < 180) return
         lastMoveRippleRef.current = now
-        emitPointerRipple(event.clientX, event.clientY, 0.72)
+        addRipple(uv.u, uv.v, 0.72)
+      }}
+      onPointerLeave={() => {
+        duckRef.current?.setPointer(null, null)
+        setHoveringDuck(false)
       }}
       onPointerDown={(event) => {
-        emitPointerRipple(event.clientX, event.clientY, 1.15)
+        const uv = uvFromClient(event.clientX, event.clientY)
+        if (!uv) return
+        const reaction = duckRef.current?.handleClick(uv.u, uv.v)
+        if (reaction !== 'quack') {
+          addRipple(uv.u, uv.v, 1.15)
+        }
       }}
     >
       {/* Halo ambiental muy sutil bajo el agua para integrarlo en el fondo oscuro */}
@@ -288,6 +334,9 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
           }`}
         />
       )}
+
+      {/* Pato 3D en vista cenital pixelada sobre el estanque */}
+      <HeroDuckLayer ref={duckRef} onRipple={addRipple} />
     </div>
   )
 })
