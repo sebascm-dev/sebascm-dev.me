@@ -41,27 +41,30 @@ function Row({
   title,
   meta,
   titleAttribute,
+  time,
 }: {
   href: string
   icon: ReactNode
   title: ReactNode
   meta: ReactNode
   titleAttribute?: string
+  time: ReactNode
 }) {
   return (
     <a
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="-mx-2 flex gap-3 rounded-lg px-2 py-2.5 transition-colors duration-150 hover:bg-[#141414] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
+      className="-mx-2 grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-1 @[38rem]:grid-cols-[auto_minmax(0,1fr)_auto] rounded-lg px-2 py-2.5 transition-colors duration-150 hover:bg-[#141414] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
     >
-      <span className="mt-0.5 shrink-0 text-gray-400">{icon}</span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm text-white" title={titleAttribute}>
+      <span className="row-span-2 mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-cyan-400/8 text-cyan-300">{icon}</span>
+      <span className="min-w-0">
+        <span className="line-clamp-2 [overflow-wrap:anywhere] text-[13px] @[38rem]:block @[38rem]:truncate leading-5 text-gray-100" title={titleAttribute}>
           {title}
         </span>
-        <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-gray-400">{meta}</span>
+        <span className="mt-1 flex flex-wrap items-center gap-x-1.5 [overflow-wrap:anywhere] text-xs text-gray-400">{meta}</span>
       </span>
+      <span className="pt-0.5 text-xs text-gray-400">{time}</span>
     </a>
   )
 }
@@ -78,23 +81,24 @@ function FeedRow({ item, now }: { item: FeedItem; now: Date }) {
       const { commit } = item
       return (
         <Row
+          time={time}
           href={commit.url}
           icon={<IconGitCommit size={18} aria-hidden="true" />}
           titleAttribute={commit.message}
-          title={<span className="font-[var(--font-fira-code)]">{commit.message}</span>}
+          title={commit.message}
           meta={
             <>
               {commit.isPrivate && <PrivateMark />}
-              <span translate="no">{commit.repo}</span>
+              <span translate="no" className="text-gray-300">{commit.repo}</span>
               <Separator />
               <span translate="no">{commit.branch}</span>
               <Separator />
-              <span className="font-[var(--font-fira-code)]">{commit.oid.slice(0, 7)}</span>
+              <span className="font-mono text-[11px]">{commit.oid.slice(0, 7)}</span>
               <Separator />
-              {time}
-              <Separator />
-              <span className="text-emerald-400">+{commit.additions}</span>
-              <span className="text-red-400">−{commit.deletions}</span>
+              <span className="inline-flex gap-1.5 tabular-nums">
+                <span className="text-emerald-400">+{commit.additions}</span>
+                <span className="text-red-400">−{commit.deletions}</span>
+              </span>
             </>
           }
         />
@@ -106,6 +110,7 @@ function FeedRow({ item, now }: { item: FeedItem; now: Date }) {
       const { Icon, label } = pullRequestPresentation(pullRequest)
       return (
         <Row
+          time={time}
           href={pullRequest.url}
           icon={<Icon size={18} aria-hidden="true" />}
           titleAttribute={pullRequest.title}
@@ -123,8 +128,6 @@ function FeedRow({ item, now }: { item: FeedItem; now: Date }) {
             <>
               {pullRequest.isPrivate && <PrivateMark />}
               <span translate="no">{pullRequest.repo}</span>
-              <Separator />
-              {time}
             </>
           }
         />
@@ -135,6 +138,7 @@ function FeedRow({ item, now }: { item: FeedItem; now: Date }) {
       const { release } = item
       return (
         <Row
+          time={time}
           href={release.url}
           icon={<IconTag size={18} aria-hidden="true" />}
           title={`Release ${release.name || release.tagName}`}
@@ -142,8 +146,6 @@ function FeedRow({ item, now }: { item: FeedItem; now: Date }) {
             <>
               {release.isPrivate && <PrivateMark />}
               <span translate="no">{release.repo}</span>
-              <Separator />
-              {time}
             </>
           }
         />
@@ -154,6 +156,7 @@ function FeedRow({ item, now }: { item: FeedItem; now: Date }) {
       const { repo } = item
       return (
         <Row
+          time={time}
           href={repo.url}
           icon={<IconBook2 size={18} aria-hidden="true" />}
           title={
@@ -162,12 +165,7 @@ function FeedRow({ item, now }: { item: FeedItem; now: Date }) {
               <span className="font-[var(--font-fira-code)]" translate="no">{repo.repo}</span>
             </>
           }
-          meta={
-            <>
-              {repo.isPrivate && <PrivateMark />}
-              {time}
-            </>
-          }
+          meta={repo.isPrivate && <PrivateMark />}
         />
       )
     }
@@ -190,7 +188,7 @@ export function ActivityFeed({ items, nowIso, limitReached = false }: ActivityFe
       </ul>
 
       {items.length > PAGE_SIZE && (
-        <div className="mt-3 flex items-center justify-between gap-3 border-t border-[#1a1a1a] pt-3">
+        <div className="flex items-center justify-between gap-3 border-t border-white/10 py-3">
           <p className="text-xs text-gray-400" aria-live="polite">
             {limitReached
               ? `Mostrando ${shown.length} de los ${items.length} más recientes`

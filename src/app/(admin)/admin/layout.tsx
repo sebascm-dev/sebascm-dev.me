@@ -1,4 +1,5 @@
 // Admin shell layout — Server Component with defense-in-depth auth check
+import styles from './github/dashboard.module.css'
 import { Toaster } from 'sonner'
 import { requireAdmin } from '@/lib/auth'
 import { logout } from '@/app/actions/auth'
@@ -36,7 +37,7 @@ export default async function AdminLayout({
 
   return (
     <AdminPortalReveal>
-      <div className={`min-h-screen bg-[#0a0a0a] text-white flex ${firaCode.variable} ${firaSans.variable} font-[var(--font-fira-sans)]`}>
+      <div className={`${styles.shell} min-h-screen bg-[#0a0a0a] text-white flex ${firaCode.variable} ${firaSans.variable} font-[var(--font-fira-sans)]`}>
 
         {/* Sidebar */}
         <aside className="w-56 shrink-0 flex flex-col border-r border-[#1a1a1a] bg-[#0d0d0d] sticky top-0 h-screen">
@@ -62,7 +63,7 @@ export default async function AdminLayout({
         </aside>
 
         {/* Main content */}
-        <main className="flex-1 p-8 overflow-auto">
+        <main className="min-w-0 flex-1 p-8 overflow-auto">
           <div className="w-full">
             <Breadcrumb />
             {children}

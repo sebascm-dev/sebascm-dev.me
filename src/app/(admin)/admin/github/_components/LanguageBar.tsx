@@ -1,9 +1,9 @@
+import { IconCode } from '@tabler/icons-react'
 import { formatPercent } from '@/lib/github/format'
 import type { LanguageShare } from '@/lib/github/types'
 
-// Emphasis form: the leading language in the accent, the rest in grays.
 // Names and percentages are always written, so color never carries identity alone.
-const SHADES = ['#22d3ee', '#6b7280', '#4b5563', '#374151'] as const
+const SHADES = ['#22d3ee', '#a78bfa', '#fbbf77', '#687384'] as const
 const VISIBLE_LANGUAGES = 3
 
 interface LanguageBarProps {
@@ -26,19 +26,20 @@ export function LanguageBar({ languages }: LanguageBarProps) {
       : visible
 
   return (
-    <section aria-labelledby="languages-title" className="rounded-xl border border-[#1a1a1a] bg-[#0d0d0d] p-5">
+    <section aria-labelledby="languages-title" className="min-w-0 rounded-xl border border-white/10 bg-[#111113] p-4 @[38rem]:px-5">
       <div className="mb-3 flex items-baseline justify-between gap-2">
-        <h2 id="languages-title" className="text-xs text-gray-400">
+        <h2 id="languages-title" className="flex items-center gap-2 text-sm font-semibold">
+          <IconCode size={17} className="text-gray-400" aria-hidden="true" />
           Lenguajes
         </h2>
-        <span className="text-[11px] text-gray-400">No depende del rango</span>
+        <span className="text-[11px] text-gray-400" title="No depende del periodo seleccionado">Global</span>
       </div>
 
       {segments.length === 0 ? (
         <p className="text-sm text-gray-400">Sin datos de lenguajes</p>
       ) : (
         <>
-          <div aria-hidden="true" className="mb-3 flex h-3 gap-[2px] overflow-hidden rounded-[4px]">
+          <div aria-hidden="true" className="mb-3 flex h-2 gap-[2px] overflow-hidden rounded-[4px]">
             {segments.map((segment, index) => (
               <span
                 key={segment.name}
@@ -48,7 +49,7 @@ export function LanguageBar({ languages }: LanguageBarProps) {
           </div>
           <ul className="space-y-1.5">
             {segments.map((segment, index) => (
-              <li key={segment.name} className="flex items-center justify-between gap-3 text-sm">
+              <li key={segment.name} className="flex items-center justify-between gap-3 text-[13px]">
                 <span className={`flex items-center gap-2 ${index === 0 ? 'text-white' : 'text-gray-400'}`}>
                   <span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: SHADES[index] }} />
                   <span translate="no">{segment.name}</span>

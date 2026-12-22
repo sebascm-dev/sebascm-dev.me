@@ -23,7 +23,7 @@ export function Sparkline({ values, width = 120, height = 40 }: SparklineProps) 
       <polyline
         points={toAttribute(points.slice(0, -1))}
         fill="none"
-        stroke="#4b5563"
+        stroke="#298696"
         strokeWidth={2}
         strokeLinecap="round"
         strokeLinejoin="round"

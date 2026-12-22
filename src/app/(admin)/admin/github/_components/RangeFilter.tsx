@@ -53,7 +53,7 @@ export function RangeFilter({ value }: RangeFilterProps) {
     <div
       role="radiogroup"
       aria-label="Periodo"
-      className="inline-flex rounded-lg border border-[#262626] bg-[#0d0d0d] p-0.5"
+      className="inline-flex w-full rounded-lg border border-[#262626] bg-[#0d0d0d] p-0.5"
     >
       {RANGE_KEYS.map((range, index) => {
         const checked = range === selected
@@ -72,8 +72,8 @@ export function RangeFilter({ value }: RangeFilterProps) {
             onFocus={() => { if (!checked) prefetchRange(range) }}
             onPointerDown={() => { if (!checked) prefetchRange(range) }}
             onKeyDown={(event) => handleKeyDown(event, index)}
-            className={`cursor-pointer rounded-md px-3 py-1.5 text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 ${
-              checked ? 'bg-[#22d3ee] font-semibold text-[#0a0a0a]' : 'text-gray-400 hover:bg-[#1a1a1a] hover:text-white'
+            className={`flex-1 cursor-pointer rounded-md px-1.5 py-1.5 text-xs whitespace-nowrap @[24rem]:px-3 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 ${
+              checked ? 'bg-cyan-400/12 font-medium text-cyan-300 ring-1 ring-inset ring-cyan-400/20' : 'text-gray-400 hover:bg-[#1a1a1a] hover:text-white'
             }`}
           >
             {RANGE_SHORT_LABELS[range]}

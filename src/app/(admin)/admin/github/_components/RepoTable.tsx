@@ -70,9 +70,9 @@ export function RepoTable({ repos, rangeCounts, nowIso }: RepoTableProps) {
   })
 
   return (
-    <div className="overflow-hidden rounded-xl border border-[#1a1a1a] bg-[#0d0d0d]">
+    <div className="overflow-hidden rounded-xl border border-white/10 bg-[#111113]">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[760px] text-sm [font-variant-numeric:tabular-nums]">
+        <table className="w-full min-w-[760px] text-[13px] [font-variant-numeric:tabular-nums]">
           <caption className="sr-only">Repositorios</caption>
           <thead>
             <tr className="border-b border-[#1f1f1f] text-xs text-gray-400">
@@ -116,7 +116,7 @@ export function RepoTable({ repos, rangeCounts, nowIso }: RepoTableProps) {
               </tr>
             ) : (
               sorted.map((repo) => (
-                <tr key={repo.name} className="border-b border-[#161616] transition-colors duration-150 last:border-0 hover:bg-[#121212]">
+                <tr key={repo.name} className="border-b border-white/5 transition-colors duration-150 last:border-0 hover:bg-white/5">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-1.5">
                       {repo.isPrivate && <PrivateMark />}

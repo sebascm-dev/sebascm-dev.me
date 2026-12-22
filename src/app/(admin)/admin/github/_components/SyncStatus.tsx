@@ -12,7 +12,7 @@ export async function SyncStatus({ range }: { range: RangeKey }) {
   return (
     <div className="flex items-center gap-3">
       {result.ok && (
-        <p className="text-xs text-gray-400">
+        <p className="hidden text-xs text-gray-400 @[38rem]:block">
           Actualizado <time dateTime={result.value.data.fetchedAt}>{formatRelative(result.value.data.fetchedAt)}</time>
         </p>
       )}

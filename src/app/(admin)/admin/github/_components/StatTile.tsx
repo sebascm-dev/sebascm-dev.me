@@ -4,14 +4,17 @@ interface StatTileProps {
   label: string
   value: ReactNode
   caption?: string
-  className?: string
+  icon: ReactNode
 }
 
-export function StatTile({ label, value, caption, className = '' }: StatTileProps) {
+export function StatTile({ label, value, caption, icon }: StatTileProps) {
   return (
-    <div className={`flex min-w-0 flex-col gap-1 rounded-xl border border-[#1a1a1a] bg-[#0d0d0d] p-5 ${className}`}>
-      <h2 className="text-xs text-gray-400">{label}</h2>
-      <p className="text-2xl font-semibold leading-tight text-white">{value}</p>
+    <div className="flex min-w-0 flex-col gap-1 bg-[#111113] px-4 py-4 @[65rem]:px-5">
+      <h2 className="flex items-center gap-1.5 text-xs text-gray-300">
+        <span aria-hidden="true">{icon}</span>
+        {label}
+      </h2>
+      <p className="text-2xl font-semibold leading-8 tabular-nums text-white">{value}</p>
       {caption && <p className="text-xs text-gray-400">{caption}</p>}
     </div>
   )

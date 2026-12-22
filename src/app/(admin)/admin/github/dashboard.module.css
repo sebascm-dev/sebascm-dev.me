@@ -1,0 +1,64 @@
+.shell:has([data-github-dashboard]) {
+  & > main > div {
+    max-width: 1320px;
+    margin-inline: auto;
+  }
+
+  @media (width < 64rem) {
+    & > main {
+      padding: 1rem;
+    }
+  }
+
+  /* Keep the same navigation and accessible names in a compact mobile toolbar. */
+  @media (width < 48rem) {
+    flex-direction: column;
+
+    & > aside {
+      position: static;
+      width: 100%;
+      height: auto;
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-evenly;
+      padding: .5rem;
+      border: 0;
+      border-bottom: 1px solid #262626;
+    }
+
+    & > aside :is(nav, div, form) {
+      display: contents;
+    }
+
+    & > aside :is(a, button, a > span) {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: min(12vw, 44px);
+      height: 40px;
+      padding: 0;
+      gap: 0;
+      border: 0;
+      font-size: 0;
+    }
+
+    & > aside a > span > :is(div, span) {
+      display: block;
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    & > aside img {
+      width: 28px;
+      height: 28px;
+    }
+
+    & > aside svg {
+      width: 19px;
+      height: 19px;
+    }
+  }
+}
