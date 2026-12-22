@@ -74,8 +74,9 @@ const REPO_HISTORY_LIGHT_QUERY = `
 `
 
 const PULL_REQUESTS_QUERY = `
-  query PullRequests($q: String!) {
-    search(query: $q, type: ISSUE, first: 50) {
+  query PullRequests($q: String!, $after: String) {
+    search(query: $q, type: ISSUE, first: 100, after: $after) {
+      pageInfo { hasNextPage endCursor }
       nodes {
         ... on PullRequest {
           number
@@ -225,6 +226,29 @@ async function fetchRepoHistory(
   return { commits, fetchedAt }
 }
 
+async function fetchPullRequests(login: string, start: string, revalidate?: number) {
+  interface Page {
+    search: {
+      nodes: PullRequestNode[]
+      pageInfo: { hasNextPage: boolean; endCursor: string | null }
+    }
+  }
+  const q = `author:${login} is:pr updated:>=${start}`
+  const nodes: PullRequestNode[] = []
+  let after: string | null = null
+  let fetchedAt = ''
+  do {
+    const page: { data: Page; fetchedAt: string } = await githubGraphql<Page>(
+      PULL_REQUESTS_QUERY, after ? { q, after } : { q }, revalidate
+    )
+    fetchedAt ||= page.fetchedAt
+    const { search } = page.data
+    nodes.push(...search.nodes)
+    after = search.pageInfo?.hasNextPage ? search.pageInfo.endCursor : null
+  } while (after)
+  return { pullRequests: mapPullRequests(nodes), fetchedAt }
+}
+
 function mapPullRequests(nodes: PullRequestNode[]): PullRequest[] {
   return nodes
     .filter((node): node is PullRequestNode & { number: number } => typeof node.number === 'number')
@@ -287,16 +311,12 @@ export async function fetchActivityData(windows: RangeWindows, revalidate?: numb
     Promise.all(
       activeRepos.map((repo) => fetchRepoHistory(repo, windows.since, viewer.id, revalidate))
     ),
-    githubGraphql<{ search: { nodes: PullRequestNode[] } }>(
-      PULL_REQUESTS_QUERY,
-      { q: `author:${viewer.login} is:pr updated:>=${windows.previous.start}` },
-      revalidate
-    ),
+    fetchPullRequests(viewer.login, windows.previous.start, revalidate),
   ])
 
   return {
     commits: histories.flatMap((history) => history.commits),
-    pullRequests: mapPullRequests(pullRequestsResult.data.search.nodes),
+    pullRequests: pullRequestsResult.pullRequests,
     releases: mapReleases(repos),
     repoCreations: mapRepoCreations(repos),
     totalRepos: repos.length,
@@ -347,11 +367,7 @@ export async function fetchActivityDataIncremental(
     Promise.all(
       touchedRepos.map((repo) => fetchRepoHistory(repo, incrementalSince, viewer.id, revalidate))
     ),
-    githubGraphql<{ search: { nodes: PullRequestNode[] } }>(
-      PULL_REQUESTS_QUERY,
-      { q: `author:${viewer.login} is:pr updated:>=${windows.previous.start}` },
-      revalidate
-    ),
+    fetchPullRequests(viewer.login, windows.previous.start, revalidate),
   ])
 
   // Fusiona commits previos vigentes dentro de la ventana con los nuevos, deduplicando por repo+oid
@@ -369,7 +385,7 @@ export async function fetchActivityDataIncremental(
 
   return {
     commits: [...commitsByKey.values()],
-    pullRequests: mapPullRequests(pullRequestsResult.data.search.nodes),
+    pullRequests: pullRequestsResult.pullRequests,
     releases: mapReleases(repos),
     repoCreations: mapRepoCreations(repos),
     totalRepos: repos.length,

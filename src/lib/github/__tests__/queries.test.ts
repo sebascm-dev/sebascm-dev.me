@@ -171,6 +171,19 @@ describe('fetchActivityData', () => {
     })
   })
 
+  it('follows search cursors when more pull requests are available', async () => {
+    mockGraphql.mockImplementation(async (query: string, variables: Variables = {}) => {
+      const response = activityResponses(query, variables)
+      if (!query.includes('query PullRequests') || variables.after) return response
+      return {
+        ...response,
+        data: { search: { nodes: [], pageInfo: { hasNextPage: true, endCursor: 'next' } } },
+      }
+    })
+    expect((await fetchActivityData(windows)).pullRequests).toHaveLength(1)
+    expect(mockGraphql.mock.calls.some(([, vars]) => vars.after === 'next')).toBe(true)
+  })
+
   it('searches pull requests updated since the previous window and ignores non-PR nodes', async () => {
     const result = await fetchActivityData(windows)
 
