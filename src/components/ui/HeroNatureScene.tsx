@@ -14,14 +14,57 @@ export interface SceneParticle {
   dx: number
   dy: number
   rot: number
-  kind: 'leaf' | 'seed' | 'drop'
+  kind: 'leaf' | 'seed' | 'drop' | 'heart' | 'z'
 }
 
-/** Color y contorno de cada partícula: hoja, semilla y gota del charco */
+/** Color y contorno de las partículas que son un simple píxel: hoja y semilla */
 const PARTICLE_STYLE = {
   leaf: { width: 6, fill: '#4d9e57', edge: '#1e3d28' },
   seed: { width: 4, fill: '#facc15', edge: '#78350f' },
-  drop: { width: 4, fill: '#bdf3fb', edge: '#155e75' },
+}
+
+/** Las que tienen dibujo propio, con su tamaño en pantalla */
+const PARTICLE_SPRITE = {
+  drop: { src: '/images/scene/drop.webp', width: 8, height: 8 },
+  heart: { src: '/images/scene/heart.webp', width: 14, height: 12 },
+  z: { src: '/images/scene/zzz.webp', width: 12, height: 12 },
+}
+
+function Particle({ particle }: { particle: SceneParticle }) {
+  const { x, y, dx, dy, rot, kind } = particle
+  const floats = kind === 'heart' || kind === 'z'
+  const motion = {
+    left: `${x}px`,
+    top: `${y}px`,
+    ['--dx' as string]: `${dx}px`,
+    ['--dy' as string]: `${dy}px`,
+    ['--rot' as string]: `${rot}deg`,
+  }
+  const className = `${floats ? 'scene-float' : 'scene-particle'} pointer-events-none absolute block`
+
+  if (kind === 'leaf' || kind === 'seed') {
+    const { width, fill, edge } = PARTICLE_STYLE[kind]
+    return (
+      <span
+        className={className}
+        style={{ ...motion, width: `${width}px`, height: '4px', backgroundColor: fill, boxShadow: `0 0 0 1px ${edge}` }}
+      />
+    )
+  }
+  const { src, width, height } = PARTICLE_SPRITE[kind]
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      data-testid={`hero-particle-${kind}`}
+      src={src}
+      alt=""
+      draggable={false}
+      width={width}
+      height={height}
+      className={`${className} max-w-none`}
+      style={{ ...motion, width: `${width}px`, height: `${height}px`, imageRendering: 'pixelated' }}
+    />
+  )
 }
 
 export interface WetFootprint {
@@ -161,12 +204,12 @@ export function computeSceneLayout(
       { id: 'tree-nest', x: stage.tree.x, y: stage.tree.y, radius: stage.tree.radius },
     ],
     nest: { x: nest.x, y: nest.y, radius: nest.radius },
-    // Zona de juego: el centro del prado, algo apartada de su esquina superior derecha, que está vacía
+    // Zona de juego: la mitad baja del prado, porque su esquina superior derecha está vacía
     home: {
-      x: Math.round(meadow.x - meadow.width * 0.04),
-      y: Math.round(meadow.y + meadow.height * 0.04),
-      width: Math.round(meadow.width * 0.72),
-      height: Math.round(meadow.height * 0.62),
+      x: Math.round(meadow.x - meadow.width * 0.05),
+      y: Math.round(meadow.y + meadow.height * 0.09),
+      width: Math.round(meadow.width * 0.66),
+      height: Math.round(meadow.height * 0.52),
     },
     puddle: { x: stage.puddle.x, y: stage.puddle.y, radius: Math.round(stage.puddle.width * 0.25) },
     bushes: [
@@ -426,6 +469,18 @@ export default function HeroNatureScene({
         })}
       </div>
 
+      {/* Corazones y «z»: por encima de los patos, o los taparían (z-41) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-[41] hidden select-none overflow-hidden xl:block"
+      >
+        {particles
+          .filter((pt) => pt.kind === 'heart' || pt.kind === 'z')
+          .map((pt) => (
+            <Particle key={pt.id} particle={pt} />
+          ))}
+      </div>
+
       {/* Capa sobre el estanque (z-25): nenúfares, juncos de orilla, árbol lateral, partículas y luciérnagas */}
       <div
         aria-hidden="true"
@@ -505,24 +560,12 @@ export default function HeroNatureScene({
           }}
         />
 
-        {/* Partículas pixel-art: hojitas verdes al rozar arbustos y semillitas doradas al comer */}
-        {particles.map((pt) => (
-          <span
-            key={pt.id}
-            className="scene-particle pointer-events-none absolute block"
-            style={{
-              left: `${pt.x}px`,
-              top: `${pt.y}px`,
-              width: `${PARTICLE_STYLE[pt.kind].width}px`,
-              height: '4px',
-              backgroundColor: PARTICLE_STYLE[pt.kind].fill,
-              boxShadow: `0 0 0 1px ${PARTICLE_STYLE[pt.kind].edge}`,
-              ['--dx' as string]: `${pt.dx}px`,
-              ['--dy' as string]: `${pt.dy}px`,
-              ['--rot' as string]: `${pt.rot}deg`,
-            }}
-          />
-        ))}
+        {/* Partículas pixel-art: hojitas al rozar arbustos, semillas al comer y gotas del charco */}
+        {particles
+          .filter((pt) => pt.kind !== 'heart' && pt.kind !== 'z')
+          .map((pt) => (
+            <Particle key={pt.id} particle={pt} />
+          ))}
 
         {/* Luciérnagas cian (acento #22d3ee) flotando muy sutilmente cerca de los bordes */}
         {fireflies.map((ff, idx) => (

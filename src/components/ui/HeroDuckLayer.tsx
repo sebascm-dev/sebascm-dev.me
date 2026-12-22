@@ -24,6 +24,8 @@ import { DucklingBrood, DUCKLING_COUNT, type LogPose } from './ducklings'
 import { playDuckQuack } from './duck-sound'
 import { heroRiver } from './river-store'
 import { heroDirector } from './scene-director'
+import { FamilyCare } from './family-care'
+import { storkNest } from './stork-nest'
 
 /** Lienzo local pixel-art del pato: 56×56 internos escalados exactamente a 2× (112×112 px CSS) */
 const SPRITE_PIXELS = 56
@@ -40,6 +42,10 @@ const DUCKLING_SLOTS = Array.from({ length: DUCKLING_COUNT }, (_, i) => i)
 /** `log.webp` al doble de su tamaño, como el resto de la escena */
 const LOG_WIDTH = 128
 const LOG_HEIGHT = 48
+/** A esta distancia mamá ya ha recuperado a la que se escapaba */
+const CATCH_REACH = 46
+/** Antes de esto aún no se ha alejado: no cuenta como recuperada */
+const CATCH_AFTER = 1.6
 
 const emptySubscribe = () => () => {}
 
@@ -60,6 +66,10 @@ interface HeroDuckLayerProps {
   onCrumbEaten?: (id: number) => void
   /** Chapoteo de una cría en el charco */
   onSplash?: (x: number, y: number) => void
+  /** Momento tierno: comida compartida o cría recuperada */
+  onHeart?: (x: number, y: number) => void
+  /** Una cría dormida */
+  onDream?: (x: number, y: number) => void
 }
 
 /**
@@ -69,7 +79,7 @@ interface HeroDuckLayerProps {
  * - Clic rápido = «cuac» + aleteo; mantener o arrastrar = agarrarlo y soltarlo donde quieras.
  */
 const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function HeroDuckLayer(
-  { getPondRect, onRipple, onFootprint, onBushRustle, onEatPeck, onCrumbEaten, onSplash },
+  { getPondRect, onRipple, onFootprint, onBushRustle, onEatPeck, onCrumbEaten, onSplash, onHeart, onDream },
   ref
 ) {
   const reducedMotion = useReducedMotion()
@@ -80,6 +90,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
   const ducklingRefs = useRef<(HTMLCanvasElement | null)[]>([])
   const [brood] = useState(() => new DucklingBrood())
   const logRef = useRef<HTMLImageElement>(null)
+  const [care] = useState(() => new FamilyCare())
   const [grabbing, setGrabbing] = useState(false)
 
   const callbacksRef = useRef({
@@ -90,6 +101,8 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
     onEatPeck,
     onCrumbEaten,
     onSplash,
+    onHeart,
+    onDream,
   })
   const renderOnceRef = useRef<(() => void) | null>(null)
 
@@ -102,8 +115,10 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
       onEatPeck,
       onCrumbEaten,
       onSplash,
+      onHeart,
+      onDream,
     }
-  }, [getPondRect, onRipple, onFootprint, onBushRustle, onEatPeck, onCrumbEaten, onSplash])
+  }, [getPondRect, onRipple, onFootprint, onBushRustle, onEatPeck, onCrumbEaten, onSplash, onHeart, onDream])
 
   const [controller] = useState(
     () =>
@@ -111,6 +126,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
         nav: createEllipticalNavGrid(),
         river: heroRiver,
         requestTurn: () => heroDirector.request('family'),
+        onAffection: (x, y) => callbacksRef.current.onHeart?.(x, y),
         onRipple: (u, v, strength) => callbacksRef.current.onRipple(u, v, strength),
         onQuack: () => playDuckQuack(),
         onFootprint: (x, y, heading) => callbacksRef.current.onFootprint?.(x, y, heading),
@@ -275,22 +291,40 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
           // Primero las crías: cada una se copia a su lienzo antes de pintar encima la siguiente
           rig.root.visible = false
           baby.visible = true
-          brood
-            .update(dt, pose, (x, y) => controller.checkInWater(x, y), {
-              ...controller.familyScene(),
-              onSplash: (x, y) => callbacksRef.current.onSplash?.(x, y),
-            })
-            .forEach((ducklingPose, i) => {
-              const target = ducklingRefs.current[i]
-              const context = target?.getContext('2d')
-              if (!target || !context) return
-              renderModel(babyRig, ducklingPose)
-              context.clearRect(0, 0, SPRITE_PIXELS, SPRITE_PIXELS)
-              context.drawImage(canvas, 0, 0)
-              moveTo(target, ducklingPose)
-            })
+          const family = controller.familyScene()
+          const chicks = brood.update(dt, pose, (x, y) => controller.checkInWater(x, y), {
+            ...family,
+            onSplash: (x, y) => callbacksRef.current.onSplash?.(x, y),
+            onDream: (x, y) => callbacksRef.current.onDream?.(x, y),
+          })
+          chicks.forEach((ducklingPose, i) => {
+            const target = ducklingRefs.current[i]
+            const context = target?.getContext('2d')
+            if (!target || !context) return
+            renderModel(babyRig, ducklingPose)
+            context.clearRect(0, 0, SPRITE_PIXELS, SPRITE_PIXELS)
+            context.drawImage(canvas, 0, 0)
+            moveTo(target, ducklingPose)
+          })
 
           moveLog(brood.log)
+
+          // Mimos: recuperar a la fugada, cobijar y plantar cara
+          const found = brood.runaway
+          if (found && found.away >= CATCH_AFTER && Math.hypot(found.x - pose.x, found.y - pose.y) < CATCH_REACH) {
+            brood.bringBack(family.nest ?? found)
+            callbacksRef.current.onHeart?.(found.x, found.y - 16)
+          }
+          controller.care(
+            care.update(dt, {
+              mom: pose,
+              mode: family.mode,
+              chicks,
+              pointer: controller.threat,
+              storkAloft: !storkNest.atHome,
+              runaway: brood.runaway,
+            })
+          )
 
           // La madre va al final: es lo que se queda en el lienzo visible
           rig.root.visible = true
@@ -376,7 +410,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
       cleanupThree?.()
       controller.releaseTurn()
     }
-  }, [brood, controller, hydrated, reducedMotion])
+  }, [brood, care, controller, hydrated, reducedMotion])
 
   const clearDragTimer = () => {
     if (dragRef.current?.holdTimer !== null && dragRef.current?.holdTimer !== undefined) {

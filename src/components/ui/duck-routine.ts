@@ -7,7 +7,7 @@ export interface RoutinePoint {
   y: number
 }
 
-export type RoutinePurpose = 'roam' | 'pond' | 'feeder' | 'nest' | 'home' | 'bath' | 'float'
+export type RoutinePurpose = 'roam' | 'pond' | 'feeder' | 'nest' | 'home' | 'bath' | 'float' | 'fetch'
 
 /** Momentos del día de la familia: en casa, llamando, de ida, en el baño, de vuelta y saliendo del agua */
 export type FamilyStage = 'home' | 'calling' | 'going' | 'bathing' | 'returning' | 'landing'
@@ -18,6 +18,7 @@ export type RouteName = 'bank' | 'float' | 'ashore'
 export type DuckPlan =
   | { kind: 'idle'; min: number; extra: number; rest?: boolean }
   | { kind: 'dive' }
+  | { kind: 'preen' }
   | { kind: 'go'; target: RoutinePoint; mode: 'walk' | 'swim'; purpose: RoutinePurpose }
   /** Cuac sin sonido para reunir a las crías antes de salir */
   | { kind: 'call' }
@@ -187,8 +188,9 @@ export class DuckRoutine {
     }
     this.tripsSinceEat += 1
     const roll = this.rng()
-    if (world.nest && roll < 0.3) return { kind: 'go', target: world.nest, mode: 'walk', purpose: 'nest' }
-    if (roll < 0.8) return { kind: 'go', target: family.spot(), mode: 'walk', purpose: 'home' }
+    if (world.nest && roll < 0.25) return { kind: 'go', target: world.nest, mode: 'walk', purpose: 'nest' }
+    if (roll < 0.65) return { kind: 'go', target: family.spot(), mode: 'walk', purpose: 'home' }
+    if (roll < 0.82) return { kind: 'preen' }
     return { kind: 'idle', min: 1.5, extra: 2.5 }
   }
 
