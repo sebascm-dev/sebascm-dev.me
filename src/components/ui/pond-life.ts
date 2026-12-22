@@ -511,7 +511,7 @@ export class Turtle implements Animal {
         this.goal = null
       }
     }
-    if (this.hidden) return [draw(SHEETS.turtle, 4, at, this.angle, 'ground')]
+    if (this.hidden) return [draw(SHEETS.turtle, 4, at, this.angle, 'floor')]
 
     if (!this.goal) {
       this.timer -= dt
@@ -521,14 +521,14 @@ export class Turtle implements Animal {
         const radius = 34 + this.random() * 12
         this.goal = { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius }
       }
-      return [draw(SHEETS.turtle, 0, at, this.angle, 'ground')]
+      return [draw(SHEETS.turtle, 0, at, this.angle, 'floor')]
     }
 
     const gap = distance(this.offset, this.goal)
     if (gap < 1.5) {
       this.goal = null
       this.timer = 3 + this.random() * 5
-      return [draw(SHEETS.turtle, 0, at, this.angle, 'ground')]
+      return [draw(SHEETS.turtle, 0, at, this.angle, 'floor')]
     }
     const stride = Math.min(gap, TURTLE_SPEED * dt)
     const dx = (this.goal.x - this.offset.x) / gap
@@ -536,7 +536,7 @@ export class Turtle implements Animal {
     this.offset = { x: this.offset.x + dx * stride, y: this.offset.y + dy * stride }
     this.angle = turnTowards(this.angle, angleOf(dx, dy), 90 * dt)
     this.clock += dt
-    return [draw(SHEETS.turtle, Math.floor(this.clock * 4) % 4, at, this.angle, 'ground')]
+    return [draw(SHEETS.turtle, Math.floor(this.clock * 4) % 4, at, this.angle, 'floor')]
   }
 
   dispose() {}
