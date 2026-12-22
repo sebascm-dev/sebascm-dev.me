@@ -25,7 +25,16 @@ export interface JourneyLayout {
   stops: { side: Side; top: number; bottom: number }[]
   /** Hueco del prado del nido, siempre a la izquierda */
   nest: { top: number; height: number }
+  /** Pie de página: el río desemboca ahí */
+  sea?: { top: number }
 }
+
+/** De la arena seca al agua, desde lo alto del pie */
+const SHORE_DROP = 46
+/** Píxeles que tarda el mar en hacerse hondo */
+const SEA_SLOPE = 64
+/** El cauce sigue por debajo de la página para que el frente del agua cubra todo el mar */
+const SEA_DEPTH = 420
 
 /** Media anchura del río: en el móvil es más caudaloso que en la gráfica, porque manda en la escena */
 export const JOURNEY_HALF = 19
@@ -63,7 +72,7 @@ export function journeyWaypoints(layout: JourneyLayout): Point[] {
     ...holds(stops).flatMap((pair, i) => pair.map(({ y }) => ({ x: stops[i].side === 'left' ? right : left, y }))),
     // El prado ocupa casi todo el ancho: el agua tiene que haber cruzado ya cuando empieza
     { x: right, y: nest.top + nest.height * 0.1 },
-    { x: right, y: height + 60 },
+    { x: right, y: height + (layout.sea ? SEA_DEPTH : 60) },
   ]
   // Siempre hacia abajo: sin esto, un texto más alto de lo previsto haría retroceder el agua
   return points.filter((point, i) => i === 0 || point.y > Math.max(...points.slice(0, i).map((p) => p.y)))
@@ -87,7 +96,12 @@ export function buildJourneyPath(layout: JourneyLayout): RiverPath {
       })
     }
   }
-  return measureRiver(vertices)
+  const path = measureRiver(vertices)
+  if (!layout.sea) return path
+  const coast = layout.sea.top + SHORE_DROP
+  const shore = (x: number) => coast + Math.sin(x / 61) * 7 + Math.sin(x / 23 + 2) * 3
+  const along = alongAtY(path, coast)
+  return { ...path, sea: { x: axisXAt(path, coast), along, shore, slope: SEA_SLOPE } }
 }
 
 /** Distancia recorrida cuando el cauce pasa por la altura `y` (el eje siempre baja) */

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { chaseFront, finishedFront } from '../river-reveal'
+import { buildRiverField, placeRiverBloom, placeRiverDecorations, RIVER_PIXEL, RIVER_RATIO_SCALE } from '../river-geometry'
 import { BROOD, DUCK_HEADINGS, familyGoal, headingColumn, JourneyFamily } from '../journey-family'
 import { paintGrove, composeGrove, RIM_PAD } from '../grove'
 import {
@@ -231,5 +232,57 @@ describe('pozas de proyecto', () => {
     expect(count(0)).toBe(0)
     expect(count(0.5)).toBeGreaterThan(0)
     expect(count(1)).toBeGreaterThan(count(0.5))
+  })
+})
+
+describe('final del recorrido', () => {
+  /** El contacto y el pie miden lo mismo en todos los móviles; lo que cambia es la pantalla */
+  const seaside = (width: number, boards = [75, 250, 250]): JourneyLayout => {
+    const layout = layoutFor(width, boards)
+    const top = layout.nest.top + layout.nest.height + 170
+    return { ...layout, sea: { top }, height: top + 220 }
+  }
+
+  it.each([390, 320, 768].flatMap((width) => [568, 664, 740, 844, 932, 1024].map((viewport) => ({ width, viewport }))))(
+    'la familia llega al nido antes de acabarse la página ($width × $viewport)',
+    ({ width, viewport }) => {
+      for (const layout of [seaside(width), { ...seaside(width), height: seaside(width).height - 150 }]) {
+        const route = buildFamilyRoute(layout, buildJourneyPath(layout))
+        const end = layout.height - viewport
+        expect(familyGoal(route, end, viewport, end)).toBe(route.path.total)
+        expect(familyGoal(route, end - 60, viewport, end)).toBe(route.path.total)
+        // Y sin volver nunca hacia atrás por el camino
+        let before = 0
+        for (let scroll = 0; scroll <= end; scroll += 10) {
+          const goal = familyGoal(route, scroll, viewport, end)
+          expect(goal).toBeGreaterThanOrEqual(before)
+          before = goal
+        }
+      }
+    }
+  )
+
+  it('el mar ocupa todo el ancho y la playa queda por encima', () => {
+    const layout = seaside(768)
+    const path = buildJourneyPath(layout)
+    const { data, cols, rows } = buildRiverField(path, 768, layout.height)
+    const ratioAt = (x: number, y: number) =>
+      data[(Math.floor(y / RIVER_PIXEL) * cols + Math.floor(x / RIVER_PIXEL)) * 4 + 2] / RIVER_RATIO_SCALE
+    for (const x of [4, 200, 400, 764]) {
+      expect(ratioAt(x, layout.height - 6)).toBeLessThan(0.1)
+      expect(ratioAt(x, path.sea!.shore(x) + 12)).toBeLessThan(1)
+    }
+    expect(ratioAt(200, path.sea!.shore(200) - 30)).toBeGreaterThan(1)
+    expect(rows).toBe(Math.ceil(layout.height / RIVER_PIXEL))
+    // El frente tiene recorrido de sobra para llenarlo entero
+    const farthest = path.sea!.along + Math.hypot(768 * 0.8, 220)
+    expect(finishedFront(path.total)).toBeGreaterThan(farthest)
+  })
+
+  it('en la arena no crecen plantas de río ni hay piedras', () => {
+    const path = buildJourneyPath(seaside(390))
+    const all = [...placeRiverDecorations(path), ...placeRiverBloom(path, () => 1)]
+    expect(all.length).toBeGreaterThan(20)
+    for (const { x, y } of all) expect(y).toBeLessThan(path.sea!.shore(x))
   })
 })

@@ -7,7 +7,11 @@
  * transparentan a través del nombre. También acorta el fundido inferior (`fadeHeight`):
  * con el alto completo oscurece los tablones del río hasta no leerse.
  */
-export default function HeroBackground({ grid = true, fadeHeight = '40%' }: { grid?: boolean; fadeHeight?: string }) {
+export default function HeroBackground({ grid = true, fadeHeight = '40%', fadeClassName = '' }: {
+  grid?: boolean
+  fadeHeight?: string
+  fadeClassName?: string
+}) {
   return (
     <>
       {grid && <div aria-hidden="true" className="hero-grid-bg absolute inset-0 pointer-events-none" />}
@@ -18,7 +22,7 @@ export default function HeroBackground({ grid = true, fadeHeight = '40%' }: { gr
       />
       <div
         aria-hidden="true"
-        className="absolute inset-x-0 bottom-0 pointer-events-none z-10"
+        className={`absolute inset-x-0 bottom-0 pointer-events-none z-10 ${fadeClassName}`}
         style={{ height: fadeHeight, background: 'linear-gradient(to top, #0a0a0a, rgba(10,10,10,0))' }}
       />
     </>

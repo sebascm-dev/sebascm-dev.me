@@ -295,6 +295,7 @@ export default function HeroRiver({
       (mouth?.along ?? 0) / RIVER_PIXEL, (mouth?.reach ?? 0) / RIVER_PIXEL, mouth?.normalX ?? 0, mouth?.normalY ?? 0
     )
     gl.uniform2f(gl.getUniformLocation(program, 'uMouthAt'), (mouth?.x ?? 0) / RIVER_PIXEL, (mouth?.y ?? 0) / RIVER_PIXEL)
+    gl.uniform1f(gl.getUniformLocation(program, 'uSea'), (path.sea?.along ?? 0) / RIVER_PIXEL)
     const uTime = gl.getUniformLocation(program, 'uTime')
     const uFront = gl.getUniformLocation(program, 'uFront')
     const uNight = gl.getUniformLocation(program, 'uNight')

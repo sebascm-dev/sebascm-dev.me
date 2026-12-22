@@ -18,6 +18,18 @@ export interface RiverPath {
   /** Distancia acumulada desde el nacimiento hasta cada vértice */
   lengths: number[]
   total: number
+  /** Mar en el que desemboca (solo el río del móvil) */
+  sea?: RiverSea
+}
+
+export interface RiverSea {
+  /** Punto de la costa por el que entra el río, y distancia recorrida hasta él */
+  x: number
+  along: number
+  /** Altura de la costa en cada abscisa: de ahí para abajo, agua */
+  shore: (x: number) => number
+  /** Píxeles que tarda en hacerse hondo; da escala a la playa y a las olas */
+  slope: number
 }
 
 export interface RiverHit {
@@ -286,8 +298,40 @@ export function buildRiverField(path: RiverPath, width: number, height: number) 
     }
   }
 
+  if (path.sea) pourSea(path.sea, data, nearest, cols, rows)
   return { data, cols, rows }
 }
+
+/** Añade el mar al campo del río, redondeando las dos esquinas de la desembocadura */
+function pourSea(sea: RiverSea, data: Uint8Array, nearest: Float32Array, cols: number, rows: number) {
+  const BLEND = 0.7
+  for (let col = 0; col < cols; col++) {
+    const x = (col + 0.5) * RIVER_PIXEL
+    const shore = sea.shore(x)
+    const from = Math.max(0, Math.floor((shore - sea.slope * (RIVER_REACH - 1)) / RIVER_PIXEL))
+    for (let row = from; row < rows; row++) {
+      const y = (row + 0.5) * RIVER_PIXEL
+      const index = row * cols + col
+      const river = nearest[index]
+      const open = Math.max(0, 1 + (shore - y) / sea.slope)
+      if (open > RIVER_REACH) continue
+      const near = Math.max(0, BLEND - Math.abs(river - open)) / BLEND
+      const ratio = Math.max(0, Math.min(river, open) - (near * near * BLEND) / 4)
+      // Se llena en abanico desde la desembocadura
+      if (y > shore || open < river) {
+        const reach = Math.hypot((x - sea.x) * 0.8, Math.max(0, y - shore))
+        const along = Math.min(65535, Math.round((sea.along + reach) / RIVER_PIXEL))
+        data[index * 4] = along >> 8
+        data[index * 4 + 1] = along & 255
+        data[index * 4 + 3] = 128
+      }
+      data[index * 4 + 2] = Math.min(255, Math.round(ratio * RIVER_RATIO_SCALE))
+    }
+  }
+}
+
+/** ¿Está ya en la playa o en el mar? Ahí no van las piedras ni las matas de la ribera */
+const isSeaside = ({ sea }: RiverPath, x: number, y: number) => Boolean(sea && y > sea.shore(x) - sea.slope * 0.55)
 
 /**
  * Distancia vertical a la que un rótulo de ancho `width` centrado en `points[index]` queda por debajo
@@ -454,7 +498,7 @@ export function placeRiverDecorations(
       // En las curvas cerradas la orilla de un tramo cae sobre el agua de otro: ahí no va nada
       const hit = nearestOnRiver(path, x, y)
       if (hit && hit.distance < hit.half * 0.92) continue
-      if (clearings.some((c) => Math.hypot(x - c.x, y - c.y) < c.radius)) continue
+      if (isSeaside(path, x, y) || clearings.some((c) => Math.hypot(x - c.x, y - c.y) < c.radius)) continue
 
       const size = kind === 'rock' ? half * (1.35 + sizeRoll * 0.3) : half * (1.1 + sizeRoll * 0.5)
       // Al girar, la orilla interior se acorta y las piedras se amontonarían: ahí van más separadas
@@ -517,7 +561,7 @@ export function placeRiverBloom(
 
     const hit = nearestOnRiver(path, x, y)
     if (hit && hit.distance < hit.half * 1.3) continue
-    if (clearings.some((c) => Math.hypot(x - c.x, y - c.y) < c.radius)) continue
+    if (isSeaside(path, x, y) || clearings.some((c) => Math.hypot(x - c.x, y - c.y) < c.radius)) continue
 
     const kind = kindRoll < 0.45 ? 'cattails' : 'flowers'
     const size = Math.round(half * (kind === 'cattails' ? 2 : 1.5))

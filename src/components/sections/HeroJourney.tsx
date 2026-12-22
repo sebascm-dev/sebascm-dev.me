@@ -1,6 +1,8 @@
 import Image from 'next/image'
 import Link from 'next/link'
-import { IconArrowUpRight, IconBrandGithub, IconChevronDown, IconMail, IconMapPin } from '@tabler/icons-react'
+import {
+  IconArrowUp, IconArrowUpRight, IconBrandGithub, IconBrandLinkedin, IconChevronDown, IconFileDownload, IconMail, IconMapPin,
+} from '@tabler/icons-react'
 import type { JourneyStop } from '@/lib/journey-stops'
 
 /** En el móvil va en la primera pantalla, encima de los botones; en tableta, debajo de ellos */
@@ -58,11 +60,56 @@ function Stop({ stop }: { stop: JourneyStop }) {
   )
 }
 
+interface FooterProps {
+  name: string
+  linkedin: string
+  hasCv: boolean
+  available: boolean
+  company?: string
+}
+
+/** Pie de página: va escrito sobre el mar en el que desemboca el río (lo pinta JourneyScene) */
+function JourneyFooter({ name, linkedin, hasCv, available, company }: FooterProps) {
+  const link = 'inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-white'
+  return (
+    <footer
+      data-journey-footer
+      role="contentinfo"
+      className={`pointer-events-auto pb-[calc(1rem+env(safe-area-inset-bottom))] pl-1 pt-[104px] ${LEGIBLE}`}
+    >
+      <nav aria-label="Pie de página" className="flex flex-wrap gap-x-4">
+        <a href={linkedin} target="_blank" rel="noopener noreferrer" className={link}>
+          <IconBrandLinkedin size={18} aria-hidden="true" />
+          LinkedIn
+        </a>
+        {hasCv && (
+          <a href="/api/cv" className={link}>
+            <IconFileDownload size={18} aria-hidden="true" />
+            Currículum
+          </a>
+        )}
+        <a href="#hero" aria-label="Volver al estanque" className={link}>
+          <IconArrowUp size={18} aria-hidden="true" />
+          Al estanque
+        </a>
+      </nav>
+      <p className="mt-1.5 flex items-center gap-2 text-xs text-white/90">
+        <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${available ? 'animate-pulse bg-emerald-300' : 'bg-sky-300'}`} />
+        {available ? 'Disponible para trabajar' : company ? `Trabajando en ${company}` : 'No disponible'}
+      </p>
+      <p className="mt-1 text-xs text-white/80">
+        © {new Date().getFullYear()} {name}
+        {available && company && ` · ${company}`}
+      </p>
+    </footer>
+  )
+}
+
 /**
  * Lo que se encuentra al bajar por el río en móvil y tableta: proyectos en las orillas, el nido y el
  * contacto. Es contenido normal del servidor; JourneyScene mide estas cajas y dibuja el río a su alrededor.
  */
-export default function HeroJourney({ stops, email, github, location }: {
+export default function HeroJourney({ stops, email, github, location, ...footer }: FooterProps & {
   stops: JourneyStop[]
   email: string
   github: string
@@ -96,7 +143,7 @@ export default function HeroJourney({ stops, email, github, location }: {
       <div aria-hidden="true" className="h-16" />
       <div aria-hidden="true" data-journey-nest className="h-[min(64vw,250px)]" />
 
-      <section aria-labelledby="journey-contact" className="pb-20 pl-1 pt-5">
+      <section aria-labelledby="journey-contact" className="pb-9 pl-1 pt-5">
         <div className="pointer-events-auto max-w-[calc(100%-62px)]">
           <div className="mb-3 flex items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -129,6 +176,8 @@ export default function HeroJourney({ stops, email, github, location }: {
           </div>
         </div>
       </section>
+
+      <JourneyFooter {...footer} />
     </div>
   )
 }
