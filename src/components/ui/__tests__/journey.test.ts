@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { chaseFront, finishedFront } from '../river-reveal'
 import { BROOD, DUCK_HEADINGS, familyGoal, headingColumn, JourneyFamily } from '../journey-family'
+import { paintGrove, composeGrove, RIM_PAD } from '../grove'
 import {
   alongAtY,
+  axisXAt,
   buildFamilyRoute,
   buildJourneyPath,
   JOURNEY_HALF,
@@ -168,5 +170,66 @@ describe('familia de patos del móvil', () => {
     expect(headingColumn(0)).toBe(0)
     expect(headingColumn(Math.PI * 2)).toBe(0)
     expect(headingColumn(-Math.PI / 2)).toBe(DUCK_HEADINGS * 0.75)
+  })
+})
+
+describe('pozas de proyecto', () => {
+  const path = buildJourneyPath(layoutFor(390, [75, 250, 250]))
+  const axisX = (y: number) => axisXAt(path, y)
+  const pool = { left: 149, top: 1050, width: 221, height: 138 }
+  const text = { left: 149, top: 1212, width: 221, height: 84 }
+  const alphaAt = (layer: { left: number; top: number; cols: number; pixels: Uint8ClampedArray }, x: number, y: number) =>
+    layer.pixels[((Math.floor(y / 2) - layer.top) * layer.cols + Math.floor(x / 2) - layer.left) * 4 + 3]
+
+  it('el eje del río se lee bien a cualquier altura', () => {
+    const { x, y } = path.vertices[60]
+    expect(axisX(y)).toBeCloseTo(x, 3)
+    expect(axisX(-1e4)).toBe(path.vertices[0].x)
+    expect(axisX(1e6)).toBe(path.vertices.at(-1)!.x)
+  })
+
+  it('deja ver la captura en el centro y le tapa las esquinas', () => {
+    const { rim, plants } = paintGrove({ side: 'right', pool, text }, axisX)
+    expect(rim).not.toBeNull()
+    expect(alphaAt(rim!, pool.left + 110, pool.top + 69)).toBe(0)
+    for (const x of [pool.left + 1, pool.left + pool.width - 2]) {
+      for (const y of [pool.top + 1, pool.top + pool.height - 2]) expect(alphaAt(rim!, x, y)).toBe(255)
+    }
+    expect(rim!.cols).toBe(Math.ceil(pool.width / 2) + RIM_PAD * 2)
+    expect(plants.length).toBeGreaterThan(8)
+    // Nada tapa el nombre
+    for (const plant of plants) expect(plant.y + plant.size / 2).toBeLessThan(text.top + 4)
+  })
+
+  it.each(['left', 'right'] as const)('la hierba llega al agua, pero no cruza a la otra orilla (%s)', (side) => {
+    const river = () => (side === 'left' ? 356 : 34)
+    const spot = side === 'left' ? { side, pool: { ...pool, left: 20 }, text: { ...text, left: 20 } } : { side, pool, text }
+    const { ground } = paintGrove(spot, river)
+    const y = pool.top + 69
+    const inward = side === 'left' ? -1 : 1
+    expect(alphaAt(ground, river() + inward * 8, y)).toBe(255)
+    let crossed = 0
+    for (let row = 0; row < ground.rows; row++) {
+      for (let col = 0; col < ground.cols; col++) {
+        const past = ((ground.left + col) * 2 - river()) * -inward
+        // Las briznas asoman unos píxeles; el agua las tapa
+        if (past > 24 && ground.pixels[(row * ground.cols + col) * 4 + 3]) crossed++
+      }
+    }
+    expect(crossed).toBe(0)
+  })
+
+  it('sin captura solo hay claro, y brota de menos a más', () => {
+    const { ground, rim, plants } = paintGrove({ side: 'left', pool: null, text: { ...text, left: 20 } }, () => 356)
+    expect(rim).toBeNull()
+    expect(plants).toHaveLength(0)
+    const count = (progress: number) => {
+      const target = new Uint8ClampedArray(ground.pixels.length)
+      composeGrove(ground, progress, target)
+      return target.filter((value, i) => i % 4 === 3 && value > 0).length
+    }
+    expect(count(0)).toBe(0)
+    expect(count(0.5)).toBeGreaterThan(0)
+    expect(count(1)).toBeGreaterThan(count(0.5))
   })
 })

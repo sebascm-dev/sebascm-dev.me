@@ -10,8 +10,11 @@ import HeroRiver, { type RiverDrive } from './HeroRiver'
 import { playDuckQuack } from './duck-sound'
 import { sceneFilter } from './ambience'
 import { BROOD, DUCK_HEADINGS, DUCK_POSES, familyGoal, JourneyFamily, type FamilySprite } from './journey-family'
+import ProjectGroves from './ProjectGroves'
+import type { Box, GroveSpot } from './grove'
 import {
   alongAtY,
+  axisXAt,
   buildFamilyRoute,
   buildJourneyPath,
   nestMeadow,
@@ -54,7 +57,11 @@ function offsetBox(root: HTMLElement, element: HTMLElement) {
   return { left, top, width: element.offsetWidth, height: element.offsetHeight }
 }
 
-function measure(root: HTMLElement): JourneyLayout | null {
+interface SceneLayout extends JourneyLayout {
+  stops: (JourneyLayout['stops'][number] & GroveSpot)[]
+}
+
+function measure(root: HTMLElement): SceneLayout | null {
   const pond = boxIn(root, '[data-hero-pond]')
   const column = boxIn(root, '[data-journey-column]')
   const intro = boxIn(root, '[data-journey-intro]')
@@ -67,9 +74,20 @@ function measure(root: HTMLElement): JourneyLayout | null {
     pond: { left: pond.left, top: pond.top, width: pond.width },
     intro: { top: intro.top, bottom: intro.top + intro.height },
     title,
+    bio: boxIn(root, '[data-journey-bio]') ?? undefined,
     stops: [...root.querySelectorAll<HTMLElement>('[data-journey-stop]')].map((element) => {
       const box = offsetBox(root, element)
-      return { side: element.dataset.journeyStop as Side, top: box.top, bottom: box.top + box.height }
+      const part = (selector: string) => {
+        const child = element.querySelector<HTMLElement>(selector)
+        return child && offsetBox(root, child)
+      }
+      return {
+        side: element.dataset.journeyStop as Side,
+        top: box.top,
+        bottom: box.top + box.height,
+        pool: part('[data-journey-pool]'),
+        text: part('[data-journey-text]') ?? box,
+      }
     }),
     nest: { top: nest.top, height: nest.height },
   }
@@ -79,22 +97,32 @@ function measure(root: HTMLElement): JourneyLayout | null {
 
 function Meadow({ layout, filter }: { layout: JourneyLayout; filter?: string }) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const terrain = useMemo(() => paintTerrain(nestMeadow(layout), null, null), [layout])
   useEffect(() => {
-    const canvas = ref.current
-    const ctx = canvas?.getContext('2d')
-    if (!canvas || !ctx) return
-    const terrain = paintTerrain(nestMeadow(layout), null, null)
-    canvas.width = terrain.cols
-    canvas.height = terrain.rows
-    canvas.style.width = `${terrain.cols * RIVER_PIXEL}px`
-    canvas.style.height = `${terrain.rows * RIVER_PIXEL}px`
-    canvas.style.left = `${terrain.left * RIVER_PIXEL}px`
-    canvas.style.top = `${terrain.top * RIVER_PIXEL}px`
+    const ctx = ref.current?.getContext('2d')
+    if (!ctx) return
     const image = ctx.createImageData(terrain.cols, terrain.rows)
     composeTerrain(terrain, 0, image.data)
     ctx.putImageData(image, 0, 0)
-  }, [layout])
-  return <canvas ref={ref} data-testid="journey-meadow" className="absolute" style={{ ...PIXELATED, filter }} />
+  }, [terrain])
+  return (
+    // Con su medida desde el primer pintado: si se coloca después, el navegador lo cuenta como un salto
+    <canvas
+      ref={ref}
+      data-testid="journey-meadow"
+      width={terrain.cols}
+      height={terrain.rows}
+      className="absolute max-w-none"
+      style={{
+        ...PIXELATED,
+        width: terrain.cols * RIVER_PIXEL,
+        height: terrain.rows * RIVER_PIXEL,
+        left: terrain.left * RIVER_PIXEL,
+        top: terrain.top * RIVER_PIXEL,
+        filter,
+      }}
+    />
+  )
 }
 
 interface PropBox {
@@ -121,13 +149,13 @@ function Prop({ src, x, y, width, height, className = '' }: PropBox) {
   )
 }
 
-/** Discos en fila que cubren la caja del nombre */
-function textClearings({ title }: JourneyLayout) {
-  const radius = title.height / 2 + 14
-  const count = Math.max(1, Math.ceil(title.width / radius))
+/** Discos en fila que cubren una caja de texto */
+function textClearings(box: Box) {
+  const radius = box.height / 2 + 14
+  const count = Math.max(1, Math.ceil(box.width / radius))
   return Array.from({ length: count + 1 }, (_, i) => ({
-    x: title.left + (title.width * i) / count - (i === count ? radius * 0.55 : 0),
-    y: title.top + title.height / 2,
+    x: box.left + (box.width * i) / count - (i === count ? radius * 0.3 : 0),
+    y: box.top + box.height / 2,
     radius,
   }))
 }
@@ -251,7 +279,10 @@ export default function JourneyScene() {
   const reducedMotion = useReducedMotion()
   const night = useNight()
   const rootRef = useRef<HTMLDivElement>(null)
-  const [layout, setLayout] = useState<JourneyLayout | null>(null)
+  const [layout, setLayout] = useState<SceneLayout | null>(null)
+  /** Paradas a las que ya ha llegado el agua, y el hueco de la captura de cada una */
+  const [arrived, setArrived] = useState(0)
+  const [slots, setSlots] = useState<(HTMLElement | null)[]>([])
   const nightRef = useRef(night)
 
   useEffect(() => {
@@ -264,6 +295,10 @@ export default function JourneyScene() {
     const sync = () => {
       const next = measure(hero)
       setLayout((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next))
+      setSlots((current) => {
+        const found = [...hero.querySelectorAll<HTMLElement>('[data-journey-stop]')].map((stop) => stop.querySelector<HTMLElement>('[data-journey-pool]'))
+        return found.length === current.length && found.every((slot, i) => slot === current[i]) ? current : found
+      })
     }
     sync()
     const observer = new ResizeObserver(sync)
@@ -280,10 +315,11 @@ export default function JourneyScene() {
     return {
       path,
       route: buildFamilyRoute(layout, path),
-      // Cada tablón se clava cuando el agua llega a su altura
+      // Cada poza brota cuando el agua llega a su altura
       arrivals: layout.stops.map((stop) => alongAtY(path, stop.top + (stop.bottom - stop.top) * 0.55)),
       // Ni sobre el prado ni sobre las letras crecen matas
-      clearings: [{ x: meadow.x, y: meadow.y, radius: meadow.width * 0.52 }, ...textClearings(layout)],
+      clearings: [{ x: meadow.x, y: meadow.y, radius: meadow.width * 0.52 }, ...[layout.title, ...(layout.bio ? [layout.bio] : []), ...layout.stops.map(({ text }) => text)].flatMap(textClearings)],
+      axisX: (y: number) => axisXAt(path, y),
     }
   }, [layout])
 
@@ -308,6 +344,7 @@ export default function JourneyScene() {
         const state = front >= (scene?.arrivals[i] ?? 0) ? 'here' : 'waiting'
         if (stop.dataset.state !== state) stop.dataset.state = state
       })
+      setArrived(scene?.arrivals.filter((along) => front >= along).length ?? 0)
     },
     [scene]
   )
@@ -330,6 +367,7 @@ export default function JourneyScene() {
   return (
     <>
       <div ref={rootRef} data-testid="journey-scene" aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 select-none overflow-hidden">
+        <ProjectGroves spots={layout.stops} slots={slots} axisX={scene.axisX} arrived={arrived} still={reducedMotion} filter={filter} />
         <HeroRiver
           path={scene.path}
           width={layout.column.left * 2 + layout.column.width}
