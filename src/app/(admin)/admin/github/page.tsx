@@ -1,3 +1,4 @@
+import { dashboardHref } from './_components/navigation'
 import { IconBrandGithub, IconAdjustmentsHorizontal } from '@tabler/icons-react'
 import Link from 'next/link'
 import { Suspense } from 'react'
@@ -11,16 +12,19 @@ import { ActivitySkeleton, ReposSkeleton, SyncStatusSkeleton } from './_componen
 import { SyncStatus } from './_components/SyncStatus'
 
 interface GithubPageProps {
-  searchParams: Promise<{ range?: string | string[] }>
+  searchParams: Promise<{ range?: string | string[]; view?: string; repo?: string }>
 }
 
 export default async function GithubPage({ searchParams }: GithubPageProps) {
   await requireAdmin()
-  const range = parseRange((await searchParams).range)
+  const params = await searchParams
+  const range = parseRange(params.range)
+  const view = params.view === 'repos' ? 'repos' : 'overview'
+  const repo = view === 'repos' && typeof params.repo === 'string' ? params.repo : undefined
 
   return (
     <div data-github-dashboard className="@container">
-      <RangeTransitionProvider>
+      <RangeTransitionProvider view={view} repo={repo}>
         <header className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight">
             <IconBrandGithub size={23} aria-hidden="true" />
@@ -45,13 +49,19 @@ export default async function GithubPage({ searchParams }: GithubPageProps) {
           </div>
         </header>
 
+        <nav className="mt-4 flex gap-4 border-b border-white/10 text-xs @[38rem]:gap-6 @[38rem]:text-sm" aria-label="Secciones de GitHub">
+          {([['overview', 'Resumen'], ['repos', 'Repositorios']] as const).map(([key, label]) => (
+            <Link key={key} href={dashboardHref(range, key)} prefetch={false}
+              aria-current={key === view ? 'page' : undefined}
+              className="border-b-2 border-transparent py-2.5 text-gray-400 transition hover:text-white aria-[current=page]:border-cyan-400 aria-[current=page]:text-cyan-300">
+              {label}
+            </Link>
+          ))}
+        </nav>
         <PendingContent>
-          <div className="space-y-6 pt-5">
-            <Suspense fallback={<ActivitySkeleton />}>
-              <ActivitySection range={range} />
-            </Suspense>
-            <Suspense fallback={<ReposSkeleton />}>
-              <ReposSection range={range} />
+          <div className="pt-4">
+            <Suspense key={view + (repo ?? '')} fallback={view === 'repos' ? <ReposSkeleton /> : <ActivitySkeleton />}>
+              {view === 'repos' ? <ReposSection range={range} repo={repo} /> : <ActivitySection range={range} />}
             </Suspense>
           </div>
         </PendingContent>

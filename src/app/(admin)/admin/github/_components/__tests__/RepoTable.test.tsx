@@ -21,6 +21,17 @@ function repoNames() {
 }
 
 describe('RepoTable', () => {
+  it('combines search, visibility and language and links to the selected period', async () => {
+    const user = userEvent.setup()
+    render(<RepoTable repos={repos} range="7d" rangeCounts={{}} nowIso={NOW} />)
+    await user.type(screen.getByRole('searchbox'), 'PORTFOLIO')
+    await user.selectOptions(screen.getByLabelText('Lenguaje principal'), 'TypeScript')
+    expect(repoNames()).toEqual(['sebascm-dev.me'])
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/admin/github?range=7d&view=repos&repo=sebascm-dev.me')
+    await user.selectOptions(screen.getByLabelText('Filtrar proyectos'), 'private')
+    expect(screen.getByText(/No hay repositorios/)).toBeInTheDocument()
+  })
+
   it('sorts by commits in the range by default, breaking ties by total commits', () => {
     render(<RepoTable repos={repos} rangeCounts={{ 'sebascm-dev.me': 15 }} nowIso={NOW} />)
 

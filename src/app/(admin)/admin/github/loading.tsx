@@ -1,4 +1,4 @@
-import { ActivitySkeleton, ReposSkeleton, SyncStatusSkeleton } from './_components/Skeletons'
+import { ActivitySkeleton, SyncStatusSkeleton } from './_components/Skeletons'
 
 export default function GithubLoading() {
   return (
@@ -17,9 +17,9 @@ export default function GithubLoading() {
         <SyncStatusSkeleton />
       </div>
 
-      <div className="space-y-6 pt-5">
+      <div className="pt-16">
         <ActivitySkeleton />
-        <ReposSkeleton />
+
       </div>
     </div>
   )

@@ -1,8 +1,8 @@
 'use client'
 
 import { createContext, useCallback, useContext, useMemo, useRef, useTransition, type ReactNode } from 'react'
-import { usePathname, useRouter } from 'next/navigation'
-import { DEFAULT_RANGE } from '@/lib/github/range'
+import { useRouter } from 'next/navigation'
+import { dashboardHref, type DashboardView } from './navigation'
 import type { RangeKey } from '@/lib/github/types'
 
 interface RangeTransitionValue {
@@ -14,15 +14,14 @@ interface RangeTransitionValue {
 const RangeTransitionContext = createContext<RangeTransitionValue | null>(null)
 
 /** Shares one navigation transition between the range controls and the dimmed content */
-export function RangeTransitionProvider({ children }: { children: ReactNode }) {
+export function RangeTransitionProvider({ children, view, repo }: { children: ReactNode; view?: DashboardView; repo?: string }) {
   const router = useRouter()
-  const pathname = usePathname()
   const [isPending, startTransition] = useTransition()
-  const prefetched = useRef<Set<RangeKey>>(new Set())
+  const prefetched = useRef<Set<string>>(new Set())
 
   const hrefFor = useCallback(
-    (range: RangeKey) => (range === DEFAULT_RANGE ? pathname : `${pathname}?range=${range}`),
-    [pathname]
+    (range: RangeKey) => dashboardHref(range, view, repo),
+    [view, repo]
   )
 
   const changeRange = useCallback(
@@ -37,9 +36,10 @@ export function RangeTransitionProvider({ children }: { children: ReactNode }) {
 
   const prefetchRange = useCallback(
     (range: RangeKey) => {
-      if (prefetched.current.has(range)) return
-      prefetched.current.add(range)
-      router.prefetch?.(hrefFor(range))
+      const href = hrefFor(range)
+      if (prefetched.current.has(href)) return
+      prefetched.current.add(href)
+      router.prefetch?.(href)
     },
     [hrefFor, router]
   )

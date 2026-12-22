@@ -70,7 +70,7 @@ describe('EmptyActivity', () => {
     expect(screen.getByText('Tu último commit fue el 5 de septiembre.')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Ver 30 días' }))
-    expect(mockReplace).toHaveBeenCalledWith('/admin/github?range=30d', { scroll: false })
+    expect(mockReplace).toHaveBeenCalledWith('/admin/github', { scroll: false })
   })
 
   it('widens 30 days to 90 days', async () => {
