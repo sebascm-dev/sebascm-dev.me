@@ -6,18 +6,36 @@
 import type * as THREE from 'three'
 import type { DuckPose } from './duck-ai'
 
+/** Ala abierta en dos tramos: el brazo gira en el hombro y la mano, en la muñeca */
+export interface WingFan {
+  root: THREE.Group
+  arm: THREE.Group
+  hand: THREE.Group
+}
+
 export interface DuckRig {
   root: THREE.Group
   body: THREE.Group
+  /** Tronco sin alas, cuello, cola ni patas: se achata al echarse sin deformar lo demás */
+  torso: THREE.Group
+  /** Plumón que rebosa por los lados al echarse; oculto de pie */
+  fluff: THREE.Group
+  /** Base del cuello: lo gira `preen`; la cabeza gira aparte con headYaw y headPitch */
+  neck: THREE.Group
   head: THREE.Group
   beakLower: THREE.Group
   wingL: THREE.Group
   wingR: THREE.Group
+  /** Alas desplegadas, plegadas dentro del cuerpo y ocultas mientras `wingSpread` es 0 */
+  wingFanL: WingFan
+  wingFanR: WingFan
   tail: THREE.Group
   footL: THREE.Group
   footR: THREE.Group
   shadow: THREE.Mesh
   shadowMat: THREE.MeshBasicMaterial
+  /** Posiciones de pie de las piezas que se mueven al echarse o acicalarse */
+  rest: { neckY: number; neckZ: number; wingX: number; wingY: number; tailY: number }
   dispose: () => void
 }
 
@@ -53,12 +71,52 @@ function createVoxelKit(three: typeof THREE, waterClipPlane: THREE.Plane) {
     return mesh
   }
 
+  /**
+   * Ala desplegable de lado `side`. Cuelga del ala plegada para que el aleteo también la mueva.
+   * El borde de ataque queda delante (+Z) y las plumas, detrás, con las primarias en abanico.
+   */
+  const createWingFan = (
+    wing: THREE.Group,
+    side: 1 | -1,
+    size: { arm: number; hand: number; chord: number; shoulderZ: number },
+    mats: { edge: THREE.Material; covert: THREE.Material; quill: THREE.Material }
+  ): WingFan => {
+    const { arm: armLength, hand: handLength, chord } = size
+    const root = new three.Group()
+    root.name = `${wing.name}_fan`
+    root.position.set(0, 0.02, size.shoulderZ)
+    root.visible = false
+    wing.add(root)
+
+    const arm = new three.Group()
+    root.add(arm)
+    arm.add(box(armLength, 0.08, chord * 0.55, mats.covert, (side * armLength) / 2, 0, -chord * 0.2))
+    arm.add(box(armLength, 0.05, chord * 0.55, mats.quill, (side * armLength) / 2, -0.02, -chord * 0.62))
+    arm.add(box(armLength, 0.06, chord * 0.2, mats.edge, (side * armLength) / 2, 0.04, 0.02))
+
+    const hand = new three.Group()
+    hand.position.set(side * armLength * 0.94, 0, 0)
+    arm.add(hand)
+    hand.add(box(handLength * 0.62, 0.07, chord * 0.5, mats.covert, side * handLength * 0.31, 0, -chord * 0.17))
+    hand.add(box(handLength * 0.7, 0.06, chord * 0.18, mats.edge, side * handLength * 0.35, 0.04, 0.02))
+    // Primarias: cada pluma, más corta y más vuelta hacia atrás, deja un hueco con la anterior
+    for (let i = 0; i < 4; i++) {
+      const feather = new three.Group()
+      const length = handLength * (1 - i * 0.1)
+      feather.rotation.y = side * (0.04 + i * 0.36)
+      feather.position.set(0, -0.01 - i * 0.012, -chord * (0.04 + i * 0.1))
+      feather.add(box(length, 0.05, chord * 0.22, mats.quill, (side * length) / 2, 0, 0))
+      hand.add(feather)
+    }
+    return { root, arm, hand }
+  }
+
   const dispose = () => {
     for (const g of geometries) g.dispose()
     for (const m of materials) m.dispose()
   }
 
-  return { trackGeo, trackMat, voxelMat, box, dispose }
+  return { trackGeo, trackMat, voxelMat, box, createWingFan, dispose }
 }
 
 /**
@@ -67,13 +125,14 @@ function createVoxelKit(three: typeof THREE, waterClipPlane: THREE.Plane) {
  * pico y patitas palmeadas naranjas que asoman al caminar y se sumergen bajo el plano y=0 al nadar.
  */
 export function createVoxelDuck(three: typeof THREE, waterClipPlane: THREE.Plane): DuckRig {
-  const { trackGeo, trackMat, voxelMat, box, dispose } = createVoxelKit(three, waterClipPlane)
+  const { trackGeo, trackMat, voxelMat, box, createWingFan, dispose } = createVoxelKit(three, waterClipPlane)
 
   const bodyMat = voxelMat(0xffffff)          // Blanco nieve puro principal
   const highlightMat = voxelMat(0xffffff)     // Blanco brillante en lomo y coronilla
   const wingMat = voxelMat(0xe2e8f0)          // Blanco perlado suave para contraste cenital de alas
   const wingHighlightMat = voxelMat(0xf8fafc) // Borde luminoso del ala
   const shadeMat = voxelMat(0xd5dee8)         // Sombra ventral suave bajo el cuerpo
+  const quillMat = voxelMat(0xb4c2d3)         // Plumas de vuelo, solo visibles con las alas abiertas
   const beakMat = voxelMat(0xf97316)          // Pico naranja vivo
   const beakTipMat = voxelMat(0xea580c)       // Punta del pico y detalles
   const footMat = voxelMat(0xf97316)          // Patitas palmeadas naranjas
@@ -106,10 +165,21 @@ export function createVoxelDuck(three: typeof THREE, waterClipPlane: THREE.Plane
   root.add(body)
 
   // Tronco principal + lomo superior luminoso
-  body.add(box(0.88, 0.50, 1.12, bodyMat, 0, 0.06, -0.04))
-  body.add(box(0.70, 0.14, 0.88, highlightMat, 0, 0.34, -0.04))
+  const torso = new three.Group()
+  torso.name = 'torso'
+  body.add(torso)
+  torso.add(box(0.88, 0.50, 1.12, bodyMat, 0, 0.06, -0.04))
+  torso.add(box(0.70, 0.14, 0.88, highlightMat, 0, 0.34, -0.04))
   // Panza inferior (queda bajo el agua al nadar y visible si se inclina o al levantarlo)
-  body.add(box(0.76, 0.22, 0.96, shadeMat, 0, -0.21, -0.04))
+  torso.add(box(0.76, 0.22, 0.96, shadeMat, 0, -0.21, -0.04))
+
+  // Plumón que se esparce por el suelo al echarse: dos cajas cruzadas para que quede redondeado
+  const fluff = new three.Group()
+  fluff.name = 'fluff'
+  fluff.visible = false
+  fluff.add(box(1.56, 0.18, 0.80, wingMat, 0, -0.06, -0.12))
+  fluff.add(box(1.26, 0.18, 1.26, wingMat, 0, -0.06, -0.12))
+  body.add(fluff)
 
   // Patitas palmeadas naranjas (visibles al andar y pataleando al agarrarlo; ocultas bajo y=0 en el agua)
   const footL = new three.Group()
@@ -141,6 +211,11 @@ export function createVoxelDuck(three: typeof THREE, waterClipPlane: THREE.Plane
   wingR.add(box(0.12, 0.12, 0.50, wingHighlightMat, -0.12, 0.06, -0.04))
   body.add(wingR)
 
+  const fanSize = { arm: 0.5, hand: 0.62, chord: 0.52, shoulderZ: 0.24 }
+  const fanMats = { edge: wingHighlightMat, covert: wingMat, quill: quillMat }
+  const wingFanL = createWingFan(wingL, 1, fanSize, fanMats)
+  const wingFanR = createWingFan(wingR, -1, fanSize, fanMats)
+
   // Colita respingona hacia atrás (-Z)
   const tail = new three.Group()
   tail.name = 'tail'
@@ -150,10 +225,13 @@ export function createVoxelDuck(three: typeof THREE, waterClipPlane: THREE.Plane
   body.add(tail)
 
   // Cuello y cabeza pivotados para mirar hacia el cursor
+  const neck = new three.Group()
+  neck.name = 'neck'
+  neck.position.set(0, 0.34, 0.38)
+  body.add(neck)
   const head = new three.Group()
   head.name = 'head'
-  head.position.set(0, 0.34, 0.38)
-  body.add(head)
+  neck.add(head)
 
   head.add(box(0.46, 0.22, 0.44, bodyMat, 0, 0.05, 0))
   head.add(box(0.66, 0.54, 0.62, bodyMat, 0, 0.36, 0.04))
@@ -181,15 +259,21 @@ export function createVoxelDuck(three: typeof THREE, waterClipPlane: THREE.Plane
   return {
     root,
     body,
+    torso,
+    fluff,
+    neck,
     head,
     beakLower,
     wingL,
     wingR,
+    wingFanL,
+    wingFanR,
     tail,
     footL,
     footR,
     shadow,
     shadowMat,
+    rest: { neckY: 0.34, neckZ: 0.38, wingX: 0.44, wingY: 0.18, tailY: 0.24 },
     dispose,
   }
 }
@@ -201,12 +285,13 @@ export function createVoxelDuck(three: typeof THREE, waterClipPlane: THREE.Plane
  * pantalla lo decide quien lo use con `rig.root.scale` después de aplicar la pose.
  */
 export function createVoxelDuckling(three: typeof THREE, waterClipPlane: THREE.Plane): DuckRig {
-  const { trackGeo, trackMat, voxelMat, box, dispose } = createVoxelKit(three, waterClipPlane)
+  const { trackGeo, trackMat, voxelMat, box, createWingFan, dispose } = createVoxelKit(three, waterClipPlane)
 
   const downMat = voxelMat(0xfbc52d)      // Plumón amarillo principal
   const highlightMat = voxelMat(0xfdda55) // Lomo, coronilla y mechón iluminados
   const wingMat = voxelMat(0xe9a31c)      // Alitas y colita, algo más tostadas para que contrasten
   const shadeMat = voxelMat(0xd99a1f)     // Panza en sombra
+  const quillMat = voxelMat(0xd18a17)     // Plumitas, solo visibles con las alas abiertas
   const beakMat = voxelMat(0xf97316)      // Mismos naranjas que la madre
   const beakTipMat = voxelMat(0xea580c)
   const eyeMat = voxelMat(0x11161f)
@@ -237,10 +322,21 @@ export function createVoxelDuckling(three: typeof THREE, waterClipPlane: THREE.P
   root.add(body)
 
   // Tronco en cruz: dos cajas cruzadas redondean las esquinas vistas desde arriba
-  body.add(box(0.74, 0.40, 0.60, downMat, 0, 0.02, -0.08))
-  body.add(box(0.56, 0.40, 0.80, downMat, 0, 0.02, -0.08))
-  body.add(box(0.48, 0.10, 0.56, highlightMat, 0, 0.25, -0.12))
-  body.add(box(0.54, 0.16, 0.62, shadeMat, 0, -0.22, -0.08))
+  const torso = new three.Group()
+  torso.name = 'torso'
+  body.add(torso)
+  torso.add(box(0.74, 0.40, 0.60, downMat, 0, 0.02, -0.08))
+  torso.add(box(0.56, 0.40, 0.80, downMat, 0, 0.02, -0.08))
+  torso.add(box(0.48, 0.10, 0.56, highlightMat, 0, 0.25, -0.12))
+  torso.add(box(0.54, 0.16, 0.62, shadeMat, 0, -0.22, -0.08))
+
+  // Plumón que se esparce por el suelo al echarse
+  const fluff = new three.Group()
+  fluff.name = 'fluff'
+  fluff.visible = false
+  fluff.add(box(1.24, 0.16, 0.60, wingMat, 0, -0.06, -0.12))
+  fluff.add(box(0.98, 0.16, 0.92, wingMat, 0, -0.06, -0.12))
+  body.add(fluff)
 
   // Patitas palmeadas: applyDuckPose las coloca en x = ±0.28, bajo el borde del tronco
   const createFoot = (name: string, side: 1 | -1) => {
@@ -268,6 +364,11 @@ export function createVoxelDuckling(three: typeof THREE, waterClipPlane: THREE.P
   const wingL = createWing('wing_L', 1)
   const wingR = createWing('wing_R', -1)
 
+  const fanSize = { arm: 0.3, hand: 0.36, chord: 0.4, shoulderZ: 0.12 }
+  const fanMats = { edge: highlightMat, covert: wingMat, quill: quillMat }
+  const wingFanL = createWingFan(wingL, 1, fanSize, fanMats)
+  const wingFanR = createWingFan(wingR, -1, fanSize, fanMats)
+
   // Colita: apenas un botón de plumón
   const tail = new three.Group()
   tail.name = 'tail'
@@ -277,10 +378,13 @@ export function createVoxelDuckling(three: typeof THREE, waterClipPlane: THREE.P
   body.add(tail)
 
   // Cabeza grande, casi sin cuello, también en cruz para redondearla
+  const neck = new three.Group()
+  neck.name = 'neck'
+  neck.position.set(0, 0.22, 0.24)
+  body.add(neck)
   const head = new three.Group()
   head.name = 'head'
-  head.position.set(0, 0.22, 0.24)
-  body.add(head)
+  neck.add(head)
 
   head.add(box(0.72, 0.50, 0.54, downMat, 0, 0.30, 0.04))
   head.add(box(0.58, 0.54, 0.68, downMat, 0, 0.30, 0.04))
@@ -307,21 +411,57 @@ export function createVoxelDuckling(three: typeof THREE, waterClipPlane: THREE.P
   return {
     root,
     body,
+    torso,
+    fluff,
+    neck,
     head,
     beakLower,
     wingL,
     wingR,
+    wingFanL,
+    wingFanR,
     tail,
     footL,
     footR,
     shadow,
     shadowMat,
+    rest: { neckY: 0.22, neckZ: 0.24, wingX: 0.36, wingY: 0.12, tailY: 0.14 },
     dispose,
   }
 }
 
+/** Coloca una pata según su paso; al echarse se recoge hacia dentro hasta quedar dentro del tronco */
+function poseFoot(foot: THREE.Group, side: 1 | -1, step: number, landVis: number, lift: number, sit: number) {
+  const tuck = 1 - sit
+  foot.visible = sit < 0.999
+  foot.position.set(
+    side * ((0.28 + Math.max(0, step) * 0.09 * landVis) * tuck + 0.16 * sit),
+    (-0.31 + Math.max(0, step) * 0.08 - lift * 0.07) * tuck,
+    (0.10 + step * 0.26) * tuck - 0.12 * sit
+  )
+  foot.rotation.x = (-step * 0.55 + lift * 0.35) * tuck
+}
+
+/**
+ * Despliega un ala: a 0 está recogida hacia atrás, escondida dentro del cuerpo; a 1, extendida
+ * hacia fuera con el brazo algo adelantado y la mano caída hacia atrás.
+ */
+function poseWingFan(fan: WingFan, side: 1 | -1, spread: number) {
+  fan.root.visible = spread > 0.001
+  fan.root.scale.setScalar(0.4 + spread * 0.6)
+  fan.arm.rotation.y = side * (Math.PI / 2 - spread * (Math.PI / 2 + 0.24))
+  fan.hand.rotation.y = side * spread * 0.42
+}
+
 /** Aplica la pose calculada por DuckController al rig 3D centrado en su lienzo local */
 export function applyDuckPose(rig: DuckRig, pose: DuckPose) {
+  const { rest } = rig
+  const sit = pose.sit ?? 0
+  const preen = pose.preen ?? 0
+  const preenAmount = Math.abs(preen)
+  // En el aire las alas se recogen un poco: al agrandarse el pato se saldrían de su lienzo
+  const spread = (pose.wingSpread ?? 0) * (1 - pose.lift * 0.35)
+
   // Al levantar el pato (grab) aumentamos ligeramente su escala para simular cercanía a la cámara cenital
   const liftScale = 1 + pose.lift * 0.24
   rig.root.scale.setScalar(DUCK_WORLD_SCALE * liftScale)
@@ -329,37 +469,46 @@ export function applyDuckPose(rig: DuckRig, pose: DuckPose) {
 
   // En tierra se apoya sobre las patas (y=0.34); en el agua flota más hundido (y=0.22)
   const baseBodyY = 0.34 - pose.waterBlend * 0.12
-  rig.body.position.y = baseBodyY + pose.bobY + pose.lift * 0.42
+  // Echada, la panza toca el suelo; en el agua ya va hundida y apenas baja más
+  const sitDrop = sit * (0.12 - pose.waterBlend * 0.08)
+  rig.body.position.y = baseBodyY + pose.bobY + pose.lift * 0.42 - sitDrop
   // Pequeño desplazamiento hacia el fondo (-Z en pantalla = arriba) al agarrarlo para separarlo de su sombra
   rig.body.position.z = -pose.lift * 0.22
   rig.body.rotation.x = pose.bodyPitch
   rig.body.rotation.z = pose.bodyRoll
 
+  // Echada: tronco más chato y ancho, con el plumón rebosando alrededor
+  rig.torso.scale.set(1 + sit * 0.18, 1 - sit * 0.22, 1 - sit * 0.04)
+  rig.fluff.visible = sit > 0.001
+  rig.fluff.scale.set(0.55 + sit * 0.45, 1, 0.7 + sit * 0.3)
+
+  // Acicalándose, el cuello baja, se arrima al costado y se vuelve hasta hundir el pico en el ala
+  rig.neck.position.set(
+    preen * 0.16,
+    rest.neckY - sit * 0.12 - preenAmount * 0.1,
+    rest.neckZ - sit * 0.16 * (1 - preenAmount) - preenAmount * 0.04
+  )
+  rig.neck.rotation.set(preenAmount * 0.42, preen * 2.2, 0, 'YXZ')
+
   rig.head.rotation.y = pose.headYaw
   rig.head.rotation.x = pose.headPitch
 
   rig.beakLower.rotation.x = pose.beakOpen * 0.55
-  rig.wingL.rotation.z = Math.abs(pose.wingFlap) * 0.72
-  rig.wingR.rotation.z = -Math.abs(pose.wingFlap) * 0.72
+  // El ala que se acicala se despega un poco del cuerpo
+  const wingY = rest.wingY - sit * 0.05
+  rig.wingL.position.set(rest.wingX + sit * 0.08, wingY, rig.wingL.position.z)
+  rig.wingR.position.set(-rest.wingX - sit * 0.08, wingY, rig.wingR.position.z)
+  rig.wingL.rotation.z = Math.abs(pose.wingFlap) * 0.72 + Math.max(0, preen) * 0.2
+  rig.wingR.rotation.z = -Math.abs(pose.wingFlap) * 0.72 - Math.max(0, -preen) * 0.2
+  poseWingFan(rig.wingFanL, 1, spread)
+  poseWingFan(rig.wingFanR, -1, spread)
+  rig.tail.position.y = rest.tailY - sit * 0.08
   rig.tail.rotation.y = pose.tailWag * 0.45
 
   // Animación de patas: paso alterno al caminar en tierra, pataleo rápido colgando al agarrarlo
   const landVis = 1 - pose.waterBlend * 0.75
-  const stepL = pose.footStepL
-  const stepR = pose.footStepR
-  rig.footL.position.set(
-    0.28 + Math.max(0, stepL) * 0.09 * landVis,
-    -0.31 + Math.max(0, stepL) * 0.08 - pose.lift * 0.07,
-    0.10 + stepL * 0.26
-  )
-  rig.footL.rotation.x = -stepL * 0.55 + pose.lift * 0.35
-
-  rig.footR.position.set(
-    -0.28 - Math.max(0, stepR) * 0.09 * landVis,
-    -0.31 + Math.max(0, stepR) * 0.08 - pose.lift * 0.07,
-    0.10 + stepR * 0.26
-  )
-  rig.footR.rotation.x = -stepR * 0.55 + pose.lift * 0.35
+  poseFoot(rig.footL, 1, pose.footStepL, landVis, pose.lift, sit)
+  poseFoot(rig.footR, -1, pose.footStepR, landVis, pose.lift, sit)
 
   // Sombra en el suelo/agua: gira con el pato en el plano XZ pero queda fija abajo al agarrarlo
   const shScale = pose.shadowScale * (1 - pose.lift * 0.24)

@@ -92,6 +92,12 @@ export interface DuckPose {
   footStepR: number
   /** Escala de la sombra */
   shadowScale: number
+  /** Echada: cuerpo a ras de suelo y patas recogidas (0..1) */
+  sit?: number
+  /** Alas abiertas en horizontal, para proteger o cobijar a las crías (0..1) */
+  wingSpread?: number
+  /** Acicalándose: cuello vuelto hacia un ala (-1..1; el signo elige el lado, +1 = `wing_L`) */
+  preen?: number
   state: DuckState
 }
 
