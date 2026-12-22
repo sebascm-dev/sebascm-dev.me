@@ -1,4 +1,4 @@
-// Rutina del pato: decide QUÉ quiere hacer (comer, refrescarse, pasear, echarse en el nido).
+// Rutina del pato: decide QUÉ quiere hacer (comer, refrescarse, pasear, sacar a las crías).
 // El CÓMO (moverse, orientarse y animarse) vive en duck-ai.ts.
 // Módulo puro: sin DOM y con el azar inyectado.
 
@@ -7,12 +7,31 @@ export interface RoutinePoint {
   y: number
 }
 
-export type RoutinePurpose = 'roam' | 'pond' | 'feeder' | 'nest'
+export type RoutinePurpose = 'roam' | 'pond' | 'feeder' | 'nest' | 'home' | 'bath' | 'float'
+
+/** Momentos del día de la familia: en casa, llamando, de ida, en el baño, de vuelta y saliendo del agua */
+export type FamilyStage = 'home' | 'calling' | 'going' | 'bathing' | 'returning' | 'landing'
+
+/** Recorridos de la salida al baño: por la orilla, río abajo y de la boca al nido */
+export type RouteName = 'bank' | 'float' | 'ashore'
 
 export type DuckPlan =
   | { kind: 'idle'; min: number; extra: number; rest?: boolean }
   | { kind: 'dive' }
   | { kind: 'go'; target: RoutinePoint; mode: 'walk' | 'swim'; purpose: RoutinePurpose }
+  /** Cuac sin sonido para reunir a las crías antes de salir */
+  | { kind: 'call' }
+  /** `resume`: se retoma desde donde esté en vez de desde el principio */
+  | { kind: 'route'; route: RouteName; purpose: RoutinePurpose; resume: boolean }
+
+export interface FamilyWorld {
+  /** Rincón al azar del prado */
+  spot: () => RoutinePoint
+  /** El estanque y el río están listos para ir y volver del baño */
+  canBathe: () => boolean
+  /** Pide turno para llamar la atención; falso si la escena está llena */
+  claimTurn: () => boolean
+}
 
 /** Lo que la rutina necesita saber del mundo en el momento de decidir */
 export interface RoutineWorld {
@@ -28,9 +47,15 @@ export interface RoutineWorld {
   screenPoint: () => RoutinePoint
   /** Sitio desde el que picotear el comedero */
   feederStand: () => RoutinePoint | null
+  /** Con familia, la pata vive en el prado y solo sale para bañarse */
+  family?: FamilyWorld | null
 }
 
 const NEST_REST = { min: 7, extra: 5 }
+/** La primera salida llega pronto, para que quien entra la vea */
+const FIRST_OUTING = 12
+const OUTING_PAUSE = { min: 40, extra: 30 }
+const BATH_TIME = 11
 
 export class DuckRoutine {
   private readonly rng: () => number
@@ -40,14 +65,31 @@ export class DuckRoutine {
   private refreshedInPond = true
   private tripsSinceEat = 0
 
+  private familyStage: FamilyStage = 'home'
+  private homeTime = 0
+  private bathTime = 0
+  private nextOuting = FIRST_OUTING
+  private escorting = false
+
   constructor(random: () => number) {
     this.rng = random
+  }
+
+  get stage() {
+    return this.familyStage
+  }
+
+  /** Las crías la acompañan en la salida que tiene entre manos */
+  get withBrood() {
+    return this.escorting
   }
 
   /** Cuenta cuánto lleva en el agua o fuera de ella */
   tick(dt: number, inWater: boolean) {
     if (inWater) this.wetTime += dt
     else this.dryTime += dt
+    if (this.familyStage === 'home') this.homeTime += dt
+    else if (this.familyStage === 'bathing') this.bathTime += dt
   }
 
   enterWater() {
@@ -65,19 +107,89 @@ export class DuckRoutine {
     this.tripsSinceEat = 0
   }
 
+  /** Da la salida por terminada y vuelve a la vida del prado */
+  endOuting() {
+    this.familyStage = 'home'
+    this.escorting = false
+    this.homeTime = 0
+    this.nextOuting = OUTING_PAUSE.min + this.rng() * OUTING_PAUSE.extra
+  }
+
   /** Se ha cansado de estar quieto: qué hace ahora */
   whenIdle(world: RoutineWorld): DuckPlan {
+    if (world.family) return this.whenRaising(world, world.family)
     return world.inWater ? this.whenSwimming(world) : this.whenAshore(world)
   }
 
   afterMeal(world: RoutineWorld): DuckPlan {
-    if (world.nest && this.rng() < 0.65) return { kind: 'go', target: world.nest, mode: 'walk', purpose: 'nest' }
+    if (this.familyStage === 'home' && world.nest && this.rng() < 0.65) {
+      return { kind: 'go', target: world.nest, mode: 'walk', purpose: 'nest' }
+    }
     return { kind: 'idle', min: 1.6, extra: 1.8 }
   }
 
   afterArrival(purpose: RoutinePurpose | 'crumb', inWater: boolean): DuckPlan {
-    if (purpose === 'nest') return { kind: 'idle', ...NEST_REST, rest: true }
+    if (purpose === 'bath' && this.familyStage === 'going') {
+      this.familyStage = 'bathing'
+      this.bathTime = 0
+      this.refreshedInPond = false
+      return { kind: 'idle', min: 0.8, extra: 0.6 }
+    }
+    if (purpose === 'float' && this.familyStage === 'returning') {
+      this.familyStage = 'landing'
+      return { kind: 'idle', min: 0.4, extra: 0.2 }
+    }
+    if (purpose === 'nest') {
+      if (this.familyStage === 'landing') this.endOuting()
+      return { kind: 'idle', ...NEST_REST, rest: true }
+    }
     return { kind: 'idle', min: inWater ? 1.8 : 2.1, extra: 2.2 }
+  }
+
+  private whenRaising(world: RoutineWorld, family: FamilyWorld): DuckPlan {
+    switch (this.familyStage) {
+      case 'calling':
+        this.familyStage = 'going'
+        return { kind: 'route', route: 'bank', purpose: 'bath', resume: false }
+      case 'going':
+        return { kind: 'route', route: 'bank', purpose: 'bath', resume: true }
+      case 'bathing':
+        if (this.bathTime >= BATH_TIME) {
+          this.familyStage = 'returning'
+          return { kind: 'route', route: 'float', purpose: 'float', resume: true }
+        }
+        if (world.inWater && !this.refreshedInPond && this.wetTime >= 1.2) return { kind: 'dive' }
+        return { kind: 'go', target: world.pondPoint(), mode: world.inWater ? 'swim' : 'walk', purpose: 'pond' }
+      case 'returning':
+        return { kind: 'route', route: 'float', purpose: 'float', resume: true }
+      case 'landing':
+        return { kind: 'route', route: 'ashore', purpose: 'nest', resume: true }
+      default:
+        return this.whenHome(world, family)
+    }
+  }
+
+  private whenHome(world: RoutineWorld, family: FamilyWorld): DuckPlan {
+    if (world.inWater) {
+      // La han dejado en el agua: se vuelve sola flotando río abajo
+      if (!family.canBathe()) return { kind: 'go', target: family.spot(), mode: 'swim', purpose: 'home' }
+      this.familyStage = 'returning'
+      return { kind: 'route', route: 'float', purpose: 'float', resume: true }
+    }
+    if (this.homeTime >= this.nextOuting && family.canBathe() && family.claimTurn()) {
+      this.familyStage = 'calling'
+      this.escorting = true
+      return { kind: 'call' }
+    }
+    if (world.hasFeeder && this.tripsSinceEat >= 3 && this.rng() < 0.7) {
+      const stand = world.feederStand()
+      if (stand) return { kind: 'go', target: stand, mode: 'walk', purpose: 'feeder' }
+    }
+    this.tripsSinceEat += 1
+    const roll = this.rng()
+    if (world.nest && roll < 0.3) return { kind: 'go', target: world.nest, mode: 'walk', purpose: 'nest' }
+    if (roll < 0.8) return { kind: 'go', target: family.spot(), mode: 'walk', purpose: 'home' }
+    return { kind: 'idle', min: 1.5, extra: 2.5 }
   }
 
   private whenSwimming(world: RoutineWorld): DuckPlan {

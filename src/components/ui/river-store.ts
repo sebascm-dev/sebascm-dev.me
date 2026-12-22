@@ -1,6 +1,7 @@
 // Puente entre el río (pintado dentro del Hero) y el pato (que se mueve en coordenadas de pantalla).
 // Se lee la posición del contenedor en cada consulta, así que sigue siendo válido al hacer scroll.
 
+import type { RiverCourse } from './duck-route'
 import { nearestOnRiver, type RiverMouth, type RiverPath } from './river-geometry'
 import { hasWaterArrived } from './river-reveal'
 
@@ -18,6 +19,8 @@ export interface DuckRiver {
   /** Punto del río a la vista al que merece la pena nadar o caminar */
   pickPoint: (x: number, y: number, random: () => number) => { x: number; y: number } | null
   ripple: (clientX: number, clientY: number, strength: number) => void
+  /** Cauce del estanque a la boca del prado, en pantalla; null mientras no se pueda recorrer entero */
+  course?: () => RiverCourse | null
 }
 
 export interface RiverRegistration {
@@ -126,5 +129,20 @@ export const heroRiver: DuckRiver = {
     if (!current) return
     const box = current.element.getBoundingClientRect()
     current.addRipple(clientX - box.left, clientY - box.top, strength)
+  },
+
+  course() {
+    const entry = riverEntry()
+    if (!current?.mouth || !entry?.ready) return null
+    const box = current.element.getBoundingClientRect()
+    const { lengths, vertices } = current.path
+    const { along } = current.mouth
+    return {
+      points: vertices
+        .filter((_, i) => lengths[i] <= along)
+        .map((v) => ({ x: v.x + box.left, y: v.y + box.top, half: v.half })),
+      water: entry.water,
+      land: entry.land,
+    }
   },
 }

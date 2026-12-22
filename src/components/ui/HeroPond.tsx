@@ -145,7 +145,7 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
     }
   }, [])
 
-  const spawnParticles = useCallback((x: number, y: number, kind: 'leaf' | 'seed', count: number) => {
+  const spawnParticles = useCallback((x: number, y: number, kind: SceneParticle['kind'], count: number) => {
     const batch: SceneParticle[] = []
     for (let i = 0; i < count; i++) {
       const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.7
@@ -189,6 +189,13 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
   const handleEatPeck = useCallback(
     (x: number, y: number) => {
       spawnParticles(x, y, 'seed', 3)
+    },
+    [spawnParticles]
+  )
+
+  const handleSplash = useCallback(
+    (x: number, y: number) => {
+      spawnParticles(x, y, 'drop', 3)
     },
     [spawnParticles]
   )
@@ -488,6 +495,7 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
         onBushRustle={handleBushRustle}
         onEatPeck={handleEatPeck}
         onCrumbEaten={handleCrumbEaten}
+        onSplash={handleSplash}
       />
     </div>
   )
