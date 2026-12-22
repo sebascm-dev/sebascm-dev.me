@@ -8,7 +8,7 @@ import HeroTerrain from '@/components/ui/HeroTerrain'
 import HeroPondLoader from '@/components/ui/HeroPondLoader'
 import HeroProjectStack from '@/components/ui/HeroProjectStack'
 import JourneySceneLoader from '@/components/ui/JourneySceneLoader'
-import HeroJourney from './HeroJourney'
+import HeroJourney, { RiverHint } from './HeroJourney'
 import { journeyStops } from '@/lib/journey-stops'
 import { siteUrl } from '@/lib/site'
 import { IconMapPin, IconBrandGithub, IconMail } from '@tabler/icons-react'
@@ -38,7 +38,9 @@ export default function Hero({
 }: HeroProps) {
   // Nombre: del perfil si está completo, fallback a about
   const firstName = profile?.firstName ?? about.name.split(' ')[0]
-  const lastName = [profile?.lastName1, profile?.lastName2].filter(Boolean).join(' ') || about.name.split(' ').slice(1).join(' ')
+  const profileLastNames = [profile?.lastName1, profile?.lastName2].filter(Boolean)
+  // El segundo apellido solo se enseña en escritorio: en el móvil ocuparía otra línea
+  const [lastName, ...otherLastNames] = profileLastNames.length ? profileLastNames : about.name.split(' ').slice(1)
 
   // Rol y bio/tagline
   const role = profile?.degree ?? profile?.jobTitle ?? about.role
@@ -99,12 +101,14 @@ export default function Hero({
 
       {/* Contenido: Server Component con entrada escalonada en CSS puro (se pinta con el HTML, sin esperar a JS) */}
       <div className="lg:flex-1 flex items-start">
-        <div data-journey-column className="w-full max-w-[560px] lg:max-w-5xl mx-auto px-6 pt-[calc(min(100vw,560px)*0.71+0.75rem)] pb-8 lg:pt-28 lg:[@media(max-height:800px)]:pt-24 lg:pb-56 pointer-events-none relative z-10">
-          <div data-journey-intro className="pointer-events-auto max-lg:max-w-[80%]">
+        {/* En el móvil la presentación ocupa la primera pantalla justa, con los botones en su borde de abajo;
+            si es baja (navegador con sus barras), se aprietan los huecos para que quepan */}
+        <div data-journey-column className="max-sm:flex max-sm:flex-col max-sm:min-h-svh w-full max-w-[560px] lg:max-w-5xl mx-auto px-6 pt-[calc(min(100vw,560px)*0.71+0.75rem)] pb-5 max-sm:[@media(max-height:740px)]:pb-3 sm:pb-8 lg:pt-28 lg:[@media(max-height:800px)]:pt-24 lg:pb-56 pointer-events-none relative z-10">
+          <div data-journey-intro className="pointer-events-auto max-lg:max-w-[80%] max-sm:flex max-sm:flex-1 max-sm:flex-col">
 
             {/* Nombre */}
             <p
-              className="hero-enter font-mono text-xs text-[var(--accent)] mb-5 sm:[@media(max-height:800px)]:mb-3 tracking-[0.25em] uppercase"
+              className="hero-enter font-mono text-xs text-[var(--accent)] mb-5 max-sm:[@media(max-height:740px)]:mb-2.5 sm:[@media(max-height:800px)]:mb-3 tracking-[0.25em] uppercase"
               style={{ animationDelay: '0ms' }}
             >
               Hola, soy
@@ -112,43 +116,49 @@ export default function Hero({
 
             <h1
               data-journey-title
-              className="hero-enter max-lg:w-fit text-[min(13.6vw,76px)] lg:text-8xl font-bold tracking-tight leading-[0.9] mb-5 sm:[@media(max-height:800px)]:mb-3"
+              className="hero-enter max-lg:w-fit text-[min(13.6vw,76px)] lg:text-8xl font-bold tracking-tight leading-[0.9] mb-5 max-sm:[@media(max-height:740px)]:mb-3 sm:[@media(max-height:800px)]:mb-3"
               style={{ animationDelay: '45ms' }}
             >
               {firstName}
               <br />
-              <span className="text-[var(--foreground)]/45 lg:text-[var(--foreground)]/25">{lastName}</span>
+              <span className="text-[var(--foreground)]/45 lg:text-[var(--foreground)]/25">
+                {lastName}
+                {otherLastNames.length > 0 && <span className="hidden lg:inline"> {otherLastNames.join(' ')}</span>}
+              </span>
             </h1>
 
-            {/* Rol con línea decorativa */}
+            {/* Rol: en móvil, en una sola línea y sin la raya; el margen negativo aprovecha el hueco hasta el río */}
             <div
-              className="hero-enter flex items-center gap-3 mb-5 sm:[@media(max-height:800px)]:mb-3"
+              className="hero-enter flex items-center gap-3 max-lg:-mr-5 mb-3 lg:mb-5 sm:[@media(max-height:800px)]:mb-3"
               style={{ animationDelay: '90ms' }}
             >
-              <div className="h-[1px] w-8 bg-[var(--accent)]/40" />
-              <p className="text-lg sm:text-xl text-[var(--accent)] font-medium">
+              <div className="hidden lg:block h-[1px] w-8 bg-[var(--accent)]/40" />
+              <p className="text-[13px] sm:text-base lg:text-xl text-[var(--accent)] font-medium">
                 {role}
               </p>
             </div>
 
             <p
-              className="hero-enter text-sm sm:text-base text-[var(--foreground)]/65 lg:text-[var(--foreground)]/50 max-w-2xl leading-relaxed mb-8 sm:[@media(max-height:800px)]:mb-4"
+              data-journey-bio
+              className="hero-enter text-sm sm:text-base text-[var(--foreground)]/65 lg:text-[var(--foreground)]/50 max-w-2xl leading-relaxed mb-5 sm:mb-8 sm:[@media(max-height:800px)]:mb-4"
               style={{ animationDelay: '135ms' }}
             >
               {tagline}
             </p>
 
+            <RiverHint className="mb-5 flex sm:hidden [@media(max-height:740px)]:hidden" />
+
             {/* CTAs + localización (data-hero-actions: el gráfico de actividad empieza justo debajo) */}
             <div
               data-hero-actions
-              className="hero-enter flex flex-col lg:flex-row items-start lg:items-center gap-4"
+              className="hero-enter flex flex-col lg:flex-row max-lg:max-w-[300px] items-stretch lg:items-center gap-2.5 lg:gap-4 max-sm:mt-auto"
               style={{ animationDelay: '180ms' }}
             >
               <a
                 href={profile?.github || about.github}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="relative overflow-hidden inline-flex items-center gap-2 justify-center px-6 py-2.5 rounded-lg border border-[var(--accent)]/40 bg-[var(--accent)]/15 backdrop-blur-xl text-[var(--accent)] font-semibold text-sm shadow-[0_8px_24px_rgba(34,211,238,0.15)] hover:bg-[var(--accent)]/25 transition-colors"
+                className="relative overflow-hidden inline-flex items-center gap-2 justify-center px-4 lg:px-6 py-2.5 max-lg:min-h-11 rounded-lg border border-[var(--accent)]/40 bg-[var(--accent)]/15 backdrop-blur-xl text-[var(--accent)] font-semibold text-sm shadow-[0_8px_24px_rgba(34,211,238,0.15)] hover:bg-[var(--accent)]/25 transition-colors"
               >
                 <div className="pointer-events-none absolute inset-x-2 top-0 h-px bg-gradient-to-r from-transparent via-white/60 to-transparent" />
                 <IconBrandGithub size={16} />
@@ -156,7 +166,7 @@ export default function Hero({
               </a>
               <a
                 href={`mailto:${profile?.email || about.email}`}
-                className="relative overflow-hidden inline-flex items-center gap-2 justify-center px-6 py-2.5 rounded-lg border border-white/15 bg-white/[0.06] backdrop-blur-xl text-[var(--foreground)]/70 font-semibold text-sm hover:bg-white/10 hover:text-[var(--foreground)] transition-colors"
+                className="relative overflow-hidden inline-flex items-center gap-2 justify-center px-4 lg:px-6 py-2.5 max-lg:min-h-11 rounded-lg border border-white/15 bg-white/[0.06] backdrop-blur-xl text-[var(--foreground)]/70 font-semibold text-sm hover:bg-white/10 hover:text-[var(--foreground)] transition-colors"
               >
                 <div className="pointer-events-none absolute inset-x-2 top-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent" />
                 <IconMail size={16} />
