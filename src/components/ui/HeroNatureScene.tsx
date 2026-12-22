@@ -83,6 +83,8 @@ interface HeroNatureSceneProps {
   footprints: WetFootprint[]
   crumbs: DuckCrumb[]
   onSceneLayout: (objects: DuckSceneObjects) => void
+  /** La misma escena sin el scroll, en coordenadas del documento: para los animales */
+  onStillLayout?: (objects: DuckSceneObjects) => void
   onFeederClick: (x: number, y: number) => void
   onBushClick: (id: string, x: number, y: number) => void
 }
@@ -137,16 +139,16 @@ export function computeSceneLayout(
   const lilypad1 = {
     x: Math.round(pond.left + pond.width * 0.77),
     y: Math.round(pond.top + pond.height * 0.57),
-    width: 34,
-    height: 28,
+    width: 46,
+    height: 38,
     rot: -12,
   }
 
   const lilypad2 = {
     x: Math.round(pond.left + pond.width * 0.67),
     y: Math.round(pond.top + pond.height * 0.74),
-    width: 24,
-    height: 20,
+    width: 40,
+    height: 33,
     rot: 138,
   }
 
@@ -198,6 +200,8 @@ export function computeSceneLayout(
 
   const objects: DuckSceneObjects = {
     feeder: { x: feeder.x, y: feeder.y, radius: feeder.radius },
+    lilypads: [lilypad1, lilypad2].map(({ x, y }) => ({ x, y })),
+    turtleRock: { x: rockRight.x, y: rockRight.y },
     obstacles: [
       { id: treePond.id, x: treePond.x, y: treePond.y, radius: treePond.radius },
       { id: rockRight.id, x: rockRight.x, y: rockRight.y, radius: rockRight.radius },
@@ -249,6 +253,7 @@ export default function HeroNatureScene({
   footprints,
   crumbs,
   onSceneLayout,
+  onStillLayout,
   onFeederClick,
   onBushClick,
 }: HeroNatureSceneProps) {
@@ -264,6 +269,10 @@ export default function HeroNatureScene({
   useEffect(() => {
     onSceneLayout(layout.objects)
   }, [layout.objects, onSceneLayout])
+
+  useEffect(() => {
+    onStillLayout?.(home.objects)
+  }, [home.objects, onStillLayout])
 
   if (!hydrated) return null
 

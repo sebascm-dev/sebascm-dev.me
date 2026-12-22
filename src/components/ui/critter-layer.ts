@@ -15,7 +15,11 @@ export interface CritterSprite {
   angle: number
   /** Sombra separada del cuerpo: es lo que da altura en una vista cenital */
   shadow?: { dx: number; dy: number }
+  /** Bajo los nenúfares, a ras de agua o en el aire (por defecto) */
+  layer?: CritterDepth
 }
+
+export type CritterDepth = 'water' | 'ground' | 'air'
 
 export interface Critter {
   /** Avanza dt segundos. Devuelve null cuando ha terminado */

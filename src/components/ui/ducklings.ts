@@ -45,6 +45,20 @@ const BEHIND_SPREAD = 24
 const AT_THE_TABLE = [1.75, -1.75, Math.PI]
 const TABLE_RADIUS = 34
 
+/** A esta distancia de casa la mariposa todavía les tienta, y cuántas veces pican */
+const BUTTERFLY_REACH = 30
+const BUTTERFLY_WHIM = 0.35
+
+const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y)
+
+/** El punto de una zona (x, y es su centro) más cercano a otro */
+function clampTo(zone: { x: number; y: number; width: number; height: number }, point: { x: number; y: number }) {
+  return {
+    x: Math.max(zone.x - zone.width / 2, Math.min(zone.x + zone.width / 2, point.x)),
+    y: Math.max(zone.y - zone.height / 2, Math.min(zone.y + zone.height / 2, point.y)),
+  }
+}
+
 export type BroodMode = 'home' | 'follow' | 'ride'
 
 interface Point {
@@ -66,6 +80,8 @@ export interface BroodScene {
   feast?: Point | null
   /** Hacia dónde tira la que se escapa; sin esto no se escapa ninguna */
   lure?: Point | null
+  /** Una mariposa revoloteando por casa: apetece perseguirla */
+  butterfly?: Point | null
   onSplash?: (x: number, y: number) => void
   /** Una cría dormida: toca una «z» */
   onDream?: (x: number, y: number) => void
@@ -75,7 +91,7 @@ export interface LogPose extends Point {
   heading: number
 }
 
-type Pastime = 'walk' | 'chase' | 'puddle' | 'nap' | 'hop' | 'escape'
+type Pastime = 'walk' | 'chase' | 'puddle' | 'nap' | 'hop' | 'escape' | 'butterfly'
 
 interface Duckling extends Point {
   heading: number
@@ -236,9 +252,17 @@ export class DucklingBrood {
       }
 
       const sibling = goal.kind === 'chase' ? ducklings[goal.sibling ?? 0] : null
+      if (goal.kind === 'butterfly') {
+        // La sigue mientras esté, sin salirse de casa
+        if (!scene.butterfly || !scene.home) {
+          this.arrive(duckling, goal.kind)
+          return false
+        }
+        Object.assign(goal, clampTo(scene.home, scene.butterfly))
+      }
       const target = sibling ?? goal
       const reach = sibling ? PERSONAL_SPACE + 2 : ARRIVE + 1
-      const speed = sibling ? CHASE_SPEED : goal.kind === 'escape' ? ESCAPE_SPEED : PLAY_SPEED
+      const speed = sibling || goal.kind === 'butterfly' ? CHASE_SPEED : goal.kind === 'escape' ? ESCAPE_SPEED : PLAY_SPEED
       // El temporizador corre también de camino: si no llega, lo deja (la escapada no se rinde)
       const arrived = Math.hypot(target.x - duckling.x, target.y - duckling.y) <= reach
       if (arrived || (duckling.timer <= -4 && goal.kind !== 'escape')) {
@@ -334,7 +358,10 @@ export class DucklingBrood {
     const roll = this.random()
     duckling.timer = 0
 
-    if (puddle && roll < 0.22) {
+    const prey = scene.butterfly
+    if (prey && home && distance(prey, clampTo(home, prey)) < BUTTERFLY_REACH && this.random() < BUTTERFLY_WHIM) {
+      duckling.goal = { kind: 'butterfly', x: prey.x, y: prey.y }
+    } else if (puddle && roll < 0.22) {
       duckling.goal = {
         kind: 'puddle',
         x: puddle.x + (this.random() - 0.5) * puddle.radius * 1.4,
@@ -368,6 +395,7 @@ export class DucklingBrood {
       nap: 4 + roll * 4,
       hop: HOP_TIME,
       escape: ESCAPE_PATIENCE,
+      butterfly: 0.4 + roll * 0.6,
     }
     duckling.timer = duration[kind]
   }
