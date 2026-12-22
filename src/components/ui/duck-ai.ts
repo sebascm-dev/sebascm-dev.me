@@ -1,11 +1,20 @@
 // Máquina de estados y navegación libre del pato 3D blanco por toda la pantalla.
-// Camina libremente por la página, vuelve al estanque para refrescarse y zambullirse,
-// reacciona al cursor, responde a clics («cuac») y se deja agarrar y soltar en cualquier sitio.
+// Camina libremente, esquiva rocas/árboles, sacude arbustos al pasar, deja huellas húmedas al salir
+// del estanque, come en su comedero, persigue migas de pan, se refresca en el estanque y se deja arrastrar.
 // Módulo puro sin Three.js ni DOM: 100 % testeable y reutilizable con cualquier modelo .glb.
 
 import { POND_SWIM_BOUNDS } from './pond-shader'
 
-export type DuckState = 'idle' | 'walk' | 'swim' | 'curious' | 'quack' | 'dive' | 'grabbed' | 'falling'
+export type DuckState =
+  | 'idle'
+  | 'walk'
+  | 'swim'
+  | 'curious'
+  | 'quack'
+  | 'dive'
+  | 'eat'
+  | 'grabbed'
+  | 'falling'
 
 export interface WaterNavGrid {
   /** Devuelve true si (u, v) cae dentro de la zona navegable profunda del estanque */
@@ -21,6 +30,25 @@ export interface PondRect {
   height: number
 }
 
+export interface SceneCircle {
+  id: string
+  x: number
+  y: number
+  radius: number
+}
+
+export interface DuckSceneObjects {
+  feeder: { x: number; y: number; radius: number } | null
+  obstacles: SceneCircle[]
+  bushes: SceneCircle[]
+}
+
+export interface DuckCrumb {
+  id: number
+  x: number
+  y: number
+}
+
 export interface DuckPose {
   /** Posición en píxeles de viewport (CSS px) */
   x: number
@@ -31,7 +59,7 @@ export interface DuckPose {
   headYaw: number
   /** Inclinación de la cabeza arriba/abajo (radianes) */
   headPitch: number
-  /** Inclinación frontal del cuerpo (positivo = se zambulle de cabeza) */
+  /** Inclinación frontal del cuerpo (positivo = se zambulle o picotea hacia abajo) */
   bodyPitch: number
   /** Balanceo lateral al andar, nadar o ser arrastrado */
   bodyRoll: number
@@ -61,17 +89,24 @@ export interface DuckControllerOptions {
   nav: WaterNavGrid
   viewport?: { width: number; height: number }
   pondRect?: PondRect | null
+  sceneObjects?: DuckSceneObjects
   onRipple?: (u: number, v: number, strength: number) => void
   onQuack?: () => void
+  onFootprint?: (x: number, y: number, heading: number, side: 'L' | 'R') => void
+  onBushRustle?: (id: string, x: number, y: number) => void
+  onEatPeck?: (x: number, y: number) => void
+  onCrumbEaten?: (id: number) => void
   random?: () => number
 }
 
 const VIEWPORT_MARGIN = 54
 const WALK_SPEED = 94 // px/s paseando por la pantalla
-const WALK_CURIOUS_SPEED = 148 // px/s yendo curioso
+const WALK_CURIOUS_SPEED = 152 // px/s yendo curioso hacia migas, comedero u ondas
 const SWIM_SPEED = 66 // px/s nadando en el estanque
 const SWIM_CURIOUS_SPEED = 104 // px/s nadando curioso
-const TURN_RATE = 4.8
+const TURN_RATE = 5.0
+const MAX_CRUMBS = 6
+const BUSH_RUSTLE_COOLDOWN = 1.8
 
 /** Fallback geométrico mientras carga la máscara real de píxeles (pond-mask.png) */
 export function createEllipticalNavGrid(): WaterNavGrid {
@@ -146,11 +181,16 @@ export class DuckController {
   private nav: WaterNavGrid
   private readonly onRipple?: (u: number, v: number, strength: number) => void
   private readonly onQuack?: () => void
+  private readonly onFootprint?: (x: number, y: number, heading: number, side: 'L' | 'R') => void
+  private readonly onBushRustle?: (id: string, x: number, y: number) => void
+  private readonly onEatPeck?: (x: number, y: number) => void
+  private readonly onCrumbEaten?: (id: number) => void
   private readonly rng: () => number
 
   private viewportW: number
   private viewportH: number
   private pondRect: PondRect | null
+  private scene: DuckSceneObjects
 
   private x: number
   private y: number
@@ -164,20 +204,32 @@ export class DuckController {
   private stateDuration = 1.8
   private totalTime = 0
   private stridePhase = 0
+  private lastFootSide: 'L' | 'R' = 'L'
 
   private targetX: number
   private targetY: number
+  private targetPurpose: 'roam' | 'pond' | 'feeder' | 'crumb' = 'roam'
+  private targetCrumbId: number | null = null
 
   private inWater = false
   private waterBlend = 0
   private wakeCooldown = 0
   private diveRippleDone = false
+  private wetStepsRemaining = 0
+  private wetStepCooldown = 0
 
-  // Ritmo autónomo: al abrir la página ya está refrescado y sale pronto a pasear por la pantalla
+  // Ritmo autónomo: pasea por la pantalla, come en el comedero y vuelve al estanque a refrescarse
   private dryTrips = 0
   private dryTime = 0
   private wetTime = 6.5
   private refreshedInPond = true
+  private tripsSinceEat = 0
+  private eatPeckCooldown = 0
+
+  // Objetos interactivos de la escena
+  private crumbs: DuckCrumb[] = []
+  private nextCrumbId = 1
+  private bushCooldowns = new Map<string, number>()
 
   // Interacción de cursor y arrastre (grab)
   private pointerScreen: { x: number; y: number } | null = null
@@ -193,10 +245,15 @@ export class DuckController {
     this.nav = options.nav
     this.onRipple = options.onRipple
     this.onQuack = options.onQuack
+    this.onFootprint = options.onFootprint
+    this.onBushRustle = options.onBushRustle
+    this.onEatPeck = options.onEatPeck
+    this.onCrumbEaten = options.onCrumbEaten
     this.rng = options.random ?? Math.random
     this.viewportW = options.viewport?.width ?? 1440
     this.viewportH = options.viewport?.height ?? 900
     this.pondRect = options.pondRect ?? null
+    this.scene = options.sceneObjects ?? { feeder: null, obstacles: [], bushes: [] }
 
     const start = this.getPondCenterScreen()
     this.x = start.x
@@ -253,12 +310,15 @@ export class DuckController {
     this.inWater = this.checkInWater(this.x, this.y)
   }
 
+  setSceneObjects(scene: DuckSceneObjects) {
+    this.scene = scene
+  }
+
   setEnvironment(viewportW: number, viewportH: number, pondRect: PondRect | null) {
     if (viewportW > 0) this.viewportW = viewportW
     if (viewportH > 0) this.viewportH = viewportH
     this.pondRect = pondRect
 
-    // Al conocer por primera vez el rect real del estanque, situamos el pato dentro del agua
     if (!this.hasAnchoredToPond && pondRect && pondRect.width > 0 && pondRect.height > 0) {
       const start = this.getPondCenterScreen()
       this.x = start.x
@@ -271,7 +331,6 @@ export class DuckController {
       return
     }
 
-    // Si la ventana se reduce, mantenemos el pato siempre dentro del área visible
     const marginX = Math.min(VIEWPORT_MARGIN, this.viewportW * 0.25)
     const marginY = Math.min(VIEWPORT_MARGIN, this.viewportH * 0.25)
     this.x = clamp(this.x, marginX, Math.max(marginX, this.viewportW - marginX))
@@ -280,6 +339,87 @@ export class DuckController {
 
   setPointer(x: number | null, y: number | null) {
     this.pointerScreen = x === null || y === null ? null : { x, y }
+  }
+
+  /** Punto justo delante del comedero desde donde el pato picotea cómodamente */
+  private getFeederStandPoint(): { x: number; y: number } | null {
+    const f = this.scene.feeder
+    if (!f) return null
+    const offset = f.radius + 14
+    // Se acerca por el lado derecho del comedero (o desde el lado más cercano)
+    const angle = Math.atan2(this.y - f.y, this.x - f.x)
+    const clampedAngle = Number.isFinite(angle) ? angle : 0
+    return {
+      x: clamp(f.x + Math.cos(clampedAngle) * offset, VIEWPORT_MARGIN * 0.6, this.viewportW - VIEWPORT_MARGIN * 0.6),
+      y: clamp(f.y + Math.sin(clampedAngle) * offset, VIEWPORT_MARGIN * 0.6, this.viewportH - VIEWPORT_MARGIN * 0.6),
+    }
+  }
+
+  /** Llama al pato al comedero (ej. cuando el usuario hace clic para rellenarlo) */
+  callToFeeder(): boolean {
+    if (this.state === 'grabbed' || this.state === 'falling' || !this.scene.feeder) return false
+    const stand = this.getFeederStandPoint()
+    if (!stand) return false
+    const dist = Math.hypot(stand.x - this.x, stand.y - this.y)
+    if (dist < 28) {
+      this.enterEat()
+      return true
+    }
+    this.targetX = stand.x
+    this.targetY = stand.y
+    this.targetPurpose = 'feeder'
+    this.targetCrumbId = null
+    this.state = 'curious'
+    this.stateTime = 0
+    this.stateDuration = 14.0
+    return true
+  }
+
+  /** Suelta una miga de pan en cualquier parte de la pantalla y atrae al pato */
+  addCrumb(clientX: number, clientY: number): DuckCrumb {
+    const crumb: DuckCrumb = {
+      id: this.nextCrumbId++,
+      x: clamp(clientX, 32, Math.max(32, this.viewportW - 32)),
+      y: clamp(clientY, 32, Math.max(32, this.viewportH - 32)),
+    }
+    if (this.crumbs.length >= MAX_CRUMBS) {
+      const oldest = this.crumbs.shift()
+      if (oldest) this.onCrumbEaten?.(oldest.id)
+    }
+    this.crumbs.push(crumb)
+
+    // Si la miga cae al estanque, deja una pequeña onda
+    const uv = this.screenToPondUv(crumb.x, crumb.y)
+    if (uv && this.checkInWater(crumb.x, crumb.y)) {
+      this.onRipple?.(uv.u, uv.v, 0.72)
+    }
+
+    if (this.state !== 'grabbed' && this.state !== 'falling') {
+      this.chaseNearestCrumb()
+    }
+    return crumb
+  }
+
+  private chaseNearestCrumb(): boolean {
+    if (this.crumbs.length === 0) return false
+    let best = this.crumbs[0]
+    let bestDist = Math.hypot(best.x - this.x, best.y - this.y)
+    for (let i = 1; i < this.crumbs.length; i++) {
+      const c = this.crumbs[i]
+      const d = Math.hypot(c.x - this.x, c.y - this.y)
+      if (d < bestDist) {
+        best = c
+        bestDist = d
+      }
+    }
+    this.targetX = best.x
+    this.targetY = best.y
+    this.targetPurpose = 'crumb'
+    this.targetCrumbId = best.id
+    this.state = 'curious'
+    this.stateTime = 0
+    this.stateDuration = 14.0
+    return true
   }
 
   /** Clic en el agua del estanque: el pato camina o nada curioso hacia la onda */
@@ -293,6 +433,8 @@ export class DuckController {
 
     this.targetX = target.x
     this.targetY = target.y
+    this.targetPurpose = 'pond'
+    this.targetCrumbId = null
     this.state = 'curious'
     this.stateTime = 0
     this.stateDuration = 12.0
@@ -340,7 +482,7 @@ export class DuckController {
     this.grabTargetY = nextY
   }
 
-  /** Suelta al pato: cae suavemente; si cae al estanque chapotea y se refresca */
+  /** Suelta al pato: cae suavemente; reacciona si cae al estanque, al comedero o a un arbusto */
   endGrab() {
     if (this.state !== 'grabbed') return
     this.state = 'falling'
@@ -367,17 +509,26 @@ export class DuckController {
     return this.pondUvToScreen(safe.u, safe.v)
   }
 
+  private isInsideObstacle(x: number, y: number, extraPad = 14): boolean {
+    for (const obs of this.scene.obstacles) {
+      if (Math.hypot(x - obs.x, y - obs.y) < obs.radius + extraPad) {
+        return true
+      }
+    }
+    return false
+  }
+
   private pickScreenTarget(): { x: number; y: number } {
     const minX = VIEWPORT_MARGIN
     const maxX = Math.max(minX + 10, this.viewportW - VIEWPORT_MARGIN)
     const minY = VIEWPORT_MARGIN + 20
     const maxY = Math.max(minY + 10, this.viewportH - VIEWPORT_MARGIN - 20)
 
-    for (let attempt = 0; attempt < 24; attempt++) {
+    for (let attempt = 0; attempt < 28; attempt++) {
       const cx = minX + this.rng() * (maxX - minX)
       const cy = minY + this.rng() * (maxY - minY)
       const dist = Math.hypot(cx - this.x, cy - this.y)
-      if (dist > 170 && !this.checkInWater(cx, cy)) {
+      if (dist > 170 && !this.checkInWater(cx, cy) && !this.isInsideObstacle(cx, cy, 18)) {
         return { x: cx, y: cy }
       }
     }
@@ -387,18 +538,43 @@ export class DuckController {
     }
   }
 
-  private enterIdle(minDur = 2.0, maxExtra = 2.6) {
+  private enterIdle(minDur = 2.0, maxExtra = 2.4) {
     this.state = 'idle'
     this.stateTime = 0
     this.stateDuration = minDur + this.rng() * maxExtra
+    this.targetPurpose = 'roam'
+    this.targetCrumbId = null
   }
 
-  private enterWalkTo(target: { x: number; y: number }, mode: 'walk' | 'swim' = 'walk') {
+  private enterWalkTo(
+    target: { x: number; y: number },
+    mode: 'walk' | 'swim' = 'walk',
+    purpose: 'roam' | 'pond' | 'feeder' = 'roam'
+  ) {
     this.targetX = target.x
     this.targetY = target.y
+    this.targetPurpose = purpose
+    this.targetCrumbId = null
     this.state = mode
     this.stateTime = 0
     this.stateDuration = 16.0
+  }
+
+  private enterEat() {
+    this.state = 'eat'
+    this.stateTime = 0
+    this.stateDuration = 2.6 + this.rng() * 1.1
+    this.tripsSinceEat = 0
+    this.eatPeckCooldown = 0.25
+    this.targetPurpose = 'roam'
+    this.targetCrumbId = null
+    if (this.scene.feeder) {
+      const dx = this.scene.feeder.x - this.x
+      const dy = this.scene.feeder.y - this.y
+      if (Math.hypot(dx, dy) > 4) {
+        this.heading = Math.atan2(dx, dy)
+      }
+    }
   }
 
   private enterDive() {
@@ -411,18 +587,63 @@ export class DuckController {
     if (uv) this.onRipple?.(uv.u, uv.v, 0.85)
   }
 
+  /** Comprueba si el pato roza algún arbusto y dispara el efecto de hojas respetando cooldown */
+  private checkBushBrush(forceTrigger = false): SceneCircle | null {
+    for (const bush of this.scene.bushes) {
+      const dist = Math.hypot(this.x - bush.x, this.y - bush.y)
+      if (dist <= bush.radius + 20) {
+        const last = this.bushCooldowns.get(bush.id) ?? -10
+        if (forceTrigger || this.totalTime - last >= BUSH_RUSTLE_COOLDOWN) {
+          this.bushCooldowns.set(bush.id, this.totalTime)
+          this.onBushRustle?.(bush.id, bush.x, bush.y)
+          return bush
+        }
+      }
+    }
+    return null
+  }
+
+  /** Aplica repulsión tangencial suave para rodear rocas y troncos sin atravesarlos */
+  private applyObstacleAvoidance(desiredX: number, desiredY: number): { dx: number; dy: number } {
+    let vx = desiredX
+    let vy = desiredY
+    const len = Math.hypot(vx, vy)
+    if (len < 1e-4) return { dx: vx, dy: vy }
+    vx /= len
+    vy /= len
+
+    for (const obs of this.scene.obstacles) {
+      const ox = this.x - obs.x
+      const oy = this.y - obs.y
+      const dist = Math.hypot(ox, oy)
+      const avoidRadius = obs.radius + 24
+      if (dist < avoidRadius && dist > 1) {
+        const strength = (avoidRadius - dist) / avoidRadius
+        // Empuje radial hacia fuera + pequeño desvío tangencial para no atascarse de frente
+        const nx = ox / dist
+        const ny = oy / dist
+        const cross = vx * ny - vy * nx
+        const sign = cross >= 0 ? 1 : -1
+        vx += (nx * 1.2 + -ny * sign * 0.9) * strength
+        vy += (ny * 1.2 + nx * sign * 0.9) * strength
+      }
+    }
+    return { dx: vx, dy: vy }
+  }
+
   update(rawDt: number): DuckPose {
     const dt = Math.min(Math.max(rawDt, 0), 0.08)
     this.totalTime += dt
     this.stateTime += dt
     this.wakeCooldown = Math.max(0, this.wakeCooldown - dt)
     this.landBounceTime = Math.max(0, this.landBounceTime - dt)
+    this.wetStepCooldown = Math.max(0, this.wetStepCooldown - dt)
 
     const airborne = this.state === 'grabbed' || this.state === 'falling'
     const prevInWater = this.inWater
     this.inWater = airborne ? false : this.checkInWater(this.x, this.y)
 
-    // Detecta entrada o salida del estanque para generar salpicadura en la orilla
+    // Detecta entrada o salida del estanque
     if (!airborne && this.inWater !== prevInWater) {
       const uv = this.screenToPondUv(this.x, this.y)
       if (uv) {
@@ -433,6 +654,11 @@ export class DuckController {
         this.dryTime = 0
         this.dryTrips = 0
         this.refreshedInPond = false
+        this.wetStepsRemaining = 0
+      } else {
+        // Sale del estanque con las patitas mojadas: dejará 7 huellas tenues en el suelo
+        this.wetStepsRemaining = 7
+        this.wetStepCooldown = 0.12
       }
     }
 
@@ -461,14 +687,12 @@ export class DuckController {
     let desiredHeadYaw = Math.sin(this.totalTime * 0.9) * 0.28
     let desiredHeadPitch = 0
 
-    // Pequeño rebote y sacudida al aterrizar en tierra tras soltarlo
     if (this.landBounceTime > 0 && !this.inWater) {
       const p = 1 - this.landBounceTime / 0.42
       bobY += Math.sin(p * Math.PI) * 0.08
       wingFlap = Math.sin(p * Math.PI * 3.0) * (1 - p) * 0.65
     }
 
-    // Mira hacia el cursor en toda la pantalla cuando está en reposo o haciendo «cuac»
     if (this.pointerScreen && (this.state === 'idle' || this.state === 'quack')) {
       const dx = this.pointerScreen.x - this.x
       const dz = this.pointerScreen.y - this.y
@@ -485,7 +709,6 @@ export class DuckController {
       this.x += (this.grabTargetX - this.x) * follow
       this.y += (this.grabTargetY - this.y) * follow
 
-      // Aleteo nervioso + pataleo simpático + balanceo siguiendo el impulso del arrastre
       wingFlap = 0.35 + Math.abs(Math.sin(this.stateTime * 22.0)) * 0.65
       footStepL = Math.sin(this.stateTime * 28.0)
       footStepR = -Math.sin(this.stateTime * 28.0)
@@ -523,9 +746,46 @@ export class DuckController {
           this.enterIdle(1.8, 1.6)
         } else {
           this.waterBlend = 0
-          this.landBounceTime = 0.42
-          this.enterIdle(1.4, 1.8)
+          // ¿Aterrizó justo sobre un arbusto? Lo agita y suelta hojas + «cuac» divertido
+          const rustled = this.checkBushBrush(true)
+          if (rustled) {
+            this.landBounceTime = 0.42
+            this.triggerQuack()
+          } else if (
+            this.scene.feeder &&
+            Math.hypot(this.x - this.scene.feeder.x, this.y - this.scene.feeder.y) <=
+              this.scene.feeder.radius + 26
+          ) {
+            // ¿Aterrizó sobre o junto al comedero? Se pone a comer feliz
+            this.landBounceTime = 0.25
+            this.enterEat()
+          } else {
+            this.landBounceTime = 0.42
+            this.enterIdle(1.4, 1.8)
+          }
         }
+      }
+    } else if (this.state === 'eat') {
+      // Picoteo rítmico de semillas en el comedero
+      const peckCycle = Math.sin(this.stateTime * 10.5)
+      const dipping = Math.max(0, peckCycle)
+      bodyPitch = 0.24 + dipping * 0.28
+      desiredHeadPitch = 0.35 + dipping * 0.45
+      desiredHeadYaw = Math.sin(this.stateTime * 4.2) * 0.22
+      beakOpen = Math.max(0, Math.sin(this.stateTime * 21.0)) * 0.55
+      tailWag = Math.sin(this.stateTime * 11.0) * 0.42
+      bobY = -dipping * 0.04
+
+      this.eatPeckCooldown -= dt
+      if (this.eatPeckCooldown <= 0 && dipping > 0.72) {
+        this.eatPeckCooldown = 0.48
+        const fx = this.scene.feeder ? this.scene.feeder.x : this.x + Math.sin(this.heading) * 18
+        const fy = this.scene.feeder ? this.scene.feeder.y : this.y + Math.cos(this.heading) * 18
+        this.onEatPeck?.(fx, fy)
+      }
+
+      if (this.stateTime >= this.stateDuration) {
+        this.enterIdle(1.6, 1.8)
       }
     } else if (this.state === 'idle') {
       this.lift = Math.max(0, this.lift - dt * 6)
@@ -533,29 +793,42 @@ export class DuckController {
         tailWag = Math.sin((this.stateTime - 0.9) * 32.0) * 0.75
       }
 
-      if (this.stateTime >= this.stateDuration) {
+      if (this.crumbs.length > 0 && this.stateTime > 0.25) {
+        this.chaseNearestCrumb()
+      } else if (this.stateTime >= this.stateDuration) {
         if (this.inWater) {
-          // En el estanque: se refresca buceando y nadando un poco antes de volver a pasear fuera
           if (!this.refreshedInPond && this.wetTime >= 1.2) {
             this.enterDive()
           } else if (this.wetTime < 6.0 && this.rng() < 0.45) {
-            this.enterWalkTo(this.pickPondTarget(), 'swim')
+            this.enterWalkTo(this.pickPondTarget(), 'swim', 'pond')
           } else {
             this.dryTrips = 0
             this.dryTime = 0
-            this.enterWalkTo(this.pickScreenTarget(), 'walk')
+            this.enterWalkTo(this.pickScreenTarget(), 'walk', 'roam')
           }
         } else {
-          // En tierra: pasea por toda la pantalla; tras 3 paseos o ~20 s vuelve al estanque a refrescarse
           const wantsCoolOff =
             this.pondRect !== null &&
             this.pondRect.width > 0 &&
-            (this.dryTrips >= 3 || this.dryTime >= 20)
+            (this.dryTrips >= 3 || this.dryTime >= 22)
+          const wantsEat =
+            !wantsCoolOff && this.scene.feeder !== null && this.tripsSinceEat >= 2 && this.rng() < 0.75
+
           if (wantsCoolOff) {
-            this.enterWalkTo(this.pickPondTarget(), 'walk')
+            this.enterWalkTo(this.pickPondTarget(), 'walk', 'pond')
+          } else if (wantsEat) {
+            const stand = this.getFeederStandPoint()
+            if (stand) {
+              this.enterWalkTo(stand, 'walk', 'feeder')
+            } else {
+              this.dryTrips += 1
+              this.tripsSinceEat += 1
+              this.enterWalkTo(this.pickScreenTarget(), 'walk', 'roam')
+            }
           } else {
             this.dryTrips += 1
-            this.enterWalkTo(this.pickScreenTarget(), 'walk')
+            this.tripsSinceEat += 1
+            this.enterWalkTo(this.pickScreenTarget(), 'walk', 'roam')
           }
         }
       }
@@ -565,13 +838,24 @@ export class DuckController {
       const dy = this.targetY - this.y
       const dist = Math.hypot(dx, dy)
 
-      if (dist < 14 || this.stateTime >= this.stateDuration) {
-        this.enterIdle(this.inWater ? 1.8 : 2.1, 2.2)
+      if (dist < 16 || this.stateTime >= this.stateDuration) {
+        if (this.targetPurpose === 'crumb' && this.targetCrumbId !== null) {
+          const eatenId = this.targetCrumbId
+          this.crumbs = this.crumbs.filter((c) => c.id !== eatenId)
+          this.onCrumbEaten?.(eatenId)
+          this.onEatPeck?.(this.x, this.y)
+          this.triggerQuack()
+        } else if (this.targetPurpose === 'feeder' && this.scene.feeder) {
+          this.enterEat()
+        } else {
+          this.enterIdle(this.inWater ? 1.8 : 2.1, 2.2)
+        }
       } else {
-        const desiredHeading = Math.atan2(dx, dy)
+        const steered = this.inWater ? { dx, dy } : this.applyObstacleAvoidance(dx, dy)
+        const desiredHeading = Math.atan2(steered.dx, steered.dy)
         this.heading = approachAngle(this.heading, desiredHeading, TURN_RATE * dt)
 
-        const align = Math.max(0.28, Math.cos(wrapAngle(desiredHeading - this.heading)))
+        const align = Math.max(0.3, Math.cos(wrapAngle(desiredHeading - this.heading)))
         const baseSpeed = this.inWater
           ? this.state === 'curious'
             ? SWIM_CURIOUS_SPEED
@@ -581,13 +865,20 @@ export class DuckController {
             : WALK_SPEED
 
         const step = Math.min(dist, baseSpeed * align * dt)
-        this.x = clamp(this.x + Math.sin(this.heading) * step, VIEWPORT_MARGIN * 0.5, this.viewportW - VIEWPORT_MARGIN * 0.5)
-        this.y = clamp(this.y + Math.cos(this.heading) * step, VIEWPORT_MARGIN * 0.5, this.viewportH - VIEWPORT_MARGIN * 0.5)
+        this.x = clamp(
+          this.x + Math.sin(this.heading) * step,
+          VIEWPORT_MARGIN * 0.5,
+          this.viewportW - VIEWPORT_MARGIN * 0.5
+        )
+        this.y = clamp(
+          this.y + Math.cos(this.heading) * step,
+          VIEWPORT_MARGIN * 0.5,
+          this.viewportH - VIEWPORT_MARGIN * 0.5
+        )
 
         desiredHeadYaw = clamp(wrapAngle(desiredHeading - this.heading), -0.45, 0.45)
 
         if (this.inWater) {
-          // Nado fluido + estela real en el shader de agua detrás de la cola
           bodyRoll = Math.sin(this.totalTime * 7.2) * 0.09
           bodyPitch = -0.05 + Math.sin(this.totalTime * 3.6) * 0.04
           tailWag = Math.sin(this.totalTime * 8.0) * 0.25
@@ -602,7 +893,6 @@ export class DuckController {
             }
           }
         } else {
-          // Caminar tipo «waddle» con patitas alternas y balanceo característico
           this.stridePhase += dt * (this.state === 'curious' ? 14.5 : 10.5)
           const s = Math.sin(this.stridePhase)
           footStepL = s
@@ -611,6 +901,21 @@ export class DuckController {
           bobY = Math.abs(s) * 0.065
           bodyPitch = 0.04 + Math.abs(s) * 0.03
           tailWag = s * 0.35
+
+          // Si roza un arbusto mientras camina, suelta hojitas
+          this.checkBushBrush(false)
+
+          // Huellas húmedas en el suelo justo después de salir del estanque
+          if (this.wetStepsRemaining > 0 && this.wetStepCooldown <= 0) {
+            const side: 'L' | 'R' = this.lastFootSide === 'L' ? 'R' : 'L'
+            this.lastFootSide = side
+            const perp = this.heading + (side === 'L' ? Math.PI / 2 : -Math.PI / 2)
+            const fx = this.x + Math.sin(perp) * 7
+            const fy = this.y + Math.cos(perp) * 7
+            this.onFootprint?.(fx, fy, this.heading, side)
+            this.wetStepsRemaining -= 1
+            this.wetStepCooldown = 0.28
+          }
         }
       }
     } else if (this.state === 'quack') {

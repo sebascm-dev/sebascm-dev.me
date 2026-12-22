@@ -13,6 +13,8 @@ import { useReducedMotion } from '@/lib/use-reduced-motion'
 import {
   DuckController,
   createEllipticalNavGrid,
+  type DuckCrumb,
+  type DuckSceneObjects,
   type PondRect,
   type WaterNavGrid,
 } from './duck-ai'
@@ -33,12 +35,19 @@ const emptySubscribe = () => () => {}
 
 export interface HeroDuckHandle {
   setNavGrid: (nav: WaterNavGrid) => void
+  setSceneObjects: (objects: DuckSceneObjects) => void
   handlePondClick: (clientX: number, clientY: number) => boolean
+  callToFeeder: () => boolean
+  addCrumb: (clientX: number, clientY: number) => DuckCrumb
 }
 
 interface HeroDuckLayerProps {
   getPondRect: () => PondRect | null
   onRipple: (u: number, v: number, strength: number) => void
+  onFootprint?: (x: number, y: number, heading: number) => void
+  onBushRustle?: (id: string, x: number, y: number) => void
+  onEatPeck?: (x: number, y: number) => void
+  onCrumbEaten?: (id: number) => void
 }
 
 /**
@@ -48,7 +57,7 @@ interface HeroDuckLayerProps {
  * - Clic rápido = «cuac» + aleteo; mantener o arrastrar = agarrarlo y soltarlo donde quieras.
  */
 const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function HeroDuckLayer(
-  { getPondRect, onRipple },
+  { getPondRect, onRipple, onFootprint, onBushRustle, onEatPeck, onCrumbEaten },
   ref
 ) {
   const reducedMotion = useReducedMotion()
@@ -58,21 +67,37 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
   const [ready, setReady] = useState(false)
   const [grabbing, setGrabbing] = useState(false)
 
-  const onRippleRef = useRef(onRipple)
-  const getPondRectRef = useRef(getPondRect)
+  const callbacksRef = useRef({
+    getPondRect,
+    onRipple,
+    onFootprint,
+    onBushRustle,
+    onEatPeck,
+    onCrumbEaten,
+  })
   const renderOnceRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
-    onRippleRef.current = onRipple
-    getPondRectRef.current = getPondRect
-  }, [getPondRect, onRipple])
+    callbacksRef.current = {
+      getPondRect,
+      onRipple,
+      onFootprint,
+      onBushRustle,
+      onEatPeck,
+      onCrumbEaten,
+    }
+  }, [getPondRect, onRipple, onFootprint, onBushRustle, onEatPeck, onCrumbEaten])
 
   const [controller] = useState(
     () =>
       new DuckController({
         nav: createEllipticalNavGrid(),
-        onRipple: (u, v, strength) => onRippleRef.current(u, v, strength),
+        onRipple: (u, v, strength) => callbacksRef.current.onRipple(u, v, strength),
         onQuack: () => playDuckQuack(),
+        onFootprint: (x, y, heading) => callbacksRef.current.onFootprint?.(x, y, heading),
+        onBushRustle: (id, x, y) => callbacksRef.current.onBushRustle?.(id, x, y),
+        onEatPeck: (x, y) => callbacksRef.current.onEatPeck?.(x, y),
+        onCrumbEaten: (id) => callbacksRef.current.onCrumbEaten?.(id),
       })
   )
 
@@ -92,7 +117,10 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
     ref,
     () => ({
       setNavGrid: (nav) => controller.setNavGrid(nav),
+      setSceneObjects: (objects) => controller.setSceneObjects(objects),
       handlePondClick: (clientX, clientY) => controller.handlePondClick(clientX, clientY),
+      callToFeeder: () => controller.callToFeeder(),
+      addCrumb: (clientX, clientY) => controller.addCrumb(clientX, clientY),
     }),
     [controller]
   )
@@ -108,7 +136,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
     let cleanupThree: (() => void) | null = null
 
     const syncEnvironment = () => {
-      controller.setEnvironment(window.innerWidth, window.innerHeight, getPondRectRef.current())
+      controller.setEnvironment(window.innerWidth, window.innerHeight, callbacksRef.current.getPondRect())
     }
     syncEnvironment()
 
@@ -207,7 +235,6 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
           const dt = (now - lastTime) / 1000
           lastTime = now
 
-          // Revalida ocasionalmente el rect del estanque (ej. tras animaciones iniciales de layout)
           envTick += dt
           if (envTick >= 1.5) {
             envTick = 0
@@ -288,7 +315,6 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
     event.preventDefault()
     event.stopPropagation()
 
-    // Si quedaba un arrastre previo sin cerrar, lo limpiamos antes de empezar otro
     if (dragRef.current) {
       clearDragTimer()
       dragRef.current.detachWindow()

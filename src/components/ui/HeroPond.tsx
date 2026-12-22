@@ -2,8 +2,15 @@
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { useReducedMotion } from '@/lib/use-reduced-motion'
-import { createMaskNavGrid, type PondRect } from './duck-ai'
+import {
+  createMaskNavGrid,
+  type DuckCrumb,
+  type DuckSceneObjects,
+  type PondRect,
+} from './duck-ai'
+import { playBushRustle, playSeedRattle } from './duck-sound'
 import HeroDuckLayer, { type HeroDuckHandle } from './HeroDuckLayer'
+import HeroNatureScene, { type SceneParticle, type WetFootprint } from './HeroNatureScene'
 import {
   POND_FRAGMENT_SHADER,
   POND_HEIGHT,
@@ -22,6 +29,8 @@ export interface HeroPondHandle {
 
 const NAV_SAMPLE_W = 64
 const NAV_SAMPLE_H = 51
+const IGNORE_CRUMB_SELECTOR =
+  'a, button, input, textarea, select, h1, h2, h3, p, span, [role="button"], [data-cursor="pointer"]'
 
 function compileShader(gl: WebGLRenderingContext, type: number, source: string): WebGLShader | null {
   const shader = gl.createShader(type)
@@ -79,11 +88,10 @@ function extractDepthNavGrid(maskImage: HTMLImageElement) {
 }
 
 /**
- * Estanque pixel-art animado con shader WebGL ligero + pato blanco 3D libre por toda la pantalla:
+ * Estanque pixel-art con shader WebGL + escena natural viva del Hero + pato blanco 3D:
  * - Solo mueve los píxeles de agua (piedras y arena permanecen 100 % fijas mediante máscara RGB).
- * - El pato pasea libremente por la portada, vuelve al estanque para refrescarse y bucear,
- *   acude a los clics en el agua, hace «cuac» al pulsar sobre él y se deja agarrar y arrastrar.
- * - Se pausa automáticamente si la pestaña está oculta o fuera de pantalla y respeta `prefers-reduced-motion`.
+ * - Coordina el comedero interactivo, arbustos con hojas, obstáculos, nenúfares, juncos,
+ *   huellas húmedas al salir del agua y migas de pan por doble clic.
  */
 const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
   const reducedMotion = useReducedMotion()
@@ -91,6 +99,22 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const duckRef = useRef<HeroDuckHandle>(null)
   const [webglReady, setWebglReady] = useState(false)
+
+  // Geometría reactiva para colocar la escena natural alrededor del Hero y el estanque
+  const [viewport, setViewport] = useState(() => ({
+    width: typeof window !== 'undefined' ? window.innerWidth : 1440,
+    height: typeof window !== 'undefined' ? window.innerHeight : 900,
+  }))
+  const [pondRect, setPondRect] = useState<PondRect | null>(null)
+
+  // Efectos vivos de la escena (partículas, huellas húmedas, migas y animaciones de contacto)
+  const [rustleTicks, setRustleTicks] = useState<Record<string, number>>({})
+  const [feederTick, setFeederTick] = useState(0)
+  const [particles, setParticles] = useState<SceneParticle[]>([])
+  const [footprints, setFootprints] = useState<WetFootprint[]>([])
+  const [crumbs, setCrumbs] = useState<DuckCrumb[]>([])
+  const nextFxIdRef = useRef(1)
+  const fxTimersRef = useRef<number[]>([])
 
   // Ring buffer de ondas (u, v, startTimeSec, strength)
   const ripplesRef = useRef(new Float32Array(POND_MAX_RIPPLES * 4))
@@ -121,7 +145,112 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
     }
   }, [])
 
+  const spawnParticles = useCallback((x: number, y: number, kind: 'leaf' | 'seed', count: number) => {
+    const batch: SceneParticle[] = []
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.7
+      const speed = kind === 'leaf' ? 22 + Math.random() * 20 : 12 + Math.random() * 16
+      batch.push({
+        id: nextFxIdRef.current++,
+        x,
+        y,
+        dx: Math.round(Math.cos(angle) * speed),
+        dy: Math.round(Math.sin(angle) * speed - (kind === 'seed' ? 10 : 6)),
+        rot: Math.round((Math.random() - 0.5) * 260),
+        kind,
+      })
+    }
+    const ids = new Set(batch.map((p) => p.id))
+    setParticles((prev) => [...prev.slice(-18), ...batch])
+    const timer = window.setTimeout(() => {
+      setParticles((prev) => prev.filter((p) => !ids.has(p.id)))
+    }, 700)
+    fxTimersRef.current.push(timer)
+  }, [])
+
+  const handleFootprint = useCallback((x: number, y: number, heading: number) => {
+    const id = nextFxIdRef.current++
+    setFootprints((prev) => [...prev.slice(-12), { id, x, y, heading }])
+    const timer = window.setTimeout(() => {
+      setFootprints((prev) => prev.filter((fp) => fp.id !== id))
+    }, 4500)
+    fxTimersRef.current.push(timer)
+  }, [])
+
+  const handleBushRustle = useCallback(
+    (id: string, x: number, y: number) => {
+      setRustleTicks((prev) => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }))
+      spawnParticles(x, y, 'leaf', 4)
+      playBushRustle()
+    },
+    [spawnParticles]
+  )
+
+  const handleEatPeck = useCallback(
+    (x: number, y: number) => {
+      spawnParticles(x, y, 'seed', 3)
+    },
+    [spawnParticles]
+  )
+
+  const handleCrumbEaten = useCallback((id: number) => {
+    setCrumbs((prev) => prev.filter((c) => c.id !== id))
+  }, [])
+
+  const handleFeederClick = useCallback(
+    (x: number, y: number) => {
+      setFeederTick((t) => t + 1)
+      spawnParticles(x, y, 'seed', 5)
+      playSeedRattle()
+      duckRef.current?.callToFeeder()
+    },
+    [spawnParticles]
+  )
+
+  const handleSceneLayout = useCallback((objects: DuckSceneObjects) => {
+    duckRef.current?.setSceneObjects(objects)
+  }, [])
+
   useImperativeHandle(ref, () => ({ addRipple }), [addRipple])
+
+  // Sincroniza tamaño del viewport, rect del estanque y doble clic para lanzar migas de pan
+  useEffect(() => {
+    const syncLayout = () => {
+      setViewport({ width: window.innerWidth, height: window.innerHeight })
+      setPondRect(getPondRect())
+    }
+    syncLayout()
+
+    const onDoubleClick = (event: MouseEvent) => {
+      if (window.innerWidth < 1280) return
+      const target = event.target instanceof Element ? event.target : null
+      if (target?.closest(IGNORE_CRUMB_SELECTOR)) return
+      const crumb = duckRef.current?.addCrumb(event.clientX, event.clientY)
+      if (crumb) {
+        setCrumbs((prev) => [...prev.slice(-5), crumb])
+        playSeedRattle()
+      }
+    }
+
+    const ro =
+      typeof ResizeObserver !== 'undefined' && containerRef.current
+        ? new ResizeObserver(syncLayout)
+        : null
+    if (ro && containerRef.current) ro.observe(containerRef.current)
+
+    window.addEventListener('resize', syncLayout, { passive: true })
+    window.addEventListener('scroll', syncLayout, { passive: true })
+    window.addEventListener('dblclick', onDoubleClick)
+
+    const timers = fxTimersRef.current
+    return () => {
+      ro?.disconnect()
+      window.removeEventListener('resize', syncLayout)
+      window.removeEventListener('scroll', syncLayout)
+      window.removeEventListener('dblclick', onDoubleClick)
+      for (const t of timers) window.clearTimeout(t)
+    }
+  }, [getPondRect])
 
   useEffect(() => {
     if (reducedMotion) return
@@ -336,8 +465,30 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
         />
       )}
 
+      {/* Escena natural pixel-art alrededor del Hero (comedero, árbol, arbustos, rocas, nenúfares, huellas y migas) */}
+      <HeroNatureScene
+        viewport={viewport}
+        pondRect={pondRect}
+        rustleTicks={rustleTicks}
+        feederTick={feederTick}
+        particles={particles}
+        footprints={footprints}
+        crumbs={crumbs}
+        onSceneLayout={handleSceneLayout}
+        onFeederClick={handleFeederClick}
+        onBushClick={handleBushRustle}
+      />
+
       {/* Pato blanco 3D en vista cenital pixelada libre por toda la pantalla */}
-      <HeroDuckLayer ref={duckRef} getPondRect={getPondRect} onRipple={addRipple} />
+      <HeroDuckLayer
+        ref={duckRef}
+        getPondRect={getPondRect}
+        onRipple={addRipple}
+        onFootprint={handleFootprint}
+        onBushRustle={handleBushRustle}
+        onEatPeck={handleEatPeck}
+        onCrumbEaten={handleCrumbEaten}
+      />
     </div>
   )
 })

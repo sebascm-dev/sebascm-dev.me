@@ -40,6 +40,8 @@ describe('HeroPond', () => {
     expect(container.querySelectorAll('canvas')).toHaveLength(1)
     expect(screen.getByTestId('hero-duck')).toBeInTheDocument()
     expect(screen.getByTestId('hero-duck-handle')).toBeInTheDocument()
+    expect(screen.getByTestId('hero-duck-feeder')).toBeInTheDocument()
+    expect(screen.getByTestId('hero-nature-scene')).toBeInTheDocument()
   })
 
   it('defines valid GLSL uniforms for the water mask and ripple ring buffer', () => {
