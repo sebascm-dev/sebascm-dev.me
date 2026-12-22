@@ -2,6 +2,7 @@ import { about } from '@/data/about'
 import ActivityGraphLoader from '@/components/ui/ActivityGraphLoader'
 import HeroBackground from '@/components/ui/HeroBackground'
 import HeroBirds from '@/components/ui/HeroBirds'
+import HeroCritters from '@/components/ui/HeroCritters'
 import HeroPondLoader from '@/components/ui/HeroPondLoader'
 import HeroProjectStack from '@/components/ui/HeroProjectStack'
 import { IconMapPin, IconBrandGithub, IconMail } from '@tabler/icons-react'
@@ -55,7 +56,8 @@ export default function Hero({
       {/* Fondo compartido: cuadrícula con pulso lento y fundidos superior/inferior */}
       <HeroBackground />
 
-      {/* Pájaros que cruzan de vez en cuando por encima de toda la escena */}
+      {/* Animales pequeños de la escena en un único lienzo, y pájaros que cruzan de vez en cuando */}
+      <HeroCritters />
       <HeroBirds />
 
       {showActivity && (
