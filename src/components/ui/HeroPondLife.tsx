@@ -53,6 +53,7 @@ export default function HeroPondLife({ getPondRect, getSpots, isNavigable, onRip
       const uvOf = (x: number, y: number) => pond && { u: (x - pond.left) / pond.width, v: (y - pond.top) / pond.height }
 
       return {
+        screen: { left: 0, top: scroll, width: window.innerWidth, height: window.innerHeight },
         ducks: scenePresence.ducks.map(lower),
         pointer: pointer && lower(pointer),
         pond,

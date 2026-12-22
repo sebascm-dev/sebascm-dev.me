@@ -10,6 +10,8 @@ export interface Point {
 }
 
 export interface LifeWorld {
+  /** La parte de la página que se ve: por sus bordes entran y salen los que vuelan */
+  screen: { left: number; top: number; width: number; height: number }
   /** Mamá y crías: lo que asusta a los bichos */
   ducks: Point[]
   pointer: Point | null
@@ -544,16 +546,36 @@ export class Turtle implements Animal {
 
 // ─── Gorrión ─────────────────────────────────────────────────────────────────
 
-const ARRIVE_TIME = 1.8
-const LEAVE_TIME = 1.3
+/** Velocidad media de vuelo (px/s) y lo mínimo que dura un trayecto */
+const SPARROW_SPEED = 260
+const MIN_FLIGHT = 1.2
+/** Cuánto queda fuera de la pantalla el punto por el que entra o sale */
+const BEYOND_EDGE = 40
 // Las crías juegan junto al comedero: si fuera más miedoso no bajaría nunca
 const SPARROW_DUCK_SHY = 34
 const SPARROW_POINTER_SHY = 58
 const FIRST_VISIT = 6
-/** Desde dónde llega, respecto a donde se posa: por la izquierda, sin cruzar el texto */
-const APPROACH = { x: -240, y: -160 }
 
 type SparrowState = 'away' | 'arrive' | 'ground' | 'leave'
+
+/** Un trayecto en curva, con sus puntos respecto al comedero */
+interface Flight {
+  from: Point
+  bend: Point
+  to: Point
+  duration: number
+}
+
+/** Un punto justo fuera de la pantalla, por uno de sus cuatro bordes al azar */
+function beyondEdge(screen: LifeWorld['screen'], random: () => number): Point {
+  const edge = Math.floor(random() * 4)
+  const x = screen.left + random() * screen.width
+  const y = screen.top + random() * screen.height
+  if (edge === 0) return { x: screen.left - BEYOND_EDGE, y }
+  if (edge === 1) return { x: screen.left + screen.width + BEYOND_EDGE, y }
+  if (edge === 2) return { x, y: screen.top - BEYOND_EDGE }
+  return { x, y: screen.top + screen.height + BEYOND_EDGE }
+}
 
 /** Baja a picotear al comedero y sale volando en cuanto se acerca alguien */
 export class Sparrow implements Animal {
@@ -563,7 +585,7 @@ export class Sparrow implements Animal {
   /** Posición respecto al comedero */
   private offset: Point = { x: 0, y: 0 }
   private landing: Point = { x: 22, y: -16 }
-  private exit: Point = { x: 0, y: -1 }
+  private flight: Flight = { from: { x: 0, y: 0 }, bend: { x: 0, y: 0 }, to: { x: 0, y: 0 }, duration: MIN_FLIGHT }
   private angle = 0
   private action = 0
   private frame = 0
@@ -579,6 +601,7 @@ export class Sparrow implements Animal {
     const feeder = world.feeder
     if (!feeder) return []
     const place = (offset: Point) => ({ x: feeder.x + offset.x, y: feeder.y + offset.y })
+    const fromFeeder = (at: Point) => ({ x: at.x - feeder.x, y: at.y - feeder.y })
 
     if (this.state === 'away') {
       this.timer -= dt
@@ -591,18 +614,17 @@ export class Sparrow implements Animal {
         this.timer = 3
         return []
       }
+      this.plan(fromFeeder(beyondEdge(world.screen, this.random)), this.landing)
       this.state = 'arrive'
-      this.time = 0
-      this.angle = angleOf(-APPROACH.x, -APPROACH.y)
       return []
     }
 
     this.time += dt
 
     if (this.state === 'arrive') {
-      const t = Math.min(1, this.time / ARRIVE_TIME)
-      const left = (1 - t) * (1 - t)
-      this.offset = { x: this.landing.x + APPROACH.x * left, y: this.landing.y + APPROACH.y * left }
+      const t = Math.min(1, this.time / this.flight.duration)
+      // Frena al posarse
+      this.follow(1 - Math.pow(1 - t, 1.5))
       const sprite = this.flying(place(this.offset), 1 - t)
       if (t >= 1) {
         this.state = 'ground'
@@ -619,22 +641,22 @@ export class Sparrow implements Animal {
       const threat = threatNear(at, world, SPARROW_DUCK_SHY, SPARROW_POINTER_SHY)
       this.timer -= dt
       if (threat || this.timer <= 0) {
-        this.takeOff(at, threat)
+        this.takeOff(world, at, threat, fromFeeder)
         return [this.flying(at, 0)]
       }
       this.peck(dt)
       return [draw(SHEETS.sparrow, this.frame, place(this.offset), this.angle, 'air')]
     }
 
-    const t = Math.min(1, this.time / LEAVE_TIME)
-    const far = Math.pow(t, 1.5) * 280
-    const at = place({ x: this.offset.x + this.exit.x * far, y: this.offset.y + this.exit.y * far })
+    const t = Math.min(1, this.time / this.flight.duration)
+    // Coge carrerilla al despegar
+    this.follow(Math.pow(t, 1.5))
+    const sprite = this.flying(place(this.offset), t)
     if (t >= 1) {
       this.state = 'away'
       this.timer = 20 + this.random() * 16
-      return []
     }
-    return [this.flying(at, t)]
+    return [sprite]
   }
 
   dispose() {
@@ -649,18 +671,40 @@ export class Sparrow implements Animal {
     })
   }
 
-  private takeOff(from: Point, threat: Point | null) {
-    let x = threat ? from.x - threat.x : -1
-    let y = threat ? from.y - threat.y : -0.6
-    // Siempre tira hacia arriba: es por donde se va un pájaro visto desde el cielo
-    y = Math.min(y, -Math.abs(x) * 0.4 - 1)
-    const length = Math.hypot(x, y)
-    x /= length
-    y /= length
-    this.exit = { x, y }
-    this.angle = angleOf(x, y)
-    this.state = 'leave'
+  /** Traza el trayecto: nunca en línea recta */
+  private plan(from: Point, to: Point) {
+    const dx = to.x - from.x
+    const dy = to.y - from.y
+    const swerve = (this.random() - 0.5) * 0.5
+    const bend = { x: from.x + dx / 2 - dy * swerve, y: from.y + dy / 2 + dx * swerve }
+    this.flight = { from, bend, to, duration: Math.max(MIN_FLIGHT, Math.hypot(dx, dy) / SPARROW_SPEED) }
     this.time = 0
+    this.offset = from
+    this.angle = angleOf(bend.x - from.x, bend.y - from.y)
+  }
+
+  /** Lo coloca en su punto del trayecto, mirando hacia donde va */
+  private follow(progress: number) {
+    const { from, bend, to } = this.flight
+    const rest = 1 - progress
+    this.offset = {
+      x: rest * rest * from.x + 2 * rest * progress * bend.x + progress * progress * to.x,
+      y: rest * rest * from.y + 2 * rest * progress * bend.y + progress * progress * to.y,
+    }
+    const x = rest * (bend.x - from.x) + progress * (to.x - bend.x)
+    const y = rest * (bend.y - from.y) + progress * (to.y - bend.y)
+    if (x || y) this.angle = angleOf(x, y)
+  }
+
+  /** Se va por cualquier borde; si algo le ha asustado, por uno que no le haga pasarle por encima */
+  private takeOff(world: LifeWorld, from: Point, threat: Point | null, fromFeeder: (at: Point) => Point) {
+    let exit = beyondEdge(world.screen, this.random)
+    for (let attempt = 0; threat && attempt < 8; attempt++) {
+      if ((exit.x - from.x) * (from.x - threat.x) + (exit.y - from.y) * (from.y - threat.y) > 0) break
+      exit = beyondEdge(world.screen, this.random)
+    }
+    this.plan(this.offset, fromFeeder(exit))
+    this.state = 'leave'
   }
 
   /** En el suelo: picotea, da saltitos y mira alrededor */
