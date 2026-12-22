@@ -283,6 +283,7 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
       ref={containerRef}
       data-testid="hero-pond"
       className="relative aspect-[5/4] w-full select-none"
+      onDragStart={(event) => event.preventDefault()}
       onPointerMove={(event) => {
         const uv = uvFromClient(event.clientX, event.clientY)
         if (!uv) return
@@ -313,10 +314,11 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
         src={POND_TEXTURE_SRC}
         alt=""
         aria-hidden="true"
+        draggable={false}
         width={POND_WIDTH}
         height={POND_HEIGHT}
         decoding="async"
-        className={`relative block h-full w-full object-contain drop-shadow-[0_18px_36px_rgba(0,0,0,0.72)] transition-opacity duration-300 ${
+        className={`pointer-events-none relative block h-full w-full object-contain drop-shadow-[0_18px_36px_rgba(0,0,0,0.72)] transition-opacity duration-300 ${
           webglReady && !reducedMotion ? 'opacity-0' : 'opacity-100'
         }`}
       />

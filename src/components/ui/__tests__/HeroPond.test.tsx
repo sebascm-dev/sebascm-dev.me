@@ -23,6 +23,8 @@ describe('HeroPond', () => {
 
     const img = container.querySelector('img')
     expect(img).toHaveAttribute('src', POND_TEXTURE_SRC)
+    expect(img).toHaveAttribute('draggable', 'false')
+    expect(img?.className).toContain('pointer-events-none')
     // Water WebGL canvas is omitted under reduced motion; the free-roaming duck mounts via portal
     expect(container.querySelectorAll('canvas')).toHaveLength(0)
     expect(screen.getByTestId('hero-duck')).toBeInTheDocument()

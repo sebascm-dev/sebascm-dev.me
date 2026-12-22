@@ -14,10 +14,11 @@ const HeroPond = dynamic(() => import('./HeroPond'), {
         src={POND_TEXTURE_SRC}
         alt=""
         aria-hidden="true"
+        draggable={false}
         width={POND_WIDTH}
         height={POND_HEIGHT}
         decoding="async"
-        className="block h-full w-full object-contain drop-shadow-[0_18px_36px_rgba(0,0,0,0.72)]"
+        className="pointer-events-none block h-full w-full object-contain drop-shadow-[0_18px_36px_rgba(0,0,0,0.72)]"
       />
     </div>
   ),
