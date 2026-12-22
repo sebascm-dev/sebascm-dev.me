@@ -10,6 +10,9 @@ Este documento explica el **cómo**. El estado y las horas están en Notion
 
 - Vista estrictamente cenital, también en los assets nuevos.
 - El agua usa los colores medidos de `public/images/pond.webp`.
+- Lo que toque el río se dibuja siguiendo su cauce y con su paleta (ver
+  `terrain.ts`). Nada de dibujos rígidos pegados encima: el cauce cambia con los
+  datos y con la pantalla.
 - La zona del texto y de los botones queda limpia: el Hero existe para que un
   cliente pulse «Cuéntame tu Proyecto».
 - Como máximo dos animales haciendo algo llamativo a la vez.
