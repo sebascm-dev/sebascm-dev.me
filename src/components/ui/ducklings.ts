@@ -21,7 +21,29 @@ export const LOG_SEAT = 30
 const BOARD_SPEED = 240
 /** Por debajo de esta distancia dos crías que juegan se estorban */
 const PERSONAL_SPACE = 22
+/** Jugando no se meten debajo de mamá: desde arriba desaparecerían */
+const MOM_SPACE = 38
 const SPLASH_EVERY = 0.45
+const DREAM_EVERY = 1.6
+const HOP_TIME = 1.3
+
+/** La primera escapada llega antes de la primera salida al lago; las siguientes, de tarde en tarde */
+const FIRST_ESCAPE = 4
+const ESCAPE_PAUSE = { min: 35, extra: 25 }
+/** Se va de puntillas */
+const ESCAPE_SPEED = 36
+/** Si nadie va a buscarla, se vuelve sola */
+const ESCAPE_PATIENCE = 14
+
+/** Corriendo a arrimarse a mamá */
+const HUDDLE_SPEED = 150
+/** Sitio de cada cría bajo las alas, respecto a la madre */
+const UNDER_WINGS = [{ x: -21, y: 8 }, { x: 21, y: 8 }, { x: 0, y: 24 }]
+const BEHIND_GAP = 42
+const BEHIND_SPREAD = 24
+/** Sitio de cada cría alrededor de la comida, en ángulo respecto al lado por el que come mamá */
+const AT_THE_TABLE = [1.75, -1.75, Math.PI]
+const TABLE_RADIUS = 34
 
 export type BroodMode = 'home' | 'follow' | 'ride'
 
@@ -30,20 +52,30 @@ interface Point {
   y: number
 }
 
+/** Mamá pide que se arrimen: bajo las alas, o detrás de ella porque hay una amenaza */
+export type Huddle = { kind: 'under' } | { kind: 'behind'; threat: Point }
+
 /** Lo que hay alrededor de las crías y lo que les toca hacer */
 export interface BroodScene {
   mode: BroodMode
   home?: (Point & { width: number; height: number }) | null
   nest?: Point | null
   puddle?: (Point & { radius: number }) | null
+  huddle?: Huddle | null
+  /** Mamá está comiendo aquí: a comer con ella */
+  feast?: Point | null
+  /** Hacia dónde tira la que se escapa; sin esto no se escapa ninguna */
+  lure?: Point | null
   onSplash?: (x: number, y: number) => void
+  /** Una cría dormida: toca una «z» */
+  onDream?: (x: number, y: number) => void
 }
 
 export interface LogPose extends Point {
   heading: number
 }
 
-type Pastime = 'walk' | 'chase' | 'puddle' | 'nap'
+type Pastime = 'walk' | 'chase' | 'puddle' | 'nap' | 'hop' | 'escape'
 
 interface Duckling extends Point {
   heading: number
@@ -53,7 +85,10 @@ interface Duckling extends Point {
   /** Lo que hace al llegar, mientras dure `timer` */
   doing: Pastime
   timer: number
-  splash: number
+  /** Cuenta atrás de la próxima gota o «z» */
+  effect: number
+  /** Cuánto lleva echada (0..1) */
+  sit: number
   aboard: boolean
 }
 
@@ -65,6 +100,8 @@ export class DucklingBrood {
   /** Ya han estado en su prado */
   private settled = false
   private logPose: LogPose | null = null
+  private escapeIn = FIRST_ESCAPE
+  private escaper: { index: number; away: number } | null = null
 
   constructor(
     private readonly count = DUCKLING_COUNT,
@@ -74,6 +111,22 @@ export class DucklingBrood {
   /** Dónde está el tronco, o null si no van montados */
   get log(): LogPose | null {
     return this.logPose
+  }
+
+  /** La cría que se está escapando y cuántos segundos lleva, o null */
+  get runaway(): (Point & { away: number }) | null {
+    const duckling = this.escaper && this.ducklings?.[this.escaper.index]
+    return duckling ? { x: duckling.x, y: duckling.y, away: this.escaper!.away } : null
+  }
+
+  /** Mamá la ha alcanzado (o se ha cansado sola): vuelve a `back` */
+  bringBack(back: Point) {
+    const duckling = this.escaper && this.ducklings?.[this.escaper.index]
+    this.escaper = null
+    if (!duckling) return
+    duckling.goal = { kind: 'walk', x: back.x, y: back.y }
+    duckling.doing = 'walk'
+    duckling.timer = 0
   }
 
   update(
@@ -94,7 +147,8 @@ export class DucklingBrood {
       goal: null,
       doing: 'walk' as Pastime,
       timer: 0.4 + i * 0.5,
-      splash: 0,
+      effect: 0,
+      sit: 0,
       aboard: false,
     }))
     const ducklings = this.ducklings
@@ -110,9 +164,11 @@ export class DucklingBrood {
     if (airborne) this.trail = []
     else this.remember(mom)
 
+    this.escaper = null
     for (const duckling of ducklings) {
       duckling.goal = null
       duckling.doing = 'walk'
+      duckling.sit = 0
     }
 
     if (scene.mode === 'ride') return this.ride(dt, mom, isWater, ducklings)
@@ -132,7 +188,7 @@ export class DucklingBrood {
     })
   }
 
-  /** En casa cada una va a lo suyo: pasea, persigue a una hermana, chapotea o echa la siesta */
+  /** En casa cada una va a lo suyo, salvo que mamá las reclame o haya comida */
   private play(
     dt: number,
     mom: DuckPose,
@@ -151,29 +207,41 @@ export class DucklingBrood {
       })
       this.settled = true
     }
+
     const alarmed = mom.state === 'grabbed' || mom.state === 'falling'
+    if (alarmed) {
+      this.escaper = null
+      return ducklings.map((duckling, i) => {
+        duckling.goal = null
+        duckling.sit = 0
+        duckling.heading = Math.atan2(mom.x - duckling.x, mom.y - duckling.y)
+        return this.pose(duckling, i, false, true, isWater(duckling.x, duckling.y))
+      })
+    }
+    if (scene.huddle) return this.gather(dt, mom, scene.huddle, isWater, ducklings)
+
+    this.tickEscape(dt, scene)
 
     const moving = ducklings.map((duckling, i) => {
-      if (alarmed) {
-        duckling.goal = null
-        duckling.heading = Math.atan2(mom.x - duckling.x, mom.y - duckling.y)
-        return false
-      }
       duckling.timer -= dt
+      const escaping = this.escaper?.index === i
+      // A la mesa acuden todas menos la que anda de escapada
+      if (scene.feast && !escaping) return this.eatWithMom(duckling, i, mom, scene.feast, dt)
+
       if (!duckling.goal && duckling.timer <= 0) this.choosePastime(duckling, i, scene)
       const goal = duckling.goal
       if (!goal) {
-        if (duckling.doing === 'puddle') this.splash(duckling, dt, scene)
+        this.emitEffects(duckling, dt, scene)
         return false
       }
 
       const sibling = goal.kind === 'chase' ? ducklings[goal.sibling ?? 0] : null
       const target = sibling ?? goal
       const reach = sibling ? PERSONAL_SPACE + 2 : ARRIVE + 1
-      const speed = sibling ? CHASE_SPEED : PLAY_SPEED
-      // El temporizador corre también de camino: si no llega, lo deja
+      const speed = sibling ? CHASE_SPEED : goal.kind === 'escape' ? ESCAPE_SPEED : PLAY_SPEED
+      // El temporizador corre también de camino: si no llega, lo deja (la escapada no se rinde)
       const arrived = Math.hypot(target.x - duckling.x, target.y - duckling.y) <= reach
-      if (arrived || duckling.timer <= -4) {
+      if (arrived || (duckling.timer <= -4 && goal.kind !== 'escape')) {
         this.arrive(duckling, goal.kind)
         return false
       }
@@ -181,11 +249,84 @@ export class DucklingBrood {
     })
 
     this.keepApart(ducklings)
+    this.makeRoom(mom, ducklings)
 
     return ducklings.map((duckling, i) => {
-      const pose = this.pose(duckling, i, moving[i], alarmed, isWater(duckling.x, duckling.y))
-      return alarmed ? pose : this.playPose(pose, duckling, i, moving[i])
+      const napping = !moving[i] && !duckling.goal && duckling.doing === 'nap' && !scene.feast
+      this.settle(duckling, napping ? 1 : 0, dt)
+      const pose = this.pose(duckling, i, moving[i], false, isWater(duckling.x, duckling.y))
+      return { ...this.playPose(pose, duckling, i, moving[i]), sit: duckling.sit }
     })
+  }
+
+  /** Bajo las alas o detrás de mamá, a la carrera */
+  private gather(
+    dt: number,
+    mom: DuckPose,
+    huddle: Huddle,
+    isWater: (x: number, y: number) => boolean,
+    ducklings: Duckling[]
+  ): DuckPose[] {
+    this.escaper = null
+    return ducklings.map((duckling, i) => {
+      duckling.goal = null
+      duckling.doing = 'walk'
+      duckling.timer = 0.5 + i * 0.4
+
+      let target: Point
+      let facing = mom.heading
+      if (huddle.kind === 'under') {
+        const spot = UNDER_WINGS[i % UNDER_WINGS.length]
+        target = { x: mom.x + spot.x, y: mom.y + spot.y }
+      } else {
+        const length = Math.hypot(mom.x - huddle.threat.x, mom.y - huddle.threat.y) || 1
+        const ux = (mom.x - huddle.threat.x) / length
+        const uy = (mom.y - huddle.threat.y) / length
+        const side = (i - (this.count - 1) / 2) * BEHIND_SPREAD
+        target = { x: mom.x + ux * BEHIND_GAP - uy * side, y: mom.y + uy * BEHIND_GAP + ux * side }
+        facing = Math.atan2(huddle.threat.x - target.x, huddle.threat.y - target.y)
+      }
+
+      const moving =
+        Math.hypot(target.x - duckling.x, target.y - duckling.y) > ARRIVE &&
+        this.approach(duckling, target, HUDDLE_SPEED, dt)
+      if (!moving) duckling.heading = facing
+      this.settle(duckling, !moving && huddle.kind === 'under' ? 1 : 0, dt)
+      const pose = this.pose(duckling, i, moving, false, isWater(duckling.x, duckling.y))
+      return { ...pose, headYaw: 0, sit: duckling.sit }
+    })
+  }
+
+  private eatWithMom(duckling: Duckling, i: number, mom: Point, feast: Point, dt: number): boolean {
+    const angle = Math.atan2(mom.y - feast.y, mom.x - feast.x) + AT_THE_TABLE[i % AT_THE_TABLE.length]
+    const target = { x: feast.x + Math.cos(angle) * TABLE_RADIUS, y: feast.y + Math.sin(angle) * TABLE_RADIUS }
+    duckling.goal = null
+    // Al acabar el banquete se quedan un momento antes de volver a lo suyo
+    duckling.timer = 0.6 + i * 0.4
+    duckling.doing = 'walk'
+    if (Math.hypot(target.x - duckling.x, target.y - duckling.y) <= ARRIVE + 1) {
+      duckling.heading = Math.atan2(feast.x - duckling.x, feast.y - duckling.y)
+      return false
+    }
+    return this.approach(duckling, target, CHASE_SPEED, dt)
+  }
+
+  private tickEscape(dt: number, scene: BroodScene) {
+    if (this.escaper) {
+      this.escaper.away += dt
+      if (this.escaper.away >= ESCAPE_PATIENCE) this.bringBack(scene.nest ?? scene.home!)
+      return
+    }
+    if (!scene.lure || scene.feast || !this.ducklings) return
+    this.escapeIn -= dt
+    if (this.escapeIn > 0) return
+
+    const index = Math.floor(this.random() * this.count) % this.count
+    const duckling = this.ducklings[index]
+    duckling.goal = { kind: 'escape', x: scene.lure.x, y: scene.lure.y }
+    duckling.timer = 0
+    this.escaper = { index, away: 0 }
+    this.escapeIn = ESCAPE_PAUSE.min + this.random() * ESCAPE_PAUSE.extra
   }
 
   private choosePastime(duckling: Duckling, i: number, scene: BroodScene) {
@@ -193,17 +334,19 @@ export class DucklingBrood {
     const roll = this.random()
     duckling.timer = 0
 
-    if (puddle && roll < 0.24) {
+    if (puddle && roll < 0.22) {
       duckling.goal = {
         kind: 'puddle',
         x: puddle.x + (this.random() - 0.5) * puddle.radius * 1.4,
         y: puddle.y + (this.random() - 0.5) * puddle.radius * 0.8,
       }
-    } else if (this.count > 1 && roll < 0.44) {
+    } else if (this.count > 1 && roll < 0.42) {
       const sibling = (i + 1 + Math.floor(this.random() * (this.count - 1))) % this.count
       duckling.goal = { kind: 'chase', sibling, x: 0, y: 0 }
-    } else if (nest && roll < 0.54) {
+    } else if (nest && roll < 0.52) {
       duckling.goal = { kind: 'nap', x: nest.x + (i - 1) * 14, y: nest.y + 8 }
+    } else if (roll < 0.66) {
+      duckling.goal = { kind: 'hop', x: duckling.x, y: duckling.y }
     } else if (home) {
       duckling.goal = {
         kind: 'walk',
@@ -216,17 +359,35 @@ export class DucklingBrood {
   private arrive(duckling: Duckling, kind: Pastime) {
     duckling.goal = null
     duckling.doing = kind
-    duckling.splash = 0
+    duckling.effect = 0
     const roll = this.random()
-    duckling.timer =
-      kind === 'nap' ? 4 + roll * 4 : kind === 'puddle' ? 2.2 + roll * 1.6 : kind === 'chase' ? 0.3 + roll * 0.5 : 0.8 + roll * 1.8
+    const duration: Record<Pastime, number> = {
+      walk: 0.8 + roll * 1.8,
+      chase: 0.3 + roll * 0.5,
+      puddle: 2.2 + roll * 1.6,
+      nap: 4 + roll * 4,
+      hop: HOP_TIME,
+      escape: ESCAPE_PATIENCE,
+    }
+    duckling.timer = duration[kind]
   }
 
-  private splash(duckling: Duckling, dt: number, scene: BroodScene) {
-    duckling.splash -= dt
-    if (duckling.splash > 0 || dt <= 0) return
-    duckling.splash = SPLASH_EVERY
-    scene.onSplash?.(duckling.x, duckling.y + 6)
+  /** Gotas en el charco y «z» mientras duerme */
+  private emitEffects(duckling: Duckling, dt: number, scene: BroodScene) {
+    if (dt <= 0 || (duckling.doing !== 'puddle' && duckling.doing !== 'nap')) return
+    duckling.effect -= dt
+    if (duckling.effect > 0) return
+    if (duckling.doing === 'puddle') {
+      duckling.effect = SPLASH_EVERY
+      scene.onSplash?.(duckling.x, duckling.y + 6)
+    } else {
+      duckling.effect = DREAM_EVERY
+      scene.onDream?.(duckling.x + 8, duckling.y - 12)
+    }
+  }
+
+  private settle(duckling: Duckling, target: number, dt: number) {
+    duckling.sit += (target - duckling.sit) * Math.min(1, dt * 6)
   }
 
   private keepApart(ducklings: Duckling[]) {
@@ -244,6 +405,17 @@ export class DucklingBrood {
         ducklings[b].x += ux * push
         ducklings[b].y += uy * push
       }
+    }
+  }
+
+  private makeRoom(mom: Point, ducklings: Duckling[]) {
+    for (const duckling of ducklings) {
+      const dx = duckling.x - mom.x
+      const dy = duckling.y - mom.y
+      const distance = Math.hypot(dx, dy)
+      if (distance >= MOM_SPACE) continue
+      duckling.x = mom.x + (distance > 0.1 ? dx / distance : 0) * MOM_SPACE
+      duckling.y = mom.y + (distance > 0.1 ? dy / distance : 1) * MOM_SPACE
     }
   }
 
@@ -269,6 +441,10 @@ export class DucklingBrood {
     }
     if (duckling.doing === 'nap') {
       return { ...pose, headPitch: 0.4, headYaw: 0.9, bobY: Math.sin(clock * 1.4) * 0.012, tailWag: 0 }
+    }
+    if (duckling.doing === 'hop' && duckling.timer > 0) {
+      const hop = Math.abs(Math.sin(clock * 11))
+      return { ...pose, bobY: hop * 0.32, wingFlap: hop * 0.7, headPitch: -0.2 }
     }
     // A ratos picotea el suelo
     if (Math.sin(clock * 0.8) > 0.2) {

@@ -6,7 +6,8 @@
 
 import { DuckRoutine, type DuckPlan, type RoutinePurpose, type RoutineWorld, type RouteName } from './duck-routine'
 import { bankRoute, floatRoute, fromNearest, type RoutePoint } from './duck-route'
-import type { BroodScene } from './ducklings'
+import type { BroodScene, Huddle } from './ducklings'
+import type { CareOrder } from './family-care'
 import { POND_SWIM_BOUNDS } from './pond-shader'
 import type { DuckRiver } from './river-store'
 
@@ -18,6 +19,8 @@ export type DuckState =
   | 'quack'
   | 'dive'
   | 'eat'
+  | 'preen'
+  | 'guard'
   | 'grabbed'
   | 'falling'
 
@@ -114,6 +117,8 @@ export interface DuckControllerOptions {
   onBushRustle?: (id: string, x: number, y: number) => void
   onEatPeck?: (x: number, y: number) => void
   onCrumbEaten?: (id: number) => void
+  /** Momento tierno (acaba de dar de comer a las crías): toca un corazón */
+  onAffection?: (x: number, y: number) => void
   /** Turno en la escena para sacar a la familia; devuelve cómo soltarlo, o null si no hay sitio */
   requestTurn?: () => (() => void) | null
   random?: () => number
@@ -129,7 +134,7 @@ const MAX_CRUMBS = 6
 const BUSH_RUSTLE_COOLDOWN = 1.8
 const RIVER_DRIFT_SPEED = 20 // px/s que arrastra la corriente a un pato quieto
 /** Con la familia va a otro ritmo: en casa sin prisa, en fila a paso de cría y río abajo con la corriente */
-const PACE: Partial<Record<RoutinePurpose | 'crumb', number>> = { home: 50, nest: 74, bath: 84, float: 92 }
+const PACE: Partial<Record<RoutinePurpose | 'crumb', number>> = { home: 50, nest: 74, bath: 84, float: 92, fetch: 90 }
 /** A esta distancia da por pasado un punto intermedio del recorrido */
 const WAYPOINT_REACH = 34
 
@@ -246,6 +251,13 @@ export class DuckController {
   private homed = false
   /** Las crías van en el tronco: desde que toca agua a la vuelta hasta la boca del prado */
   private logAfloat = false
+  private careOrder: CareOrder = null
+  // Posturas, suavizadas fotograma a fotograma
+  private sit = 0
+  private wingSpread = 0
+  private preen = 0
+  private preenSide = 1
+  private readonly onAffection?: (x: number, y: number) => void
 
   private inWater = false
   private waterBlend = 0
@@ -284,6 +296,7 @@ export class DuckController {
     this.routine = new DuckRoutine(this.rng)
     this.river = options.river ?? null
     this.requestTurn = options.requestTurn
+    this.onAffection = options.onAffection
     this.viewportW = options.viewport?.width ?? 1440
     this.viewportH = options.viewport?.height ?? 900
     this.pondRect = options.pondRect ?? null
@@ -368,15 +381,70 @@ export class DuckController {
     this.enterIdle(2.5, 1.5)
   }
 
+  /** El cursor cuando puede ser una amenaza: fuera de la ventana o sobre la comida no lo es */
+  get threat(): { x: number; y: number } | null {
+    const pointer = this.pointerScreen
+    const feeder = this.scene.feeder
+    if (pointer && feeder && Math.hypot(pointer.x - feeder.x, pointer.y - feeder.y) < feeder.radius + 24) return null
+    return pointer
+  }
+
+  /** Atiende a las crías: cobijarlas, plantar cara o ir a por la que se escapa */
+  care(order: CareOrder) {
+    const busy =
+      !this.homed ||
+      this.routine.withBrood ||
+      this.state === 'grabbed' ||
+      this.state === 'falling' ||
+      this.state === 'quack'
+    this.careOrder = busy ? null : order
+    if (busy) return
+
+    if (order?.kind === 'shelter' || order?.kind === 'guard') {
+      if (this.state === 'guard') return
+      // Lo que le pide el usuario manda: si va a por comida, no se planta a mitad
+      if (this.state === 'curious' || (order.kind === 'guard' && this.state === 'eat')) return
+      this.route = []
+      this.targetCrumbId = null
+      this.state = 'guard'
+      this.stateTime = 0
+      return
+    }
+    if (this.state === 'guard') this.enterIdle(1.2, 1.2)
+
+    const free = this.state === 'idle' || this.state === 'preen' || this.state === 'walk'
+    if (!free || this.inWater) return
+    const fetching = this.state === 'walk' && this.targetPurpose === 'fetch'
+    if (order?.kind === 'fetch') {
+      if (!fetching) this.enterWalkTo(order.target, 'walk', 'fetch')
+      // La fugada no se está quieta
+      this.targetX = order.target.x
+      this.targetY = order.target.y
+      this.stateTime = 0
+    } else if (fetching && this.scene.nest) {
+      this.enterWalkTo(this.scene.nest, 'walk', 'nest')
+    }
+  }
+
   /** Lo que las crías necesitan saber para decidir si juegan, siguen a la madre o van en el tronco */
   familyScene(): BroodScene {
-    const { home = null, nest = null, puddle = null } = this.scene
+    const { home = null, nest = null, puddle = null, feeder } = this.scene
     let mode: BroodScene['mode'] = 'follow'
     if (this.homed && home) {
       if (!this.routine.withBrood) mode = 'home'
       else if (this.logAfloat) mode = 'ride'
     }
-    return { mode, home, nest, puddle }
+    if (mode !== 'home' || !home) return { mode, home, nest, puddle }
+
+    let huddle: Huddle | null = null
+    if (this.state === 'guard' && this.careOrder?.kind === 'shelter') huddle = { kind: 'under' }
+    else if (this.state === 'guard' && this.careOrder?.kind === 'guard') {
+      huddle = { kind: 'behind', threat: this.careOrder.toward }
+    }
+    const feast = this.state === 'eat' && feeder ? { x: feeder.x, y: feeder.y } : null
+    // Quien se escapa tira hacia abajo, camino del río
+    const lure = { x: home.x, y: home.y + home.height * 0.5 + 55 }
+    return { mode, home, nest, puddle, huddle, feast, lure }
   }
 
   setEnvironment(viewportW: number, viewportH: number, pondRect: PondRect | null) {
@@ -722,6 +790,13 @@ export class DuckController {
 
   private follow(plan: DuckPlan) {
     if (plan.kind === 'dive') this.enterDive()
+    else if (plan.kind === 'preen') {
+      this.route = []
+      this.state = 'preen'
+      this.stateTime = 0
+      this.stateDuration = 2.4 + this.rng() * 1.2
+      this.preenSide = this.rng() < 0.5 ? -1 : 1
+    }
     else if (plan.kind === 'go') this.enterWalkTo(plan.target, plan.mode, plan.purpose)
     else if (plan.kind === 'call') {
       // Cuac sin sonido: una web no debería ponerse a graznar sola
@@ -928,7 +1003,35 @@ export class DuckController {
         this.onEatPeck?.(fx, fy)
       }
 
-      if (this.stateTime >= this.stateDuration) this.follow(this.routine.afterMeal(this.routineWorld()))
+      if (this.stateTime >= this.stateDuration) {
+        if (this.homed && !this.routine.withBrood) this.onAffection?.(this.x, this.y - 30)
+        this.follow(this.routine.afterMeal(this.routineWorld()))
+      }
+    } else if (this.state === 'preen') {
+      // Se rebusca entre las plumas y acaba ahuecándoselas
+      desiredHeadYaw = 0
+      desiredHeadPitch = 0.2 + Math.sin(this.stateTime * 9) * 0.16
+      beakOpen = Math.max(0, Math.sin(this.stateTime * 18)) * 0.2
+      if (this.stateTime > this.stateDuration * 0.75) {
+        wingFlap = Math.abs(Math.sin(this.stateTime * 22)) * 0.6
+        tailWag = Math.sin(this.stateTime * 26) * 0.7
+      }
+      if (this.crumbs.length > 0) this.chaseNearestCrumb()
+      else if (this.stateTime >= this.stateDuration) this.enterIdle(1.5, 2)
+    } else if (this.state === 'guard') {
+      this.lift = Math.max(0, this.lift - dt * 6)
+      if (this.careOrder?.kind === 'guard') {
+        const toward = Math.atan2(this.careOrder.toward.x - this.x, this.careOrder.toward.y - this.y)
+        this.heading = approachAngle(this.heading, toward, TURN_RATE * 1.4 * dt)
+        desiredHeadYaw = 0
+        desiredHeadPitch = -0.15
+        beakOpen = Math.max(0, Math.sin(this.stateTime * 9)) * 0.6
+        tailWag = Math.sin(this.stateTime * 14) * 0.5
+      } else {
+        // Cobijándolas, sin perder de vista el cielo
+        desiredHeadPitch = -0.4
+        desiredHeadYaw = Math.sin(this.stateTime * 2.2) * 0.5
+      }
     } else if (this.state === 'idle') {
       this.lift = Math.max(0, this.lift - dt * 6)
       if (this.resting) {
@@ -1099,6 +1202,13 @@ export class DuckController {
       }
     }
 
+    const sheltering = this.state === 'guard' && this.careOrder?.kind === 'shelter'
+    const sitting = this.state === 'idle' && this.resting && !this.inWater ? 1 : sheltering ? 0.6 : 0
+    const preening = this.state === 'preen' && this.stateTime < this.stateDuration * 0.75 ? this.preenSide : 0
+    this.sit += (sitting - this.sit) * Math.min(1, dt * 5)
+    this.wingSpread += ((this.state === 'guard' ? 1 : 0) - this.wingSpread) * Math.min(1, dt * 9)
+    this.preen += (preening - this.preen) * Math.min(1, dt * 6)
+
     this.headYaw += (desiredHeadYaw - this.headYaw) * Math.min(1, dt * 6.5)
     this.headPitch += (desiredHeadPitch - this.headPitch) * Math.min(1, dt * 8.0)
 
@@ -1120,6 +1230,9 @@ export class DuckController {
       footStepL,
       footStepR,
       shadowScale,
+      sit: this.sit,
+      wingSpread: this.wingSpread,
+      preen: this.preen,
       state: this.state,
     }
   }

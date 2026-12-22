@@ -147,6 +147,8 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
 
   const spawnParticles = useCallback((x: number, y: number, kind: SceneParticle['kind'], count: number) => {
     const batch: SceneParticle[] = []
+    // Corazones y «z» suben; lo demás salta en todas direcciones
+    const rising = kind === 'heart' || kind === 'z'
     for (let i = 0; i < count; i++) {
       const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.7
       const speed = kind === 'leaf' ? 22 + Math.random() * 20 : 12 + Math.random() * 16
@@ -154,9 +156,11 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
         id: nextFxIdRef.current++,
         x,
         y,
-        dx: Math.round(Math.cos(angle) * speed),
-        dy: Math.round(Math.sin(angle) * speed - (kind === 'seed' ? 10 : 6)),
-        rot: Math.round((Math.random() - 0.5) * 260),
+        dx: rising ? Math.round((Math.random() - 0.5) * 16) : Math.round(Math.cos(angle) * speed),
+        dy: rising
+          ? -Math.round(22 + Math.random() * 8)
+          : Math.round(Math.sin(angle) * speed - (kind === 'seed' ? 10 : 6)),
+        rot: rising ? 0 : Math.round((Math.random() - 0.5) * 260),
         kind,
       })
     }
@@ -164,7 +168,7 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
     setParticles((prev) => [...prev.slice(-18), ...batch])
     const timer = window.setTimeout(() => {
       setParticles((prev) => prev.filter((p) => !ids.has(p.id)))
-    }, 700)
+    }, rising ? 1500 : 700)
     fxTimersRef.current.push(timer)
   }, [])
 
@@ -196,6 +200,20 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
   const handleSplash = useCallback(
     (x: number, y: number) => {
       spawnParticles(x, y, 'drop', 3)
+    },
+    [spawnParticles]
+  )
+
+  const handleHeart = useCallback(
+    (x: number, y: number) => {
+      spawnParticles(x, y, 'heart', 1)
+    },
+    [spawnParticles]
+  )
+
+  const handleDream = useCallback(
+    (x: number, y: number) => {
+      spawnParticles(x, y, 'z', 1)
     },
     [spawnParticles]
   )
@@ -496,6 +514,8 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
         onEatPeck={handleEatPeck}
         onCrumbEaten={handleCrumbEaten}
         onSplash={handleSplash}
+        onHeart={handleHeart}
+        onDream={handleDream}
       />
     </div>
   )
