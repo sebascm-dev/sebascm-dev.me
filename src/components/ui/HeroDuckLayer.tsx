@@ -24,6 +24,10 @@ import { DucklingBrood, DUCKLING_COUNT, type LogPose } from './ducklings'
 import { playDuckQuack } from './duck-sound'
 import { heroRiver } from './river-store'
 import { heroDirector } from './scene-director'
+import { heroCritters } from './critter-layer'
+import { Fox, FoxSchedule } from './fox'
+import { isBedtime } from './day-clock'
+import { sceneSky } from './scene-sky'
 import { FamilyCare } from './family-care'
 import { storkNest } from './stork-nest'
 import { scenePresence } from './scene-presence'
@@ -47,6 +51,8 @@ const LOG_HEIGHT = 48
 const CATCH_REACH = 46
 /** Antes de esto aún no se ha alejado: no cuenta como recuperada */
 const CATCH_AFTER = 1.6
+/** Cada cuánto suelta una «z» mamá dormida */
+const MOM_DREAM_EVERY = 3.2
 
 const emptySubscribe = () => () => {}
 
@@ -92,6 +98,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
   const [brood] = useState(() => new DucklingBrood())
   const logRef = useRef<HTMLImageElement>(null)
   const [care] = useState(() => new FamilyCare())
+  const [foxSchedule] = useState(() => new FoxSchedule())
   const [grabbing, setGrabbing] = useState(false)
 
   const callbacksRef = useRef({
@@ -127,6 +134,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
         nav: createEllipticalNavGrid(),
         river: heroRiver,
         requestTurn: () => heroDirector.request('family'),
+        bedtime: () => isBedtime(window.location.search),
         onAffection: (x, y) => callbacksRef.current.onHeart?.(x, y),
         onRipple: (u, v, strength) => callbacksRef.current.onRipple(u, v, strength),
         onQuack: () => playDuckQuack(),
@@ -174,6 +182,11 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
     let disposed = false
     let rafId = 0
     let cleanupThree: (() => void) | null = null
+    let fox: Fox | null = null
+    let removeFox: (() => void) | null = null
+    let momDream = 0
+    // `?zorro=1` lo trae enseguida, sea la hora que sea, para probar
+    const foxForced = new URLSearchParams(window.location.search).has('zorro')
 
     const syncEnvironment = () => {
       controller.setEnvironment(window.innerWidth, window.innerHeight, callbacksRef.current.getPondRect())
@@ -286,8 +299,27 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
           element.style.transform = `translate3d(${tx}px, ${ty}px, 0) rotate(${angle}rad)`
         }
 
+        /** De noche, de vez en cuando, un zorro ronda el nido */
+        const visitFox = (dt: number, nest: { x: number; y: number } | null) => {
+          const active = nest !== null && (foxForced || isBedtime(window.location.search))
+          if (fox || !foxSchedule.due(dt, active, foxForced) || !nest) return
+          const release = heroDirector.request('fox')
+          if (!release) return foxSchedule.retry()
+          fox = new Fox(nest, () => {
+            release()
+            fox = null
+          })
+          removeFox = heroCritters.add(fox)
+        }
+
         const renderPose = (dt: number) => {
           const pose = controller.update(dt)
+
+          momDream -= dt
+          if ((pose.sleep ?? 0) > 0.9 && momDream <= 0) {
+            momDream = MOM_DREAM_EVERY
+            callbacksRef.current.onDream?.(pose.x + 18, pose.y - 26)
+          }
 
           // Primero las crías: cada una se copia a su lienzo antes de pintar encima la siguiente
           rig.root.visible = false
@@ -318,6 +350,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
             brood.bringBack(family.nest ?? found)
             callbacksRef.current.onHeart?.(found.x, found.y - 16)
           }
+          visitFox(dt, family.mode === 'home' ? (family.nest ?? null) : null)
           controller.care(
             care.update(dt, {
               mom: pose,
@@ -326,6 +359,8 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
               pointer: controller.threat,
               storkAloft: !storkNest.atHome,
               runaway: brood.runaway,
+              fox: fox?.threat,
+              raining: sceneSky.raining,
             })
           )
 
@@ -412,8 +447,9 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
       document.documentElement.removeEventListener('pointerleave', onWindowPointerLeave)
       cleanupThree?.()
       controller.releaseTurn()
+      removeFox?.()
     }
-  }, [brood, care, controller, hydrated, reducedMotion])
+  }, [brood, care, controller, foxSchedule, hydrated, reducedMotion])
 
   const clearDragTimer = () => {
     if (dragRef.current?.holdTimer !== null && dragRef.current?.holdTimer !== undefined) {

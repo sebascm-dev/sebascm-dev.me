@@ -9,7 +9,7 @@ interface Point {
 }
 
 export type CareOrder =
-  /** Pasa la cigüeña: alas abiertas y las crías debajo */
+  /** Pasa la cigüeña o llueve: alas abiertas y las crías debajo */
   | { kind: 'shelter' }
   /** El cursor se arrima a las crías: se planta delante */
   | { kind: 'guard'; toward: Point }
@@ -26,6 +26,9 @@ export interface CareScene {
   storkAloft: boolean
   /** La cría que se está escapando y cuántos segundos lleva */
   runaway: (Point & { away: number }) | null
+  /** El zorro, mientras amenace el nido */
+  fox?: Point | null
+  raining?: boolean
 }
 
 const SHELTER_TIME = 4.5
@@ -59,11 +62,15 @@ export class FamilyCare {
       return null
     }
 
+    // El zorro manda sobre todo lo demás
+    if (scene.fox) return { kind: 'guard', toward: scene.fox }
+
     if (takenOff) this.shelterTime = SHELTER_TIME
     if (this.shelterTime > 0) {
       this.shelterTime -= dt
       return { kind: 'shelter' }
     }
+    if (scene.raining) return { kind: 'shelter' }
 
     const guard = this.guarding(dt, scene)
     if (guard) return guard

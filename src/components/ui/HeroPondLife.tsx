@@ -7,10 +7,12 @@ import { useEffect } from 'react'
 import { useReducedMotion } from '@/lib/use-reduced-motion'
 import { heroCritters, type Critter } from './critter-layer'
 import type { DuckSceneObjects, PondRect } from './duck-ai'
-import { createPondLife, type LifeWorld, type Point } from './pond-life'
+import { createPondLife, isDiurnal, type LifeWorld, type Point } from './pond-life'
 import { heroRiver } from './river-store'
+import { BEDTIME } from './day-clock'
 import { heroDirector } from './scene-director'
 import { scenePresence } from './scene-presence'
+import { sceneSky } from './scene-sky'
 
 /** La escena de tierra solo existe a partir de este ancho */
 const WIDE_QUERY = '(min-width: 1280px)'
@@ -88,8 +90,14 @@ export default function HeroPondLife({ getPondRect, getSpots, isNavigable, onRip
         step(dt) {
           const world = readWorld()
           const scroll = window.scrollY
-          const sprites = animals.flatMap((animal) => animal.step(dt, world))
-          const butterfly = meadowButterfly.position
+          const night = sceneSky.night >= BEDTIME
+          const sprites = animals.flatMap((animal) => {
+            if (!night || !isDiurnal(animal)) return animal.step(dt, world)
+            // Si le pilla la noche a medio llegar, suelta el turno que tuviera
+            animal.dispose()
+            return []
+          })
+          const butterfly = night ? null : meadowButterfly.position
           scenePresence.butterfly = butterfly && { x: butterfly.x, y: butterfly.y - scroll }
           return sprites.map((sprite) => ({ ...sprite, y: sprite.y - scroll }))
         },

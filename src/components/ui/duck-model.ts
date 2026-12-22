@@ -24,6 +24,9 @@ export interface DuckRig {
   neck: THREE.Group
   head: THREE.Group
   beakLower: THREE.Group
+  /** Ojos abiertos y párpados: se ve uno u otro según `sleep` */
+  eyes: THREE.Group
+  lids: THREE.Group
   wingL: THREE.Group
   wingR: THREE.Group
   /** Alas desplegadas, plegadas dentro del cuerpo y ocultas mientras `wingSpread` es 0 */
@@ -138,6 +141,7 @@ export function createVoxelDuck(three: typeof THREE, waterClipPlane: THREE.Plane
   const footMat = voxelMat(0xf97316)          // Patitas palmeadas naranjas
   const eyeMat = voxelMat(0x11161f)           // Ojo oscuro nítido sobre blanco
   const gleamMat = voxelMat(0xffffff)         // Brillo del ojo
+  const lidMat = voxelMat(0x64748b)           // Párpado cerrado
 
   const root = new three.Group()
   root.name = 'duck_root'
@@ -240,10 +244,18 @@ export function createVoxelDuck(three: typeof THREE, waterClipPlane: THREE.Plane
   head.add(box(0.16, 0.14, 0.22, highlightMat, 0, 0.72, -0.02))
 
   // Ojos colocados en la zona alta-lateral para que se vean nítidos en vista cenital
-  head.add(box(0.12, 0.14, 0.15, eyeMat, 0.30, 0.48, 0.18))
-  head.add(box(0.05, 0.06, 0.06, gleamMat, 0.33, 0.53, 0.22))
-  head.add(box(0.12, 0.14, 0.15, eyeMat, -0.30, 0.48, 0.18))
-  head.add(box(0.05, 0.06, 0.06, gleamMat, -0.33, 0.53, 0.22))
+  const eyes = new three.Group()
+  eyes.name = 'eyes'
+  const lids = new three.Group()
+  lids.name = 'lids'
+  lids.visible = false
+  for (const side of [1, -1]) {
+    eyes.add(box(0.12, 0.14, 0.15, eyeMat, 0.30 * side, 0.48, 0.18))
+    eyes.add(box(0.05, 0.06, 0.06, gleamMat, 0.33 * side, 0.53, 0.22))
+    // Cerrado: una raya fina a lo largo de la cabeza
+    lids.add(box(0.05, 0.05, 0.22, lidMat, 0.29 * side, 0.63, 0.16))
+  }
+  head.add(eyes, lids)
 
   // Pico superior prominente hacia +Z
   head.add(box(0.42, 0.12, 0.42, beakMat, 0, 0.33, 0.50))
@@ -264,6 +276,8 @@ export function createVoxelDuck(three: typeof THREE, waterClipPlane: THREE.Plane
     neck,
     head,
     beakLower,
+    eyes,
+    lids,
     wingL,
     wingR,
     wingFanL,
@@ -296,6 +310,7 @@ export function createVoxelDuckling(three: typeof THREE, waterClipPlane: THREE.P
   const beakTipMat = voxelMat(0xea580c)
   const eyeMat = voxelMat(0x11161f)
   const gleamMat = voxelMat(0xffffff)
+  const lidMat = voxelMat(0x8a5a12)       // Párpado cerrado
 
   const root = new three.Group()
   root.name = 'duckling_root'
@@ -393,10 +408,17 @@ export function createVoxelDuckling(three: typeof THREE, waterClipPlane: THREE.P
   head.add(box(0.12, 0.08, 0.14, highlightMat, 0, 0.67, -0.08))
 
   // Ojos asomando por encima de la coronilla: a este tamaño, en el costado no se verían desde arriba
+  const eyes = new three.Group()
+  eyes.name = 'eyes'
+  const lids = new three.Group()
+  lids.name = 'lids'
+  lids.visible = false
   for (const side of [1, -1]) {
-    head.add(box(0.13, 0.15, 0.15, eyeMat, 0.275 * side, 0.52, 0.18))
-    head.add(box(0.05, 0.05, 0.05, gleamMat, 0.31 * side, 0.58, 0.14))
+    eyes.add(box(0.13, 0.15, 0.15, eyeMat, 0.275 * side, 0.52, 0.18))
+    eyes.add(box(0.05, 0.05, 0.05, gleamMat, 0.31 * side, 0.58, 0.14))
+    lids.add(box(0.05, 0.05, 0.22, lidMat, 0.26 * side, 0.58, 0.16))
   }
+  head.add(eyes, lids)
 
   // Pico corto y ancho hacia +Z
   head.add(box(0.34, 0.11, 0.30, beakMat, 0, 0.28, 0.50))
@@ -416,6 +438,8 @@ export function createVoxelDuckling(three: typeof THREE, waterClipPlane: THREE.P
     neck,
     head,
     beakLower,
+    eyes,
+    lids,
     wingL,
     wingR,
     wingFanL,
@@ -457,7 +481,10 @@ function poseWingFan(fan: WingFan, side: 1 | -1, spread: number) {
 export function applyDuckPose(rig: DuckRig, pose: DuckPose) {
   const { rest } = rig
   const sit = pose.sit ?? 0
-  const preen = pose.preen ?? 0
+  const sleep = pose.sleep ?? 0
+  const awake = 1 - sleep
+  // Dormido no se acicala: el cuello ya está vuelto hacia el lomo
+  const preen = (pose.preen ?? 0) * awake
   const preenAmount = Math.abs(preen)
   // En el aire las alas se recogen un poco: al agrandarse el pato se saldrían de su lienzo
   const spread = (pose.wingSpread ?? 0) * (1 - pose.lift * 0.35)
@@ -483,17 +510,20 @@ export function applyDuckPose(rig: DuckRig, pose: DuckPose) {
   rig.fluff.scale.set(0.55 + sit * 0.45, 1, 0.7 + sit * 0.3)
 
   // Acicalándose, el cuello baja, se arrima al costado y se vuelve hasta hundir el pico en el ala
+  // Dormido, la cabeza se echa atrás y se vuelve hasta apoyar el pico entre las plumas del lomo
   rig.neck.position.set(
-    preen * 0.16,
-    rest.neckY - sit * 0.12 - preenAmount * 0.1,
-    rest.neckZ - sit * 0.16 * (1 - preenAmount) - preenAmount * 0.04
+    preen * 0.16 + sleep * 0.04,
+    rest.neckY - sit * 0.12 - preenAmount * 0.1 - sleep * 0.05,
+    rest.neckZ - sit * 0.16 * (1 - preenAmount) - preenAmount * 0.04 - sleep * 0.2
   )
-  rig.neck.rotation.set(preenAmount * 0.42, preen * 2.2, 0, 'YXZ')
+  rig.neck.rotation.set(preenAmount * 0.42 + sleep * 0.3, preen * 2.2 + sleep * 2.7, 0, 'YXZ')
 
-  rig.head.rotation.y = pose.headYaw
-  rig.head.rotation.x = pose.headPitch
+  rig.head.rotation.y = pose.headYaw * awake
+  rig.head.rotation.x = pose.headPitch * awake
+  rig.eyes.visible = sleep < 0.5
+  rig.lids.visible = !rig.eyes.visible
 
-  rig.beakLower.rotation.x = pose.beakOpen * 0.55
+  rig.beakLower.rotation.x = pose.beakOpen * 0.55 * awake
   // El ala que se acicala se despega un poco del cuerpo
   const wingY = rest.wingY - sit * 0.05
   rig.wingL.position.set(rest.wingX + sit * 0.08, wingY, rig.wingL.position.z)
