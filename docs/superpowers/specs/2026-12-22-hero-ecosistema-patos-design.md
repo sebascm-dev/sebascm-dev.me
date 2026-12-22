@@ -47,7 +47,7 @@ Este documento explica el **cómo**. El estado y las horas están en Notion
 ## Rutina diaria
 
 Nido, mamá llama a los patitos, fila por la orilla del río (no por encima del
-título), baño en el lago, vuelta flotando río abajo, salida por la playa junto
+título), baño en el lago, vuelta nadando en fila río abajo, salida por la playa junto
 al prado y otra vez al nido. Los patitos no salen de la zona del nido salvo
 para ir al baño con su madre.
 
@@ -56,6 +56,9 @@ para ir al baño con su madre.
   cigüeña y duerme de noche.
 - **Patitos:** se persiguen, dan saltitos, picotean, uno echa la siesta y otro
   intenta escaparse.
+- **En el estanque:** mientras mamá se baña (unos 22 s) juegan a su aire: se
+  persiguen, meten la cabeza con el culo en pompa, chapotean y dan vueltas. Antes
+  de irse, ella hace «cuac» y vuelven a la fila.
 
 ## Fases
 
@@ -63,7 +66,7 @@ para ir al baño con su madre.
 |---|---|---|
 | 0 Cimientos | | Commit de partida, separar rutina y movimiento, director y capa de sprites |
 | 1 Escenario | Playa, charco, árbol con nido de cigüeña, juncos y flores | Colocación por tamaño de pantalla y densidad según commits |
-| 2 Rutina | Tronco flotante | Nido, baño, vuelta río abajo, chapoteo y tronco |
+| 2 Rutina | | Nido, baño, vuelta nadando río abajo y chapoteo |
 | 3 Mimos | Poses 3D y efectos (gotas, corazones, «z») | Comportamientos de mamá y patitos |
 | 4 Animales | Peces, ranas y nenúfares, tortuga, gorrión, mariposas | Su comportamiento y la relación con los patos |
 | 5 Tus proyectos | Carteles de madera y barquito de papel | Carteles con enlace y barquitos de adorno |

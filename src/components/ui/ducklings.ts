@@ -1,5 +1,6 @@
-// Los patitos: en casa juegan a su aire, de salida siguen en fila el rastro de su madre
-// y a la vuelta bajan el río montados en un tronco. Módulo puro, sin Three.js ni DOM.
+// Los patitos: en casa juegan a su aire, de salida siguen en fila el rastro de su madre,
+// en el estanque se divierten mientras ella se baña y a la vuelta bajan el río nadando
+// detrás de ella. Módulo puro, sin Three.js ni DOM.
 
 import type { DuckPose } from './duck-ai'
 
@@ -14,11 +15,9 @@ const ARRIVE = 3
 
 const PLAY_SPEED = 54
 const CHASE_SPEED = 92
-/** Del centro de la madre al centro del tronco */
-const LOG_GAP = 100
-/** Separación entre los asientos del tronco */
-export const LOG_SEAT = 30
-const BOARD_SPEED = 240
+/** Cada cuánto deja estela una cría, por turnos: el agua solo admite unas pocas ondas a la vez */
+const WAKE_TURN = 0.3
+const WAKE_STRENGTH = 0.3
 /** Por debajo de esta distancia dos crías que juegan se estorban */
 const PERSONAL_SPACE = 22
 /** Jugando no se meten debajo de mamá: desde arriba desaparecerían */
@@ -26,6 +25,15 @@ const MOM_SPACE = 38
 const SPLASH_EVERY = 0.45
 const DREAM_EVERY = 1.6
 const HOP_TIME = 1.3
+
+/** En el estanque: cuánto dura cada juego y cada cuánto deja rastro en el agua */
+const DABBLE_TIME = 1.6
+const SPIN_SPEED = 7
+const SWIM_SPEED = 62
+/** Lo más lejos que se va de una tacada */
+const SWIM_REACH = 130
+const WAKE_EVERY = 0.35
+const FLAP_EVERY = 0.22
 
 /** La primera escapada llega antes de la primera salida al lago; las siguientes, de tarde en tarde */
 const FIRST_ESCAPE = 4
@@ -61,7 +69,7 @@ function clampTo(zone: { x: number; y: number; width: number; height: number }, 
   }
 }
 
-export type BroodMode = 'home' | 'follow' | 'ride'
+export type BroodMode = 'home' | 'follow' | 'swim'
 
 interface Point {
   x: number
@@ -70,6 +78,14 @@ interface Point {
 
 /** Las crías se arriman a mamá: bajo las alas, detrás de ella porque hay una amenaza, o a dormir */
 export type Huddle = { kind: 'under' } | { kind: 'behind'; threat: Point } | { kind: 'sleep' }
+
+/** El estanque, para las crías que juegan en él mientras mamá se baña */
+export interface Pool {
+  contains: (x: number, y: number) => boolean
+  /** Un punto al azar del agua */
+  pick: () => Point
+  ripple: (x: number, y: number, strength: number) => void
+}
 
 /** Lo que hay alrededor de las crías y lo que les toca hacer */
 export interface BroodScene {
@@ -84,16 +100,19 @@ export interface BroodScene {
   lure?: Point | null
   /** Una mariposa revoloteando por casa: apetece perseguirla */
   butterfly?: Point | null
+  /** Solo en el modo 'swim' */
+  pool?: Pool | null
+  /** Estela de una cría que nada en fila */
+  onWake?: (x: number, y: number, strength: number) => void
   onSplash?: (x: number, y: number) => void
   /** Una cría dormida: toca una «z» */
   onDream?: (x: number, y: number) => void
 }
 
-export interface LogPose extends Point {
-  heading: number
-}
-
-type Pastime = 'walk' | 'chase' | 'puddle' | 'nap' | 'hop' | 'escape' | 'butterfly'
+type Pastime =
+  | 'walk' | 'chase' | 'puddle' | 'nap' | 'hop' | 'escape' | 'butterfly'
+  // En el estanque
+  | 'paddle' | 'dabble' | 'splash' | 'spin'
 
 interface Duckling extends Point {
   heading: number
@@ -107,7 +126,6 @@ interface Duckling extends Point {
   effect: number
   /** Cuánto lleva echada (0..1) */
   sit: number
-  aboard: boolean
 }
 
 export class DucklingBrood {
@@ -117,7 +135,8 @@ export class DucklingBrood {
   private time = 0
   /** Ya han estado en su prado */
   private settled = false
-  private logPose: LogPose | null = null
+  private wakeIn = 0
+  private wakeTurn = 0
   private escapeIn = FIRST_ESCAPE
   private escaper: { index: number; away: number } | null = null
 
@@ -125,11 +144,6 @@ export class DucklingBrood {
     private readonly count = DUCKLING_COUNT,
     private readonly random: () => number = Math.random
   ) {}
-
-  /** Dónde está el tronco, o null si no van montados */
-  get log(): LogPose | null {
-    return this.logPose
-  }
 
   /** La cría que se está escapando y cuántos segundos lleva, o null */
   get runaway(): (Point & { away: number }) | null {
@@ -167,16 +181,11 @@ export class DucklingBrood {
       timer: 0.4 + i * 0.5,
       effect: 0,
       sit: 0,
-      aboard: false,
     }))
     const ducklings = this.ducklings
 
-    if (scene.mode !== 'ride') {
-      this.logPose = null
-      for (const duckling of ducklings) duckling.aboard = false
-    }
-
     if (scene.mode === 'home' && scene.home) return this.play(dt, mom, isWater, scene, ducklings)
+    if (scene.mode === 'swim' && scene.pool) return this.bathe(dt, mom, isWater, scene, scene.pool, ducklings)
 
     // Cogida en volandas no deja rastro: al soltarla, las crías van derechas a ella
     if (airborne) this.trail = []
@@ -189,21 +198,171 @@ export class DucklingBrood {
       duckling.sit = 0
     }
 
-    if (scene.mode === 'ride') return this.ride(dt, mom, isWater, ducklings)
+    const moving = ducklings.map((duckling, i) => {
+      if (!airborne) return this.fallIn(duckling, i, mom, dt)
+      duckling.heading = Math.atan2(mom.x - duckling.x, mom.y - duckling.y)
+      return false
+    })
+    // Si el rastro da una vuelta sobre sí mismo (en el estanque), que no se apilen bajo mamá
+    if (!airborne) {
+      this.keepApart(ducklings)
+      this.makeRoom(mom, ducklings)
+    }
+    this.leaveWake(dt, moving, isWater, scene, ducklings)
 
-    return ducklings.map((duckling, i) => {
-      let moving = false
+    return ducklings.map((duckling, i) =>
+      this.pose(duckling, i, moving[i], airborne, isWater(duckling.x, duckling.y))
+    )
+  }
 
-      if (airborne) {
-        duckling.heading = Math.atan2(mom.x - duckling.x, mom.y - duckling.y)
-      } else {
-        const target = this.pointOnTrail(LEAD_GAP + i * SPACING) ?? this.behind(mom, LEAD_GAP + i * SPACING)
-        const distance = Math.hypot(target.x - duckling.x, target.y - duckling.y)
-        moving = distance > ARRIVE && this.approach(duckling, target, Math.min(MAX_SPEED, distance * 5), dt)
+  /** La estela, como la de mamá: cada vez la deja una, por la cola */
+  private leaveWake(
+    dt: number,
+    moving: boolean[],
+    isWater: (x: number, y: number) => boolean,
+    scene: BroodScene,
+    ducklings: Duckling[]
+  ) {
+    this.wakeIn -= dt
+    if (this.wakeIn > 0) return
+    this.wakeIn = WAKE_TURN
+    this.wakeTurn = (this.wakeTurn + 1) % ducklings.length
+    const duckling = ducklings[this.wakeTurn]
+    if (!moving[this.wakeTurn] || !isWater(duckling.x, duckling.y)) return
+    scene.onWake?.(duckling.x - Math.sin(duckling.heading) * 10, duckling.y - Math.cos(duckling.heading) * 10, WAKE_STRENGTH)
+  }
+
+  /** Va a su puesto en la fila, sobre el rastro de la madre */
+  private fallIn(duckling: Duckling, i: number, mom: DuckPose, dt: number): boolean {
+    const target = this.pointOnTrail(LEAD_GAP + i * SPACING) ?? this.behind(mom, LEAD_GAP + i * SPACING)
+    const gap = distance(target, duckling)
+    return gap > ARRIVE && this.approach(duckling, target, Math.min(MAX_SPEED, gap * 5), dt)
+  }
+
+  /** Mientras mamá se baña: cada una juega a lo suyo sin salirse del estanque */
+  private bathe(
+    dt: number,
+    mom: DuckPose,
+    isWater: (x: number, y: number) => boolean,
+    scene: BroodScene,
+    pool: Pool,
+    ducklings: Duckling[]
+  ): DuckPose[] {
+    // El rastro se sigue apuntando: cuando mamá llame, vuelven por él
+    this.remember(mom)
+    this.escaper = null
+
+    const moving = ducklings.map((duckling, i) => {
+      duckling.sit = 0
+      // La que aún no ha llegado al agua sigue a su madre
+      if (!pool.contains(duckling.x, duckling.y)) {
+        duckling.goal = null
+        duckling.doing = 'walk'
+        return this.fallIn(duckling, i, mom, dt)
       }
 
-      return this.pose(duckling, i, moving, airborne, isWater(duckling.x, duckling.y))
+      duckling.timer -= dt
+      if (!duckling.goal && duckling.timer <= 0) this.chooseGame(duckling, i, pool)
+      const goal = duckling.goal
+      if (!goal) {
+        if (duckling.doing === 'spin' && duckling.timer > 0) duckling.heading += SPIN_SPEED * dt
+        this.stir(duckling, dt, scene, pool)
+        return false
+      }
+
+      const sibling = goal.kind === 'chase' ? ducklings[goal.sibling ?? 0] : null
+      const target = sibling ?? goal
+      const reach = sibling ? PERSONAL_SPACE + 2 : ARRIVE + 1
+      if (distance(target, duckling) <= reach || duckling.timer <= -3) {
+        this.arrive(duckling, goal.kind)
+        return false
+      }
+      const before = { x: duckling.x, y: duckling.y }
+      const moved = this.approach(duckling, target, sibling ? CHASE_SPEED : SWIM_SPEED, dt)
+      // Si topa con la orilla, lo deja y piensa otra cosa
+      if (!pool.contains(duckling.x, duckling.y)) {
+        Object.assign(duckling, before)
+        duckling.goal = null
+        duckling.timer = 0
+        return false
+      }
+      this.stir(duckling, dt, scene, pool)
+      return moved
     })
+
+    // Apartarse unas de otras y de mamá no puede sacarlas del agua
+    const before = ducklings.map(({ x, y }) => ({ x, y }))
+    this.keepApart(ducklings)
+    this.makeRoom(mom, ducklings)
+    ducklings.forEach((duckling, i) => {
+      if (pool.contains(before[i].x, before[i].y) && !pool.contains(duckling.x, duckling.y)) {
+        Object.assign(duckling, before[i])
+      }
+    })
+
+    return ducklings.map((duckling, i) => {
+      const pose = this.pose(duckling, i, moving[i], false, isWater(duckling.x, duckling.y))
+      return this.bathPose(pose, duckling, i, moving[i])
+    })
+  }
+
+  private chooseGame(duckling: Duckling, i: number, pool: Pool) {
+    const roll = this.random()
+    duckling.timer = 0
+
+    if (this.count > 1 && roll < 0.3) {
+      const sibling = (i + 1 + Math.floor(this.random() * (this.count - 1))) % this.count
+      duckling.goal = { kind: 'chase', sibling, x: 0, y: 0 }
+    } else if (roll < 0.55) {
+      const far = pool.pick()
+      const part = Math.min(1, SWIM_REACH / (distance(far, duckling) || 1))
+      const near = { x: duckling.x + (far.x - duckling.x) * part, y: duckling.y + (far.y - duckling.y) * part }
+      duckling.goal = { kind: 'paddle', ...(pool.contains(near.x, near.y) ? near : far) }
+    } else {
+      // Los juegos sin moverse del sitio empiezan ya
+      this.arrive(duckling, roll < 0.73 ? 'dabble' : roll < 0.9 ? 'splash' : 'spin')
+    }
+  }
+
+  /** La estela al nadar y las gotas y ondas de cada juego */
+  private stir(duckling: Duckling, dt: number, scene: BroodScene, pool: Pool) {
+    if (dt <= 0) return
+    duckling.effect -= dt
+    if (duckling.effect > 0) return
+    const splashing = !duckling.goal && duckling.doing === 'splash'
+    duckling.effect = splashing ? FLAP_EVERY : WAKE_EVERY
+    pool.ripple(duckling.x, duckling.y, splashing ? 0.5 : 0.28)
+    if (splashing) scene.onSplash?.(duckling.x, duckling.y)
+  }
+
+  /** Los gestos de cada juego en el agua */
+  private bathPose(pose: DuckPose, duckling: Duckling, i: number, moving: boolean): DuckPose {
+    const clock = this.time + i * 1.7
+    if (moving) {
+      // Persiguiéndose baten las alas
+      return duckling.goal?.kind === 'chase'
+        ? { ...pose, wingFlap: Math.abs(Math.sin(clock * 13)) * 0.6, bobY: Math.abs(Math.sin(duckling.stride)) * 0.1 }
+        : pose
+    }
+    if (duckling.timer <= 0) return pose
+    if (duckling.doing === 'dabble') {
+      // Culo en pompa: se hunde de cabeza, aguanta y sale
+      const under = Math.max(0, Math.min(1, (DABBLE_TIME - duckling.timer) / 0.3, duckling.timer / 0.3))
+      return { ...pose, headYaw: 0, bodyPitch: under * 1.4, bobY: -under * 0.45, tailWag: Math.sin(clock * 22) * 0.8 }
+    }
+    if (duckling.doing === 'splash') {
+      return {
+        ...pose,
+        headYaw: 0,
+        headPitch: -0.3,
+        bodyPitch: -0.18,
+        wingFlap: Math.abs(Math.sin(clock * 15)) * 0.95,
+        bobY: Math.abs(Math.sin(clock * 9)) * 0.12,
+        tailWag: Math.sin(clock * 18) * 0.8,
+      }
+    }
+    if (duckling.doing === 'spin') return { ...pose, headYaw: 0, wingFlap: 0.3 }
+    return pose
   }
 
   /** En casa cada una va a lo suyo, salvo que mamá las reclame o haya comida */
@@ -404,6 +563,10 @@ export class DucklingBrood {
       hop: HOP_TIME,
       escape: ESCAPE_PATIENCE,
       butterfly: 0.4 + roll * 0.6,
+      paddle: 0.2 + roll * 0.6,
+      dabble: DABBLE_TIME,
+      splash: 1 + roll * 0.8,
+      spin: (Math.PI * 2) / SPIN_SPEED,
     }
     duckling.timer = duration[kind]
   }
@@ -488,39 +651,6 @@ export class DucklingBrood {
       return { ...pose, headYaw: 0, headPitch: peck * 0.7, bodyPitch: peck * 0.35 }
     }
     return pose
-  }
-
-  /** Río abajo en el tronco, que va a remolque de la madre */
-  private ride(
-    dt: number,
-    mom: DuckPose,
-    isWater: (x: number, y: number) => boolean,
-    ducklings: Duckling[]
-  ): DuckPose[] {
-    const centre = this.pointOnTrail(LOG_GAP) ?? this.behind(mom, LOG_GAP)
-    const ahead = this.pointOnTrail(LOG_GAP - LOG_SEAT) ?? mom
-    const heading = Math.atan2(ahead.x - centre.x, ahead.y - centre.y)
-    this.logPose = { x: centre.x, y: centre.y, heading }
-
-    return ducklings.map((duckling, i) => {
-      // La primera cría va delante
-      const along = (1 - i) * LOG_SEAT
-      const seat = { x: centre.x + Math.sin(heading) * along, y: centre.y + Math.cos(heading) * along }
-      let moving = false
-      if (!duckling.aboard) {
-        moving = this.approach(duckling, seat, BOARD_SPEED, dt)
-        duckling.aboard = Math.hypot(seat.x - duckling.x, seat.y - duckling.y) < 8
-      }
-      if (!duckling.aboard) return this.pose(duckling, i, moving, false, isWater(duckling.x, duckling.y))
-
-      duckling.x = seat.x
-      duckling.y = seat.y
-      duckling.heading = heading
-      const pose = this.pose(duckling, i, false, false, false)
-      // De vez en cuando alguna aletea de gusto
-      const joy = Math.sin(this.time * 1.3 + i * 2.1) > 0.85
-      return { ...pose, wingFlap: joy ? Math.abs(Math.sin(this.time * 14)) * 0.5 : 0 }
-    })
   }
 
   /** Avanza hacia un punto; devuelve si se ha movido */

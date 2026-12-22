@@ -124,7 +124,7 @@ function groundAt(pond: Box, hero: DOMRect, x: number, y: number): LeafGround {
 const LIT_PIECES = [
   'hero-terrain', 'hero-river', 'river-boat', 'hero-duck-home', 'hero-nature-scene',
   'hero-critters', 'hero-critters-floor', 'hero-critters-water', 'hero-critters-ground',
-  'hero-duck', 'hero-duckling', 'hero-duck-log',
+  'hero-duck', 'hero-duckling',
 ].map((id) => `[data-testid="${id}"]`).concat('[data-testid="hero-pond"] > img', '[data-testid="hero-pond"] > canvas')
 
 /** Nenúfares, juncos y árbol ya usan `filter` para su sombra: hay que repetírsela */

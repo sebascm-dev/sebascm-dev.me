@@ -6,7 +6,7 @@
 
 import { DuckRoutine, type DuckPlan, type RoutinePurpose, type RoutineWorld, type RouteName } from './duck-routine'
 import { bankRoute, floatRoute, fromNearest, type RoutePoint } from './duck-route'
-import type { BroodScene, Huddle } from './ducklings'
+import type { BroodScene, Huddle, Pool } from './ducklings'
 import type { CareOrder } from './family-care'
 import { POND_SWIM_BOUNDS } from './pond-shader'
 import type { DuckRiver } from './river-store'
@@ -260,8 +260,12 @@ export class DuckController {
   private route: RoutePoint[] = []
   /** Ya se ha instalado en el prado */
   private homed = false
-  /** Las crías van en el tronco: desde que toca agua a la vuelta hasta la boca del prado */
-  private logAfloat = false
+  /** El estanque tal como lo ven las crías cuando juegan en él */
+  private readonly pool: Pool = {
+    contains: (x, y) => this.checkInPond(x, y),
+    pick: () => this.pickPondTarget(),
+    ripple: (x, y, strength) => this.splash(x, y, strength),
+  }
   private careOrder: CareOrder = null
   // Posturas, suavizadas fotograma a fotograma
   private sit = 0
@@ -448,15 +452,16 @@ export class DuckController {
     }
   }
 
-  /** Lo que las crías necesitan saber para decidir si juegan, siguen a la madre o van en el tronco */
+  /** Lo que las crías necesitan saber para decidir si juegan, siguen a la madre o chapotean */
   familyScene(): BroodScene {
     const { home = null, nest = null, puddle = null, feeder } = this.scene
     let mode: BroodScene['mode'] = 'follow'
     if (this.homed && home) {
       if (!this.routine.withBrood) mode = 'home'
-      else if (this.logAfloat) mode = 'ride'
+      else if (this.routine.playtime && this.inWater) mode = 'swim'
     }
-    if (mode !== 'home' || !home) return { mode, home, nest, puddle }
+    if (mode === 'swim') return { mode, home, nest, puddle, pool: this.pool }
+    if (mode !== 'home' || !home) return { mode, home, nest, puddle, onWake: this.pool.ripple }
 
     let huddle: Huddle | null = null
     if (this.state === 'guard' && this.careOrder?.kind === 'shelter') huddle = { kind: 'under' }
@@ -923,8 +928,6 @@ export class DuckController {
 
     if (!airborne) this.routine.tick(dt, this.inWater)
     if (this.turn && this.routine.stage === 'home') this.releaseTurn()
-    if (airborne || this.routine.stage !== 'returning') this.logAfloat = false
-    else if (this.inWater) this.logAfloat = true
 
     const targetWaterBlend = this.inWater && !airborne ? 1 : 0
     this.waterBlend += (targetWaterBlend - this.waterBlend) * Math.min(1, dt * 7.0)

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { DuckController, createEllipticalNavGrid, type DuckPose } from '../duck-ai'
 import { DuckRoutine, type RoutineWorld } from '../duck-routine'
 import { bankRoute, floatRoute, fromNearest, type RiverCourse } from '../duck-route'
-import { DucklingBrood, LOG_SEAT, type BroodScene } from '../ducklings'
+import { DucklingBrood, type BroodScene } from '../ducklings'
 import type { DuckRiver } from '../river-store'
 
 /** Río recto que baja desde el estanque (derecha) hasta la boca del prado (izquierda) */
@@ -59,7 +59,14 @@ describe('salida de la familia: rutina', () => {
     routine.afterArrival('bath', true)
     expect(routine.stage).toBe('bathing')
 
-    routine.tick(12, true)
+    expect(routine.playtime).toBe(true)
+
+    // Se acaba el baño: un cuac para que dejen de jugar, un momento y río abajo
+    routine.tick(23, true)
+    expect(routine.whenIdle(world({ inWater: true }))).toEqual({ kind: 'call' })
+    expect(routine.playtime).toBe(false)
+    expect(routine.whenIdle(world({ inWater: true }))).toMatchObject({ kind: 'idle' })
+    routine.tick(3, true)
     expect(routine.whenIdle(world({ inWater: true }))).toMatchObject({ kind: 'route', route: 'float' })
     routine.afterArrival('float', true)
     expect(routine.whenIdle(world())).toMatchObject({ kind: 'route', route: 'ashore', purpose: 'nest' })
@@ -150,19 +157,17 @@ describe('salida de la familia: recorridos', () => {
     duck.setSceneObjects({ feeder: null, obstacles: [], bushes: [], nest: NEST, home: HOME, puddle: PUDDLE })
 
     const stages: string[] = []
-    let rode = false
     let pose: DuckPose = duck.update(0)
     expect(Math.hypot(pose.x - NEST.x, pose.y - NEST.y)).toBeLessThan(1)
 
     for (let i = 0; i < 4000; i++) {
       pose = duck.update(0.05)
       const mode = duck.familyScene().mode
-      rode ||= mode === 'ride'
       if (stages[stages.length - 1] !== mode) stages.push(mode)
-      if (rode && mode === 'home') break
+      if (stages.includes('swim') && mode === 'home') break
     }
 
-    expect(stages).toEqual(['home', 'follow', 'ride', 'follow', 'home'])
+    expect(stages).toEqual(['home', 'follow', 'swim', 'follow', 'home'])
     expect(Math.hypot(pose.x - HOME.x, pose.y - HOME.y)).toBeLessThan(140)
   })
 })
@@ -184,14 +189,14 @@ describe('salida de la familia: interrupciones', () => {
     for (let i = 0; i < 10; i++) duck.update(0.05)
     duck.endGrab()
 
-    let rode = false
+    let bathed = false
     for (let i = 0; i < 4000; i++) {
       duck.update(0.05)
-      rode ||= duck.familyScene().mode === 'ride'
-      if (rode && duck.familyScene().mode === 'home') break
+      bathed ||= duck.familyScene().mode === 'swim'
+      if (bathed && duck.familyScene().mode === 'home') break
     }
 
-    expect(rode).toBe(true)
+    expect(bathed).toBe(true)
     expect(duck.familyScene().mode).toBe('home')
   })
 })
@@ -221,22 +226,59 @@ describe('salida de la familia: crías', () => {
     expect(onSplash).toHaveBeenCalled()
   })
 
-  it('río abajo se montan en el tronco, en fila y sin mojarse', () => {
-    const brood = new DucklingBrood(3, () => 0.5)
-    let poses: DuckPose[] = []
-    for (let i = 0; i < 200; i++) poses = brood.update(0.05, mom(900 - i * 3, 700), () => true, { mode: 'ride' })
+  it('mientras mamá se baña juegan sin salirse del estanque y vuelven a la fila', () => {
+    let seed = 11
+    const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
+    const brood = new DucklingBrood(3, random)
+    const inside = (x: number, y: number) => Math.hypot(x - 600, y - 300) <= 150
+    const pool = {
+      contains: inside,
+      pick: () => ({ x: 600 + (random() - 0.5) * 200, y: 300 + (random() - 0.5) * 200 }),
+      ripple: vi.fn(),
+    }
+    const onSplash = vi.fn()
+    const mother = mom(600, 300)
+    const scene: BroodScene = { mode: 'swim', pool, onSplash }
 
-    const log = brood.log!
-    expect(log.x).toBeGreaterThan(303)
-    expect(poses.map((p) => Math.round(p.x - log.x))).toEqual([-LOG_SEAT, 0, LOG_SEAT])
-    expect(poses.every((p) => !p.inWater && Math.abs(p.y - 700) < 1)).toBe(true)
+    let dabbled = false
+    let spread = 0
+    let poses = brood.update(0.05, mother, () => true, scene)
+    for (let i = 0; i < 1200; i++) {
+      poses = brood.update(0.05, mother, () => true, scene)
+      for (const pose of poses) expect(inside(pose.x, pose.y)).toBe(true)
+      dabbled ||= poses.some((pose) => pose.bodyPitch > 1)
+      spread = Math.max(spread, ...poses.map((pose) => Math.hypot(pose.x - mother.x, pose.y - mother.y)))
+    }
+
+    expect(dabbled).toBe(true)
+    expect(spread).toBeGreaterThan(90)
+    expect(onSplash).toHaveBeenCalled()
+    expect(pool.ripple).toHaveBeenCalled()
+
+    // Mamá llama: otra vez en fila detrás de ella
+    for (let i = 0; i < 100; i++) poses = brood.update(0.05, mother, () => true, { mode: 'follow' })
+    for (const pose of poses) {
+      const gap = Math.hypot(pose.x - mother.x, pose.y - mother.y)
+      expect(gap).toBeLessThan(150)
+      // Detrás de mamá, nunca debajo
+      expect(gap).toBeGreaterThan(36)
+    }
+    expect(poses.every((pose) => pose.bodyPitch < 0.2)).toBe(true)
   })
 
-  it('al bajarse del tronco, el tronco desaparece', () => {
+  it('río abajo nadan en fila detrás de ella y dejan estela', () => {
     const brood = new DucklingBrood(3, () => 0.5)
-    brood.update(0.05, mom(500, 700), () => true, { mode: 'ride' })
-    brood.update(0.05, mom(497, 700), () => true, { mode: 'follow' })
+    const onWake = vi.fn()
+    let poses: DuckPose[] = []
+    for (let i = 0; i < 200; i++) {
+      poses = brood.update(0.05, mom(900 - i * 3, 700), () => true, { mode: 'follow', onWake })
+    }
 
-    expect(brood.log).toBeNull()
+    expect(poses.every((p) => p.inWater && p.state === 'swim' && Math.abs(p.y - 700) < 1)).toBe(true)
+    const behind = poses.map((p) => p.x - 303)
+    expect(behind[0]).toBeGreaterThan(36)
+    expect(behind[1]).toBeGreaterThan(behind[0] + 20)
+    expect(behind[2]).toBeGreaterThan(behind[1] + 20)
+    expect(onWake).toHaveBeenCalled()
   })
 })

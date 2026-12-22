@@ -20,7 +20,7 @@ import {
   type WaterNavGrid,
 } from './duck-ai'
 import { applyDuckPose, createVoxelDuck, createVoxelDuckling } from './duck-model'
-import { DucklingBrood, DUCKLING_COUNT, type LogPose } from './ducklings'
+import { DucklingBrood, DUCKLING_COUNT } from './ducklings'
 import { playDuckQuack } from './duck-sound'
 import { heroRiver } from './river-store'
 import { heroDirector } from './scene-director'
@@ -44,9 +44,6 @@ const HOLD_TO_GRAB_MS = 140
 /** Tamaño de cada cría respecto a la madre */
 const DUCKLING_SCALE = 0.75
 const DUCKLING_SLOTS = Array.from({ length: DUCKLING_COUNT }, (_, i) => i)
-/** `log.webp` al doble de su tamaño, como el resto de la escena */
-const LOG_WIDTH = 128
-const LOG_HEIGHT = 48
 /** A esta distancia mamá ya ha recuperado a la que se escapaba */
 const CATCH_REACH = 46
 /** Antes de esto aún no se ha alejado: no cuenta como recuperada */
@@ -96,7 +93,6 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
   const [ready, setReady] = useState(false)
   const ducklingRefs = useRef<(HTMLCanvasElement | null)[]>([])
   const [brood] = useState(() => new DucklingBrood())
-  const logRef = useRef<HTMLImageElement>(null)
   const [care] = useState(() => new FamilyCare())
   const [foxSchedule] = useState(() => new FoxSchedule())
   const [grabbing, setGrabbing] = useState(false)
@@ -287,18 +283,6 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
           element.style.transform = `translate3d(${tx}px, ${ty}px, 0)`
         }
 
-        const moveLog = (log: LogPose | null) => {
-          const element = logRef.current
-          if (!element) return
-          element.style.opacity = log ? '1' : '0'
-          // Al bajarse las crías se desvanece donde estaba
-          if (!log) return
-          const tx = Math.round(log.x - LOG_WIDTH / 2)
-          const ty = Math.round(log.y - LOG_HEIGHT / 2)
-          const angle = Math.atan2(Math.cos(log.heading), Math.sin(log.heading))
-          element.style.transform = `translate3d(${tx}px, ${ty}px, 0) rotate(${angle}rad)`
-        }
-
         /** De noche, de vez en cuando, un zorro ronda el nido */
         const visitFox = (dt: number, nest: { x: number; y: number } | null) => {
           const active = nest !== null && (foxForced || isBedtime(window.location.search))
@@ -341,7 +325,6 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
             moveTo(target, ducklingPose)
           })
 
-          moveLog(brood.log)
           scenePresence.ducks = [pose, ...chicks].map(({ x, y }) => ({ x, y }))
 
           // Mimos: recuperar a la fugada, cobijar y plantar cara
@@ -556,20 +539,6 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
 
   return createPortal(
     <>
-    {/* Tronco en el que las crías bajan el río: por debajo de ellas */}
-    {/* eslint-disable-next-line @next/next/no-img-element */}
-    <img
-      ref={logRef}
-      data-testid="hero-duck-log"
-      src="/images/scene/log.webp"
-      alt=""
-      aria-hidden="true"
-      draggable={false}
-      width={LOG_WIDTH}
-      height={LOG_HEIGHT}
-      className="pointer-events-none fixed left-0 top-0 z-[38] hidden max-w-none select-none opacity-0 transition-opacity duration-300 xl:block"
-      style={{ width: `${LOG_WIDTH}px`, height: `${LOG_HEIGHT}px`, imageRendering: 'pixelated' }}
-    />
     {DUCKLING_SLOTS.map((i) => (
       <canvas
         key={i}
