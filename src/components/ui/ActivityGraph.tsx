@@ -613,14 +613,22 @@ export default function ActivityGraph({
       { x: head.x - half - 20, y: head.y - half - 20, radius: 52 },
       ...data.flatMap((point, i) =>
         point.newRepos.length
-          ? [{ x: curve[i].x, y: curve[i].y + labelOffsets[i] + 6 + (i % 2) * LABEL_STAGGER, radius: 46 }]
+          ? [{ x: curve[i].x, y: curve[i].y + labelOffsets[i] + 6 + (i % 2) * LABEL_STAGGER, radius: Math.max(46, (Math.max(...point.newRepos.map((name) => name.length)) * LABEL_CHAR_WIDTH) / 2 + 16) }]
           : []
       ),
     ];
     const path = buildRiverPath(curve, half, frame.mouth);
     // El cauce va de hoy hacia atrás: el último vértice es el día más antiguo
     const arrivals = data.map((_, i) => path.lengths[path.lengths.length - 1 - i]);
-    return { path, clearings, arrivals, labelOffsets };
+    // La orilla es más frondosa donde hubo más commits (al cuadrado, para que se note la diferencia),
+    // con un mínimo para que nunca quede pelada. A la derecha de hoy es el arroyo del estanque: nada.
+    const top = Math.max(1e-6, ...levels);
+    const lushAt = (x: number) => {
+      if (x > usableWidth + 1) return 0;
+      const level = levels[Math.round(Math.max(0, x / usableWidth) * (data.length - 1))] ?? 0;
+      return 0.25 + 0.75 * (level / top) ** 2;
+    };
+    return { path, clearings, arrivals, labelOffsets, lushAt };
   }, [data, levels, frame, half, marginTop, marginRight, yMax]);
 
   // El avance del agua se publica como variable CSS: los rótulos aparecen sin volver a renderizar
@@ -645,6 +653,7 @@ export default function ActivityGraph({
         <HeroRiver
           path={river.path}
           clearings={river.clearings}
+          lushAt={river.lushAt}
           width={frame.width}
           height={frame.height}
           dimmed={focusActive}

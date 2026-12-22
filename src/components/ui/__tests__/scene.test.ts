@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { BIRD_SPECS, createNestFlight, sampleBird } from '../bird-flight'
 import { CritterLayer, type CritterSprite } from '../critter-layer'
 import { SceneDirector } from '../scene-director'
 
@@ -24,6 +25,25 @@ describe('SceneDirector', () => {
     director.request('birds')
     first?.()
     expect(director.busy).toBe(1)
+  })
+})
+
+describe('vuelos desde el nido', () => {
+  const nest = { x: 180, y: 160 }
+  const viewport = { width: 1440, height: 900 }
+
+  it.each(['out', 'in'] as const)('%s: toca el nido sin altura y cruza en lo alto', (direction) => {
+    const flight = createNestFlight(nest, viewport, direction, () => 0.4)
+    const at = (time: number) => sampleBird(flight, flight.members[0], time)!
+    const perched = at(direction === 'out' ? 0 : flight.duration)
+
+    expect(flight.spec).toBe(BIRD_SPECS.stork)
+    expect(perched.x).toBeCloseTo(nest.x, 3)
+    expect(perched.y).toBeCloseTo(nest.y, 3)
+    expect(perched.altitude).toBe(0)
+    expect(at(flight.duration / 2).altitude).toBe(1)
+    // El rumbo apunta a la derecha al salir y a la izquierda al volver
+    expect(Math.sign(perched.angle)).toBe(direction === 'out' ? 1 : -1)
   })
 })
 

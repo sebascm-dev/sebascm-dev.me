@@ -3,6 +3,9 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import type { DuckCrumb, DuckSceneObjects, PondRect } from './duck-ai'
+import HeroStage from './HeroStage'
+import { computeMeadow, computeStage, heroTextLeftFor, type StageBox } from './scene-stage'
+import { useHeroMeadow } from './use-hero-meadow'
 
 export interface SceneParticle {
   id: number
@@ -40,15 +43,18 @@ const emptySubscribe = () => () => {}
  * Calcula las posiciones de todos los elementos naturales del Hero en función del viewport
  * y del estanque real, enmarcando los bordes sin invadir nunca el texto ni la gráfica.
  */
-export function computeSceneLayout(viewport: { width: number; height: number }, pondRect: PondRect | null) {
+export function computeSceneLayout(
+  viewport: { width: number; height: number },
+  pondRect: PondRect | null,
+  meadowBox?: StageBox | null
+) {
   const vw = Math.max(1280, viewport.width)
   const vh = Math.max(700, viewport.height)
   const pond = pondRect && pondRect.width > 0
     ? pondRect
     : { left: vw - 452, top: 0, width: 420, height: 336 }
 
-  // El bloque de texto central mide max-w-5xl (1024px) + px-6 (24px): calculamos su borde izquierdo real
-  const heroTextLeft = Math.max(24, (vw - 1024) / 2 + 24)
+  const heroTextLeft = heroTextLeftFor(vw)
   // El estanque está pegado arriba del Hero: su top negativo es el scroll, y la casa baja con él
   const scroll = pondRect && pondRect.width > 0 ? pond.top : 0
 
@@ -94,7 +100,7 @@ export function computeSceneLayout(viewport: { width: number; height: number }, 
     rot: 138,
   }
 
-  const rightClusterY = Math.round(Math.max(pond.top + pond.height + 104, vh * 0.52))
+  const rightClusterY = Math.round(Math.max(pond.height + 104, vh * 0.52) + scroll)
   const rockRight = {
     id: 'rock-right',
     x: Math.round(vw - 214),
@@ -114,20 +120,15 @@ export function computeSceneLayout(viewport: { width: number; height: number }, 
   }
 
   // Casa de los patos en el margen izquierdo: un prado con su nido y la comida (vista cenital)
-  const meadowWidth = Math.round(Math.max(200, Math.min(440, heroTextLeft - 16)))
-  const meadow = {
-    x: Math.round(Math.max(meadowWidth / 2 + 8, heroTextLeft * 0.44)),
-    y: Math.round(vh * 0.49 + scroll),
-    width: meadowWidth,
-    height: Math.round((meadowWidth * 170) / 220),
-  }
+  const still = meadowBox ?? computeMeadow({ viewportWidth: vw, viewportHeight: vh, actionsBottom: null })
+  const meadow = { ...still, y: still.y + scroll }
   /** Sitúa una pieza por sus coordenadas dentro del sprite del prado (220×170) */
   const onMeadow = (u: number, v: number) => ({
     x: Math.round(meadow.x + (u / 220 - 0.5) * meadow.width),
     y: Math.round(meadow.y + (v / 170 - 0.5) * meadow.height),
   })
   // Nido y comida no menguan tanto como el prado: el pato tiene que caber
-  const scale = Math.max(0.68, meadowWidth / 440)
+  const scale = Math.max(0.68, meadow.width / 440)
 
   const nest = {
     ...onMeadow(80, 70),
@@ -143,11 +144,14 @@ export function computeSceneLayout(viewport: { width: number; height: number }, 
     radius: 32,
   }
 
+  const stage = computeStage({ viewportWidth: vw, heroTextLeft, scroll, meadow })
+
   const objects: DuckSceneObjects = {
     feeder: { x: feeder.x, y: feeder.y, radius: feeder.radius },
     obstacles: [
       { id: treePond.id, x: treePond.x, y: treePond.y, radius: treePond.radius },
       { id: rockRight.id, x: rockRight.x, y: rockRight.y, radius: rockRight.radius },
+      { id: 'tree-nest', x: stage.tree.x, y: stage.tree.y, radius: stage.tree.radius },
     ],
     nest: { x: nest.x, y: nest.y, radius: nest.radius },
     bushes: [
@@ -167,6 +171,7 @@ export function computeSceneLayout(viewport: { width: number; height: number }, 
     meadow,
     nest,
     feeder,
+    stage,
     objects,
   }
 }
@@ -190,7 +195,13 @@ export default function HeroNatureScene({
   onBushClick,
 }: HeroNatureSceneProps) {
   const hydrated = useSyncExternalStore(emptySubscribe, () => true, () => false)
-  const layout = useMemo(() => computeSceneLayout(viewport, pondRect), [viewport, pondRect])
+  const meadow = useHeroMeadow()
+  const layout = useMemo(() => computeSceneLayout(viewport, pondRect, meadow), [viewport, pondRect, meadow])
+  // La casa va en el flujo del documento, sin scroll en sus coordenadas: así no tiembla sobre el terreno
+  const home = useMemo(
+    () => computeSceneLayout(viewport, pondRect && { ...pondRect, top: 0 }, meadow),
+    [viewport, pondRect, meadow]
+  )
 
   useEffect(() => {
     onSceneLayout(layout.objects)
@@ -232,38 +243,76 @@ export default function HeroNatureScene({
 
   return createPortal(
     <>
-      {/* Capa inferior de escena (z-15): huellas húmedas, migas, rocas, comedero y arbustos */}
+      {/* Casa de los patos: nido, charco, árbol de la cigüeña y comida, sobre el suelo que pinta HeroTerrain */}
+      <div
+        data-testid="hero-duck-home"
+        className="pointer-events-none absolute left-0 top-0 z-[15] hidden w-full select-none overflow-hidden xl:block"
+        style={{ height: `${viewport.height}px` }}
+        onDragStart={(e) => e.preventDefault()}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          data-testid="hero-duck-nest"
+          src="/images/scene/nest.webp"
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          width={home.nest.width}
+          height={home.nest.height}
+          className="pointer-events-none absolute"
+          style={{
+            left: `${home.nest.x - home.nest.width / 2}px`,
+            top: `${home.nest.y - home.nest.height / 2}px`,
+            width: `${home.nest.width}px`,
+            height: `${home.nest.height}px`,
+            imageRendering: 'pixelated',
+          }}
+        />
+
+        <HeroStage stage={home.stage} perch={layout.stage.stork} viewportWidth={viewport.width} />
+
+        {/* Comida en el suelo (clic para esparcir grano y llamar al pato) */}
+        <button
+          type="button"
+          data-testid="hero-duck-feeder"
+          data-cursor="pointer"
+          title="Comida de los patos — haz clic para llamarlos a comer"
+          aria-label="Comida de los patos — haz clic para echar grano y llamarlos a comer"
+          onClick={(event) => {
+            event.stopPropagation()
+            onFeederClick(layout.feeder.x, layout.feeder.y)
+          }}
+          className="pointer-events-auto absolute transition-transform duration-150 hover:scale-105 active:scale-95 focus-visible:outline-none"
+          style={{
+            left: `${home.feeder.x - home.feeder.width / 2}px`,
+            top: `${home.feeder.y - home.feeder.height / 2}px`,
+            width: `${home.feeder.width}px`,
+            height: `${home.feeder.height}px`,
+          }}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            key={`feeder-${feederTick}`}
+            src="/images/scene/food.webp"
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            width={home.feeder.width}
+            height={home.feeder.height}
+            className={`pointer-events-none relative block h-full w-full drop-shadow-[0_3px_3px_rgba(0,0,0,0.55)] ${
+              feederTick > 0 ? 'scene-feeder-pop' : ''
+            }`}
+            style={{ imageRendering: 'pixelated' }}
+          />
+        </button>
+      </div>
+
+      {/* Capa inferior de escena (z-15): huellas húmedas, migas, rocas y arbustos */}
       <div
         data-testid="hero-nature-scene"
         className="pointer-events-none fixed inset-0 z-[15] hidden select-none overflow-hidden xl:block"
         onDragStart={(e) => e.preventDefault()}
       >
-        {/* Casa de los patos: el prado hace de suelo y encima va el nido */}
-        {[
-          { id: 'meadow', box: layout.meadow },
-          { id: 'nest', box: layout.nest },
-        ].map(({ id, box }) => (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            key={id}
-            data-testid={`hero-duck-${id}`}
-            src={`/images/scene/${id}.webp`}
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-            width={box.width}
-            height={box.height}
-            className="pointer-events-none absolute"
-            style={{
-              left: `${box.x - box.width / 2}px`,
-              top: `${box.y - box.height / 2}px`,
-              width: `${box.width}px`,
-              height: `${box.height}px`,
-              imageRendering: 'pixelated',
-            }}
-          />
-        ))}
-
         {/* Huellas húmedas que deja el pato tras salir del estanque */}
         {footprints.map((fp) => (
           <div
@@ -320,41 +369,6 @@ export default function HeroNatureScene({
             imageRendering: 'pixelated',
           }}
         />
-
-        {/* Comida en el suelo (clic para esparcir grano y llamar al pato) */}
-        <button
-          type="button"
-          data-testid="hero-duck-feeder"
-          data-cursor="pointer"
-          title="Comida de los patos — haz clic para llamarlos a comer"
-          aria-label="Comida de los patos — haz clic para echar grano y llamarlos a comer"
-          onClick={(event) => {
-            event.stopPropagation()
-            onFeederClick(layout.feeder.x, layout.feeder.y)
-          }}
-          className="pointer-events-auto absolute transition-transform duration-150 hover:scale-105 active:scale-95 focus-visible:outline-none"
-          style={{
-            left: `${layout.feeder.x - layout.feeder.width / 2}px`,
-            top: `${layout.feeder.y - layout.feeder.height / 2}px`,
-            width: `${layout.feeder.width}px`,
-            height: `${layout.feeder.height}px`,
-          }}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            key={`feeder-${feederTick}`}
-            src="/images/scene/food.webp"
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-            width={layout.feeder.width}
-            height={layout.feeder.height}
-            className={`pointer-events-none relative block h-full w-full drop-shadow-[0_3px_3px_rgba(0,0,0,0.55)] ${
-              feederTick > 0 ? 'scene-feeder-pop' : ''
-            }`}
-            style={{ imageRendering: 'pixelated' }}
-          />
-        </button>
 
         {/* Arbustos interactivos (se agitan y sueltan hojitas al pasar el pato o hacer clic) */}
         {bushes.map((bush) => {

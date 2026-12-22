@@ -28,6 +28,9 @@ varying vec2 vUv;
 uniform sampler2D uField;
 uniform vec2 uSize;
 uniform float uTime;
+// Boca que da al prado: distancia y media longitud (0 = no hay), y normal tierra adentro
+uniform vec4 uMouth;
+uniform vec2 uMouthAt;
 // Avance del frente y su velocidad, en píxeles de arte (y por segundo)
 uniform float uFront;
 uniform float uPace;
@@ -109,7 +112,7 @@ float bankLight(vec2 px) {
   return dot(outward, vec2(0.45, 0.89)) / max(length(outward), 0.001);
 }
 
-vec3 waterColor(vec2 px, float along, float ratio, float edge) {
+vec3 waterColor(vec2 px, float along, float ratio, float edge, float mouth) {
   // Colores medidos en los píxeles de pond.webp según la distancia a la orilla
   float dither = (mod(px.x + px.y, 2.0) - 0.5) * 0.09;
   float depth = edge + dither;
@@ -137,7 +140,14 @@ vec3 waterColor(vec2 px, float along, float ratio, float edge) {
 
   // Espuma que lame la orilla
   float lap = noise(vec2((along - uTime * 6.0) * 0.17, uTime * 0.7));
-  if (edge > 0.91 - lap * 0.09) color = vec3(0.69, 0.87, 0.82);
+  if (edge > 0.91 - lap * 0.09 && mouth < 0.3) color = vec3(0.69, 0.87, 0.82);
+
+  // En la boca no rompe: el fondo de arena va asomando en escalones tramados
+  if (mouth > 0.0) {
+    float shallow = smoothstep(0.30, 1.0, edge) * mouth + (mod(px.x + px.y, 2.0) - 0.5) * 0.13;
+    shallow = clamp(floor(shallow * 6.0) / 6.0, 0.0, 1.0);
+    color = mix(color, mix(vec3(0.36, 0.63, 0.56), vec3(0.62, 0.63, 0.46), shallow), shallow * 0.82);
+  }
 
   for (int i = 0; i < ${RIVER_MAX_RIPPLES}; i++) {
     vec4 ripple = uRipples[i];
@@ -184,6 +194,14 @@ void main() {
   float edge = ratio + (noise(px * 0.09) - 0.5) * 0.24 + (noise(px * 0.31) - 0.5) * 0.1;
   edge += inner * 0.05 - outer * 0.09;
 
+  // La boca abre una caleta en la orilla de arriba: el agua sube un poco por la arena, con un vaivén lento
+  float mouth = 0.0;
+  if (uMouth.y > 0.0 && dot(px - uMouthAt, uMouth.zw) > 0.0) {
+    float span = abs(along - uMouth.x) / uMouth.y + (noise(px * 0.13 + 5.0) - 0.5) * 0.34;
+    mouth = 1.0 - smoothstep(0.62, 1.12, span);
+    edge -= mouth * (0.24 + 0.035 * sin(uTime * 0.9 + noise(px * 0.05) * 5.0));
+  }
+
   // Distancia por detrás (>0) o por delante (<0) del frente: una lengua con dedos que buscan camino
   float flank = min(ratio, 1.0);
   float behind = uFront - along - flank * flank * 9.0 + (noise(px * 0.12) - 0.5) * 24.0;
@@ -210,7 +228,7 @@ void main() {
   float settled = smoothstep(uPace * 0.12, uPace * 0.85, behind);
 
   if (edge < 1.0) {
-    vec3 water = waterColor(px, along, ratio, edge);
+    vec3 water = waterColor(px, along, ratio, edge, mouth);
     if (behind < uPace * 1.3) water = muddyWater(water, px, along, ratio, behind);
     gl_FragColor = vec4(water, 1.0);
     return;
@@ -220,6 +238,9 @@ void main() {
   float beach = (0.25 + inner * 0.30 - outer * 0.17) * mix(0.25, 1.0, settled);
   float slump = smoothstep(0.52, 0.72, noise(px * 0.06 + 40.0));
   float wall = (0.25 + outer * 0.30 - inner * 0.14 + slump * 0.18) * wild;
+  // En la boca no hay talud: la playa se ensancha y empalma con la arena del terreno
+  wall *= 1.0 - mouth;
+  beach = mix(beach, 0.34 * settled, mouth);
   float jag = ((noise(px * 0.17 + 9.0) - 0.5) * 0.24 + (hash(floor(px / 3.0)) - 0.5) * 0.12) * wild;
   float foot = 1.0 + beach + jag * 0.35;
   float lip = foot + wall + jag * 0.65;
@@ -234,10 +255,17 @@ void main() {
       if (fract((edge + noise(px * 0.1) * 0.12) * 7.0) < 0.3) color = vec3(0.63, 0.51, 0.34);
       if (hash(floor(px / 2.0) + 3.0) > 0.965) color = vec3(0.44, 0.41, 0.37);
     }
+    // Arena húmeda de la boca: se oscurece hacia el agua en franjas irregulares
+    if (mouth > 0.3) {
+      float damp = edge + (noise(px * 0.16) - 0.5) * 0.14 + (mod(px.x + px.y, 2.0) - 0.5) * 0.05;
+      color = damp < 1.07 ? vec3(0.545, 0.475, 0.335) : damp < 1.17 ? vec3(0.62, 0.52, 0.355) : grain > 0.9 ? vec3(0.66, 0.54, 0.37) : damp < 1.27 ? vec3(0.72, 0.60, 0.41) : vec3(0.78, 0.66, 0.45);
+    }
     // Recién abierta es barro; después se seca y queda arena
     color = mix(vec3(0.34, 0.25, 0.165) * (0.85 + grain * 0.3), color, floor(settled * 4.0 + grain * 0.9) / 4.0 > 0.75 ? 1.0 : settled * 0.6);
     // Sombra que arroja el talud sobre la playa
-    if (light < -0.15 && edge > foot - 0.1 * wild) color *= 0.52;
+    if (light < -0.15 && mouth < 0.5 && edge > foot - 0.1 * wild) color *= 0.52;
+  } else if (mouth > 0.55) {
+    discard;
   } else if (edge < lip) {
     // Talud: base en sombra, estratos de tierra y canto superior que recibe la luz
     float height = (edge - foot) / max(lip - foot, 0.01);

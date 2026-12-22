@@ -595,6 +595,36 @@ html.custom-cursor :is(
   animation: scene-bob 4.2s ease-in-out infinite;
 }
 
+/* Charco: recorre sus cuatro fotogramas */
+@keyframes scene-puddle {
+  to { background-position-x: var(--sheet); }
+}
+.scene-puddle {
+  animation: scene-puddle 1.2s steps(4) infinite;
+}
+
+/* Cigüeña posada: casi siempre quieta; a ratos gira la cabeza y se acicala (fotogramas de 96 px) */
+@keyframes scene-stork {
+  0% { background-position-x: 0; }
+  55% { background-position-x: -96px; }
+  66% { background-position-x: -192px; }
+  70% { background-position-x: -288px; }
+  74% { background-position-x: -192px; }
+  78% { background-position-x: -288px; }
+  84%, 100% { background-position-x: 0; }
+}
+.scene-stork {
+  animation: scene-stork 9s step-end infinite;
+}
+
+/* La playa aparece cuando el agua ya ha abierto el cauce */
+@keyframes scene-appear {
+  from { opacity: 0; }
+}
+.scene-appear {
+  animation: scene-appear 1.2s ease-out 2.5s backwards;
+}
+
 .scene-rustle {
   animation: scene-rustle 380ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -618,6 +648,9 @@ html.custom-cursor :is(
 @media (prefers-reduced-motion: reduce) {
   .scene-sway,
   .scene-bob,
+  .scene-puddle,
+  .scene-stork,
+  .scene-appear,
   .scene-rustle,
   .scene-feeder-pop,
   .scene-firefly {

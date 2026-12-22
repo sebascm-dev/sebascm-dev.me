@@ -1,7 +1,7 @@
 // Puente entre el río (pintado dentro del Hero) y el pato (que se mueve en coordenadas de pantalla).
 // Se lee la posición del contenedor en cada consulta, así que sigue siendo válido al hacer scroll.
 
-import { nearestOnRiver, type RiverPath } from './river-geometry'
+import { nearestOnRiver, type RiverMouth, type RiverPath } from './river-geometry'
 import { hasWaterArrived } from './river-reveal'
 
 export interface RiverSample {
@@ -23,6 +23,8 @@ export interface DuckRiver {
 export interface RiverRegistration {
   element: Element
   path: RiverPath
+  /** Boca que da al prado, si la hay */
+  mouth?: RiverMouth | null
   /** Hasta dónde ha llegado el agua (distancia desde el nacimiento); Infinity con el río completo */
   front: () => number
   /** Onda en coordenadas del contenedor */
@@ -33,13 +35,60 @@ export interface RiverRegistration {
 const WATER_RATIO = 0.82
 
 let current: RiverRegistration | null = null
+let version = 0
+const listeners = new Set<() => void>()
+
+function changed() {
+  version += 1
+  listeners.forEach((listener) => listener())
+}
+
+/** Avisa cuando el río aparece, cambia de cauce o desaparece */
+export function subscribeRiver(listener: () => void) {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+/** 0 sin río; cambia con cada cauce nuevo */
+export const riverVersion = () => (current ? version : 0)
 
 /** Registra el río visible; devuelve la función que lo retira */
 export function registerRiver(registration: RiverRegistration): () => void {
   current = registration
+  changed()
   return () => {
-    if (current === registration) current = null
+    if (current !== registration) return
+    current = null
+    changed()
   }
+}
+
+/** Cauce, boca y avance del agua, en coordenadas del Hero: con esto se pinta el terreno */
+export const riverStage = (): Pick<RiverRegistration, 'path' | 'mouth' | 'front'> | null => current
+
+export interface RiverEntry {
+  /** Primer punto donde ya se flota, frente a la boca */
+  water: { x: number; y: number }
+  /** Arena seca justo encima, donde esperar o sacudirse */
+  land: { x: number; y: number }
+  /** Media longitud de orilla sin obstáculos */
+  reach: number
+  /** Falso mientras el agua no haya llegado hasta aquí */
+  ready: boolean
+}
+
+/** Paso entre el prado y el río, en coordenadas de pantalla; null si no hay río o no pasa bajo el prado */
+export function riverEntry(): RiverEntry | null {
+  if (!current?.mouth) return null
+  const box = current.element.getBoundingClientRect()
+  const { x, y, half, normalX, normalY, reach, along } = current.mouth
+  const at = (halves: number) => ({
+    x: x + normalX * half * halves + box.left,
+    y: y + normalY * half * halves + box.top,
+  })
+  return { water: at(0.6), land: at(2), reach, ready: hasWaterArrived(along, current.front()) }
 }
 
 export const heroRiver: DuckRiver = {
