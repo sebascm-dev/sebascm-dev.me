@@ -20,8 +20,8 @@ Este documento explica el **cómo**. El estado y las horas están en Notion
 - El Hero no lleva cuadrícula de fondo: sus líneas planas rompen la vista cenital
   y se transparentan a través del nombre.
 - Con movimiento reducido (`prefers-reduced-motion`), la escena queda quieta.
-- Los barquitos de papel son solo adorno: ni muestran commits ni enlazan.
-  Sebastián no quiere commits en la portada.
+- La portada no muestra commits. En el río solo están los carteles de madera:
+  los barquitos de papel se quitaron porque no se reconocían.
 - La noche la marca la hora de quien visita: atardece a las 19:30 y amanece a
   las 8:30. De noche no hay salidas al baño, la familia duerme y puede rondar el
   zorro. Para probarlo: `?hora=23`, `?lluvia=1` y `?zorro=1`.
@@ -75,7 +75,7 @@ para ir al baño con su madre.
 | 2 Rutina | | Nido, baño, vuelta nadando río abajo y chapoteo |
 | 3 Mimos | Poses 3D y efectos (gotas, corazones, «z») | Comportamientos de mamá y patitos |
 | 4 Animales | Peces, ranas y nenúfares, tortuga, gorrión, mariposas | Su comportamiento y la relación con los patos |
-| 5 Tus proyectos | Carteles de madera y barquito de papel | Carteles con enlace y barquitos de adorno |
+| 5 Tus proyectos | Carteles de madera | Carteles con enlace |
 | 6 Ambiente y noche | Nubes, hojas, chaparrón, luz nocturna, luciérnagas, zorro | Hora real, dormir y defender el nido |
 | 7 Remate | | Ajuste a 1280–1440 px, rendimiento, accesibilidad, `next build` y PR |
 
