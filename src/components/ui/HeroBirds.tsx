@@ -15,13 +15,17 @@ import {
   type Flight,
 } from './bird-flight'
 import { heroCritters, type Critter } from './critter-layer'
+import { BEDTIME } from './day-clock'
 import { heroDirector } from './scene-director'
+import { sceneSky } from './scene-sky'
 import { storkNest } from './stork-nest'
 
 /** Primer vuelo pronto, para que se note que el cielo está vivo */
 const FIRST_DELAY_MS = 2500
 /** Espera si la pestaña está oculta o la escena está llena */
 const RETRY_MS = 3000
+/** De noche se mira de tarde en tarde si ya ha amanecido */
+const NIGHT_RETRY_MS = 30_000
 /** Desplazamiento de la sombra respecto al pájaro */
 const SHADOW_OFFSET = { dx: 34, dy: 56 }
 
@@ -74,6 +78,8 @@ export default function HeroBirds() {
     }
 
     function launch() {
+      // De noche no vuela nadie; solo vuelve la cigüeña si le ha pillado fuera
+      if (sceneSky.night >= BEDTIME && storkNest.atHome) return schedule(NIGHT_RETRY_MS)
       const release = document.hidden ? null : heroDirector.request('birds')
       if (!release) return schedule(RETRY_MS)
       const flight = nextFlight(first)

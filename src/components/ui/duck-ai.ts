@@ -102,6 +102,8 @@ export interface DuckPose {
   sit?: number
   /** Alas abiertas en horizontal, para proteger o cobijar a las crías (0..1) */
   wingSpread?: number
+  /** 0..1: dormido, con los ojos cerrados y la cabeza recogida sobre el lomo */
+  sleep?: number
   /** Acicalándose: cuello vuelto hacia un ala (-1..1; el signo elige el lado, +1 = `wing_L`) */
   preen?: number
   state: DuckState
@@ -125,6 +127,8 @@ export interface DuckControllerOptions {
   /** Turno en la escena para sacar a la familia; devuelve cómo soltarlo, o null si no hay sitio */
   requestTurn?: () => (() => void) | null
   random?: () => number
+  /** Es de noche: la familia se va a dormir */
+  bedtime?: () => boolean
 }
 
 const VIEWPORT_MARGIN = 54
@@ -247,6 +251,10 @@ export class DuckController {
   private targetPurpose: RoutinePurpose | 'crumb' = 'roam'
   /** Echado en el nido: cabeza recogida */
   private resting = false
+  /** Pasando la noche en el nido */
+  private sleeping = false
+  private sleepDepth = 0
+  private readonly bedtime?: () => boolean
   private targetCrumbId: number | null = null
   /** Puntos que faltan después del objetivo actual */
   private route: RoutePoint[] = []
@@ -300,6 +308,7 @@ export class DuckController {
     this.river = options.river ?? null
     this.requestTurn = options.requestTurn
     this.onAffection = options.onAffection
+    this.bedtime = options.bedtime
     this.viewportW = options.viewport?.width ?? 1440
     this.viewportH = options.viewport?.height ?? 900
     this.pondRect = options.pondRect ?? null
@@ -382,6 +391,16 @@ export class DuckController {
     this.inWater = false
     this.waterBlend = 0
     this.enterIdle(2.5, 1.5)
+    // Quien entra de noche se la encuentra ya dormida
+    if (this.bedtime?.()) {
+      this.fallAsleep()
+      this.sit = this.sleepDepth = 1
+    }
+  }
+
+  private fallAsleep() {
+    this.enterIdle(6, 4)
+    this.resting = this.sleeping = true
   }
 
   /** El cursor cuando puede ser una amenaza: fuera de la ventana o sobre la comida no lo es */
@@ -443,7 +462,7 @@ export class DuckController {
     if (this.state === 'guard' && this.careOrder?.kind === 'shelter') huddle = { kind: 'under' }
     else if (this.state === 'guard' && this.careOrder?.kind === 'guard') {
       huddle = { kind: 'behind', threat: this.careOrder.toward }
-    }
+    } else if (this.state === 'idle' && this.sleeping) huddle = { kind: 'sleep' }
     const feast = this.state === 'eat' && feeder ? { x: feeder.x, y: feeder.y } : null
     // Quien se escapa tira hacia abajo, camino del río
     const lure = { x: home.x, y: home.y + home.height * 0.5 + 55 }
@@ -674,6 +693,7 @@ export class DuckController {
     this.route = []
     this.state = 'idle'
     this.resting = false
+    this.sleeping = false
     this.stateTime = 0
     this.stateDuration = minDur + this.rng() * maxExtra
     this.targetPurpose = 'roam'
@@ -737,7 +757,12 @@ export class DuckController {
       screenPoint: () => this.pickScreenTarget(),
       feederStand: () => this.getFeederStandPoint(),
       family: this.scene.home
-        ? { spot: () => this.pickHomeSpot(), canBathe: () => this.canBathe(), claimTurn: () => this.claimTurn() }
+        ? {
+            spot: () => this.pickHomeSpot(),
+            canBathe: () => this.canBathe(),
+            claimTurn: () => this.claimTurn(),
+            sleepy: () => Boolean(this.bedtime?.()),
+          }
         : null,
     }
   }
@@ -801,6 +826,11 @@ export class DuckController {
       this.preenSide = this.rng() < 0.5 ? -1 : 1
     }
     else if (plan.kind === 'go') this.enterWalkTo(plan.target, plan.mode, plan.purpose)
+    else if (plan.kind === 'sleep') {
+      const nest = this.scene.nest
+      if (nest && Math.hypot(nest.x - this.x, nest.y - this.y) > 24) this.enterWalkTo(nest, 'walk', 'nest')
+      else this.fallAsleep()
+    }
     else if (plan.kind === 'call') {
       // Cuac sin sonido: una web no debería ponerse a graznar sola
       this.route = []
@@ -1038,11 +1068,12 @@ export class DuckController {
     } else if (this.state === 'idle') {
       this.lift = Math.max(0, this.lift - dt * 6)
       if (this.resting) {
-        desiredHeadYaw = 0.85
-        desiredHeadPitch = 0.3
+        // Dormida, la cabeza la recoge la propia pose de dormir
+        desiredHeadYaw = this.sleeping ? 0 : 0.85
+        desiredHeadPitch = this.sleeping ? 0 : 0.3
         bobY = Math.sin(this.totalTime * 1.4) * 0.012
       }
-      if (this.stateTime > 0.9 && this.stateTime < 1.45) {
+      if (!this.sleeping && this.stateTime > 0.9 && this.stateTime < 1.45) {
         tailWag = Math.sin((this.stateTime - 0.9) * 32.0) * 0.75
       }
 
@@ -1211,6 +1242,8 @@ export class DuckController {
     this.sit += (sitting - this.sit) * Math.min(1, dt * 5)
     this.wingSpread += ((this.state === 'guard' ? 1 : 0) - this.wingSpread) * Math.min(1, dt * 9)
     this.preen += (preening - this.preen) * Math.min(1, dt * 6)
+    const asleep = this.state === 'idle' && this.sleeping ? 1 : 0
+    this.sleepDepth += (asleep - this.sleepDepth) * Math.min(1, dt * 2.5)
 
     this.headYaw += (desiredHeadYaw - this.headYaw) * Math.min(1, dt * 6.5)
     this.headPitch += (desiredHeadPitch - this.headPitch) * Math.min(1, dt * 8.0)
@@ -1236,6 +1269,7 @@ export class DuckController {
       sit: this.sit,
       wingSpread: this.wingSpread,
       preen: this.preen,
+      sleep: this.sleepDepth,
       state: this.state,
     }
   }

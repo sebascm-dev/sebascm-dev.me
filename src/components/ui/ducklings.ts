@@ -39,6 +39,8 @@ const ESCAPE_PATIENCE = 14
 const HUDDLE_SPEED = 150
 /** Sitio de cada cría bajo las alas, respecto a la madre */
 const UNDER_WINGS = [{ x: -21, y: 8 }, { x: 21, y: 8 }, { x: 0, y: 24 }]
+/** Acurrucadas alrededor de mamá para dormir */
+const ASLEEP_AT = [{ x: -27, y: 12 }, { x: 25, y: 14 }, { x: -2, y: 30 }]
 const BEHIND_GAP = 42
 const BEHIND_SPREAD = 24
 /** Sitio de cada cría alrededor de la comida, en ángulo respecto al lado por el que come mamá */
@@ -66,8 +68,8 @@ interface Point {
   y: number
 }
 
-/** Mamá pide que se arrimen: bajo las alas, o detrás de ella porque hay una amenaza */
-export type Huddle = { kind: 'under' } | { kind: 'behind'; threat: Point }
+/** Las crías se arriman a mamá: bajo las alas, detrás de ella porque hay una amenaza, o a dormir */
+export type Huddle = { kind: 'under' } | { kind: 'behind'; threat: Point } | { kind: 'sleep' }
 
 /** Lo que hay alrededor de las crías y lo que les toca hacer */
 export interface BroodScene {
@@ -234,7 +236,7 @@ export class DucklingBrood {
         return this.pose(duckling, i, false, true, isWater(duckling.x, duckling.y))
       })
     }
-    if (scene.huddle) return this.gather(dt, mom, scene.huddle, isWater, ducklings)
+    if (scene.huddle) return this.gather(dt, mom, scene, scene.huddle, isWater, ducklings)
 
     this.tickEscape(dt, scene)
 
@@ -287,6 +289,7 @@ export class DucklingBrood {
   private gather(
     dt: number,
     mom: DuckPose,
+    scene: BroodScene,
     huddle: Huddle,
     isWater: (x: number, y: number) => boolean,
     ducklings: Duckling[]
@@ -294,13 +297,16 @@ export class DucklingBrood {
     this.escaper = null
     return ducklings.map((duckling, i) => {
       duckling.goal = null
-      duckling.doing = 'walk'
+      duckling.doing = huddle.kind === 'sleep' ? 'nap' : 'walk'
       duckling.timer = 0.5 + i * 0.4
 
       let target: Point
       let facing = mom.heading
-      if (huddle.kind === 'under') {
-        const spot = UNDER_WINGS[i % UNDER_WINGS.length]
+      if (huddle.kind !== 'behind') {
+        const spots = huddle.kind === 'sleep' ? ASLEEP_AT : UNDER_WINGS
+        const spot = spots[i % spots.length]
+        // Para dormir cada una se acomoda a su manera
+        if (huddle.kind === 'sleep') facing += (i - 1) * 0.9
         target = { x: mom.x + spot.x, y: mom.y + spot.y }
       } else {
         const length = Math.hypot(mom.x - huddle.threat.x, mom.y - huddle.threat.y) || 1
@@ -315,9 +321,11 @@ export class DucklingBrood {
         Math.hypot(target.x - duckling.x, target.y - duckling.y) > ARRIVE &&
         this.approach(duckling, target, HUDDLE_SPEED, dt)
       if (!moving) duckling.heading = facing
-      this.settle(duckling, !moving && huddle.kind === 'under' ? 1 : 0, dt)
+      this.settle(duckling, !moving && huddle.kind !== 'behind' ? 1 : 0, dt)
+      // Con una «z» para las tres basta
+      if (i === 0 && !moving && huddle.kind === 'sleep') this.emitEffects(duckling, dt, scene)
       const pose = this.pose(duckling, i, moving, false, isWater(duckling.x, duckling.y))
-      return { ...pose, headYaw: 0, sit: duckling.sit }
+      return { ...pose, headYaw: 0, sit: duckling.sit, sleep: huddle.kind === 'sleep' ? duckling.sit : 0 }
     })
   }
 

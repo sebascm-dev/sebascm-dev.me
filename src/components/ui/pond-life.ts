@@ -763,6 +763,9 @@ export class Butterfly implements Animal {
 
 // ─── El conjunto ─────────────────────────────────────────────────────────────
 
+/** Los que de noche se recogen */
+export const isDiurnal = (animal: Animal) => animal instanceof Sparrow || animal instanceof Butterfly
+
 export function createPondLife(random: () => number = Math.random) {
   const meadowButterfly = new Butterfly('amber', (world) => world.home, { x: 70, y: 44 }, random)
   const animals: Animal[] = [

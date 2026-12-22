@@ -22,6 +22,9 @@ Este documento explica el **cómo**. El estado y las horas están en Notion
 - Con movimiento reducido (`prefers-reduced-motion`), la escena queda quieta.
 - Los barquitos de papel son solo adorno: ni muestran commits ni enlazan.
   Sebastián no quiere commits en la portada.
+- La noche la marca la hora de quien visita: atardece a las 19:30 y amanece a
+  las 8:30. De noche no hay salidas al baño, la familia duerme y puede rondar el
+  zorro. Para probarlo: `?hora=23`, `?lluvia=1` y `?zorro=1`.
 - La página de desarrollo nunca se deja rota: primero llega el asset y después
   el código que lo importa.
 

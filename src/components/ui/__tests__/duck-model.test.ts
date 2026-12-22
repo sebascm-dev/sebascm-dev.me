@@ -109,3 +109,27 @@ describe.each([
     }
   })
 })
+
+describe('dormir', () => {
+  it.each([['mamá', createVoxelDuck], ['cría', createVoxelDuckling]] as const)(
+    '%s cierra los ojos, echa el pico sobre el lomo y al despertar queda como estaba',
+    (_name, create) => {
+      const rig = create(THREE, createPlane())
+      applyDuckPose(rig, { ...STANDING, heading: 0, sit: 1 })
+      const awake = snapshot(rig)
+      const beakZ = () => rig.beakLower.getWorldPosition(new THREE.Vector3()).z
+      const awakeBeak = beakZ()
+
+      applyDuckPose(rig, { ...STANDING, heading: 0, sit: 1, sleep: 1 })
+      rig.root.updateMatrixWorld(true)
+      expect(rig.eyes.visible).toBe(false)
+      expect(rig.lids.visible).toBe(true)
+      expect(awakeBeak).toBeGreaterThan(0)
+      expect(beakZ()).toBeLessThan(0)
+
+      applyDuckPose(rig, { ...STANDING, heading: 0, sit: 1, sleep: 0 })
+      expect(snapshot(rig)).toEqual(awake)
+      rig.dispose()
+    }
+  )
+})

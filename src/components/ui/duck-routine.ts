@@ -19,6 +19,8 @@ export type DuckPlan =
   | { kind: 'idle'; min: number; extra: number; rest?: boolean }
   | { kind: 'dive' }
   | { kind: 'preen' }
+  /** Al nido, a pasar la noche */
+  | { kind: 'sleep' }
   | { kind: 'go'; target: RoutinePoint; mode: 'walk' | 'swim'; purpose: RoutinePurpose }
   /** Cuac sin sonido para reunir a las crías antes de salir */
   | { kind: 'call' }
@@ -32,6 +34,8 @@ export interface FamilyWorld {
   canBathe: () => boolean
   /** Pide turno para llamar la atención; falso si la escena está llena */
   claimTurn: () => boolean
+  /** Es de noche: toca dormir */
+  sleepy?: () => boolean
 }
 
 /** Lo que la rutina necesita saber del mundo en el momento de decidir */
@@ -177,6 +181,8 @@ export class DuckRoutine {
       this.familyStage = 'returning'
       return { kind: 'route', route: 'float', purpose: 'float', resume: true }
     }
+    // De noche no se sale
+    if (family.sleepy?.()) return { kind: 'sleep' }
     if (this.homeTime >= this.nextOuting && family.canBathe() && family.claimTurn()) {
       this.familyStage = 'calling'
       this.escorting = true
