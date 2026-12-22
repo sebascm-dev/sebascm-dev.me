@@ -14,6 +14,8 @@ export const BROOD = 3
 
 /** Con menos scroll que esto se quedan en el estanque */
 const LEAVE_SCROLL = 24
+/** Con esto aún por bajar ya tiene que estar yendo al nido */
+const HOME_BEFORE_END = 90
 /** Distancia del pico de la madre a la primera cría y entre crías, sobre el camino que ella deja */
 const FOLLOW_FIRST = 44
 const FOLLOW_GAP = 30
@@ -51,11 +53,18 @@ interface Crumb extends Point {
   water: boolean
 }
 
-/** Hasta dónde debe haber llegado la madre según lo que se ha bajado */
-export function familyGoal(route: FamilyRoute, scroll: number, viewport: number): number {
+/** Hasta dónde debe haber llegado la madre según lo que se ha bajado (`end`: lo máximo que se puede bajar) */
+export function familyGoal(route: FamilyRoute, scroll: number, viewport: number, end = Infinity): number {
   if (scroll < LEAVE_SCROLL) return 0
   // Del estanque, arriba, pasa a ir por el centro de la pantalla
-  const y = scroll + route.pond.y + (viewport * 0.52 - route.pond.y) * smooth(scroll / (viewport * 0.6))
+  let y = scroll + route.pond.y + (viewport * 0.52 - route.pond.y) * smooth(scroll / (viewport * 0.6))
+  // Si la página acaba antes de que el centro llegue al nido, se adelanta en el último tramo
+  const arrival = end - HOME_BEFORE_END
+  const short = route.landY + 2 - (arrival + viewport * 0.52)
+  if (short > 0) {
+    const run = Math.max(260, short * 1.8)
+    y += short * smooth((scroll - arrival + run) / run)
+  }
   return y >= route.landY ? route.path.total : Math.max(1, alongAtY(route.swim, y))
 }
 

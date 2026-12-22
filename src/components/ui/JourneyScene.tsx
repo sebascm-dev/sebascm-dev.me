@@ -67,6 +67,7 @@ function measure(root: HTMLElement): SceneLayout | null {
   const intro = boxIn(root, '[data-journey-intro]')
   const title = boxIn(root, '[data-journey-title]')
   const nest = boxIn(root, '[data-journey-nest]')
+  const sea = boxIn(root, '[data-journey-footer]')
   if (!pond?.width || !column?.width || !intro || !title || !nest) return null
   return {
     height: root.offsetHeight,
@@ -90,6 +91,7 @@ function measure(root: HTMLElement): SceneLayout | null {
       }
     }),
     nest: { top: nest.top, height: nest.height },
+    sea: sea ? { top: sea.top } : undefined,
   }
 }
 
@@ -213,7 +215,7 @@ function Family({ layout, route, still, night }: {
       const dt = Math.min(0.05, Math.max(0, now - last) / 1000)
       last = now
       const box = root.getBoundingClientRect()
-      const goal = familyGoal(route, -box.top, window.innerHeight)
+      const goal = familyGoal(route, -box.top, window.innerHeight, box.height - window.innerHeight)
       const { sprites, ripples } = family.step(dt, goal, nightRef.current >= BEDTIME)
       paint(sprites)
       for (const { x, y, strength } of ripples) {
@@ -314,6 +316,7 @@ export default function JourneyScene() {
     const meadow = nestMeadow(layout)
     return {
       path,
+      end: layout.height + LOOK_AHEAD - 12,
       route: buildFamilyRoute(layout, path),
       // Cada poza brota cuando el agua llega a su altura
       arrivals: layout.stops.map((stop) => alongAtY(path, stop.top + (stop.bottom - stop.top) * 0.55)),
@@ -331,8 +334,9 @@ export default function JourneyScene() {
       goal: () => {
         const top = rootRef.current?.getBoundingClientRect().top ?? 0
         const y = window.innerHeight - top + LOOK_AHEAD
-        const along = alongAtY(scene.path, y)
-        return along >= scene.path.total ? finishedFront(scene.path.total) : along
+        // Al final de la página el agua termina de llenar el mar
+        if (y >= scene.end) return finishedFront(scene.path.total)
+        return alongAtY(scene.path, y)
       },
     }
   }, [scene])

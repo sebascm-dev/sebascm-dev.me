@@ -36,6 +36,8 @@ uniform float uFront;
 uniform float uPace;
 // Cuánto de noche es (0..1): en el móvil la luz se aplica aquí, porque un filtro CSS saldría caro
 uniform float uNight;
+// Distancia recorrida a la que empieza el mar (0 = no hay)
+uniform float uSea;
 // x, y (píxeles de arte), instante de inicio y fuerza
 uniform vec4 uRipples[${RIVER_MAX_RIPPLES}];
 
@@ -114,7 +116,7 @@ float bankLight(vec2 px) {
   return dot(outward, vec2(0.45, 0.89)) / max(length(outward), 0.001);
 }
 
-vec3 waterColor(vec2 px, float along, float ratio, float edge, float mouth) {
+vec3 waterColor(vec2 px, float along, float ratio, float edge, float mouth, float sea) {
   // Colores medidos en los píxeles de pond.webp según la distancia a la orilla
   float dither = (mod(px.x + px.y, 2.0) - 0.5) * 0.09;
   float depth = edge + dither;
@@ -124,6 +126,8 @@ vec3 waterColor(vec2 px, float along, float ratio, float edge, float mouth) {
   if (depth > 0.60) color = vec3(0.204, 0.529, 0.522); // rgb(52,135,133)
   if (depth > 0.80) color = vec3(0.322, 0.643, 0.600); // rgb(82,164,153)
 
+  if (sea > 0.5 && ratio + dither < 0.07) color = vec3(0.110, 0.322, 0.408); // mar adentro
+
   // La misma red de celdas que se ve en el fondo del lago, con un ligero vaivén
   vec2 warp = vec2(noise(px * 0.08 + uTime * 0.25), noise(px * 0.08 - uTime * 0.2)) * 4.0;
   if (cells((px + warp) / 13.0) < 0.085 && edge < 0.86) color += vec3(0.045, 0.085, 0.07);
@@ -131,18 +135,26 @@ vec3 waterColor(vec2 px, float along, float ratio, float edge, float mouth) {
   // Corriente: vetas que avanzan río abajo, más deprisa por el centro
   float speed = 17.0 - ratio * 7.0;
   float flow = along - uTime * speed;
-  float streak = noise(vec2(flow * 0.14, ratio * 9.0));
+  // En mar abierto no hay orilla que sirva de referencia: manda la posición
+  float lane = ratio < 0.005 ? px.x * 0.03 : ratio;
+  float streak = noise(vec2(flow * 0.14, lane * 9.0));
   if (streak > 0.8 && edge < 0.8) color += vec3(0.06, 0.11, 0.09);
 
-  // Destellos sueltos que parpadean
-  vec2 cell = vec2(floor(flow / 3.0), floor(ratio * 11.0));
-  if (hash(cell) > 0.988 && sin(uTime * 3.0 + hash(cell.yx) * 40.0) > 0.35) {
+  // Destellos sueltos que parpadean; en mar abierto no, que ahí va escrito el pie
+  vec2 cell = vec2(floor(flow / 3.0), floor(lane * 11.0));
+  if (hash(cell) > 0.988 && (sea < 0.5 || ratio > 0.1) && sin(uTime * 3.0 + hash(cell.yx) * 40.0) > 0.35) {
     color = vec3(0.80, 0.97, 0.94);
   }
 
   // Espuma que lame la orilla
   float lap = noise(vec2((along - uTime * 6.0) * 0.17, uTime * 0.7));
   if (edge > 0.91 - lap * 0.09 && mouth < 0.3) color = vec3(0.69, 0.87, 0.82);
+
+  // Olas que van hacia la playa y se deshacen al llegar
+  if (sea > 0.5 && ratio > 0.1) {
+    float crest = fract(ratio * 1.9 - uTime * 0.11 + (noise(vec2(px.x * 0.035, uTime * 0.12)) - 0.5) * 0.7);
+    if (crest < 0.035 + ratio * 0.05 && noise(vec2(px.x * 0.16, ratio * 6.0 + uTime * 0.2)) > 0.36) color = mix(color, vec3(0.69, 0.87, 0.82), 0.45 + ratio * 0.5);
+  }
 
   // En la boca no rompe: el fondo de arena va asomando en escalones tramados
   if (mouth > 0.0) {
@@ -188,6 +200,7 @@ void main() {
   float ratio = field.b * 255.0 / ${RIVER_RATIO_SCALE}.0;
   // Al salir del estanque la orilla es la de su dibujo; la erosión crece poco a poco
   float wild = smoothstep(22.0, 75.0, along);
+  float sea = uSea > 0.0 ? smoothstep(uSea - 4.0, uSea + 26.0, along) : 0.0;
   float bend = (field.a * 255.0 - 128.0) / ${RIVER_BEND_SCALE}.0 * wild;
   float outer = max(bend, 0.0);
   float inner = max(-bend, 0.0);
@@ -195,6 +208,9 @@ void main() {
   // Orillas irregulares; en la exterior de las curvas el agua muerde un poco más
   float edge = ratio + (noise(px * 0.09) - 0.5) * 0.24 + (noise(px * 0.31) - 0.5) * 0.1;
   edge += inner * 0.05 - outer * 0.09;
+
+  // El mar va y viene por la arena
+  edge += sea * 0.09 * sin(uTime * 0.8 + noise(vec2(px.x * 0.03, 2.0)) * 6.0);
 
   // La boca abre una caleta en la orilla de arriba: el agua sube un poco por la arena, con un vaivén lento
   float mouth = 0.0;
@@ -230,7 +246,7 @@ void main() {
   float settled = smoothstep(uPace * 0.12, uPace * 0.85, behind);
 
   if (edge < 1.0) {
-    vec3 water = waterColor(px, along, ratio, edge, mouth);
+    vec3 water = waterColor(px, along, ratio, edge, mouth, sea);
     if (behind < uPace * 1.3) water = muddyWater(water, px, along, ratio, behind);
     gl_FragColor = vec4(water, 1.0);
     return;
@@ -243,6 +259,9 @@ void main() {
   // En la boca no hay talud: la playa se ensancha y empalma con la arena del terreno
   wall *= 1.0 - mouth;
   beach = mix(beach, 0.34 * settled, mouth);
+  // En la costa tampoco: arena ancha
+  wall *= 1.0 - sea;
+  beach += sea * 0.42 * settled;
   float jag = ((noise(px * 0.17 + 9.0) - 0.5) * 0.24 + (hash(floor(px / 3.0)) - 0.5) * 0.12) * wild;
   float foot = 1.0 + beach + jag * 0.35;
   float lip = foot + wall + jag * 0.65;
@@ -282,6 +301,13 @@ void main() {
   } else {
     // Tierra de arriba: terrones agrietados que se pierden en el fondo de la página
     float fade = (edge - lip) / (0.16 + (0.22 + outer * 0.12) * wild);
+    if (sea > 0.5) {
+      // La arena se deshace en granos sueltos hacia tierra
+      if (fade > 1.0 || hash(px) * 0.85 + noise(px * 0.15) * 0.3 < fade) discard;
+      color = (hash(px + 7.0) > 0.7 ? vec3(0.66, 0.54, 0.37) : vec3(0.55, 0.44, 0.30)) * (1.0 - fade * 0.45);
+      gl_FragColor = vec4(color * mix(vec3(1.0), vec3(0.50, 0.55, 0.64), uNight), 1.0);
+      return;
+    }
     vec3 clod = clods(px / 6.0);
     if (fade > 1.0 || clod.z * 0.75 + hash(px * 1.7) * 0.3 < fade) discard;
     color = clod.x < 0.13 ? vec3(0.062, 0.048, 0.037) : vec3(0.25, 0.182, 0.118) * (1.0 - fade * 0.45);

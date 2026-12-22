@@ -18,11 +18,13 @@ import type { HeroPoint } from '@/lib/github/hero'
 
 type Profile = Pick<InferSelectModel<typeof profileTable>,
   'firstName' | 'lastName1' | 'lastName2' | 'location' | 'province' | 'degree' |
-  'jobTitle' | 'bio' | 'available' | 'email' | 'github'>
+  'jobTitle' | 'bio' | 'available' | 'email' | 'github' | 'linkedin'>
 type Project = Pick<InferSelectModel<typeof projectsTable>, 'id' | 'slug' | 'title' | 'coverUrl'>
 
 interface HeroProps {
   profile?: Profile | null
+  /** Hay un currículum subido que se puede descargar */
+  hasCv?: boolean
   projects?: Project[]
   showActivity: boolean
   activityTooltipEnabled?: boolean
@@ -31,6 +33,7 @@ interface HeroProps {
 
 export default function Hero({
   profile,
+  hasCv = false,
   projects = [],
   showActivity,
   activityTooltipEnabled = true,
@@ -65,7 +68,7 @@ export default function Hero({
       className="min-h-screen flex flex-col pointer-events-none relative overflow-hidden"
     >
       {/* Fondo compartido, aquí sin cuadrícula: solo los fundidos superior/inferior */}
-      <HeroBackground grid={false} fadeHeight="min(14%, 9rem)" />
+      <HeroBackground grid={false} fadeHeight="min(14%, 9rem)" fadeClassName="max-lg:hidden" />
 
       {/* Animales pequeños de la escena en un único lienzo, y pájaros que cruzan de vez en cuando */}
       <HeroCritters />
@@ -187,11 +190,17 @@ export default function Hero({
         email={profile?.email || about.email}
         github={profile?.github || about.github}
         location={location}
+        linkedin={profile?.linkedin || about.linkedin}
+        hasCv={hasCv}
+        available={available}
+        name={[firstName, lastName, ...otherLastNames].join(' ')}
+        company={profile?.jobTitle ?? undefined}
       />
 
-      {/* Badge estado laboral — abajo a la izquierda, en línea con "Actividad en tiempo real" del otro extremo */}
+      {/* Badge estado laboral — abajo a la izquierda, en línea con "Actividad en tiempo real" del otro extremo.
+          En móvil y tableta va en el pie */}
       <div
-        className="hero-fade-in absolute bottom-4 left-6 z-20 flex items-center gap-4"
+        className="hero-fade-in absolute bottom-4 left-6 z-20 hidden lg:flex items-center gap-4"
         style={{ animationDelay: '160ms' }}
       >
         {available ? (

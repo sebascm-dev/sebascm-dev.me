@@ -25,8 +25,9 @@ export default async function Home() {
         firstName: profile.firstName, lastName1: profile.lastName1, lastName2: profile.lastName2,
         location: profile.location, province: profile.province, degree: profile.degree,
         jobTitle: profile.jobTitle, bio: profile.bio, available: profile.available,
-        email: profile.email, github: profile.github,
+        email: profile.email, github: profile.github, linkedin: profile.linkedin,
       }}
+      hasCv={Boolean(profile?.cvKey)}
       projects={projects.map(({ id, slug, title, coverUrl }) => ({ id, slug, title, coverUrl }))}
       activityTooltipEnabled={activityTooltipEnabled}
       showActivity={activityRepoIds.length > 0}

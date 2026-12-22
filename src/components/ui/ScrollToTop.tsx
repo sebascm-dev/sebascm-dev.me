@@ -7,7 +7,10 @@ export default function ScrollToTop() {
 
   useEffect(() => {
     const toggleVisibility = () => {
-      setIsVisible(window.scrollY > 400)
+      // En el móvil, el pie ya trae su propio «Al estanque»: que el botón no lo tape
+      const footer = document.querySelector('[data-journey-footer]')?.getBoundingClientRect()
+      const atFooter = Boolean(footer?.height && footer.top < window.innerHeight - 40)
+      setIsVisible(window.scrollY > 400 && !atFooter)
     }
 
     toggleVisibility()
