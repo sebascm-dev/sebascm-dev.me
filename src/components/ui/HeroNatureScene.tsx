@@ -83,8 +83,6 @@ interface HeroNatureSceneProps {
   footprints: WetFootprint[]
   crumbs: DuckCrumb[]
   onSceneLayout: (objects: DuckSceneObjects) => void
-  /** La misma escena sin el scroll, en coordenadas del documento: para los animales */
-  onStillLayout?: (objects: DuckSceneObjects) => void
   onFeederClick: (x: number, y: number) => void
   onBushClick: (id: string, x: number, y: number) => void
 }
@@ -253,15 +251,13 @@ export default function HeroNatureScene({
   footprints,
   crumbs,
   onSceneLayout,
-  onStillLayout,
   onFeederClick,
   onBushClick,
 }: HeroNatureSceneProps) {
   const hydrated = useSyncExternalStore(emptySubscribe, () => true, () => false)
   const meadow = useHeroMeadow()
-  const layout = useMemo(() => computeSceneLayout(viewport, pondRect, meadow), [viewport, pondRect, meadow])
-  // La casa va en el flujo del documento, sin scroll en sus coordenadas: así no tiembla sobre el terreno
-  const home = useMemo(
+  // Toda la escena va en coordenadas del documento, sin scroll: se mueve con la página
+  const layout = useMemo(
     () => computeSceneLayout(viewport, pondRect && { ...pondRect, top: 0 }, meadow),
     [viewport, pondRect, meadow]
   )
@@ -270,13 +266,10 @@ export default function HeroNatureScene({
     onSceneLayout(layout.objects)
   }, [layout.objects, onSceneLayout])
 
-  useEffect(() => {
-    onStillLayout?.(home.objects)
-  }, [home.objects, onStillLayout])
-
   if (!hydrated) return null
 
   const bushes = [layout.bushPondLeft, layout.bushRight]
+  const sceneHeight = Math.max(700, viewport.height)
 
   return createPortal(
     <>
@@ -294,19 +287,19 @@ export default function HeroNatureScene({
           alt=""
           aria-hidden="true"
           draggable={false}
-          width={home.nest.width}
-          height={home.nest.height}
+          width={layout.nest.width}
+          height={layout.nest.height}
           className="pointer-events-none absolute"
           style={{
-            left: `${home.nest.x - home.nest.width / 2}px`,
-            top: `${home.nest.y - home.nest.height / 2}px`,
-            width: `${home.nest.width}px`,
-            height: `${home.nest.height}px`,
+            left: `${layout.nest.x - layout.nest.width / 2}px`,
+            top: `${layout.nest.y - layout.nest.height / 2}px`,
+            width: `${layout.nest.width}px`,
+            height: `${layout.nest.height}px`,
             imageRendering: 'pixelated',
           }}
         />
 
-        <HeroStage stage={home.stage} perch={layout.stage.stork} viewportWidth={viewport.width} />
+        <HeroStage stage={layout.stage} perch={layout.stage.stork} viewportWidth={viewport.width} />
 
         {/* Comida en el suelo (clic para esparcir grano y llamar al pato) */}
         <button
@@ -319,12 +312,12 @@ export default function HeroNatureScene({
             event.stopPropagation()
             onFeederClick(layout.feeder.x, layout.feeder.y)
           }}
-          className="pointer-events-auto absolute transition-transform duration-150 hover:scale-105 active:scale-95 focus-visible:outline-none"
+          className="pointer-events-auto absolute rounded-md transition-transform duration-150 hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           style={{
-            left: `${home.feeder.x - home.feeder.width / 2}px`,
-            top: `${home.feeder.y - home.feeder.height / 2}px`,
-            width: `${home.feeder.width}px`,
-            height: `${home.feeder.height}px`,
+            left: `${layout.feeder.x - layout.feeder.width / 2}px`,
+            top: `${layout.feeder.y - layout.feeder.height / 2}px`,
+            width: `${layout.feeder.width}px`,
+            height: `${layout.feeder.height}px`,
           }}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -334,8 +327,8 @@ export default function HeroNatureScene({
             alt=""
             aria-hidden="true"
             draggable={false}
-            width={home.feeder.width}
-            height={home.feeder.height}
+            width={layout.feeder.width}
+            height={layout.feeder.height}
             className={`pointer-events-none relative block h-full w-full drop-shadow-[0_3px_3px_rgba(0,0,0,0.55)] ${
               feederTick > 0 ? 'scene-feeder-pop' : ''
             }`}
@@ -347,7 +340,8 @@ export default function HeroNatureScene({
       {/* Capa inferior de escena (z-15): huellas húmedas, migas, rocas y arbustos */}
       <div
         data-testid="hero-nature-scene"
-        className="pointer-events-none fixed inset-0 z-[15] hidden select-none overflow-hidden xl:block"
+        className="pointer-events-none absolute left-0 top-0 z-[15] hidden w-full select-none overflow-hidden xl:block"
+        style={{ height: sceneHeight }}
         onDragStart={(e) => e.preventDefault()}
       >
         {/* Huellas húmedas que deja el pato tras salir del estanque */}
@@ -421,7 +415,7 @@ export default function HeroNatureScene({
                 event.stopPropagation()
                 onBushClick(bush.id, bush.x, bush.y)
               }}
-              className="pointer-events-auto absolute focus-visible:outline-none"
+              className="pointer-events-auto absolute rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               style={{
                 left: `${bush.x - bush.width / 2}px`,
                 top: `${bush.y - bush.height / 2}px`,
@@ -451,7 +445,8 @@ export default function HeroNatureScene({
       {/* Corazones y «z»: por encima de los patos, o los taparían (z-41) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-[41] hidden select-none overflow-hidden xl:block"
+        className="pointer-events-none absolute left-0 top-0 z-[41] hidden w-full select-none overflow-hidden xl:block"
+        style={{ height: sceneHeight }}
       >
         {particles
           .filter((pt) => pt.kind === 'heart' || pt.kind === 'z')
@@ -463,7 +458,8 @@ export default function HeroNatureScene({
       {/* Capa sobre el estanque (z-25): nenúfares, juncos de orilla, árbol lateral, partículas y luciérnagas */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-[25] hidden select-none overflow-hidden xl:block"
+        className="pointer-events-none absolute left-0 top-0 z-[25] hidden w-full select-none overflow-hidden xl:block"
+        style={{ height: sceneHeight }}
       >
         {/* Nenúfares flotando en el agua tranquila */}
         {/* eslint-disable-next-line @next/next/no-img-element */}

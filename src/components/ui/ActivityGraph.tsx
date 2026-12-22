@@ -14,7 +14,7 @@ import { IconBrandGithub, IconLock, IconSparkles } from '@tabler/icons-react';
 import { repoActivity, scaleActivity, yDomainMax, type HeroPoint, type ScaledHeroPoint } from '@/lib/github/hero';
 import { useReducedMotion } from '@/lib/use-reduced-motion';
 import RiverBoats from './RiverBoats';
-import RiverSign, { signWidth } from './RiverSign';
+import RiverSign, { SIGN_HEIGHT, signWidth, spreadSigns } from './RiverSign';
 import HeroRiver from './HeroRiver';
 import { buildRiverPath, labelDrop, riverHalfWidth, smoothRiverLevels } from './river-geometry';
 import { arrivalOpacity } from './river-reveal';
@@ -92,6 +92,8 @@ interface CustomShapeProps {
 interface RepoMarkerProps extends CustomShapeProps {
   /** Distancia de cada punto a su rótulo; con río se aparta hasta la orilla */
   labelOffsets?: number[];
+  /** Cuánto se corre a un lado cada rótulo para no tapar al vecino */
+  labelShifts?: number[];
   /** Distancia del río a la que está cada día: el punto aparece cuando le llega el agua */
   arrivals?: number[];
   /** Se llama con los repos del punto al entrar el cursor y con null al salir */
@@ -135,7 +137,7 @@ const arrivalStyle = (arrivals: number[] | undefined, index: number) =>
  * Las etiquetas van siempre debajo del punto, dentro del área rellena: el texto del hero
  * queda por encima de la curva y así nunca se pisan. Los días alternos se escalonan.
  */
-export const RepoMarker = ({ cx, cy, index = 0, payload, onHover, arrivals, labelOffsets }: RepoMarkerProps) => {
+export const RepoMarker = ({ cx, cy, index = 0, payload, onHover, arrivals, labelOffsets, labelShifts }: RepoMarkerProps) => {
   if (cx == null || cy == null || !payload?.newRepos.length) return null;
 
   const names = payload.newRepos;
@@ -146,6 +148,10 @@ export const RepoMarker = ({ cx, cy, index = 0, payload, onHover, arrivals, labe
       {names.map((name, i) => {
         // Si coinciden varios proyectos el mismo día, cada uno tiene su propio destino.
         const x = cx + (i - (names.length - 1) / 2) * 24;
+        const signX = x + (labelShifts?.[index] ?? 0);
+        // El poste cae recto sobre el tablón; solo se inclina si el tablón se ha tenido que correr
+        const reach = signWidth(name) / 2 - 10;
+        const poleX = Math.min(Math.max(x, signX - reach), signX + reach);
         const href = payload.repoSites && Object.hasOwn(payload.repoSites, name) ? payload.repoSites[name] : null;
         const marker = (
           <g
@@ -153,8 +159,8 @@ export const RepoMarker = ({ cx, cy, index = 0, payload, onHover, arrivals, labe
             onMouseLeave={() => onHover?.(null)}
           >
             <g className="repo-labels hidden sm:block">
-              <line x1={x} y1={cy + 6} x2={x} y2={labelTop - 16} stroke="#22d3ee" strokeWidth={1} strokeOpacity={0.3} />
-              <RiverSign x={x} y={labelTop + i * LABEL_LINE_HEIGHT} name={name} />
+              <line x1={x} y1={cy + 6} x2={poleX} y2={labelTop - 16} stroke="#22d3ee" strokeWidth={1} strokeOpacity={0.3} />
+              <RiverSign x={signX} y={labelTop + i * LABEL_LINE_HEIGHT} name={name} />
             </g>
             <circle cx={x} cy={cy} r="10" fill="#22d3ee" opacity="0.08" />
             <circle cx={x} cy={cy} r="6" fill="#22d3ee" opacity="0.15" />
@@ -604,11 +610,29 @@ export default function ActivityGraph({
       const room = frame.plotTop + frame.plotHeight - curve[i].y - (i % 2) * LABEL_STAGGER - stacked - 18;
       return Math.min(drop, Math.max(LABEL_OFFSET, room));
     });
+    // Los proyectos de días vecinos comparten orilla: cada tablón (o pila del mismo día) busca hueco
+    const signed = data.flatMap((point, i) => (point.newRepos.length ? [i] : []));
+    const spread = spreadSigns(
+      signed.map((i) => {
+        const names = data[i].newRepos;
+        return {
+          x: curve[i].x,
+          top: curve[i].y + labelOffsets[i] + (i % 2) * LABEL_STAGGER - 8,
+          width: Math.max(...names.map(signWidth)) + (names.length - 1) * 24,
+          height: SIGN_HEIGHT + (names.length - 1) * LABEL_LINE_HEIGHT,
+        };
+      }),
+      frame.width - 4
+    );
+    const labelShifts = data.map(() => 0);
+    signed.forEach((i, k) => {
+      labelShifts[i] = Math.round(spread[k] - curve[i].x);
+    });
     const clearings = [
       { x: head.x - half - 20, y: head.y - half - 20, radius: 52 },
       ...data.flatMap((point, i) =>
         point.newRepos.length
-          ? [{ x: curve[i].x, y: curve[i].y + labelOffsets[i] + 6 + (i % 2) * LABEL_STAGGER, radius: Math.max(46, Math.max(...point.newRepos.map(signWidth)) / 2 + 8) }]
+          ? [{ x: curve[i].x + labelShifts[i], y: curve[i].y + labelOffsets[i] + 6 + (i % 2) * LABEL_STAGGER, radius: Math.max(46, Math.max(...point.newRepos.map(signWidth)) / 2 + 8) }]
           : []
       ),
     ];
@@ -623,7 +647,7 @@ export default function ActivityGraph({
       const level = levels[Math.round(Math.max(0, x / usableWidth) * (data.length - 1))] ?? 0;
       return 0.25 + 0.75 * (level / top) ** 2;
     };
-    return { path, clearings, arrivals, labelOffsets, lushAt };
+    return { path, clearings, arrivals, labelOffsets, labelShifts, lushAt };
   }, [data, levels, frame, half, marginTop, marginRight, yMax]);
 
   // El avance del agua se publica como variable CSS: los rótulos aparecen sin volver a renderizar
@@ -800,6 +824,7 @@ export default function ActivityGraph({
                 <RepoMarker
                   onHover={tooltipEnabled ? handleHover : undefined}
                   labelOffsets={riverReady ? river?.labelOffsets : undefined}
+                  labelShifts={riverReady ? river?.labelShifts : undefined}
                   arrivals={arrivals}
                 />
               }

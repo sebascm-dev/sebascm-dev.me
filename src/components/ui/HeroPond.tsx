@@ -234,15 +234,12 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
     [spawnParticles]
   )
 
-  const handleSceneLayout = useCallback((objects: DuckSceneObjects) => {
-    duckRef.current?.setSceneObjects(objects)
-  }, [])
-
   // Lo que los animales del estanque necesitan saber: los sitios de la escena y dónde hay agua
   const lifeSpotsRef = useRef<DuckSceneObjects | null>(null)
   const navRef = useRef(createEllipticalNavGrid())
-  const handleStillLayout = useCallback((objects: DuckSceneObjects) => {
+  const handleSceneLayout = useCallback((objects: DuckSceneObjects) => {
     lifeSpotsRef.current = objects
+    duckRef.current?.setSceneObjects(objects)
   }, [])
   const getLifeSpots = useCallback(() => lifeSpotsRef.current, [])
   const isNavigable = useCallback((u: number, v: number) => navRef.current.isNavigable(u, v), [])
@@ -275,14 +272,12 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
     if (ro && containerRef.current) ro.observe(containerRef.current)
 
     window.addEventListener('resize', syncLayout, { passive: true })
-    window.addEventListener('scroll', syncLayout, { passive: true })
     window.addEventListener('dblclick', onDoubleClick)
 
     const timers = fxTimersRef.current
     return () => {
       ro?.disconnect()
       window.removeEventListener('resize', syncLayout)
-      window.removeEventListener('scroll', syncLayout)
       window.removeEventListener('dblclick', onDoubleClick)
       for (const t of timers) window.clearTimeout(t)
     }
@@ -514,7 +509,6 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
         footprints={footprints}
         crumbs={crumbs}
         onSceneLayout={handleSceneLayout}
-        onStillLayout={handleStillLayout}
         onFeederClick={handleFeederClick}
         onBushClick={handleBushRustle}
       />

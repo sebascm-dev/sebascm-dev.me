@@ -41,6 +41,12 @@ Este documento explica el **cómo**. El estado y las horas están en Notion
 - **La vida del estanque trabaja en coordenadas del documento** (`pond-life.ts`,
   sin DOM), para que cada animal siga en su sitio al hacer scroll. Se pintan en
   tres alturas: bajo los nenúfares, entre los nenúfares y los patos, y en el aire.
+- **Los patos y la escena de tierra, también.** Se mueven con la página; solo los
+  lienzos de animales pequeños son de ventana y convierten al pintar.
+- **Por debajo de 1280 px no se arranca nada** (`use-wide-scene.ts`): ni se
+  descarga `three` ni se simula a la familia.
+- **Los carteles del río se apartan solos** si dos proyectos caen juntos
+  (`spreadSigns` en `RiverSign.tsx`).
 - Los assets se generan con scripts de `scripts/assets/` y van a
   `public/images/scene/`.
 

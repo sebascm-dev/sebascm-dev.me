@@ -15,7 +15,7 @@ export default function HeroStage({
 }: {
   /** Piezas en coordenadas del Hero, sin scroll */
   stage: ReturnType<typeof computeStage>
-  /** Nido de la cigüeña en coordenadas de pantalla: de ahí despega */
+  /** Nido de la cigüeña, también sin scroll: de ahí despega */
   perch: { x: number; y: number }
   viewportWidth: number
 }) {

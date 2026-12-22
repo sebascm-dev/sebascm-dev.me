@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { useReducedMotion } from '@/lib/use-reduced-motion'
+import { useWideScene } from './use-wide-scene'
 import {
   DuckController,
   createEllipticalNavGrid,
@@ -22,7 +23,7 @@ import {
 import { applyDuckPose, createVoxelDuck, createVoxelDuckling } from './duck-model'
 import { DucklingBrood, DUCKLING_COUNT } from './ducklings'
 import { playDuckQuack } from './duck-sound'
-import { heroRiver } from './river-store'
+import { documentRiver, heroRiver } from './river-store'
 import { heroDirector } from './scene-director'
 import { heroCritters } from './critter-layer'
 import { Fox, FoxSchedule } from './fox'
@@ -52,6 +53,11 @@ const CATCH_AFTER = 1.6
 const MOM_DREAM_EVERY = 3.2
 
 const emptySubscribe = () => () => {}
+
+// Los patos viven en coordenadas del documento, para moverse con la página al hacer scroll
+const toPage = (clientY: number) => clientY + window.scrollY
+const onPage = <P extends { y: number }>(point: P): P => ({ ...point, y: toPage(point.y) })
+const onScreen = <P extends { y: number }>(point: P): P => ({ ...point, y: point.y - window.scrollY })
 
 export interface HeroDuckHandle {
   setNavGrid: (nav: WaterNavGrid) => void
@@ -87,6 +93,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
   ref
 ) {
   const reducedMotion = useReducedMotion()
+  const wide = useWideScene()
   const hydrated = useSyncExternalStore(emptySubscribe, () => true, () => false)
   const spriteRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -128,7 +135,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
     () =>
       new DuckController({
         nav: createEllipticalNavGrid(),
-        river: heroRiver,
+        river: documentRiver(heroRiver),
         requestTurn: () => heroDirector.request('family'),
         bedtime: () => isBedtime(window.location.search),
         onAffection: (x, y) => callbacksRef.current.onHeart?.(x, y),
@@ -162,15 +169,16 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
         // Sin animación no hay siguiente fotograma que las lleve a casa
         if (reducedMotion) renderOnceRef.current?.()
       },
-      handlePondClick: (clientX, clientY) => controller.handlePondClick(clientX, clientY),
+      handlePondClick: (clientX, clientY) => controller.handlePondClick(clientX, toPage(clientY)),
       callToFeeder: () => controller.callToFeeder(),
-      addCrumb: (clientX, clientY) => controller.addCrumb(clientX, clientY),
+      addCrumb: (clientX, clientY) => controller.addCrumb(clientX, toPage(clientY)),
     }),
     [controller, reducedMotion]
   )
 
   useEffect(() => {
-    if (!hydrated) return
+    // En pantallas estrechas la escena no se ve: ni se descarga three ni se simula nada
+    if (!hydrated || !wide) return
     const canvas = canvasRef.current
     const sprite = spriteRef.current
     if (!canvas || !sprite) return
@@ -185,19 +193,25 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
     const foxForced = new URLSearchParams(window.location.search).has('zorro')
 
     const syncEnvironment = () => {
-      controller.setEnvironment(window.innerWidth, window.innerHeight, callbacksRef.current.getPondRect())
+      const pond = callbacksRef.current.getPondRect()
+      controller.setEnvironment(window.innerWidth, window.innerHeight, pond && { ...pond, top: toPage(pond.top) })
     }
     syncEnvironment()
 
+    // Al hacer scroll el cursor no se mueve, pero lo que tiene debajo sí
+    let pointer: { x: number; y: number } | null = null
+    const sendPointer = () => controller.setPointer(pointer?.x ?? null, pointer && toPage(pointer.y))
     const onWindowPointerMove = (event: PointerEvent) => {
-      controller.setPointer(event.clientX, event.clientY)
+      pointer = { x: event.clientX, y: event.clientY }
+      sendPointer()
     }
     const onWindowPointerLeave = () => {
-      controller.setPointer(null, null)
+      pointer = null
+      sendPointer()
     }
 
     window.addEventListener('resize', syncEnvironment, { passive: true })
-    window.addEventListener('scroll', syncEnvironment, { passive: true })
+    window.addEventListener('scroll', sendPointer, { passive: true })
     window.addEventListener('pointermove', onWindowPointerMove, { passive: true })
     document.documentElement.addEventListener('pointerleave', onWindowPointerLeave, { passive: true })
 
@@ -289,11 +303,16 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
           if (fox || !foxSchedule.due(dt, active, foxForced) || !nest) return
           const release = heroDirector.request('fox')
           if (!release) return foxSchedule.retry()
-          fox = new Fox(nest, () => {
+          const visitor = new Fox(nest, () => {
             release()
             fox = null
           })
-          removeFox = heroCritters.add(fox)
+          fox = visitor
+          // Los animales pequeños se pintan sobre la ventana
+          removeFox = heroCritters.add({
+            step: (dt) => visitor.step(dt)?.map(onScreen) ?? null,
+            onDone: visitor.onDone,
+          })
         }
 
         const renderPose = (dt: number) => {
@@ -311,7 +330,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
           const family = controller.familyScene()
           const chicks = brood.update(dt, pose, (x, y) => controller.checkInWater(x, y), {
             ...family,
-            butterfly: scenePresence.butterfly,
+            butterfly: scenePresence.butterfly && onPage(scenePresence.butterfly),
             onSplash: (x, y) => callbacksRef.current.onSplash?.(x, y),
             onDream: (x, y) => callbacksRef.current.onDream?.(x, y),
           })
@@ -325,7 +344,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
             moveTo(target, ducklingPose)
           })
 
-          scenePresence.ducks = [pose, ...chicks].map(({ x, y }) => ({ x, y }))
+          scenePresence.ducks = [pose, ...chicks].map(({ x, y }) => onScreen({ x, y }))
 
           // Mimos: recuperar a la fugada, cobijar y plantar cara
           const found = brood.runaway
@@ -425,14 +444,14 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
         dragRef.current = null
       }
       window.removeEventListener('resize', syncEnvironment)
-      window.removeEventListener('scroll', syncEnvironment)
+      window.removeEventListener('scroll', sendPointer)
       window.removeEventListener('pointermove', onWindowPointerMove)
       document.documentElement.removeEventListener('pointerleave', onWindowPointerLeave)
       cleanupThree?.()
       controller.releaseTurn()
       removeFox?.()
     }
-  }, [brood, care, controller, foxSchedule, hydrated, reducedMotion])
+  }, [brood, care, controller, foxSchedule, hydrated, reducedMotion, wide])
 
   const clearDragTimer = () => {
     if (dragRef.current?.holdTimer !== null && dragRef.current?.holdTimer !== undefined) {
@@ -470,13 +489,13 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
           clearDragTimer()
           drag.active = true
           setGrabbing(true)
-          controller.startGrab(moveEvent.clientX, moveEvent.clientY)
+          controller.startGrab(moveEvent.clientX, toPage(moveEvent.clientY))
           if (reducedMotion) renderOnceRef.current?.()
         }
         return
       }
 
-      controller.moveGrab(moveEvent.clientX, moveEvent.clientY)
+      controller.moveGrab(moveEvent.clientX, toPage(moveEvent.clientY))
       if (reducedMotion) renderOnceRef.current?.()
     }
 
@@ -529,7 +548,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
         dragRef.current.active = true
         dragRef.current.holdTimer = null
         setGrabbing(true)
-        controller.startGrab(dragRef.current.lastX, dragRef.current.lastY)
+        controller.startGrab(dragRef.current.lastX, toPage(dragRef.current.lastY))
         if (reducedMotion) renderOnceRef.current?.()
       }, HOLD_TO_GRAB_MS),
     }
@@ -549,7 +568,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
         width={SPRITE_PIXELS}
         height={SPRITE_PIXELS}
         aria-hidden="true"
-        className={`pointer-events-none fixed left-0 top-0 z-[39] hidden select-none will-change-transform transition-opacity duration-300 xl:block ${
+        className={`pointer-events-none absolute left-0 top-0 z-[39] hidden select-none will-change-transform transition-opacity duration-300 xl:block ${
           ready ? 'opacity-100' : 'opacity-0'
         }`}
         style={{
@@ -563,7 +582,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
     <div
       ref={spriteRef}
       data-testid="hero-duck-sprite"
-      className="pointer-events-none fixed left-0 top-0 z-40 hidden select-none will-change-transform xl:block"
+      className="pointer-events-none absolute left-0 top-0 z-40 hidden select-none will-change-transform xl:block"
       style={{
         width: `${SPRITE_CSS_SIZE}px`,
         height: `${SPRITE_CSS_SIZE}px`,
@@ -590,7 +609,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
         data-testid="hero-duck-handle"
         data-cursor="pointer"
         data-grabbing={grabbing ? 'true' : 'false'}
-        className={`pointer-events-auto absolute left-1/2 top-1/2 h-[68px] w-[68px] -translate-x-1/2 -translate-y-1/2 touch-none rounded-full focus-visible:outline-none ${
+        className={`pointer-events-auto absolute left-1/2 top-1/2 h-[68px] w-[68px] -translate-x-1/2 -translate-y-1/2 touch-none rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
           grabbing ? 'cursor-grabbing' : 'cursor-grab'
         }`}
         onPointerDown={handlePointerDown}

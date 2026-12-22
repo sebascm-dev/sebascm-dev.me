@@ -17,7 +17,7 @@ import {
 } from '../river-geometry'
 import { BIRD_SPECS, createFlight, isFlightOver, sampleBird } from '../bird-flight'
 import { DuckController, createEllipticalNavGrid } from '../duck-ai'
-import { heroRiver, registerRiver, riverEntry, type DuckRiver } from '../river-store'
+import { documentRiver, heroRiver, registerRiver, riverEntry, type DuckRiver } from '../river-store'
 import {
   arrivalOpacity,
   decorationGrowth,
@@ -351,5 +351,24 @@ describe('pato en el río', () => {
 
     expect(landed.inWater).toBe(true)
     expect(later.x).toBeLessThan(landed.x - 10)
+  })
+})
+
+describe('el río visto desde la página', () => {
+  it('pregunta en coordenadas de ventana y responde en las del documento', () => {
+    const asked: number[] = []
+    const screen: DuckRiver = {
+      sample: (x, y) => (asked.push(y), { x, y: 100, flowX: -1, flowY: 0 }),
+      pickPoint: (x, y) => (asked.push(y), { x, y: 120 }),
+      ripple: (_x, y) => void asked.push(y),
+      course: () => ({ points: [{ x: 0, y: 10, half: 20 }], water: { x: 1, y: 20 }, land: { x: 2, y: 30 } }),
+    }
+    const page = documentRiver(screen, () => 300)
+
+    expect(page.sample(5, 400)).toEqual({ x: 5, y: 400, flowX: -1, flowY: 0 })
+    expect(page.pickPoint(5, 500, Math.random)).toEqual({ x: 5, y: 420 })
+    page.ripple(5, 650, 1)
+    expect(asked).toEqual([100, 200, 350])
+    expect(page.course?.()).toEqual({ points: [{ x: 0, y: 310, half: 20 }], water: { x: 1, y: 320 }, land: { x: 2, y: 330 } })
   })
 })
