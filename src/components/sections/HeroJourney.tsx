@@ -64,12 +64,11 @@ interface FooterProps {
   name: string
   linkedin: string
   hasCv: boolean
-  available: boolean
   company?: string
 }
 
 /** Pie de página: va escrito sobre el mar en el que desemboca el río (lo pinta JourneyScene) */
-function JourneyFooter({ name, linkedin, hasCv, available, company }: FooterProps) {
+function JourneyFooter({ name, linkedin, hasCv, company }: FooterProps) {
   const link = 'inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-white'
   return (
     <footer
@@ -93,13 +92,9 @@ function JourneyFooter({ name, linkedin, hasCv, available, company }: FooterProp
           Al estanque
         </a>
       </nav>
-      <p className="mt-1.5 flex items-center gap-2 text-xs text-white/90">
-        <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${available ? 'animate-pulse bg-emerald-300' : 'bg-sky-300'}`} />
-        {available ? 'Disponible para trabajar' : company ? `Trabajando en ${company}` : 'No disponible'}
-      </p>
       <p className="mt-1 text-xs text-white/80">
         © {new Date().getFullYear()} {name}
-        {available && company && ` · ${company}`}
+        {company && ` · ${company}`}
       </p>
     </footer>
   )

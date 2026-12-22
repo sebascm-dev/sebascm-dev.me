@@ -58,6 +58,9 @@ export default function Hero({
 
   // Disponibilidad
   const available = profile?.available ?? true
+  const availability = available
+    ? 'Disponible para trabajar'
+    : profile?.jobTitle ? `Trabajando en ${profile.jobTitle}` : 'No disponible'
 
   // Paradas del río en móvil y tableta
   const stops = journeyStops(projects, (showActivity && initialActivityPoints) || [], siteUrl)
@@ -106,7 +109,7 @@ export default function Hero({
       <div className="lg:flex-1 flex items-start">
         {/* En el móvil la presentación ocupa la primera pantalla justa, con los botones en su borde de abajo;
             si es baja (navegador con sus barras), se aprietan los huecos para que quepan */}
-        <div data-journey-column className="max-sm:flex max-sm:flex-col max-sm:min-h-svh w-full max-w-[560px] lg:max-w-5xl mx-auto px-6 pt-[calc(min(100vw,560px)*0.71+0.75rem)] pb-5 max-sm:[@media(max-height:740px)]:pb-3 sm:pb-8 lg:pt-28 lg:[@media(max-height:800px)]:pt-24 lg:pb-56 pointer-events-none relative z-10">
+        <div data-journey-column className="max-sm:flex max-sm:flex-col max-sm:min-h-svh w-full max-w-[560px] lg:max-w-5xl mx-auto px-6 pt-[calc(min(100vw,560px)*0.71+0.75rem)] max-sm:[@media(max-height:740px)]:pt-[calc(100vw*0.69+0.5rem)] pb-5 max-sm:[@media(max-height:740px)]:pb-3 sm:pb-8 lg:pt-28 lg:[@media(max-height:800px)]:pt-24 lg:pb-56 pointer-events-none relative z-10">
           <div data-journey-intro className="pointer-events-auto max-lg:max-w-[80%] max-sm:flex max-sm:flex-1 max-sm:flex-col">
 
             {/* Nombre */}
@@ -143,7 +146,7 @@ export default function Hero({
 
             <p
               data-journey-bio
-              className="hero-enter text-sm sm:text-base text-[var(--foreground)]/65 lg:text-[var(--foreground)]/50 max-w-2xl leading-relaxed mb-5 sm:mb-8 sm:[@media(max-height:800px)]:mb-4"
+              className="hero-enter text-sm sm:text-base text-[var(--foreground)]/65 lg:text-[var(--foreground)]/50 max-w-2xl leading-relaxed mb-5 max-sm:[@media(max-height:740px)]:mb-3 sm:mb-8 sm:[@media(max-height:800px)]:mb-4"
               style={{ animationDelay: '135ms' }}
             >
               {tagline}
@@ -151,10 +154,19 @@ export default function Hero({
 
             <RiverHint className="mb-5 flex sm:hidden [@media(max-height:740px)]:hidden" />
 
+            {/* Estado laboral en móvil y tableta; en escritorio va en la esquina de abajo */}
+            <p
+              className={`hero-enter mb-2.5 flex items-center gap-2 text-xs font-medium max-sm:mt-auto lg:hidden ${available ? 'text-emerald-400' : 'text-sky-400'}`}
+              style={{ animationDelay: '160ms' }}
+            >
+              <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full bg-current ${available ? 'animate-pulse' : ''}`} />
+              {availability}
+            </p>
+
             {/* CTAs + localización (data-hero-actions: el gráfico de actividad empieza justo debajo) */}
             <div
               data-hero-actions
-              className="hero-enter flex flex-col lg:flex-row max-lg:max-w-[300px] items-stretch lg:items-center gap-2.5 lg:gap-4 max-sm:mt-auto"
+              className="hero-enter flex flex-col lg:flex-row max-lg:max-w-[300px] items-stretch lg:items-center gap-2.5 lg:gap-4"
               style={{ animationDelay: '180ms' }}
             >
               <a
@@ -192,13 +204,12 @@ export default function Hero({
         location={location}
         linkedin={profile?.linkedin || about.linkedin}
         hasCv={hasCv}
-        available={available}
         name={[firstName, lastName, ...otherLastNames].join(' ')}
         company={profile?.jobTitle ?? undefined}
       />
 
       {/* Badge estado laboral — abajo a la izquierda, en línea con "Actividad en tiempo real" del otro extremo.
-          En móvil y tableta va en el pie */}
+          En móvil y tableta va encima de los botones */}
       <div
         className="hero-fade-in absolute bottom-4 left-6 z-20 hidden lg:flex items-center gap-4"
         style={{ animationDelay: '160ms' }}
@@ -208,7 +219,7 @@ export default function Hero({
             <span className="relative overflow-hidden inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-emerald-400/25 bg-emerald-400/10 backdrop-blur-xl text-emerald-400 text-[11px] font-medium tracking-wide">
               <div className="pointer-events-none absolute inset-x-1.5 top-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent" />
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              Disponible para trabajar
+              {availability}
             </span>
             {profile?.jobTitle && (
               <span className="text-[11px] text-[var(--foreground)]/35 font-medium tracking-wide">
@@ -220,7 +231,7 @@ export default function Hero({
           <span className="relative overflow-hidden inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-sky-400/25 bg-sky-400/10 backdrop-blur-xl text-sky-400 text-[11px] font-medium tracking-wide">
             <div className="pointer-events-none absolute inset-x-1.5 top-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent" />
             <span className="w-1.5 h-1.5 rounded-full bg-sky-400" />
-            {profile?.jobTitle ? `Trabajando en ${profile.jobTitle}` : 'No disponible'}
+            {availability}
           </span>
         )}
       </div>
