@@ -29,7 +29,7 @@ export default function ScrollToTop() {
       aria-label="Volver arriba"
       aria-hidden={!isVisible}
       tabIndex={isVisible ? 0 : -1}
-      className={`fixed bottom-8 right-8 z-50 p-3 rounded-full bg-[var(--surface)] border border-[var(--border)] text-[var(--accent)] shadow-lg transition-[opacity,transform,background-color,color] duration-200 ease-out hover:bg-[var(--accent)] hover:text-[var(--background)] active:scale-90 cursor-pointer flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:ring-offset-2 focus:ring-offset-[var(--background)] group ${
+      className={`fixed bottom-4 right-4 z-50 p-2.5 lg:bottom-8 lg:right-8 lg:p-3 rounded-full bg-[var(--surface)] border border-[var(--border)] text-[var(--accent)] shadow-lg transition-[opacity,transform,background-color,color] duration-200 ease-out hover:bg-[var(--accent)] hover:text-[var(--background)] active:scale-90 cursor-pointer flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:ring-offset-2 focus:ring-offset-[var(--background)] group ${
         isVisible ? 'opacity-100 scale-100 translate-y-0 pointer-events-auto' : 'opacity-0 scale-50 translate-y-5 pointer-events-none'
       }`}
     >

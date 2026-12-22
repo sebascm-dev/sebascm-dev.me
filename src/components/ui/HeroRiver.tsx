@@ -21,6 +21,7 @@ import { RIVER_FRAGMENT_SHADER, RIVER_MAX_RIPPLES, RIVER_VERTEX_SHADER } from '.
 import { registerRiver } from './river-store'
 import { useHeroMeadow } from './use-hero-meadow'
 import {
+  chaseFront,
   decorationGrowth,
   frontPace,
   isRevealOver,
@@ -45,10 +46,22 @@ const MOUTH_IN_MEADOW = 0.14
 const FRAME_MS = 32
 /** Mientras aparece va a unos 60 fps: a 30 el frente avanzaría a saltos */
 const REVEAL_FRAME_MS = 12
+/** Margen (px) que se pinta por encima y por debajo de la pantalla, para que un scroll rápido no lo pille sin agua */
+const DRIVE_MARGIN = 260
 /** Lado del lienzo de salpicaduras, en píxeles de arte */
 const SPRAY_SIZE = 180
 /** Valor del shader para «el agua ya ha pasado por todas partes» */
 const FRONT_DONE = 1e6
+
+/** Avance del agua gobernado desde fuera (el scroll del móvil) en vez de por el reloj */
+export interface RiverDrive {
+  /** Distancia hasta la que debe haber llegado el agua ahora mismo */
+  goal: () => number
+  /** Velocidad de referencia (px/s): da escala a la zona agrietada y a la cola turbia */
+  pace: number
+  /** Cuánto de noche es (0..1) */
+  night: () => number
+}
 
 interface HeroRiverProps {
   path: RiverPath
@@ -60,6 +73,8 @@ interface HeroRiverProps {
   height: number
   /** Atenúa el río mientras se destaca un repositorio en la gráfica */
   dimmed?: boolean
+  /** Si se indica, el agua sigue a su meta y solo se pinta el tramo que hay en pantalla */
+  drive?: RiverDrive
   /** Avisa de si el agua se está pintando (si no, la gráfica conserva su área de siempre) */
   onReady: (ready: boolean) => void
   /** Distancia (px, río abajo) a la que va el frente del agua; Infinity con el río completo */
@@ -188,7 +203,7 @@ function drawSpray(canvas: HTMLCanvasElement, particles: SprayParticle[], front:
 }
 
 export default function HeroRiver({
-  path, clearings, lushAt, width, height, dimmed = false, onReady, onFront,
+  path, clearings, lushAt, width, height, dimmed = false, drive, onReady, onFront,
 }: HeroRiverProps) {
   const reducedMotion = useReducedMotion()
   const rootRef = useRef<HTMLDivElement>(null)
@@ -239,7 +254,10 @@ export default function HeroRiver({
     const banks = banksRef.current
     const spray = sprayRef.current
     if (!canvas || !banks || !spray) return
-    const gl = canvas.getContext('webgl', { alpha: true, antialias: false, premultipliedAlpha: false })
+    // Con `drive` el lienzo mide varias pantallas: se repinta a trozos y lo demás tiene que conservarse
+    const gl = canvas.getContext('webgl', {
+      alpha: true, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: Boolean(drive),
+    })
     if (!gl) return
 
     const vertex = compile(gl, gl.VERTEX_SHADER, RIVER_VERTEX_SHADER)
@@ -268,7 +286,7 @@ export default function HeroRiver({
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, field.cols, field.rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, field.data)
 
-    const pace = frontPace(path.total)
+    const pace = drive?.pace ?? frontPace(path.total)
     gl.uniform1i(gl.getUniformLocation(program, 'uField'), 0)
     gl.uniform2f(gl.getUniformLocation(program, 'uSize'), field.cols, field.rows)
     gl.uniform1f(gl.getUniformLocation(program, 'uPace'), pace / RIVER_PIXEL)
@@ -279,6 +297,7 @@ export default function HeroRiver({
     gl.uniform2f(gl.getUniformLocation(program, 'uMouthAt'), (mouth?.x ?? 0) / RIVER_PIXEL, (mouth?.y ?? 0) / RIVER_PIXEL)
     const uTime = gl.getUniformLocation(program, 'uTime')
     const uFront = gl.getUniformLocation(program, 'uFront')
+    const uNight = gl.getUniformLocation(program, 'uNight')
     const uRipples = gl.getUniformLocation(program, 'uRipples')
 
     let rafId = 0
@@ -290,13 +309,28 @@ export default function HeroRiver({
     if (!startRef.current) startRef.current = last
     if (reducedMotion) elapsedRef.current = Infinity
 
-    const render = (now: number) => {
+    /** Franja del río a la vista, en filas del lienzo; null si no se ve nada */
+    const visibleRows = () => {
+      const box = canvas.getBoundingClientRect()
+      const from = Math.max(0, Math.floor((-box.top - DRIVE_MARGIN) / RIVER_PIXEL))
+      const to = Math.min(canvas.height, Math.ceil((window.innerHeight - box.top + DRIVE_MARGIN) / RIVER_PIXEL))
+      return to > from ? { from, to } : null
+    }
+
+    const render = (now: number, whole = false) => {
       const front = frontRef.current
       gl.viewport(0, 0, canvas.width, canvas.height)
+      if (drive) {
+        const rows = whole ? { from: 0, to: canvas.height } : visibleRows()
+        if (!rows) return
+        gl.enable(gl.SCISSOR_TEST)
+        gl.scissor(0, canvas.height - rows.to, canvas.width, rows.to - rows.from)
+      }
       gl.clearColor(0, 0, 0, 0)
       gl.clear(gl.COLOR_BUFFER_BIT)
       gl.uniform1f(uTime, (now - startRef.current) / 1000)
       gl.uniform1f(uFront, front === Infinity ? FRONT_DONE : front / RIVER_PIXEL)
+      gl.uniform1f(uNight, drive?.night() ?? 0)
       gl.uniform4fv(uRipples, ripplesRef.current)
       gl.drawArrays(gl.TRIANGLES, 0, 6)
 
@@ -307,13 +341,17 @@ export default function HeroRiver({
     }
 
     const advance = (dt: number) => {
-      if (isRevealOver(elapsedRef.current) && frontRef.current === Infinity && particles.length === 0) return
+      if ((drive || isRevealOver(elapsedRef.current)) && frontRef.current === Infinity && particles.length === 0) return
       elapsedRef.current += dt
-      const front = revealFront(elapsedRef.current, path.total)
+      const before = frontRef.current
+      const front = drive && !reducedMotion
+        ? chaseFront(before, drive.goal(), dt, path.total)
+        : revealFront(elapsedRef.current, path.total)
       frontRef.current = front
       onFront(front)
 
-      const point = front > 0 ? pointAlong(path, front) : null
+      // Solo salpica mientras avanza: parado a la espera del scroll, el frente está en calma
+      const point = front > 0 && front > before ? pointAlong(path, front) : null
       const wasEmpty = particles.length === 0
       particles = stepSpray(particles, dt, point, pace, Math.random)
       if (!wasEmpty || particles.length > 0) drawSpray(spray, particles, point)
@@ -331,7 +369,7 @@ export default function HeroRiver({
     }
 
     advance(0)
-    render(last)
+    render(last, true)
     onReady(true)
     if (!reducedMotion) rafId = window.requestAnimationFrame(loop)
 
@@ -352,7 +390,7 @@ export default function HeroRiver({
       gl.deleteShader(vertex)
       gl.deleteShader(fragment)
     }
-  }, [field, path, mouth, decorations, reducedMotion, onReady, onFront])
+  }, [field, path, mouth, decorations, reducedMotion, drive, onReady, onFront])
 
   const layer = 'absolute left-0 top-0 h-full w-full'
 

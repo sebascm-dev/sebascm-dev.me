@@ -649,3 +649,42 @@ html.custom-cursor :is(
     animation: none;
   }
 }
+
+/* ------------------------------------------------ Río vertical de móvil y tableta */
+
+/* Tablón de proyecto: board.webp trae los nueve trozos ya a tamaño de pantalla */
+.journey-board {
+  border: 16px solid transparent;
+  border-image: url(/images/scene/board.webp) 16 fill / 16px round;
+  image-rendering: pixelated;
+  padding: 2px 4px 4px;
+  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.6));
+}
+.journey-board img {
+  image-rendering: auto;
+}
+
+/* Se clava cuando le llega el agua (data-state lo pone JourneyScene; sin JavaScript se ve siempre) */
+.journey-stop {
+  transition: opacity 260ms ease-out, transform 520ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.journey-stop[data-state='waiting']:not(:focus-within) {
+  opacity: 0;
+  transform: translateY(46px) rotate(-7deg) scale(0.86);
+}
+.journey-stop[data-journey-stop='right'][data-state='waiting']:not(:focus-within) {
+  transform: translateY(46px) rotate(7deg) scale(0.86);
+}
+
+@keyframes journey-hint {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(4px); }
+}
+.journey-hint {
+  animation: journey-hint 1.4s steps(4) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .journey-stop { transition: none; }
+  .journey-hint { animation: none; }
+}

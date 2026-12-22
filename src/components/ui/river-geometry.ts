@@ -132,6 +132,18 @@ export function smoothRiverLevels(
   return smooth
 }
 
+/** Completa una polilínea con la distancia recorrida hasta cada vértice */
+export function measureRiver(vertices: RiverVertex[]): RiverPath {
+  const lengths: number[] = []
+  let total = 0
+  vertices.forEach((v, i) => {
+    if (i > 0) total += Math.hypot(v.x - vertices[i - 1].x, v.y - vertices[i - 1].y)
+    lengths.push(total)
+  })
+
+  return { vertices, lengths, total }
+}
+
 /**
  * Une el tramo que baja del desagüe del estanque (curva de Bézier hasta el día de hoy) con la curva de
  * actividad recorrida hacia atrás. Sin desagüe (pantallas sin estanque) el río nace en el día de hoy.
@@ -164,14 +176,7 @@ export function buildRiverPath(curve: Point[], half: number, mouth: RiverVertex 
 
   for (const point of newestFirst) vertices.push({ x: point.x, y: point.y, half })
 
-  const lengths: number[] = []
-  let total = 0
-  vertices.forEach((v, i) => {
-    if (i > 0) total += Math.hypot(v.x - vertices[i - 1].x, v.y - vertices[i - 1].y)
-    lengths.push(total)
-  })
-
-  return { vertices, lengths, total }
+  return measureRiver(vertices)
 }
 
 /**

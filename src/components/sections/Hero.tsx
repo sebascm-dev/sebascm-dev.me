@@ -7,6 +7,10 @@ import HeroCritters from '@/components/ui/HeroCritters'
 import HeroTerrain from '@/components/ui/HeroTerrain'
 import HeroPondLoader from '@/components/ui/HeroPondLoader'
 import HeroProjectStack from '@/components/ui/HeroProjectStack'
+import JourneySceneLoader from '@/components/ui/JourneySceneLoader'
+import HeroJourney from './HeroJourney'
+import { journeyStops } from '@/lib/journey-stops'
+import { siteUrl } from '@/lib/site'
 import { IconMapPin, IconBrandGithub, IconMail } from '@tabler/icons-react'
 import type { profile as profileTable, projects as projectsTable } from '@/lib/schema'
 import type { InferSelectModel } from 'drizzle-orm'
@@ -50,13 +54,16 @@ export default function Hero({
   // Disponibilidad
   const available = profile?.available ?? true
 
+  // Paradas del río en móvil y tableta
+  const stops = journeyStops(projects, (showActivity && initialActivityPoints) || [], siteUrl)
+
   return (
     <section
       id="hero"
       className="min-h-screen flex flex-col pointer-events-none relative overflow-hidden"
     >
       {/* Fondo compartido, aquí sin cuadrícula: solo los fundidos superior/inferior */}
-      <HeroBackground grid={false} fadeHeight="14%" />
+      <HeroBackground grid={false} fadeHeight="min(14%, 9rem)" />
 
       {/* Animales pequeños de la escena en un único lienzo, y pájaros que cruzan de vez en cuando */}
       <HeroCritters />
@@ -72,8 +79,11 @@ export default function Hero({
         />
       )}
 
+      {/* Móvil y tableta: el río baja por toda la página y se abre con el scroll */}
+      <JourneySceneLoader />
+
       {/* Estanque pixel-art con agua animada en WebGL — pegado al borde superior derecho por donde entra el arroyo */}
-      <div data-hero-pond className="hero-fade-in hidden xl:block absolute top-0 right-2 w-[340px] min-[1400px]:right-8 min-[1400px]:w-[420px] 2xl:right-12 2xl:w-[480px] z-20 pointer-events-auto">
+      <div data-hero-pond className="hero-fade-in absolute inset-x-0 mx-auto -top-[min(9vw,50px)] z-[1] w-[min(100%,560px)] lg:hidden xl:mx-0 xl:left-auto xl:top-0 xl:right-2 xl:z-20 xl:block xl:w-[340px] min-[1400px]:right-8 min-[1400px]:w-[420px] 2xl:right-12 2xl:w-[480px] pointer-events-auto">
         <HeroPondLoader />
       </div>
 
@@ -88,9 +98,9 @@ export default function Hero({
       <HeroAmbience />
 
       {/* Contenido: Server Component con entrada escalonada en CSS puro (se pinta con el HTML, sin esperar a JS) */}
-      <div className="flex-1 flex items-start">
-        <div className="w-full max-w-5xl mx-auto px-6 pt-24 sm:pt-28 sm:[@media(max-height:800px)]:pt-24 pb-72 sm:pb-56 pointer-events-none relative z-10">
-          <div className="pointer-events-auto">
+      <div className="lg:flex-1 flex items-start">
+        <div data-journey-column className="w-full max-w-[560px] lg:max-w-5xl mx-auto px-6 pt-[calc(min(100vw,560px)*0.71+0.75rem)] pb-8 lg:pt-28 lg:[@media(max-height:800px)]:pt-24 lg:pb-56 pointer-events-none relative z-10">
+          <div data-journey-intro className="pointer-events-auto max-lg:max-w-[80%]">
 
             {/* Nombre */}
             <p
@@ -101,12 +111,13 @@ export default function Hero({
             </p>
 
             <h1
-              className="hero-enter text-6xl sm:text-8xl font-bold tracking-tight leading-[0.9] mb-5 sm:[@media(max-height:800px)]:mb-3"
+              data-journey-title
+              className="hero-enter max-lg:w-fit text-[min(13.6vw,76px)] lg:text-8xl font-bold tracking-tight leading-[0.9] mb-5 sm:[@media(max-height:800px)]:mb-3"
               style={{ animationDelay: '45ms' }}
             >
               {firstName}
               <br />
-              <span className="text-[var(--foreground)]/25">{lastName}</span>
+              <span className="text-[var(--foreground)]/45 lg:text-[var(--foreground)]/25">{lastName}</span>
             </h1>
 
             {/* Rol con línea decorativa */}
@@ -121,7 +132,7 @@ export default function Hero({
             </div>
 
             <p
-              className="hero-enter text-sm sm:text-base text-[var(--foreground)]/50 max-w-2xl leading-relaxed mb-8 sm:[@media(max-height:800px)]:mb-4"
+              className="hero-enter text-sm sm:text-base text-[var(--foreground)]/65 lg:text-[var(--foreground)]/50 max-w-2xl leading-relaxed mb-8 sm:[@media(max-height:800px)]:mb-4"
               style={{ animationDelay: '135ms' }}
             >
               {tagline}
@@ -130,7 +141,7 @@ export default function Hero({
             {/* CTAs + localización (data-hero-actions: el gráfico de actividad empieza justo debajo) */}
             <div
               data-hero-actions
-              className="hero-enter flex flex-col sm:flex-row items-start sm:items-center gap-4"
+              className="hero-enter flex flex-col lg:flex-row items-start lg:items-center gap-4"
               style={{ animationDelay: '180ms' }}
             >
               <a
@@ -151,7 +162,7 @@ export default function Hero({
                 <IconMail size={16} />
                 Cuéntame tu Proyecto
               </a>
-              <span className="hidden sm:flex items-center gap-1.5 text-[var(--foreground)]/30 text-xs ml-2">
+              <span className="hidden lg:flex items-center gap-1.5 text-[var(--foreground)]/30 text-xs ml-2">
                 <IconMapPin size={12} />
                 {location}
               </span>
@@ -160,6 +171,13 @@ export default function Hero({
           </div>
         </div>
       </div>
+
+      <HeroJourney
+        stops={stops}
+        email={profile?.email || about.email}
+        github={profile?.github || about.github}
+        location={location}
+      />
 
       {/* Badge estado laboral — abajo a la izquierda, en línea con "Actividad en tiempo real" del otro extremo */}
       <div

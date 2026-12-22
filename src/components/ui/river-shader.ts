@@ -34,6 +34,8 @@ uniform vec2 uMouthAt;
 // Avance del frente y su velocidad, en píxeles de arte (y por segundo)
 uniform float uFront;
 uniform float uPace;
+// Cuánto de noche es (0..1): en el móvil la luz se aplica aquí, porque un filtro CSS saldría caro
+uniform float uNight;
 // x, y (píxeles de arte), instante de inicio y fuerza
 uniform vec4 uRipples[${RIVER_MAX_RIPPLES}];
 
@@ -286,6 +288,7 @@ void main() {
     if (hash(px) > 0.9) color *= 1.3;
   }
 
+  color *= mix(vec3(1.0), vec3(0.50, 0.55, 0.64), uNight);
   gl_FragColor = vec4(color, 1.0);
 }
 `

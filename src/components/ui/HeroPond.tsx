@@ -13,6 +13,7 @@ import { playBushRustle, playSeedRattle } from './duck-sound'
 import HeroDuckLayer, { type HeroDuckHandle } from './HeroDuckLayer'
 import HeroNatureScene, { type SceneParticle, type WetFootprint } from './HeroNatureScene'
 import HeroPondLife from './HeroPondLife'
+import { registerPondRipples } from './pond-ripples'
 import {
   POND_FRAGMENT_SHADER,
   POND_HEIGHT,
@@ -245,6 +246,7 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
   const isNavigable = useCallback((u: number, v: number) => navRef.current.isNavigable(u, v), [])
 
   useImperativeHandle(ref, () => ({ addRipple }), [addRipple])
+  useEffect(() => registerPondRipples(addRipple), [addRipple])
 
   // Sincroniza tamaño del viewport, rect del estanque y doble clic para lanzar migas de pan
   useEffect(() => {
