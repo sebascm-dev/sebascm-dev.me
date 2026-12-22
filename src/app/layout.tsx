@@ -13,14 +13,21 @@ const geistMono = Geist_Mono({
   subsets: ['latin'],
 })
 
+// Dirección pública del sitio: de ella salen las URL absolutas al compartir el
+// enlace. Vercel expone el dominio de producción (sin protocolo), así que un
+// dominio propio se recoge al conectarlo, sin tocar código.
+const siteUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL
+  ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+  : 'https://sebascm-dev.vercel.app'
+
 export const metadata: Metadata = {
-  metadataBase: new URL('https://sebascm.dev'),
+  metadataBase: new URL(siteUrl),
   title: `${about.name} — ${about.role}`,
   description: about.tagline,
   openGraph: {
     title: `${about.name} — ${about.role}`,
     description: about.tagline,
-    url: 'https://sebascm.dev',
+    url: siteUrl,
     siteName: 'sebascm.dev',
     images: [{ url: '/og-image.png', width: 1200, height: 630 }],
     type: 'website',
