@@ -12,6 +12,9 @@ import {
 } from 'recharts';
 import { IconBrandGithub, IconLock, IconSparkles } from '@tabler/icons-react';
 import { repoActivity, scaleActivity, yDomainMax, type HeroPoint, type ScaledHeroPoint } from '@/lib/github/hero';
+import { useReducedMotion } from '@/lib/use-reduced-motion';
+import RiverBoats from './RiverBoats';
+import RiverSign, { signWidth } from './RiverSign';
 import HeroRiver from './HeroRiver';
 import { buildRiverPath, labelDrop, riverHalfWidth, smoothRiverLevels } from './river-geometry';
 import { arrivalOpacity } from './river-reveal';
@@ -74,9 +77,8 @@ const LAYER_FADE = 'transition-opacity duration-200 ease-out';
 /** Distancia base (px) entre el punto y su etiqueta; los días alternos suben un escalón más */
 const LABEL_OFFSET = 18;
 const LABEL_STAGGER = 16;
-const LABEL_LINE_HEIGHT = 12;
+const LABEL_LINE_HEIGHT = 26;
 /** Ancho de un carácter del rótulo (mono de 11 px) y hueco (px) entre el agua y el texto */
-const LABEL_CHAR_WIDTH = 6.6;
 const LABEL_SHORE_GAP = 18;
 
 /** Props que Recharts pasa a un dot/shape custom */
@@ -151,21 +153,8 @@ export const RepoMarker = ({ cx, cy, index = 0, payload, onHover, arrivals, labe
             onMouseLeave={() => onHover?.(null)}
           >
             <g className="repo-labels hidden sm:block">
-              <line x1={x} y1={cy + 6} x2={x} y2={labelTop - 10} stroke="#22d3ee" strokeWidth={1} strokeOpacity={0.3} />
-              <text
-                x={x}
-                y={labelTop + i * LABEL_LINE_HEIGHT}
-                textAnchor="middle"
-                fontSize="11"
-                fontFamily="monospace"
-                fill="#a5f3fc"
-                stroke="#0a0a0a"
-                strokeWidth={3}
-                paintOrder="stroke"
-                opacity="0.9"
-              >
-                {name}
-              </text>
+              <line x1={x} y1={cy + 6} x2={x} y2={labelTop - 16} stroke="#22d3ee" strokeWidth={1} strokeOpacity={0.3} />
+              <RiverSign x={x} y={labelTop + i * LABEL_LINE_HEIGHT} name={name} />
             </g>
             <circle cx={x} cy={cy} r="10" fill="#22d3ee" opacity="0.08" />
             <circle cx={x} cy={cy} r="6" fill="#22d3ee" opacity="0.15" />
@@ -438,6 +427,9 @@ export default function ActivityGraph({
   tooltipEnabled?: boolean
   initialPoints?: HeroPoint[] | null
 }) {
+  const reducedMotion = useReducedMotion()
+  // Los barquitos esperan a que el agua haya recorrido todo el cauce
+  const [riverDone, setRiverDone] = useState(false)
   const [fetchedData, setFetchedData] = useState<ScaledHeroPoint[] | null>(null)
   const [loading, setLoading] = useState(() => initialPoints == null)
   const data = useMemo(
@@ -604,16 +596,19 @@ export default function ActivityGraph({
     }));
     // Claros en la orilla donde van el rótulo NOW y los nombres de proyecto
     const head = curve[curve.length - 1];
-    const labelOffsets = data.map((point, i) =>
-      point.newRepos.length
-        ? labelDrop(curve, i, half, Math.max(...point.newRepos.map((name) => name.length)) * LABEL_CHAR_WIDTH) + LABEL_SHORE_GAP
-        : LABEL_OFFSET
-    );
+    const labelOffsets = data.map((point, i) => {
+      if (!point.newRepos.length) return LABEL_OFFSET;
+      const drop = labelDrop(curve, i, half, Math.max(...point.newRepos.map(signWidth))) + LABEL_SHORE_GAP;
+      // Ningún tablón se sale del gráfico (se recortaría): abajo del todo pisa un poco la orilla
+      const stacked = (point.newRepos.length - 1) * LABEL_LINE_HEIGHT;
+      const room = frame.plotTop + frame.plotHeight - curve[i].y - (i % 2) * LABEL_STAGGER - stacked - 18;
+      return Math.min(drop, Math.max(LABEL_OFFSET, room));
+    });
     const clearings = [
       { x: head.x - half - 20, y: head.y - half - 20, radius: 52 },
       ...data.flatMap((point, i) =>
         point.newRepos.length
-          ? [{ x: curve[i].x, y: curve[i].y + labelOffsets[i] + 6 + (i % 2) * LABEL_STAGGER, radius: Math.max(46, (Math.max(...point.newRepos.map((name) => name.length)) * LABEL_CHAR_WIDTH) / 2 + 16) }]
+          ? [{ x: curve[i].x, y: curve[i].y + labelOffsets[i] + 6 + (i % 2) * LABEL_STAGGER, radius: Math.max(46, Math.max(...point.newRepos.map(signWidth)) / 2 + 8) }]
           : []
       ),
     ];
@@ -635,8 +630,10 @@ export default function ActivityGraph({
   const publishFront = useCallback((front: number) => {
     const wrapper = wrapperRef.current;
     if (!wrapper) return;
-    if (front === Infinity) wrapper.style.removeProperty('--river-front');
-    else wrapper.style.setProperty('--river-front', front.toFixed(0));
+    if (front === Infinity) {
+      wrapper.style.removeProperty('--river-front');
+      setRiverDone(true);
+    } else wrapper.style.setProperty('--river-front', front.toFixed(0));
   }, []);
 
   if (loading || data.length === 0) return null;
@@ -813,6 +810,10 @@ export default function ActivityGraph({
           </AreaChart>
         </ResponsiveContainer>
       </div>
+
+      {river && riverReady && (riverDone || reducedMotion) && (
+        <RiverBoats path={river.path} />
+      )}
 
       {/* Cortina de reveal izquierda→derecha: solo sin río, que se descubre él mismo desde el estanque */}
       {!riverReady && (

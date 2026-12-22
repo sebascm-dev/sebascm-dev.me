@@ -20,8 +20,8 @@ Este documento explica el **cómo**. El estado y las horas están en Notion
 - El Hero no lleva cuadrícula de fondo: sus líneas planas rompen la vista cenital
   y se transparentan a través del nombre.
 - Con movimiento reducido (`prefers-reduced-motion`), la escena queda quieta.
-- Los barquitos de papel solo muestran mensajes de commits de repositorios
-  públicos: la actividad incluye también repositorios privados de clientes.
+- Los barquitos de papel son solo adorno: ni muestran commits ni enlazan.
+  Sebastián no quiere commits en la portada.
 - La página de desarrollo nunca se deja rota: primero llega el asset y después
   el código que lo importa.
 
@@ -63,7 +63,7 @@ para ir al baño con su madre.
 | 2 Rutina | Tronco flotante | Nido, baño, vuelta río abajo, chapoteo y tronco |
 | 3 Mimos | Poses 3D y efectos (gotas, corazones, «z») | Comportamientos de mamá y patitos |
 | 4 Animales | Peces, ranas y nenúfares, tortuga, gorrión, mariposas | Su comportamiento y la relación con los patos |
-| 5 Tus proyectos | Carteles de madera y barquito de papel | Carteles con enlace y barquitos con commits públicos |
+| 5 Tus proyectos | Carteles de madera y barquito de papel | Carteles con enlace y barquitos de adorno |
 | 6 Ambiente y noche | Nubes, hojas, chaparrón, luz nocturna, luciérnagas, zorro | Hora real, dormir y defender el nido |
 | 7 Remate | | Ajuste a 1280–1440 px, rendimiento, accesibilidad, `next build` y PR |
 
