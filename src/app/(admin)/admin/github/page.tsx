@@ -1,14 +1,15 @@
-import { dashboardHref } from './_components/navigation'
+import { dashboardHref, type DashboardView } from './_components/navigation'
 import { IconBrandGithub, IconAdjustmentsHorizontal } from '@tabler/icons-react'
 import Link from 'next/link'
 import { Suspense } from 'react'
 import { requireAdmin } from '@/lib/auth'
 import { parseRange } from '@/lib/github/range'
 import { ActivitySection } from './_components/ActivitySection'
+import { AnalyticsSection } from './_components/AnalyticsSection'
 import { RangeFilter } from './_components/RangeFilter'
 import { PendingContent, RangeTransitionProvider } from './_components/RangeTransition'
 import { ReposSection } from './_components/ReposSection'
-import { ActivitySkeleton, ReposSkeleton, SyncStatusSkeleton } from './_components/Skeletons'
+import { ActivitySkeleton, AnalyticsSkeleton, ReposSkeleton, SyncStatusSkeleton } from './_components/Skeletons'
 import { SyncStatus } from './_components/SyncStatus'
 
 interface GithubPageProps {
@@ -19,7 +20,8 @@ export default async function GithubPage({ searchParams }: GithubPageProps) {
   await requireAdmin()
   const params = await searchParams
   const range = parseRange(params.range)
-  const view = params.view === 'repos' ? 'repos' : 'overview'
+  const view: DashboardView =
+    params.view === 'repos' ? 'repos' : params.view === 'analytics' ? 'analytics' : 'overview'
   const repo = view === 'repos' && typeof params.repo === 'string' ? params.repo : undefined
 
   return (
@@ -50,7 +52,11 @@ export default async function GithubPage({ searchParams }: GithubPageProps) {
         </header>
 
         <nav className="mt-4 flex gap-4 border-b border-white/10 text-xs @[38rem]:gap-6 @[38rem]:text-sm" aria-label="Secciones de GitHub">
-          {([['overview', 'Resumen'], ['repos', 'Repositorios']] as const).map(([key, label]) => (
+          {([
+            ['overview', 'Resumen'],
+            ['repos', 'Repositorios'],
+            ['analytics', 'Análisis'],
+          ] as const).map(([key, label]) => (
             <Link key={key} href={dashboardHref(range, key)} prefetch={false}
               aria-current={key === view ? 'page' : undefined}
               className="border-b-2 border-transparent py-2.5 text-gray-400 transition hover:text-white aria-[current=page]:border-cyan-400 aria-[current=page]:text-cyan-300">
@@ -60,8 +66,19 @@ export default async function GithubPage({ searchParams }: GithubPageProps) {
         </nav>
         <PendingContent>
           <div className="pt-4">
-            <Suspense key={view + (repo ?? '')} fallback={view === 'repos' ? <ReposSkeleton /> : <ActivitySkeleton />}>
-              {view === 'repos' ? <ReposSection range={range} repo={repo} /> : <ActivitySection range={range} />}
+            <Suspense
+              key={view + (repo ?? '')}
+              fallback={
+                view === 'repos' ? <ReposSkeleton /> : view === 'analytics' ? <AnalyticsSkeleton /> : <ActivitySkeleton />
+              }
+            >
+              {view === 'repos' ? (
+                <ReposSection range={range} repo={repo} />
+              ) : view === 'analytics' ? (
+                <AnalyticsSection range={range} />
+              ) : (
+                <ActivitySection range={range} />
+              )}
             </Suspense>
           </div>
         </PendingContent>

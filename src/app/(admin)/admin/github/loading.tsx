@@ -17,9 +17,14 @@ export default function GithubLoading() {
         <SyncStatusSkeleton />
       </div>
 
-      <div className="pt-16">
-        <ActivitySkeleton />
+      <div className="mt-4 flex gap-6 border-b border-white/10 py-2.5" aria-hidden="true">
+        <div className="h-4 w-16 animate-pulse rounded bg-[#141414] motion-reduce:animate-none" />
+        <div className="h-4 w-24 animate-pulse rounded bg-[#141414] motion-reduce:animate-none" />
+        <div className="h-4 w-16 animate-pulse rounded bg-[#141414] motion-reduce:animate-none" />
+      </div>
 
+      <div className="pt-4">
+        <ActivitySkeleton />
       </div>
     </div>
   )
