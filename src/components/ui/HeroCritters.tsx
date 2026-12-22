@@ -1,12 +1,25 @@
 'use client'
 
-// Lienzo único a pantalla completa para los animales pequeños. Solo anima mientras haya alguno.
+// Lienzos a pantalla completa para los animales pequeños, uno por altura. Solo anima mientras haya alguno.
 
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { heroCritters, type CritterSprite } from './critter-layer'
+import { heroCritters, type CritterDepth, type CritterSprite } from './critter-layer'
 
 const SHADOW_ALPHA = 0.45
+
+/** El agua va bajo los nenúfares (z-25) y el suelo bajo los patos (z-38); el aire, sobre todo */
+const DEPTHS: { depth: CritterDepth; className: string }[] = [
+  { depth: 'water', className: 'z-[22]' },
+  { depth: 'ground', className: 'z-[30]' },
+  { depth: 'air', className: 'z-[45]' },
+]
+
+interface Box {
+  x: number
+  y: number
+  side: number
+}
 
 const emptySubscribe = () => () => {}
 
@@ -65,8 +78,20 @@ function paint(ctx: CanvasRenderingContext2D, sprite: CritterSprite, shadow: boo
   ctx.restore()
 }
 
-/** Ajusta el lienzo a su tamaño en pantalla y lo deja limpio, en píxeles CSS y sin suavizado */
-function reset(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
+/** Cuadrado que puede haber manchado un sprite, girado y con su sombra */
+function boxOf(sprite: CritterSprite): Box {
+  const reach = sprite.size * 0.75
+  const sx = Math.abs(sprite.shadow?.dx ?? 0)
+  const sy = Math.abs(sprite.shadow?.dy ?? 0)
+  const side = reach * 2 + Math.max(sx, sy) * 2
+  return { x: sprite.x - side / 2, y: sprite.y - side / 2, side }
+}
+
+/**
+ * Ajusta el lienzo a su tamaño en pantalla y borra solo lo pintado en el fotograma anterior:
+ * limpiar tres pantallas enteras cada vez sale caro.
+ */
+function reset(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, dirty: Box[]) {
   const dpr = window.devicePixelRatio || 1
   // clientWidth descuenta la barra de desplazamiento; innerWidth estiraría el dibujo
   const width = Math.round(canvas.clientWidth * dpr)
@@ -77,17 +102,20 @@ function reset(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.imageSmoothingEnabled = false
-  ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight)
+  dirty.forEach((box) => ctx.clearRect(box.x, box.y, box.side, box.side))
 }
 
 export default function HeroCritters() {
   const hydrated = useSyncExternalStore(emptySubscribe, () => true, () => false)
-  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const canvasRefs = useRef<(HTMLCanvasElement | null)[]>([])
 
   useEffect(() => {
-    const canvas = canvasRef.current
-    const ctx = canvas?.getContext('2d')
-    if (!canvas || !ctx) return
+    const surfaces = DEPTHS.flatMap(({ depth }, i) => {
+      const canvas = canvasRefs.current[i]
+      const ctx = canvas?.getContext('2d')
+      return canvas && ctx ? [{ depth, canvas, ctx, dirty: [] as Box[] }] : []
+    })
+    if (surfaces.length === 0) return
     let rafId = 0
     let last = 0
 
@@ -95,11 +123,15 @@ export default function HeroCritters() {
       // Con tope: al volver a la pestaña cada animal sigue donde estaba
       const dt = Math.min(0.05, Math.max(0, now - last) / 1000)
       last = now
-      reset(canvas, ctx)
       const sprites = heroCritters.step(dt)
-      // Todas las sombras van por debajo de todos los cuerpos
-      sprites.forEach((sprite) => paint(ctx, sprite, true))
-      sprites.forEach((sprite) => paint(ctx, sprite, false))
+      for (const surface of surfaces) {
+        const own = sprites.filter((sprite) => (sprite.layer ?? 'air') === surface.depth)
+        reset(surface.canvas, surface.ctx, surface.dirty)
+        // Todas las sombras van por debajo de todos los cuerpos
+        own.forEach((sprite) => paint(surface.ctx, sprite, true))
+        own.forEach((sprite) => paint(surface.ctx, sprite, false))
+        surface.dirty = own.map(boxOf)
+      }
       rafId = heroCritters.isEmpty ? 0 : window.requestAnimationFrame(draw)
     }
 
@@ -120,12 +152,17 @@ export default function HeroCritters() {
   if (!hydrated) return null
 
   return createPortal(
-    <canvas
-      ref={canvasRef}
-      data-testid="hero-critters"
-      aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-[45] h-full w-full"
-    />,
+    DEPTHS.map(({ depth, className }, i) => (
+      <canvas
+        key={depth}
+        ref={(node) => {
+          canvasRefs.current[i] = node
+        }}
+        data-testid={depth === 'air' ? 'hero-critters' : `hero-critters-${depth}`}
+        aria-hidden="true"
+        className={`pointer-events-none fixed inset-0 h-full w-full ${className}`}
+      />
+    )),
     document.body
   )
 }

@@ -3,6 +3,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { useReducedMotion } from '@/lib/use-reduced-motion'
 import {
+  createEllipticalNavGrid,
   createMaskNavGrid,
   type DuckCrumb,
   type DuckSceneObjects,
@@ -11,6 +12,7 @@ import {
 import { playBushRustle, playSeedRattle } from './duck-sound'
 import HeroDuckLayer, { type HeroDuckHandle } from './HeroDuckLayer'
 import HeroNatureScene, { type SceneParticle, type WetFootprint } from './HeroNatureScene'
+import HeroPondLife from './HeroPondLife'
 import {
   POND_FRAGMENT_SHADER,
   POND_HEIGHT,
@@ -236,6 +238,15 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
     duckRef.current?.setSceneObjects(objects)
   }, [])
 
+  // Lo que los animales del estanque necesitan saber: los sitios de la escena y dónde hay agua
+  const lifeSpotsRef = useRef<DuckSceneObjects | null>(null)
+  const navRef = useRef(createEllipticalNavGrid())
+  const handleStillLayout = useCallback((objects: DuckSceneObjects) => {
+    lifeSpotsRef.current = objects
+  }, [])
+  const getLifeSpots = useCallback(() => lifeSpotsRef.current, [])
+  const isNavigable = useCallback((u: number, v: number) => navRef.current.isNavigable(u, v), [])
+
   useImperativeHandle(ref, () => ({ addRipple }), [addRipple])
 
   // Sincroniza tamaño del viewport, rect del estanque y doble clic para lanzar migas de pan
@@ -398,7 +409,10 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
       .then(([pondImg, maskImg]) => {
         if (disposed) return
         const nav = extractDepthNavGrid(maskImg)
-        if (nav) duckRef.current?.setNavGrid(nav)
+        if (nav) {
+          navRef.current = nav
+          duckRef.current?.setNavGrid(nav)
+        }
 
         const t0 = createTexture(gl, 0, pondImg)
         const t1 = createTexture(gl, 1, maskImg)
@@ -500,8 +514,18 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
         footprints={footprints}
         crumbs={crumbs}
         onSceneLayout={handleSceneLayout}
+        onStillLayout={handleStillLayout}
         onFeederClick={handleFeederClick}
         onBushClick={handleBushRustle}
+      />
+
+      {/* Peces, rana, tortuga, gorrión y mariposas (no pinta nada: los entrega a HeroCritters) */}
+      <HeroPondLife
+        getPondRect={getPondRect}
+        getSpots={getLifeSpots}
+        isNavigable={isNavigable}
+        onRipple={addRipple}
+        onSplash={handleSplash}
       />
 
       {/* Pato blanco 3D en vista cenital pixelada libre por toda la pantalla */}

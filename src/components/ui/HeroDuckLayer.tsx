@@ -26,6 +26,7 @@ import { heroRiver } from './river-store'
 import { heroDirector } from './scene-director'
 import { FamilyCare } from './family-care'
 import { storkNest } from './stork-nest'
+import { scenePresence } from './scene-presence'
 
 /** Lienzo local pixel-art del pato: 56×56 internos escalados exactamente a 2× (112×112 px CSS) */
 const SPRITE_PIXELS = 56
@@ -294,6 +295,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
           const family = controller.familyScene()
           const chicks = brood.update(dt, pose, (x, y) => controller.checkInWater(x, y), {
             ...family,
+            butterfly: scenePresence.butterfly,
             onSplash: (x, y) => callbacksRef.current.onSplash?.(x, y),
             onDream: (x, y) => callbacksRef.current.onDream?.(x, y),
           })
@@ -308,6 +310,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
           })
 
           moveLog(brood.log)
+          scenePresence.ducks = [pose, ...chicks].map(({ x, y }) => ({ x, y }))
 
           // Mimos: recuperar a la fugada, cobijar y plantar cara
           const found = brood.runaway

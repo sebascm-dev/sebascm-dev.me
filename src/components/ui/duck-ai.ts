@@ -47,6 +47,9 @@ export interface SceneCircle {
 
 export interface DuckSceneObjects {
   feeder: { x: number; y: number; radius: number } | null
+  /** Dónde viven la rana y la tortuga; la pata no los usa */
+  lilypads?: { x: number; y: number }[]
+  turtleRock?: { x: number; y: number }
   obstacles: SceneCircle[]
   bushes: SceneCircle[]
   /** Nido donde descansa después de comer */
