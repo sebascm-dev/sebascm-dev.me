@@ -1,6 +1,7 @@
 import { about } from '@/data/about'
 import ActivityGraphLoader from '@/components/ui/ActivityGraphLoader'
 import HeroBackground from '@/components/ui/HeroBackground'
+import HeroBirds from '@/components/ui/HeroBirds'
 import HeroPondLoader from '@/components/ui/HeroPondLoader'
 import HeroProjectStack from '@/components/ui/HeroProjectStack'
 import { IconMapPin, IconBrandGithub, IconMail } from '@tabler/icons-react'
@@ -54,6 +55,9 @@ export default function Hero({
       {/* Fondo compartido: cuadrícula con pulso lento y fundidos superior/inferior */}
       <HeroBackground />
 
+      {/* Pájaros que cruzan de vez en cuando por encima de toda la escena */}
+      <HeroBirds />
+
       {showActivity && (
         <ActivityGraphLoader
           tooltipEnabled={activityTooltipEnabled}
@@ -62,7 +66,7 @@ export default function Hero({
       )}
 
       {/* Estanque pixel-art con agua animada en WebGL — pegado al borde superior derecho por donde entra el arroyo */}
-      <div className="hero-fade-in hidden xl:block absolute top-0 right-2 w-[340px] min-[1400px]:right-8 min-[1400px]:w-[420px] 2xl:right-12 2xl:w-[480px] z-20 pointer-events-auto">
+      <div data-hero-pond className="hero-fade-in hidden xl:block absolute top-0 right-2 w-[340px] min-[1400px]:right-8 min-[1400px]:w-[420px] 2xl:right-12 2xl:w-[480px] z-20 pointer-events-auto">
         <HeroPondLoader />
       </div>
 

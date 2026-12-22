@@ -1,0 +1,388 @@
+// Geometría pura del río del Hero (sin DOM ni WebGL, para poder testearla).
+// El cauce es UNA sola polilínea en el sentido de la corriente:
+//   boca del estanque → arroyo → día de hoy → ... → hace un año (borde izquierdo).
+// Todas las coordenadas son píxeles CSS relativos al contenedor del Hero.
+
+export interface Point {
+  x: number
+  y: number
+}
+
+export interface RiverVertex extends Point {
+  /** Media anchura del agua en este vértice */
+  half: number
+}
+
+export interface RiverPath {
+  vertices: RiverVertex[]
+  /** Distancia acumulada desde el nacimiento hasta cada vértice */
+  lengths: number[]
+  total: number
+}
+
+export interface RiverHit {
+  /** Distancia al eje del cauce */
+  distance: number
+  /** Media anchura en el punto más cercano */
+  half: number
+  /** Punto más cercano del eje */
+  x: number
+  y: number
+  /** Dirección unitaria de la corriente */
+  flowX: number
+  flowY: number
+  /** Distancia recorrida desde el nacimiento hasta ese punto */
+  along: number
+}
+
+export interface RiverDecoration extends Point {
+  /** Distancia desde el nacimiento: marca cuándo le llega el agua */
+  along: number
+  kind: 'rock' | 'grass' | 'reeds'
+  size: number
+  variant: number
+  rotation: number
+}
+
+/** Cada píxel de arte del río ocupa 2 píxeles CSS: la misma densidad que el estanque */
+export const RIVER_PIXEL = 2
+/** Hasta cuántas medias anchuras desde el eje se pintan orillas */
+export const RIVER_REACH = 2.2
+/** Escala con la que la textura guarda la distancia al eje (2,55 medias anchuras caben en un byte) */
+export const RIVER_RATIO_SCALE = 100
+/** Escala del lado de la curva en el canal alfa: 128 es un tramo recto */
+export const RIVER_BEND_SCALE = 120
+
+const ARROYO_STEPS = 28
+
+/** Media anchura del río según el ancho disponible: fino en móvil, caudaloso en monitor ancho */
+export function riverHalfWidth(plotWidth: number): number {
+  return Math.round(Math.max(8, Math.min(30, plotWidth / 85)))
+}
+
+/** Radio de giro mínimo del cauce, en medias anchuras: por debajo, el meandro se cierra sobre sí mismo */
+export const RIVER_MIN_BEND = 3
+
+/** Radio de curvatura más pequeño de una polilínea, midiendo a `window` píxeles a cada lado */
+export function minBendRadius(points: Point[], window: number): number {
+  let smallest = Infinity
+  for (let i = 1; i < points.length - 1; i++) {
+    const p = points[i]
+    let before = i
+    let after = i
+    const reach = (j: number) => Math.hypot(points[j].x - p.x, points[j].y - p.y)
+    while (before > 0 && reach(before) < window) before--
+    while (after < points.length - 1 && reach(after) < window) after++
+    // En los extremos no hay tramo suficiente para medir
+    if (reach(before) < window || reach(after) < window) continue
+    const a = points[before]
+    const b = points[after]
+    const area = Math.abs((p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x))
+    if (area < 1e-6) continue
+    // Radio de la circunferencia que pasa por los tres puntos
+    smallest = Math.min(smallest, (reach(before) * reach(after) * Math.hypot(b.x - a.x, b.y - a.y)) / (2 * area))
+  }
+  return smallest
+}
+
+/**
+ * Suaviza los niveles de la gráfica para que el río haga meandros amplios: filtro gaussiano ligado a la
+ * anchura del cauce que se va abriendo hasta respetar el radio mínimo. Los extremos no se mueven y, si no
+ * basta con suavizar, se comprime la altura. Solo cambia el dibujo: los commits siguen siendo los reales.
+ */
+export function smoothRiverLevels(
+  levels: number[],
+  half: number,
+  /** Píxeles entre un día y el siguiente */
+  stepX: number,
+  /** Píxeles por unidad de nivel */
+  stepY: number
+): number[] {
+  const last = levels.length - 1
+  if (last < 2 || half <= 0 || stepX <= 0) return levels
+
+  // Prolongación simétrica respecto al extremo: el filtro deja el primer y el último día en su sitio
+  const at = (i: number) => {
+    if (i < 0) return 2 * levels[0] - levels[Math.min(last, -i)]
+    if (i > last) return 2 * levels[last] - levels[Math.max(0, 2 * last - i)]
+    return levels[i]
+  }
+  const blur = (sigma: number) => {
+    const radius = Math.min(last, Math.ceil(sigma * 3))
+    const kernel = Array.from({ length: radius * 2 + 1 }, (_, k) => Math.exp(-((k - radius) ** 2) / (2 * sigma * sigma)))
+    const weight = kernel.reduce((sum, value) => sum + value, 0)
+    return levels.map((_, i) =>
+      Math.max(0, kernel.reduce((sum, value, k) => sum + value * at(i + k - radius), 0) / weight)
+    )
+  }
+  const isWide = (values: number[]) =>
+    minBendRadius(values.map((value, i) => ({ x: i * stepX, y: value * stepY })), half) >= half * RIVER_MIN_BEND
+
+  let sigma = Math.max(0.5, (half * 2.5) / stepX)
+  let smooth = blur(sigma)
+  for (let i = 0; i < 5 && !isWide(smooth); i++) {
+    sigma *= 1.15
+    smooth = blur(sigma)
+  }
+  const today = smooth[last]
+  for (let i = 0; i < 12 && !isWide(smooth); i++) {
+    smooth = smooth.map((value) => today + (value - today) * 0.92)
+  }
+  return smooth
+}
+
+/**
+ * Une el tramo que baja del desagüe del estanque (curva de Bézier hasta el día de hoy) con la curva de
+ * actividad recorrida hacia atrás. Sin desagüe (pantallas sin estanque) el río nace en el día de hoy.
+ */
+export function buildRiverPath(curve: Point[], half: number, mouth: RiverVertex | null): RiverPath {
+  const vertices: RiverVertex[] = []
+  const newestFirst = [...curve].reverse()
+  const head = newestFirst[0]
+
+  if (head && mouth) {
+    // Sale recto hacia abajo, como el desagüe, y llega con la dirección de la gráfica, sin quiebro
+    const next = newestFirst[Math.min(newestFirst.length - 1, 3)]
+    const slope = Math.max(-0.6, Math.min(0.6, (next.y - head.y) / Math.max(1, head.x - next.x)))
+    const drop = Math.max(60, head.y - mouth.y)
+    const pull = Math.max(half * 3, Math.abs(mouth.x - head.x) * 0.9)
+    // Se abre un poco hacia fuera antes de girar, para rodear las rocas y el arbusto de la escena
+    const c1 = { x: mouth.x + half * 3, y: mouth.y + drop * 0.62 }
+    const c2 = { x: head.x + pull, y: head.y - slope * pull }
+    // El último paso se omite: ese punto ya es el primero de la curva
+    for (let i = 0; i < ARROYO_STEPS; i++) {
+      const t = i / ARROYO_STEPS
+      const u = 1 - t
+      vertices.push({
+        x: u * u * u * mouth.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * head.x,
+        y: u * u * u * mouth.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * head.y,
+        half: mouth.half + (half - mouth.half) * t,
+      })
+    }
+  }
+
+  for (const point of newestFirst) vertices.push({ x: point.x, y: point.y, half })
+
+  const lengths: number[] = []
+  let total = 0
+  vertices.forEach((v, i) => {
+    if (i > 0) total += Math.hypot(v.x - vertices[i - 1].x, v.y - vertices[i - 1].y)
+    lengths.push(total)
+  })
+
+  return { vertices, lengths, total }
+}
+
+/**
+ * Giro del cauce en cada vértice, de -1 a 1 (positivo = gira a la derecha en pantalla).
+ * Se mide a una distancia fija a cada lado para que mande el meandro y no el ruido de cada día.
+ */
+export function riverTurns(path: RiverPath): number[] {
+  const { vertices, lengths } = path
+  const last = vertices.length - 1
+  return vertices.map((v, i) => {
+    const window = v.half * 1.8
+    let before = i
+    let after = i
+    while (before > 0 && lengths[i] - lengths[before] < window) before--
+    while (after < last && lengths[after] - lengths[i] < window) after++
+    const ax = v.x - vertices[before].x
+    const ay = v.y - vertices[before].y
+    const bx = vertices[after].x - v.x
+    const by = vertices[after].y - v.y
+    const scale = Math.hypot(ax, ay) * Math.hypot(bx, by)
+    if (scale === 0) return 0
+    return Math.max(-1, Math.min(1, ((ax * by - ay * bx) / scale) * 1.5))
+  })
+}
+
+/** Punto del cauce más cercano a (x, y), o null si el río no tiene al menos un tramo */
+export function nearestOnRiver(path: RiverPath, x: number, y: number): RiverHit | null {
+  let best: RiverHit | null = null
+  for (let i = 1; i < path.vertices.length; i++) {
+    const a = path.vertices[i - 1]
+    const b = path.vertices[i]
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    const lengthSq = dx * dx + dy * dy
+    if (lengthSq === 0) continue
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / lengthSq))
+    const px = a.x + dx * t
+    const py = a.y + dy * t
+    const distance = Math.hypot(x - px, y - py)
+    if (best && distance >= best.distance) continue
+    const length = Math.sqrt(lengthSq)
+    best = {
+      distance,
+      half: a.half + (b.half - a.half) * t,
+      x: px,
+      y: py,
+      flowX: dx / length,
+      flowY: dy / length,
+      along: path.lengths[i - 1] + length * t,
+    }
+  }
+  return best
+}
+
+/**
+ * Textura que lee el shader: por cada píxel de arte cercano al cauce guarda
+ *   R,G = distancia recorrida río abajo (16 bits), B = distancia al eje / media anchura (×100),
+ *   A = lado de la curva: >128 orilla exterior (se erosiona), <128 interior (sedimenta), 0 = fuera del río.
+ * Así la GPU anima la corriente siguiendo los meandros sin recalcular geometría en cada fotograma.
+ */
+export function buildRiverField(path: RiverPath, width: number, height: number) {
+  const cols = Math.max(1, Math.ceil(width / RIVER_PIXEL))
+  const rows = Math.max(1, Math.ceil(height / RIVER_PIXEL))
+  const data = new Uint8Array(cols * rows * 4)
+  const nearest = new Float32Array(cols * rows).fill(Infinity)
+  const turns = riverTurns(path)
+
+  for (let i = 1; i < path.vertices.length; i++) {
+    const a = path.vertices[i - 1]
+    const b = path.vertices[i]
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    const lengthSq = dx * dx + dy * dy
+    if (lengthSq === 0) continue
+    const segmentLength = Math.sqrt(lengthSq)
+    const pad = Math.max(a.half, b.half) * RIVER_REACH
+
+    const fromCol = Math.max(0, Math.floor((Math.min(a.x, b.x) - pad) / RIVER_PIXEL))
+    const toCol = Math.min(cols - 1, Math.ceil((Math.max(a.x, b.x) + pad) / RIVER_PIXEL))
+    const fromRow = Math.max(0, Math.floor((Math.min(a.y, b.y) - pad) / RIVER_PIXEL))
+    const toRow = Math.min(rows - 1, Math.ceil((Math.max(a.y, b.y) + pad) / RIVER_PIXEL))
+
+    for (let row = fromRow; row <= toRow; row++) {
+      const y = (row + 0.5) * RIVER_PIXEL
+      for (let col = fromCol; col <= toCol; col++) {
+        const x = (col + 0.5) * RIVER_PIXEL
+        const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / lengthSq))
+        // Bucle más caliente del río: Math.hypot aquí multiplica el tiempo y daría un tirón al redimensionar
+        const offX = x - a.x - dx * t
+        const offY = y - a.y - dy * t
+        const distanceSq = offX * offX + offY * offY
+        if (distanceSq > pad * pad) continue
+        const ratio = Math.sqrt(distanceSq) / (a.half + (b.half - a.half) * t)
+        const index = row * cols + col
+        if (ratio > RIVER_REACH || ratio >= nearest[index]) continue
+        nearest[index] = ratio
+
+        const along = Math.min(65535, Math.round((path.lengths[i - 1] + segmentLength * t) / RIVER_PIXEL))
+        data[index * 4] = along >> 8
+        data[index * 4 + 1] = along & 255
+        data[index * 4 + 2] = Math.min(255, Math.round(ratio * RIVER_RATIO_SCALE))
+        // Al girar a la derecha, la orilla exterior es la izquierda (y al revés)
+        const side = Math.sign(dx * (y - a.y) - dy * (x - a.x))
+        const turn = turns[i - 1] + (turns[i] - turns[i - 1]) * t
+        data[index * 4 + 3] = 128 + Math.round(-turn * side * RIVER_BEND_SCALE)
+      }
+    }
+  }
+
+  return { data, cols, rows }
+}
+
+/**
+ * Distancia vertical a la que un rótulo de ancho `width` centrado en `points[index]` queda por debajo
+ * del agua: en los tramos en pendiente, la orilla baja más que en los llanos.
+ */
+export function labelDrop(points: Point[], index: number, half: number, width: number): number {
+  const center = points[index]
+  let bottom = center.y + half
+  for (let i = 1; i < points.length; i++) {
+    const p = points[i]
+    if (Math.abs(p.x - center.x) > width / 2) continue
+    const previous = points[i - 1]
+    const slope = (p.y - previous.y) / Math.max(1, Math.abs(p.x - previous.x))
+    bottom = Math.max(bottom, p.y + half * Math.hypot(1, slope))
+  }
+  return bottom - center.y
+}
+
+/** Generador pseudoaleatorio con semilla: las piedras no cambian de sitio al redimensionar o repintar */
+function seededRandom(seed: number) {
+  let state = seed >>> 0
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0
+    let t = state
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/** Círculo que debe quedar despejado (rótulos de la gráfica) */
+export interface RiverClearing extends Point {
+  radius: number
+}
+
+/** Piedras (en grupos), hierba y juncos repartidos por las dos orillas */
+export function placeRiverDecorations(
+  path: RiverPath,
+  clearings: RiverClearing[] = [],
+  seed = 7
+): RiverDecoration[] {
+  const random = seededRandom(seed)
+  const decorations: RiverDecoration[] = []
+  const STEP = 15
+  const turns = riverTurns(path)
+  let segment = 1
+  let patch = 0
+
+  for (let along = 0; along < path.total; along += STEP) {
+    while (segment < path.vertices.length - 1 && path.lengths[segment] < along) segment++
+    const a = path.vertices[segment - 1]
+    const b = path.vertices[segment]
+    const span = path.lengths[segment] - path.lengths[segment - 1]
+    if (!span) continue
+    const t = (along - path.lengths[segment - 1]) / span
+    const half = a.half + (b.half - a.half) * t
+    const normalX = -(b.y - a.y) / span
+    const normalY = (b.x - a.x) / span
+
+    const patchRoll = random()
+    const patchSize = random()
+    // Las piedras salen a rachas: tramos pedregosos y tramos de arena limpia
+    if (patch <= 0 && patchRoll < 0.16) patch = 3 + Math.floor(patchSize * 7)
+    patch -= 1
+
+    for (const side of [1, -1]) {
+      // Siempre se gastan los mismos números por paso: si el cauce se mueve unos píxeles al volver a
+      // medir la página, cada piedra sigue en su sitio en vez de barajarse todas
+      const [roll, offsetRoll, sizeRoll, variantRoll, turnRoll] = Array.from({ length: 5 }, random)
+      let kind: RiverDecoration['kind'] | null = null
+      if (patch > 0 ? roll < 0.72 : roll < 0.1) kind = 'rock'
+      else if (roll > 0.975) kind = 'reeds'
+      else if (roll > 0.945) kind = 'grass'
+      if (!kind) continue
+
+      const offset = half * (kind === 'rock' ? 1.05 + offsetRoll * 0.22 : 1.35 + offsetRoll * 0.2)
+      const x = a.x + (b.x - a.x) * t + normalX * offset * side
+      const y = a.y + (b.y - a.y) * t + normalY * offset * side
+
+      // En las curvas cerradas la orilla de un tramo cae sobre el agua de otro: ahí no va nada
+      const hit = nearestOnRiver(path, x, y)
+      if (hit && hit.distance < hit.half * 0.92) continue
+      if (clearings.some((c) => Math.hypot(x - c.x, y - c.y) < c.radius)) continue
+
+      const size = kind === 'rock' ? half * (1.35 + sizeRoll * 0.3) : half * (1.1 + sizeRoll * 0.5)
+      // Al girar, la orilla interior se acorta y las piedras se amontonarían: ahí van más separadas
+      const inside = Math.max(0, (turns[segment - 1] + (turns[segment] - turns[segment - 1]) * t) * side)
+      const gap = 0.34 + Math.min(1, inside * 2) * 0.4
+      if (decorations.some((d) => Math.hypot(x - d.x, y - d.y) < (size + d.size) * gap)) continue
+
+      decorations.push({
+        kind,
+        x,
+        y,
+        along,
+        size,
+        variant: Math.floor(variantRoll * 6),
+        rotation: kind === 'rock' ? Math.floor(turnRoll * 4) * (Math.PI / 2) : (turnRoll - 0.5) * 0.5,
+      })
+    }
+  }
+
+  return decorations
+}

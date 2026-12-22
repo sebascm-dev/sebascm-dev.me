@@ -447,7 +447,7 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
         width={POND_WIDTH}
         height={POND_HEIGHT}
         decoding="async"
-        className={`pointer-events-none relative block h-full w-full object-contain drop-shadow-[0_18px_36px_rgba(0,0,0,0.72)] transition-opacity duration-300 ${
+        className={`pointer-events-none relative block h-full w-full object-contain transition-opacity duration-300 ${
           webglReady && !reducedMotion ? 'opacity-0' : 'opacity-100'
         }`}
       />
@@ -459,7 +459,7 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
           width={POND_WIDTH}
           height={POND_HEIGHT}
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-0 h-full w-full drop-shadow-[0_18px_36px_rgba(0,0,0,0.72)] transition-opacity duration-300 ${
+          className={`pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-300 ${
             webglReady ? 'opacity-100' : 'opacity-0'
           }`}
         />

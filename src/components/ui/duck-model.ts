@@ -24,12 +24,8 @@ export interface DuckRig {
 /** Escala global del pato dentro de su lienzo local pixel-art (56×56 → 112×112 px) */
 export const DUCK_WORLD_SCALE = 0.72
 
-/**
- * Crea un pato blanco voxel 3D legible desde vista cenital tanto sobre el fondo oscuro
- * como sobre el agua del estanque: plumaje blanco luminoso, alas gris perla para contraste,
- * pico y patitas palmeadas naranjas que asoman al caminar y se sumergen bajo el plano y=0 al nadar.
- */
-export function createVoxelDuck(three: typeof THREE, waterClipPlane: THREE.Plane): DuckRig {
+/** Utilidades comunes de los modelos voxel: materiales recortados por el agua, cajas y limpieza */
+function createVoxelKit(three: typeof THREE, waterClipPlane: THREE.Plane) {
   const geometries: THREE.BufferGeometry[] = []
   const materials: THREE.Material[] = []
 
@@ -51,6 +47,28 @@ export function createVoxelDuck(three: typeof THREE, waterClipPlane: THREE.Plane
       })
     )
 
+  const box = (w: number, h: number, d: number, mat: THREE.Material, x = 0, y = 0, z = 0) => {
+    const mesh = new three.Mesh(trackGeo(new three.BoxGeometry(w, h, d)), mat)
+    mesh.position.set(x, y, z)
+    return mesh
+  }
+
+  const dispose = () => {
+    for (const g of geometries) g.dispose()
+    for (const m of materials) m.dispose()
+  }
+
+  return { trackGeo, trackMat, voxelMat, box, dispose }
+}
+
+/**
+ * Crea un pato blanco voxel 3D legible desde vista cenital tanto sobre el fondo oscuro
+ * como sobre el agua del estanque: plumaje blanco luminoso, alas gris perla para contraste,
+ * pico y patitas palmeadas naranjas que asoman al caminar y se sumergen bajo el plano y=0 al nadar.
+ */
+export function createVoxelDuck(three: typeof THREE, waterClipPlane: THREE.Plane): DuckRig {
+  const { trackGeo, trackMat, voxelMat, box, dispose } = createVoxelKit(three, waterClipPlane)
+
   const bodyMat = voxelMat(0xffffff)          // Blanco nieve puro principal
   const highlightMat = voxelMat(0xffffff)     // Blanco brillante en lomo y coronilla
   const wingMat = voxelMat(0xe2e8f0)          // Blanco perlado suave para contraste cenital de alas
@@ -61,12 +79,6 @@ export function createVoxelDuck(three: typeof THREE, waterClipPlane: THREE.Plane
   const footMat = voxelMat(0xf97316)          // Patitas palmeadas naranjas
   const eyeMat = voxelMat(0x11161f)           // Ojo oscuro nítido sobre blanco
   const gleamMat = voxelMat(0xffffff)         // Brillo del ojo
-
-  const box = (w: number, h: number, d: number, mat: THREE.Material, x = 0, y = 0, z = 0) => {
-    const mesh = new three.Mesh(trackGeo(new three.BoxGeometry(w, h, d)), mat)
-    mesh.position.set(x, y, z)
-    return mesh
-  }
 
   const root = new three.Group()
   root.name = 'duck_root'
@@ -178,10 +190,133 @@ export function createVoxelDuck(three: typeof THREE, waterClipPlane: THREE.Plane
     footR,
     shadow,
     shadowMat,
-    dispose: () => {
-      for (const g of geometries) g.dispose()
-      for (const m of materials) m.dispose()
-    },
+    dispose,
+  }
+}
+
+/**
+ * Crea un patito amarillo voxel con el mismo rig que la madre, de modo que applyDuckPose lo anima
+ * sin cambios. Proporciones de cría: cabeza casi tan ancha como el cuerpo, tronco corto y redondeado,
+ * alitas mínimas y pico pequeño. Está modelado en las mismas unidades que la madre: el tamaño en
+ * pantalla lo decide quien lo use con `rig.root.scale` después de aplicar la pose.
+ */
+export function createVoxelDuckling(three: typeof THREE, waterClipPlane: THREE.Plane): DuckRig {
+  const { trackGeo, trackMat, voxelMat, box, dispose } = createVoxelKit(three, waterClipPlane)
+
+  const downMat = voxelMat(0xfbc52d)      // Plumón amarillo principal
+  const highlightMat = voxelMat(0xfdda55) // Lomo, coronilla y mechón iluminados
+  const wingMat = voxelMat(0xe9a31c)      // Alitas y colita, algo más tostadas para que contrasten
+  const shadeMat = voxelMat(0xd99a1f)     // Panza en sombra
+  const beakMat = voxelMat(0xf97316)      // Mismos naranjas que la madre
+  const beakTipMat = voxelMat(0xea580c)
+  const eyeMat = voxelMat(0x11161f)
+  const gleamMat = voxelMat(0xffffff)
+
+  const root = new three.Group()
+  root.name = 'duckling_root'
+  root.scale.setScalar(DUCK_WORLD_SCALE)
+
+  const shadowMat = trackMat(
+    new three.MeshBasicMaterial({
+      color: 0x041824,
+      transparent: true,
+      opacity: 0.44,
+      depthWrite: false,
+    })
+  )
+  // Radio menor que el de la madre: applyDuckPose fija la escala de la sombra, no su geometría
+  const shadow = new three.Mesh(trackGeo(new three.CircleGeometry(0.56, 18)), shadowMat)
+  shadow.rotation.x = -Math.PI / 2
+  shadow.scale.set(0.95, 1.22, 1)
+  shadow.position.y = 0.01
+  root.add(shadow)
+
+  const body = new three.Group()
+  body.name = 'body'
+  body.position.set(0, 0.28, 0)
+  root.add(body)
+
+  // Tronco en cruz: dos cajas cruzadas redondean las esquinas vistas desde arriba
+  body.add(box(0.74, 0.40, 0.60, downMat, 0, 0.02, -0.08))
+  body.add(box(0.56, 0.40, 0.80, downMat, 0, 0.02, -0.08))
+  body.add(box(0.48, 0.10, 0.56, highlightMat, 0, 0.25, -0.12))
+  body.add(box(0.54, 0.16, 0.62, shadeMat, 0, -0.22, -0.08))
+
+  // Patitas palmeadas: applyDuckPose las coloca en x = ±0.28, bajo el borde del tronco
+  const createFoot = (name: string, side: 1 | -1) => {
+    const foot = new three.Group()
+    foot.name = name
+    foot.position.set(0.28 * side, -0.32, 0.08)
+    foot.add(box(0.09, 0.16, 0.09, beakTipMat, 0, 0.05, -0.04))
+    foot.add(box(0.20, 0.07, 0.28, beakMat, 0.02 * side, -0.04, 0.07))
+    body.add(foot)
+    return foot
+  }
+  const footL = createFoot('foot_L', 1)
+  const footR = createFoot('foot_R', -1)
+
+  // Alitas cortas pegadas al costado
+  const createWing = (name: string, side: 1 | -1) => {
+    const wing = new three.Group()
+    wing.name = name
+    wing.position.set(0.36 * side, 0.12, -0.14)
+    wing.add(box(0.13, 0.20, 0.36, wingMat, 0.05 * side, -0.04, 0))
+    wing.add(box(0.08, 0.08, 0.20, highlightMat, 0.07 * side, 0.05, 0.02))
+    body.add(wing)
+    return wing
+  }
+  const wingL = createWing('wing_L', 1)
+  const wingR = createWing('wing_R', -1)
+
+  // Colita: apenas un botón de plumón
+  const tail = new three.Group()
+  tail.name = 'tail'
+  tail.position.set(0, 0.14, -0.46)
+  tail.add(box(0.24, 0.16, 0.18, wingMat, 0, 0.04, -0.06))
+  tail.add(box(0.14, 0.12, 0.12, highlightMat, 0, 0.13, -0.08))
+  body.add(tail)
+
+  // Cabeza grande, casi sin cuello, también en cruz para redondearla
+  const head = new three.Group()
+  head.name = 'head'
+  head.position.set(0, 0.22, 0.24)
+  body.add(head)
+
+  head.add(box(0.72, 0.50, 0.54, downMat, 0, 0.30, 0.04))
+  head.add(box(0.58, 0.54, 0.68, downMat, 0, 0.30, 0.04))
+  head.add(box(0.48, 0.10, 0.46, highlightMat, 0, 0.60, 0.02))
+  // Mechón despeinado de cría
+  head.add(box(0.12, 0.08, 0.14, highlightMat, 0, 0.67, -0.08))
+
+  // Ojos asomando por encima de la coronilla: a este tamaño, en el costado no se verían desde arriba
+  for (const side of [1, -1]) {
+    head.add(box(0.13, 0.15, 0.15, eyeMat, 0.275 * side, 0.52, 0.18))
+    head.add(box(0.05, 0.05, 0.05, gleamMat, 0.31 * side, 0.58, 0.14))
+  }
+
+  // Pico corto y ancho hacia +Z
+  head.add(box(0.34, 0.11, 0.30, beakMat, 0, 0.28, 0.50))
+  head.add(box(0.24, 0.05, 0.10, beakTipMat, 0, 0.32, 0.60))
+
+  const beakLower = new three.Group()
+  beakLower.name = 'beak_lower'
+  beakLower.position.set(0, 0.21, 0.36)
+  beakLower.add(box(0.27, 0.08, 0.22, beakTipMat, 0, -0.03, 0.10))
+  head.add(beakLower)
+
+  return {
+    root,
+    body,
+    head,
+    beakLower,
+    wingL,
+    wingR,
+    tail,
+    footL,
+    footR,
+    shadow,
+    shadowMat,
+    dispose,
   }
 }
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -12,6 +12,10 @@ import {
 } from 'recharts';
 import { IconBrandGithub, IconLock, IconSparkles } from '@tabler/icons-react';
 import { repoActivity, scaleActivity, yDomainMax, type HeroPoint, type ScaledHeroPoint } from '@/lib/github/hero';
+import HeroRiver from './HeroRiver';
+import { buildRiverPath, labelDrop, riverHalfWidth, smoothRiverLevels } from './river-geometry';
+import { arrivalOpacity } from './river-reveal';
+import { POND_OUTLET } from './pond-shader';
 
 /** Max repos listed in the tooltip before collapsing the rest */
 const TOOLTIP_REPO_LIMIT = 4;
@@ -29,6 +33,20 @@ const HERO_ACTIONS_SELECTOR = '[data-hero-actions]';
 export function chartTopFor(actionsBottom: number | null, containerHeight: number): number | null {
   if (actionsBottom == null || containerHeight <= 0) return null;
   return actionsBottom + CHART_GAP_BELOW_ACTIONS;
+}
+
+/** Proporción alto/ancho del estanque */
+const POND_ASPECT = 0.8;
+const PLOT_MARGIN_BOTTOM = 12;
+
+/** Medidas (px, relativas al hero) con las que se traza el cauce */
+interface RiverFrame {
+  width: number;
+  height: number;
+  plotTop: number;
+  plotWidth: number;
+  plotHeight: number;
+  mouth: { x: number; y: number; half: number } | null;
 }
 
 /** Repos destacados al pasar el ratón por el punto donde se crearon */
@@ -57,6 +75,9 @@ const LAYER_FADE = 'transition-opacity duration-200 ease-out';
 const LABEL_OFFSET = 18;
 const LABEL_STAGGER = 16;
 const LABEL_LINE_HEIGHT = 12;
+/** Ancho de un carácter del rótulo (mono de 11 px) y hueco (px) entre el agua y el texto */
+const LABEL_CHAR_WIDTH = 6.6;
+const LABEL_SHORE_GAP = 18;
 
 /** Props que Recharts pasa a un dot/shape custom */
 interface CustomShapeProps {
@@ -67,6 +88,10 @@ interface CustomShapeProps {
 }
 
 interface RepoMarkerProps extends CustomShapeProps {
+  /** Distancia de cada punto a su rótulo; con río se aparta hasta la orilla */
+  labelOffsets?: number[];
+  /** Distancia del río a la que está cada día: el punto aparece cuando le llega el agua */
+  arrivals?: number[];
   /** Se llama con los repos del punto al entrar el cursor y con null al salir */
   onHover?: (hover: RepoHover | null) => void;
 }
@@ -99,19 +124,23 @@ function formatWeekday(day: string): string {
   return `${weekdayFormatter.format(toDate(day)).replace('.', '')} ${formatDay(day)}`;
 }
 
+/** Estilo que mantiene oculto lo que está sobre el cauce hasta que lo alcanza el agua */
+const arrivalStyle = (arrivals: number[] | undefined, index: number) =>
+  arrivals?.[index] == null ? undefined : { opacity: arrivalOpacity(arrivals[index]) };
+
 /**
  * Punto brillante con el nombre de cada repo, en el día exacto en que se creó (público o privado).
  * Las etiquetas van siempre debajo del punto, dentro del área rellena: el texto del hero
  * queda por encima de la curva y así nunca se pisan. Los días alternos se escalonan.
  */
-export const RepoMarker = ({ cx, cy, index = 0, payload, onHover }: RepoMarkerProps) => {
+export const RepoMarker = ({ cx, cy, index = 0, payload, onHover, arrivals, labelOffsets }: RepoMarkerProps) => {
   if (cx == null || cy == null || !payload?.newRepos.length) return null;
 
   const names = payload.newRepos;
-  const labelTop = cy + LABEL_OFFSET + (index % 2) * LABEL_STAGGER + 8;
+  const labelTop = cy + (labelOffsets?.[index] ?? LABEL_OFFSET) + (index % 2) * LABEL_STAGGER + 8;
 
   return (
-    <g className="repo-markers">
+    <g className="repo-markers" style={arrivalStyle(arrivals, index)}>
       {names.map((name, i) => {
         // Si coinciden varios proyectos el mismo día, cada uno tiene su propio destino.
         const x = cx + (i - (names.length - 1) / 2) * 24;
@@ -127,9 +156,9 @@ export const RepoMarker = ({ cx, cy, index = 0, payload, onHover }: RepoMarkerPr
                 x={x}
                 y={labelTop + i * LABEL_LINE_HEIGHT}
                 textAnchor="middle"
-                fontSize="10"
+                fontSize="11"
                 fontFamily="monospace"
-                fill="#67e8f9"
+                fill="#a5f3fc"
                 stroke="#0a0a0a"
                 strokeWidth={3}
                 paintOrder="stroke"
@@ -168,10 +197,14 @@ export const RepoMarker = ({ cx, cy, index = 0, payload, onHover }: RepoMarkerPr
  * Punto pequeño en cada día con commits del repo destacado. Recharts pinta los puntos en una
  * capa aparte de la curva, así que el fundido se aplica aquí también.
  */
-export const CommitDayDot = ({ cx, cy, payload, repos, active }: CustomShapeProps & { repos: string[]; active: boolean }) => {
+export const CommitDayDot = ({ cx, cy, index = 0, payload, repos, active, arrivals }: CustomShapeProps & { repos: string[]; active: boolean; arrivals?: number[] }) => {
   if (cx == null || cy == null || !payload) return null;
   if (!repos.some((repo) => (payload.dayCommits[repo] ?? 0) > 0)) return null;
-  return <circle cx={cx} cy={cy} r="2.5" fill="#67e8f9" className={`${LAYER_FADE} ${active ? 'opacity-100' : 'opacity-0'}`} />;
+  return (
+    <g style={arrivalStyle(arrivals, index)}>
+      <circle cx={cx} cy={cy} r="2.5" fill="#67e8f9" className={`${LAYER_FADE} ${active ? 'opacity-100' : 'opacity-0'}`} />
+    </g>
+  );
 };
 
 /** Cifra destacada: el valor manda y la etiqueta lo acompaña en tono apagado */
@@ -270,10 +303,10 @@ const RepoFocusCard = ({ focus }: { focus: RepoFocus }) => {
 };
 
 /** Marcador nítido y sobrio sobre el punto activo de la curva */
-const CustomActiveDot = ({ cx, cy }: CustomShapeProps) => {
+const CustomActiveDot = ({ cx, cy, index = 0, arrivals }: CustomShapeProps & { arrivals?: number[] }) => {
   if (cx == null || cy == null) return null;
   return (
-    <g pointerEvents="none">
+    <g pointerEvents="none" style={arrivalStyle(arrivals, index)}>
       <circle cx={cx} cy={cy} r="9" fill="#22d3ee" opacity="0.12" />
       <circle cx={cx} cy={cy} r="4.5" fill="#0a0a0a" stroke="#22d3ee" strokeWidth="2" />
     </g>
@@ -414,13 +447,37 @@ export default function ActivityGraph({
   const [chartTop, setChartTop] = useState<number | null>(null);
   const [hover, setHover] = useState<RepoHover | null>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const plotRef = useRef<HTMLDivElement>(null);
+  const [frame, setFrame] = useState<RiverFrame | null>(null);
+  const [riverReady, setRiverReady] = useState(false);
   // Portal fijo en la esquina inferior derecha, justo encima de "Actividad en tiempo real"
   const [tooltipLayer, setTooltipLayer] = useState<HTMLDivElement | null>(null);
   const hasData = data.length > 0;
 
+  // Techo fijo con un pequeño margen: el pico se queda justo bajo el borde superior del gráfico
+  const yMax = useMemo(() => yDomainMax(data.map((point) => point.level)), [data]);
+
+  // Hueco para las orillas: arriba para que el pico no toque los botones y a la derecha para que el
+  // arroyo que baja del estanque gire hacia la gráfica con una curva amplia
+  const half = frame ? riverHalfWidth(frame.plotWidth) : 0;
+  const marginTop = 18 + half;
+  const marginRight = frame?.mouth ? Math.max(0, Math.round(frame.plotWidth - frame.mouth.x + half * 2.6)) : 0;
+
+  // Altura con la que se dibujan el río y la gráfica: meandros amplios. Los commits no se tocan
+  const levels = useMemo(() => {
+    const raw = data.map((point) => point.level);
+    if (!frame || raw.length < 2) return raw;
+    const stepX = (frame.plotWidth - marginRight) / (raw.length - 1);
+    const stepY = (frame.plotHeight - marginTop - PLOT_MARGIN_BOTTOM) / yMax;
+    return smoothRiverLevels(raw, half, stepX, stepY);
+  }, [data, frame, half, marginTop, marginRight, yMax]);
+
   // Datos del repo destacado: tramos a encender y ficha del tooltip.
   // chartData siempre lleva la clave `highlight` (null sin foco) para no cambiar la estructura del gráfico
-  const chartData = useMemo(() => data.map((point) => ({ ...point, highlight: null as number | null })), [data]);
+  const chartData = useMemo(
+    () => data.map((point, i) => ({ ...point, level: levels[i], highlight: null as number | null })),
+    [data, levels]
+  );
   // El repo destacado se conserva al quitar el ratón para que el resaltado se desvanezca
   const lingering = useLingeringValue(hover);
   const focusActive = lingering.active;
@@ -436,12 +493,13 @@ export default function ActivityGraph({
       activeDays: activity.activeDays,
       weekly: activity.weekly,
     };
-    const chartData = data.map((point) => ({
+    const chartData = data.map((point, i) => ({
       ...point,
-      highlight: activity.highlighted.has(point.end) ? point.level : null,
+      level: levels[i],
+      highlight: activity.highlighted.has(point.end) ? levels[i] : null,
     }));
     return { focus, chartData };
-  }, [data, lingering.value]);
+  }, [data, levels, lingering.value]);
 
   // Evita renders en bucle: solo cambia el estado si cambian los repos destacados
   const handleHover = (next: RepoHover | null) =>
@@ -495,11 +553,87 @@ export default function ActivityGraph({
     };
   }, [hasData]);
 
+  // Mide el área de la gráfica y el estanque para trazar el río por el mismo sitio que la curva
+  useEffect(() => {
+    const wrapper = wrapperRef.current;
+    const plot = plotRef.current;
+    if (!hasData || !wrapper || !plot) return;
+
+    const measure = () => {
+      const box = wrapper.getBoundingClientRect();
+      const plotBox = plot.getBoundingClientRect();
+      if (box.width <= 0 || plotBox.height <= 0) return;
+      const pond = wrapper.parentElement?.querySelector('[data-hero-pond]')?.getBoundingClientRect();
+      const visiblePond = pond && pond.width > 0 ? pond : null;
+      const next: RiverFrame = {
+        width: Math.round(box.width),
+        height: Math.round(box.height),
+        plotTop: Math.round(plotBox.top - box.top),
+        plotWidth: Math.round(plotBox.width),
+        plotHeight: Math.round(plotBox.height),
+        mouth: visiblePond
+          ? {
+              x: Math.round(visiblePond.left - box.left + visiblePond.width * POND_OUTLET.u),
+              y: Math.round(visiblePond.top - box.top + visiblePond.width * POND_ASPECT * POND_OUTLET.v),
+              half: Math.round(visiblePond.width * POND_OUTLET.half),
+            }
+          : null,
+      };
+      setFrame((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
+    };
+
+    measure();
+    // Los textos y el estanque entran con animación: se repite cuando ya están quietos
+    const timers = [setTimeout(measure, 500), setTimeout(measure, 1600)];
+    const observer = new ResizeObserver(measure);
+    observer.observe(wrapper);
+    observer.observe(plot);
+    return () => {
+      timers.forEach(clearTimeout);
+      observer.disconnect();
+    };
+  }, [hasData, chartTop]);
+
+  const river = useMemo(() => {
+    if (!frame || data.length < 2) return null;
+    const usableWidth = frame.plotWidth - marginRight;
+    const usableHeight = frame.plotHeight - marginTop - PLOT_MARGIN_BOTTOM;
+    const curve = levels.map((level, i) => ({
+      x: (i / (data.length - 1)) * usableWidth,
+      y: frame.plotTop + marginTop + (1 - level / yMax) * usableHeight,
+    }));
+    // Claros en la orilla donde van el rótulo NOW y los nombres de proyecto
+    const head = curve[curve.length - 1];
+    const labelOffsets = data.map((point, i) =>
+      point.newRepos.length
+        ? labelDrop(curve, i, half, Math.max(...point.newRepos.map((name) => name.length)) * LABEL_CHAR_WIDTH) + LABEL_SHORE_GAP
+        : LABEL_OFFSET
+    );
+    const clearings = [
+      { x: head.x - half - 20, y: head.y - half - 20, radius: 52 },
+      ...data.flatMap((point, i) =>
+        point.newRepos.length
+          ? [{ x: curve[i].x, y: curve[i].y + labelOffsets[i] + 6 + (i % 2) * LABEL_STAGGER, radius: 46 }]
+          : []
+      ),
+    ];
+    const path = buildRiverPath(curve, half, frame.mouth);
+    // El cauce va de hoy hacia atrás: el último vértice es el día más antiguo
+    const arrivals = data.map((_, i) => path.lengths[path.lengths.length - 1 - i]);
+    return { path, clearings, arrivals, labelOffsets };
+  }, [data, levels, frame, half, marginTop, marginRight, yMax]);
+
+  // El avance del agua se publica como variable CSS: los rótulos aparecen sin volver a renderizar
+  const publishFront = useCallback((front: number) => {
+    const wrapper = wrapperRef.current;
+    if (!wrapper) return;
+    if (front === Infinity) wrapper.style.removeProperty('--river-front');
+    else wrapper.style.setProperty('--river-front', front.toFixed(0));
+  }, []);
+
   if (loading || data.length === 0) return null;
 
-  // Techo fijo con un pequeño margen: el pico se queda justo bajo el borde superior del gráfico
-  const yMax = yDomainMax(data.map((point) => point.level));
-  const last = data[data.length - 1];
+  const arrivals = riverReady ? river?.arrivals : undefined;
 
   return (
     <>
@@ -507,14 +641,27 @@ export default function ActivityGraph({
       ref={wrapperRef}
       className="hero-fade-in absolute inset-0 w-full h-full pointer-events-none z-0 select-none"
     >
+      {river && frame && (
+        <HeroRiver
+          path={river.path}
+          clearings={river.clearings}
+          width={frame.width}
+          height={frame.height}
+          dimmed={focusActive}
+          onReady={setRiverReady}
+          onFront={publishFront}
+        />
+      )}
+
       {/* El chart empieza bajo los botones del hero, así el pico nunca invade el texto */}
       <div
+        ref={plotRef}
         className="absolute left-0 right-0 bottom-36 sm:bottom-24 pointer-events-auto [&_g:focus:not(:focus-visible)]:outline-none"
         style={{ top: chartTop ?? '10%', overflow: 'visible' }}
         onMouseLeave={tooltipEnabled ? () => setHover(null) : undefined}
       >
         <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 1200, height: 320 }}>
-          <AreaChart data={focusView?.chartData ?? chartData} margin={{ top: 18, right: 0, left: 0, bottom: 12 }} accessibilityLayer={false}>
+          <AreaChart data={focusView?.chartData ?? chartData} margin={{ top: marginTop, right: marginRight, left: 0, bottom: PLOT_MARGIN_BOTTOM }} accessibilityLayer={false}>
             <defs>
               <linearGradient id="colorActivity" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#22d3ee" stopOpacity={0.14} />
@@ -549,22 +696,27 @@ export default function ActivityGraph({
 
             <ReferenceDot
               x={data.length - 1}
-              y={last.level}
+              y={levels[levels.length - 1]}
               r={0}
               shape={(props: CustomShapeProps) => {
                 const { cx, cy } = props;
                 if (cx == null || cy == null) return <g />; // Recharts espera un elemento SVG
+                // Con río, el rótulo se aparta hasta la orilla para no quedar dentro del agua
+                const shore = riverReady ? half : 0;
                 return (
-                  <g>
+                  <g transform={`translate(${-shore} ${-shore})`} style={arrivalStyle(arrivals, data.length - 1)}>
                     {/* Label NOW — a la izquierda arriba del punto */}
                     <text
                       x={cx - 4}
                       y={cy - 18}
                       textAnchor="end"
-                      fontSize="8"
+                      fontSize="10"
                       fontFamily="monospace"
                       fontWeight="bold"
-                      fill="#22d3ee"
+                      fill="#a5f3fc"
+                      stroke="#0a0a0a"
+                      strokeWidth={3}
+                      paintOrder="stroke"
                       letterSpacing="0.2em"
                     >
                       NOW
@@ -589,9 +741,9 @@ export default function ActivityGraph({
               baseValue={0}
               stroke="#52525b"
               strokeWidth={1.2}
-              strokeOpacity={0.7}
+              strokeOpacity={riverReady ? 0 : 0.7}
               fillOpacity={1}
-              fill="url(#colorMuted)"
+              fill={riverReady ? 'transparent' : 'url(#colorMuted)'}
               dot={false}
               activeDot={false}
               isAnimationActive={false}
@@ -605,12 +757,12 @@ export default function ActivityGraph({
               baseValue={0}
               stroke="#22d3ee"
               strokeWidth={1.2}
-              strokeOpacity={0.7}
+              strokeOpacity={riverReady ? 0 : 0.7}
               fillOpacity={1}
-              fill="url(#colorActivity)"
+              fill={riverReady ? 'transparent' : 'url(#colorActivity)'}
               className={`${LAYER_FADE} ${focusActive ? 'opacity-0' : 'opacity-100'}`}
               dot={false}
-              activeDot={focusActive ? false : <CustomActiveDot />}
+              activeDot={focusActive ? false : <CustomActiveDot arrivals={arrivals} />}
               isAnimationActive={false}
             />
 
@@ -625,9 +777,9 @@ export default function ActivityGraph({
               stroke="#22d3ee"
               strokeWidth={1.8}
               fillOpacity={1}
-              fill="url(#colorActivity)"
+              fill={riverReady ? 'transparent' : 'url(#colorActivity)'}
               className={`${LAYER_FADE} ${focusActive ? 'opacity-100' : 'opacity-0'}`}
-              dot={<CommitDayDot repos={focusView?.focus.repos.map((repo) => repo.name) ?? []} active={focusActive} />}
+              dot={<CommitDayDot repos={focusView?.focus.repos.map((repo) => repo.name) ?? []} active={focusActive} arrivals={arrivals} />}
               activeDot={false}
               isAnimationActive={false}
             />
@@ -638,7 +790,13 @@ export default function ActivityGraph({
               dataKey="level"
               stroke="none"
               fill="none"
-              dot={<RepoMarker onHover={tooltipEnabled ? handleHover : undefined} />}
+              dot={
+                <RepoMarker
+                  onHover={tooltipEnabled ? handleHover : undefined}
+                  labelOffsets={riverReady ? river?.labelOffsets : undefined}
+                  arrivals={arrivals}
+                />
+              }
               activeDot={false}
               isAnimationActive={false}
             />
@@ -647,11 +805,13 @@ export default function ActivityGraph({
         </ResponsiveContainer>
       </div>
 
-      {/* Cortina de reveal izquierda→derecha */}
-      <div
-        className="hero-curtain absolute left-0 right-0 bottom-[5%] pointer-events-none z-20 will-change-transform"
-        style={{ top: chartTop ?? '10%', background: '#0a0a0a', transformOrigin: 'right' }}
-      />
+      {/* Cortina de reveal izquierda→derecha: solo sin río, que se descubre él mismo desde el estanque */}
+      {!riverReady && (
+        <div
+          className="hero-curtain absolute left-0 right-0 bottom-[5%] pointer-events-none z-20 will-change-transform"
+          style={{ top: chartTop ?? '10%', background: '#0a0a0a', transformOrigin: 'right' }}
+        />
+      )}
 
     </div>
 
