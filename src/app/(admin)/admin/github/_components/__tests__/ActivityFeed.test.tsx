@@ -117,4 +117,28 @@ describe('ActivityFeed', () => {
     expect(screen.getByRole('link', { name: /Release v1\.0\.0/ })).toHaveAttribute('href', 'https://github.com/r')
     expect(screen.getByRole('link', { name: /Repositorio creado/ })).toHaveTextContent('gamma')
   })
+
+  it('groups events by project when grouped is enabled and toggles to chronological view', async () => {
+    const user = userEvent.setup()
+    render(
+      <ActivityFeed
+        grouped
+        nowIso={NOW}
+        items={[
+          commitItem(1, { repo: 'reels-motion-ai', isPrivate: true, message: 'feat: render engine' }),
+          commitItem(2, { repo: 'sebascm-dev.me', isPrivate: false, message: 'fix: dashboard tabs' }),
+          commitItem(3, { repo: 'reels-motion-ai', isPrivate: true, message: 'chore: clean types' }),
+        ]}
+      />
+    )
+
+    expect(screen.getByRole('button', { name: 'Por proyecto' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('heading', { name: /reels-motion-ai/ })).toHaveTextContent('2')
+    expect(screen.getByRole('heading', { name: /sebascm-dev\.me/ })).toHaveTextContent('1')
+
+    await user.click(screen.getByRole('button', { name: 'Cronológica' }))
+    expect(screen.getByRole('button', { name: 'Cronológica' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByRole('heading', { name: /reels-motion-ai/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /feat: render engine/ })).toHaveTextContent('reels-motion-ai')
+  })
 })

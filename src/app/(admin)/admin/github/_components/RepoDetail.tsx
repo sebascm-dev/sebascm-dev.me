@@ -2,11 +2,12 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { IconArrowLeft, IconExternalLink } from '@tabler/icons-react'
 import { buildFeed, FEED_LIMIT } from '@/lib/github/activity'
-import { formatRelative } from '@/lib/github/format'
+import { formatNumber, formatRelative } from '@/lib/github/format'
 import { getBranches, getProjects, getRuns, runState } from '@/lib/github/operations'
 import { settle } from '@/lib/github/settle'
 import type { ActivityData, RangeKey, RangeWindows, RepoSummary } from '@/lib/github/types'
 import { ActivityFeed } from './ActivityFeed'
+import { PrivateMark } from './PrivateMark'
 import { dashboardHref } from './navigation'
 
 function Panel({ title, href, children }: { title: string; href: string; children: ReactNode }) {
@@ -55,15 +56,32 @@ export async function RepoDetail({ repo, range, activity }: Props) {
       <Link href={dashboardHref(range, 'repos')} className="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-white">
         <IconArrowLeft size={14} /> Repositorios
       </Link>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold [overflow-wrap:anywhere]" translate="no">{repo.name}</h2>
-        <a className="text-xs text-cyan-300" href={repo.url} target="_blank" rel="noopener noreferrer">Abrir en GitHub ↗</a>
+      <div className="space-y-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-lg font-semibold [overflow-wrap:anywhere]" translate="no">
+            {repo.isPrivate && <PrivateMark />}
+            <span>{repo.name}</span>
+          </h2>
+          <a className="text-xs text-cyan-300 hover:underline" href={repo.url} target="_blank" rel="noopener noreferrer">Abrir en GitHub ↗</a>
+        </div>
+        {repo.description && <p className="text-xs text-gray-400">{repo.description}</p>}
+        <p className="flex flex-wrap items-center gap-x-2 text-xs text-gray-400">
+          {repo.primaryLanguage && <span>{repo.primaryLanguage}</span>}
+          {repo.primaryLanguage && <span aria-hidden="true">·</span>}
+          <span>{formatNumber(repo.totalCommits)} commits históricos</span>
+          {repo.pushedAt && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>Último push {formatRelative(repo.pushedAt)}</span>
+            </>
+          )}
+        </p>
       </div>
       <div className="grid items-start gap-4 @[55rem]:grid-cols-[1.5fr_1fr]">
         <div className="grid min-w-0 gap-4">
           <section className="min-w-0 rounded-xl border border-white/10 bg-[#111113] px-4 pt-4">
             <h3 className="mb-2 text-sm font-semibold">Tus commits del periodo · {branch ?? 'Rama principal'}</h3>
-            {feed.length ? <ActivityFeed items={feed} nowIso={new Date().toISOString()} limitReached={feed.length === FEED_LIMIT} />
+            {feed.length ? <ActivityFeed hideRepo items={feed} nowIso={new Date().toISOString()} limitReached={feed.length === FEED_LIMIT} />
               : <p className="pb-4 text-xs text-gray-400">{activity ? 'Sin commits en este periodo' : unavailable}</p>}
           </section>
           <Panel title="Últimas versiones" href={repo.url + '/releases'}>

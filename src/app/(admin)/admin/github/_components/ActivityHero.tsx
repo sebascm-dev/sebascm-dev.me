@@ -39,15 +39,15 @@ export function ActivityHero({ total, previousTotal, delta, sparkline, range }: 
   return (
     <section
       aria-labelledby="activity-hero-title"
-      className="col-span-full flex min-w-0 flex-col gap-1 bg-linear-to-r from-[#102025] to-[#111113] px-4 py-4 @[55rem]:col-span-1 @[65rem]:px-5"
+      className="flex min-w-0 flex-col gap-1 bg-linear-to-r from-[#102025] to-[#111113] px-4 py-4 @[65rem]:px-5"
     >
       <h2 id="activity-hero-title" className="flex items-center gap-1.5 text-xs text-cyan-200">
         <IconGitCommit size={15} aria-hidden="true" />
-        Commits · {RANGE_LABELS[range]}
+        Commits<span className="hidden @[32rem]:inline">· {RANGE_LABELS[range]}</span>
       </h2>
       <div className="flex items-center justify-between gap-2">
         <p className="text-2xl leading-8 font-semibold tabular-nums">{formatNumber(total)}</p>
-        <Sparkline values={sparkline} width={90} height={30} />
+        <span className="hidden @[32rem]:block"><Sparkline values={sparkline} width={82} height={30} /></span>
       </div>
       <DeltaLine total={total} previousTotal={previousTotal} delta={delta} range={range} />
     </section>

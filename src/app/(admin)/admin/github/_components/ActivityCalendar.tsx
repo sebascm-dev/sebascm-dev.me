@@ -128,7 +128,7 @@ export function ActivityCalendar({ days, range }: ActivityCalendarProps) {
 
   function renderStrip() {
     return (
-      <div className="grid grid-cols-7 gap-2">
+      <div className="grid grid-cols-7 gap-2 @[61rem]:py-8">
         {days.map((day, index) => (
           <div key={day.date} className="flex flex-col items-center gap-1.5">
             <span className="text-sm font-medium tabular-nums">{day.count}</span>
@@ -260,7 +260,7 @@ export function ActivityCalendar({ days, range }: ActivityCalendarProps) {
   }
 
   return (
-    <section aria-labelledby="activity-calendar-title" className="min-w-0 rounded-xl border border-white/10 bg-[#111113] p-4 @[38rem]:px-5">
+    <section aria-labelledby="activity-calendar-title" className="min-w-0 self-stretch rounded-xl border border-white/10 bg-[#111113] p-4 @[38rem]:px-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 id="activity-calendar-title" className="flex items-center gap-2 text-sm font-semibold">
           <IconCalendar size={17} className="text-gray-400" aria-hidden="true" />
