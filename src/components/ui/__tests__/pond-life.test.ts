@@ -15,6 +15,8 @@ import {
 } from '../pond-life'
 
 const POND = { left: 900, top: 0, width: 420, height: 336 }
+const SCREEN = { left: 0, top: 0, width: 1440, height: 900 }
+const onScreen = (p: { x: number; y: number }) => p.x > 0 && p.x < SCREEN.width && p.y > 0 && p.y < SCREEN.height
 const inPond = (x: number, y: number) => x > 940 && x < 1280 && y > 90 && y < 300
 
 function seeded(seed = 7) {
@@ -24,6 +26,7 @@ function seeded(seed = 7) {
 
 function world(overrides: Partial<LifeWorld> = {}): LifeWorld {
   return {
+    screen: SCREEN,
     ducks: [],
     pointer: null,
     pond: POND,
@@ -166,7 +169,7 @@ describe('gorrión', () => {
     const release = vi.fn()
     const sparrow = new Sparrow(seeded())
     const calm = world({ requestTurn: () => release })
-    run(sparrow, 9, calm)
+    run(sparrow, 14, calm)
     expect(sparrow.mode).toBe('ground')
     expect(release).toHaveBeenCalledOnce()
 
@@ -175,10 +178,39 @@ describe('gorrión', () => {
 
     sparrow.step(0.05, world({ ducks: [{ x: landed.x + 10, y: landed.y }] }))
     expect(sparrow.mode).toBe('leave')
+    // Sale por el lado contrario al susto
     const flying = run(sparrow, 0.6, calm)
-    expect(flying[0].y).toBeLessThan(landed.y)
-    run(sparrow, 1, calm)
+    expect(flying[0].x).toBeLessThan(landed.x + 1)
+    run(sparrow, 7, calm)
     expect(sparrow.mode).toBe('away')
+  })
+
+  it('entra y sale siempre por un borde de la pantalla, y no siempre por el mismo', () => {
+    const sparrow = new Sparrow(seeded())
+    const calm = world()
+    const edgeOf = (p: { x: number; y: number }) =>
+      p.x <= 0 ? 'izquierda' : p.x >= SCREEN.width ? 'derecha' : p.y <= 0 ? 'arriba' : 'abajo'
+    const entries = new Set<string>()
+    const exits = new Set<string>()
+    let previous: { x: number; y: number } | null = null
+
+    for (let i = 0; i < 40000; i++) {
+      const [sprite] = sparrow.step(0.05, calm)
+      // Aparece estando aún fuera
+      if (sprite && !previous) {
+        expect(onScreen(sprite)).toBe(false)
+        entries.add(edgeOf(sprite))
+      }
+      // Y deja de pintarse cuando ya ha salido
+      if (!sprite && previous) {
+        expect(onScreen(previous)).toBe(false)
+        exits.add(edgeOf(previous))
+      }
+      previous = sprite ?? null
+    }
+
+    expect([...entries].sort()).toEqual(['abajo', 'arriba', 'derecha', 'izquierda'])
+    expect([...exits].sort()).toEqual(['abajo', 'arriba', 'derecha', 'izquierda'])
   })
 
   it('no baja si ya hay alguien en el comedero', () => {
