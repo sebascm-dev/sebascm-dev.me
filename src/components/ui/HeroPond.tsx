@@ -2,7 +2,7 @@
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { useReducedMotion } from '@/lib/use-reduced-motion'
-import { createMaskNavGrid } from './duck-ai'
+import { createMaskNavGrid, type PondRect } from './duck-ai'
 import HeroDuckLayer, { type HeroDuckHandle } from './HeroDuckLayer'
 import {
   POND_FRAGMENT_SHADER,
@@ -16,7 +16,7 @@ import {
 } from './pond-shader'
 
 export interface HeroPondHandle {
-  /** Inyecta una onda en coordenadas UV normalizadas (0..1); pensada para el cursor y el pato 3D */
+  /** Inyecta una onda en coordenadas UV normalizadas (0..1); usada por el cursor y el pato 3D */
   addRipple: (u: number, v: number, strength?: number) => void
 }
 
@@ -79,10 +79,10 @@ function extractDepthNavGrid(maskImage: HTMLImageElement) {
 }
 
 /**
- * Estanque pixel-art animado con shader WebGL ligero + pato 3D en vista cenital pixelada:
+ * Estanque pixel-art animado con shader WebGL ligero + pato blanco 3D libre por toda la pantalla:
  * - Solo mueve los píxeles de agua (piedras y arena permanecen 100 % fijas mediante máscara RGB).
- * - El pato 3D navega dentro de la máscara real de agua, deja estelas en el shader, mira al cursor,
- *   acude a los clics en el agua y hace «cuac» si haces clic sobre él.
+ * - El pato pasea libremente por la portada, vuelve al estanque para refrescarse y bucear,
+ *   acude a los clics en el agua, hace «cuac» al pulsar sobre él y se deja agarrar y arrastrar.
  * - Se pausa automáticamente si la pestaña está oculta o fuera de pantalla y respeta `prefers-reduced-motion`.
  */
 const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
@@ -91,7 +91,6 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const duckRef = useRef<HeroDuckHandle>(null)
   const [webglReady, setWebglReady] = useState(false)
-  const [hoveringDuck, setHoveringDuck] = useState(false)
 
   // Ring buffer de ondas (u, v, startTimeSec, strength)
   const ripplesRef = useRef(new Float32Array(POND_MAX_RIPPLES * 4))
@@ -109,6 +108,17 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
     ripplesRef.current[base + 1] = v
     ripplesRef.current[base + 2] = nowSec
     ripplesRef.current[base + 3] = strength
+  }, [])
+
+  const getPondRect = useCallback((): PondRect | null => {
+    const rect = containerRef.current?.getBoundingClientRect()
+    if (!rect || rect.width <= 0 || rect.height <= 0) return null
+    return {
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+    }
   }, [])
 
   useImperativeHandle(ref, () => ({ addRipple }), [addRipple])
@@ -272,31 +282,20 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
     <div
       ref={containerRef}
       data-testid="hero-pond"
-      data-cursor={hoveringDuck ? 'pointer' : undefined}
-      className={`relative aspect-[5/4] w-full select-none ${hoveringDuck ? 'cursor-pointer' : ''}`}
+      className="relative aspect-[5/4] w-full select-none"
       onPointerMove={(event) => {
         const uv = uvFromClient(event.clientX, event.clientY)
         if (!uv) return
-        duckRef.current?.setPointer(uv.u, uv.v)
-        const overDuck = duckRef.current?.isHit(uv.u, uv.v) ?? false
-        setHoveringDuck((prev) => (prev === overDuck ? prev : overDuck))
-
         const now = performance.now()
         if (now - lastMoveRippleRef.current < 180) return
         lastMoveRippleRef.current = now
         addRipple(uv.u, uv.v, 0.72)
       }}
-      onPointerLeave={() => {
-        duckRef.current?.setPointer(null, null)
-        setHoveringDuck(false)
-      }}
       onPointerDown={(event) => {
         const uv = uvFromClient(event.clientX, event.clientY)
         if (!uv) return
-        const reaction = duckRef.current?.handleClick(uv.u, uv.v)
-        if (reaction !== 'quack') {
-          addRipple(uv.u, uv.v, 1.15)
-        }
+        addRipple(uv.u, uv.v, 1.15)
+        duckRef.current?.handlePondClick(event.clientX, event.clientY)
       }}
     >
       {/* Halo ambiental muy sutil bajo el agua para integrarlo en el fondo oscuro */}
@@ -335,8 +334,8 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
         />
       )}
 
-      {/* Pato 3D en vista cenital pixelada sobre el estanque */}
-      <HeroDuckLayer ref={duckRef} onRipple={addRipple} />
+      {/* Pato blanco 3D en vista cenital pixelada libre por toda la pantalla */}
+      <HeroDuckLayer ref={duckRef} getPondRect={getPondRect} onRipple={addRipple} />
     </div>
   )
 })

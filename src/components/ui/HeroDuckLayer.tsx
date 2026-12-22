@@ -1,45 +1,71 @@
 'use client'
 
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
+import { createPortal } from 'react-dom'
 import { useReducedMotion } from '@/lib/use-reduced-motion'
-import { DuckController, createEllipticalNavGrid, type WaterNavGrid } from './duck-ai'
+import {
+  DuckController,
+  createEllipticalNavGrid,
+  type PondRect,
+  type WaterNavGrid,
+} from './duck-ai'
 import { applyDuckPose, createVoxelDuck } from './duck-model'
 import { playDuckQuack } from './duck-sound'
-import { POND_PIXEL_GRID } from './pond-shader'
 
-const WORLD_W = 10
-const WORLD_H = 8
-/** Vista cenital (74°): coincide con el ángulo superior del estanque dejando ver pico, ojos y cola */
+/** Lienzo local pixel-art del pato: 56×56 internos escalados exactamente a 2× (112×112 px CSS) */
+const SPRITE_PIXELS = 56
+const SPRITE_CSS_SIZE = 112
+const HALF_VIEW = 1.38
+/** Vista cenital (74°): coincide con la inclinación del estanque en cualquier punto de la pantalla */
 const CAMERA_ELEVATION_RAD = (74 * Math.PI) / 180
 const CAMERA_DISTANCE = 14
+const DRAG_THRESHOLD_PX = 5
+const HOLD_TO_GRAB_MS = 140
+
+const emptySubscribe = () => () => {}
 
 export interface HeroDuckHandle {
   setNavGrid: (nav: WaterNavGrid) => void
-  setPointer: (u: number | null, v: number | null) => void
-  isHit: (u: number, v: number) => boolean
-  handleClick: (u: number, v: number) => 'quack' | 'curious' | 'ignored'
+  handlePondClick: (clientX: number, clientY: number) => boolean
 }
 
 interface HeroDuckLayerProps {
+  getPondRect: () => PondRect | null
   onRipple: (u: number, v: number, strength: number) => void
 }
 
 /**
- * Capa 3D en Three.js renderizada a resolución pixel-art (215×172, `nearest`)
- * con cámara ortográfica cenital bloqueada 1:1 a las coordenadas UV del estanque.
+ * Pato 3D blanco en vista cenital pixel-art que pasea libremente por toda la pantalla:
+ * - Usa un lienzo WebGL local de 56×56 px movido por `translate3d` (~0,05 ms por frame, 0 re-renders).
+ * - Solo el asa centrada sobre el pato recibe eventos de puntero, dejando intacto el resto de la web.
+ * - Clic rápido = «cuac» + aleteo; mantener o arrastrar = agarrarlo y soltarlo donde quieras.
  */
 const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function HeroDuckLayer(
-  { onRipple },
+  { getPondRect, onRipple },
   ref
 ) {
   const reducedMotion = useReducedMotion()
+  const hydrated = useSyncExternalStore(emptySubscribe, () => true, () => false)
+  const spriteRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [ready, setReady] = useState(false)
+  const [grabbing, setGrabbing] = useState(false)
 
   const onRippleRef = useRef(onRipple)
+  const getPondRectRef = useRef(getPondRect)
+  const renderOnceRef = useRef<(() => void) | null>(null)
+
   useEffect(() => {
     onRippleRef.current = onRipple
-  }, [onRipple])
+    getPondRectRef.current = getPondRect
+  }, [getPondRect, onRipple])
 
   const [controller] = useState(
     () =>
@@ -50,25 +76,53 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
       })
   )
 
+  // Estado mutable del gesto de agarre (evita cierres obsoletos y re-renders por frame)
+  const dragRef = useRef<{
+    pointerId: number
+    startX: number
+    startY: number
+    lastX: number
+    lastY: number
+    active: boolean
+    holdTimer: number | null
+    detachWindow: () => void
+  } | null>(null)
+
   useImperativeHandle(
     ref,
     () => ({
       setNavGrid: (nav) => controller.setNavGrid(nav),
-      setPointer: (u, v) => controller.setPointer(u, v),
-      isHit: (u, v) => controller.isHit(u, v),
-      handleClick: (u, v) => controller.handleClick(u, v),
+      handlePondClick: (clientX, clientY) => controller.handlePondClick(clientX, clientY),
     }),
     [controller]
   )
 
   useEffect(() => {
+    if (!hydrated) return
     const canvas = canvasRef.current
-    if (!canvas) return
+    const sprite = spriteRef.current
+    if (!canvas || !sprite) return
 
     let disposed = false
     let rafId = 0
-    let visible = true
     let cleanupThree: (() => void) | null = null
+
+    const syncEnvironment = () => {
+      controller.setEnvironment(window.innerWidth, window.innerHeight, getPondRectRef.current())
+    }
+    syncEnvironment()
+
+    const onWindowPointerMove = (event: PointerEvent) => {
+      controller.setPointer(event.clientX, event.clientY)
+    }
+    const onWindowPointerLeave = () => {
+      controller.setPointer(null, null)
+    }
+
+    window.addEventListener('resize', syncEnvironment, { passive: true })
+    window.addEventListener('scroll', syncEnvironment, { passive: true })
+    window.addEventListener('pointermove', onWindowPointerMove, { passive: true })
+    document.documentElement.addEventListener('pointerleave', onWindowPointerLeave, { passive: true })
 
     import('three')
       .then((THREE) => {
@@ -87,54 +141,82 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
         }
 
         renderer.setPixelRatio(1)
-        renderer.setSize(POND_PIXEL_GRID[0], POND_PIXEL_GRID[1], false)
+        renderer.setSize(SPRITE_PIXELS, SPRITE_PIXELS, false)
         renderer.localClippingEnabled = true
         renderer.setClearColor(0x000000, 0)
 
         const scene = new THREE.Scene()
 
-        // Proyección ortográfica cenital exacta: (x, 0, z) en [-5..5]×[-4..4] cae al subpíxel en UV [0..1]
+        // Proyección ortográfica cenital centrada en el pato: mismo ángulo 74° en toda la pantalla
         const sinElev = Math.sin(CAMERA_ELEVATION_RAD)
         const cosElev = Math.cos(CAMERA_ELEVATION_RAD)
         const camera = new THREE.OrthographicCamera(
-          -WORLD_W / 2,
-          WORLD_W / 2,
-          (WORLD_H / 2) * sinElev,
-          -(WORLD_H / 2) * sinElev,
+          -HALF_VIEW,
+          HALF_VIEW,
+          HALF_VIEW,
+          -HALF_VIEW,
           0.1,
           40
         )
-        camera.position.set(0, CAMERA_DISTANCE * sinElev, CAMERA_DISTANCE * cosElev)
-        camera.lookAt(0, 0, 0)
+        camera.position.set(0, 0.24 + CAMERA_DISTANCE * sinElev, CAMERA_DISTANCE * cosElev)
+        camera.lookAt(0, 0.24, 0)
 
-        // Iluminación: luz superior cálida + rebote cian suave del estanque
-        const hemi = new THREE.HemisphereLight(0xfff7e6, 0x0e4459, 1.35)
+        // Iluminación calibrada para blanco nieve luminoso manteniendo relieve 3D en alas y flancos
+        const hemi = new THREE.HemisphereLight(0xffffff, 0x6b8da6, 1.55)
         scene.add(hemi)
 
-        const keyLight = new THREE.DirectionalLight(0xfff4d6, 1.25)
+        const keyLight = new THREE.DirectionalLight(0xffffff, 1.45)
         keyLight.position.set(-4, 12, 5)
         scene.add(keyLight)
 
-        const rimLight = new THREE.DirectionalLight(0x67e8f9, 0.55)
-        rimLight.position.set(6, 5, -6)
+        const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.45)
+        rimLight.position.set(6, 4, -6)
         scene.add(rimLight)
 
-        // Plano horizontal del agua (y >= 0 visible): al zambullirse el pato se sumerge de verdad
+        // Plano de agua (y >= 0): se activa gradualmente al entrar en el estanque y se quita en tierra o al agarrarlo
         const waterClipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
         const rig = createVoxelDuck(THREE, waterClipPlane)
         scene.add(rig.root)
 
         let lastTime = performance.now()
+        let envTick = 0
+
+        const renderPose = (dt: number) => {
+          const pose = controller.update(dt)
+          const clipActive =
+            pose.waterBlend > 0.08 && pose.state !== 'grabbed' && pose.state !== 'falling'
+          renderer.localClippingEnabled = clipActive
+          if (clipActive) {
+            waterClipPlane.constant = (1 - pose.waterBlend) * 0.55
+          }
+
+          applyDuckPose(rig, pose)
+          renderer.render(scene, camera)
+
+          const tx = Math.round(pose.x - SPRITE_CSS_SIZE / 2)
+          const ty = Math.round(pose.y - SPRITE_CSS_SIZE / 2)
+          sprite.style.transform = `translate3d(${tx}px, ${ty}px, 0)`
+        }
+
+        renderOnceRef.current = () => {
+          if (!disposed) renderPose(0.016)
+        }
 
         const draw = (now: number) => {
           if (disposed) return
           const dt = (now - lastTime) / 1000
           lastTime = now
-          const pose = controller.update(reducedMotion ? 0 : dt)
-          applyDuckPose(rig, pose, WORLD_W, WORLD_H)
-          renderer.render(scene, camera)
 
-          if (!reducedMotion && visible && !document.hidden) {
+          // Revalida ocasionalmente el rect del estanque (ej. tras animaciones iniciales de layout)
+          envTick += dt
+          if (envTick >= 1.5) {
+            envTick = 0
+            syncEnvironment()
+          }
+
+          renderPose(reducedMotion ? 0 : dt)
+
+          if (!reducedMotion && !document.hidden) {
             rafId = window.requestAnimationFrame(draw)
           } else {
             rafId = 0
@@ -142,7 +224,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
         }
 
         const startLoop = () => {
-          if (!disposed && !reducedMotion && visible && !document.hidden && rafId === 0) {
+          if (!disposed && !reducedMotion && !document.hidden && rafId === 0) {
             lastTime = performance.now()
             rafId = window.requestAnimationFrame(draw)
           }
@@ -159,29 +241,14 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
           }
         }
 
-        const observer =
-          typeof IntersectionObserver !== 'undefined'
-            ? new IntersectionObserver(
-                (entries) => {
-                  visible = entries[0]?.isIntersecting ?? true
-                  if (visible) startLoop()
-                  else if (rafId) {
-                    window.cancelAnimationFrame(rafId)
-                    rafId = 0
-                  }
-                },
-                { threshold: 0.01 }
-              )
-            : null
-        observer?.observe(canvas)
         document.addEventListener('visibilitychange', onVisibilityChange)
 
-        // Primer frame inmediato (con reducedMotion queda un único frame estático sin bucle)
+        syncEnvironment()
         draw(lastTime)
         setReady(true)
 
         cleanupThree = () => {
-          observer?.disconnect()
+          renderOnceRef.current = null
           document.removeEventListener('visibilitychange', onVisibilityChange)
           rig.dispose()
           renderer.dispose()
@@ -194,22 +261,169 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
     return () => {
       disposed = true
       if (rafId) window.cancelAnimationFrame(rafId)
+      if (dragRef.current) {
+        if (dragRef.current.holdTimer !== null) {
+          window.clearTimeout(dragRef.current.holdTimer)
+        }
+        dragRef.current.detachWindow()
+        dragRef.current = null
+      }
+      window.removeEventListener('resize', syncEnvironment)
+      window.removeEventListener('scroll', syncEnvironment)
+      window.removeEventListener('pointermove', onWindowPointerMove)
+      document.documentElement.removeEventListener('pointerleave', onWindowPointerLeave)
       cleanupThree?.()
     }
-  }, [controller, reducedMotion])
+  }, [controller, hydrated, reducedMotion])
 
-  return (
-    <canvas
-      ref={canvasRef}
-      data-testid="hero-duck"
-      width={POND_PIXEL_GRID[0]}
-      height={POND_PIXEL_GRID[1]}
-      aria-hidden="true"
-      className={`pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-300 ${
-        ready ? 'opacity-100' : 'opacity-0'
-      }`}
-      style={{ imageRendering: 'pixelated' }}
-    />
+  const clearDragTimer = () => {
+    if (dragRef.current?.holdTimer !== null && dragRef.current?.holdTimer !== undefined) {
+      window.clearTimeout(dragRef.current.holdTimer)
+      dragRef.current.holdTimer = null
+    }
+  }
+
+  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    event.stopPropagation()
+
+    // Si quedaba un arrastre previo sin cerrar, lo limpiamos antes de empezar otro
+    if (dragRef.current) {
+      clearDragTimer()
+      dragRef.current.detachWindow()
+      dragRef.current = null
+    }
+
+    const targetEl = event.currentTarget
+    try {
+      targetEl.setPointerCapture(event.pointerId)
+    } catch {
+      // Eventos sintéticos en tests pueden no tener un pointerId capturable
+    }
+
+    const onDragMove = (moveEvent: PointerEvent) => {
+      const drag = dragRef.current
+      if (!drag || drag.pointerId !== moveEvent.pointerId) return
+      drag.lastX = moveEvent.clientX
+      drag.lastY = moveEvent.clientY
+
+      if (!drag.active) {
+        if (Math.hypot(moveEvent.clientX - drag.startX, moveEvent.clientY - drag.startY) >= DRAG_THRESHOLD_PX) {
+          clearDragTimer()
+          drag.active = true
+          setGrabbing(true)
+          controller.startGrab(moveEvent.clientX, moveEvent.clientY)
+          if (reducedMotion) renderOnceRef.current?.()
+        }
+        return
+      }
+
+      controller.moveGrab(moveEvent.clientX, moveEvent.clientY)
+      if (reducedMotion) renderOnceRef.current?.()
+    }
+
+    const finishDrag = (endEvent: PointerEvent, cancelled: boolean) => {
+      const drag = dragRef.current
+      if (!drag || drag.pointerId !== endEvent.pointerId) return
+      clearDragTimer()
+      drag.detachWindow()
+      dragRef.current = null
+
+      try {
+        if (targetEl.hasPointerCapture(endEvent.pointerId)) {
+          targetEl.releasePointerCapture(endEvent.pointerId)
+        }
+      } catch {
+        // noop
+      }
+
+      if (drag.active) {
+        setGrabbing(false)
+        controller.endGrab()
+        if (reducedMotion) renderOnceRef.current?.()
+      } else if (!cancelled) {
+        controller.triggerQuack()
+        if (reducedMotion) renderOnceRef.current?.()
+      }
+    }
+
+    const onDragUp = (upEvent: PointerEvent) => finishDrag(upEvent, false)
+    const onDragCancel = (cancelEvent: PointerEvent) => finishDrag(cancelEvent, true)
+
+    window.addEventListener('pointermove', onDragMove)
+    window.addEventListener('pointerup', onDragUp)
+    window.addEventListener('pointercancel', onDragCancel)
+
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      lastX: event.clientX,
+      lastY: event.clientY,
+      active: false,
+      detachWindow: () => {
+        window.removeEventListener('pointermove', onDragMove)
+        window.removeEventListener('pointerup', onDragUp)
+        window.removeEventListener('pointercancel', onDragCancel)
+      },
+      holdTimer: window.setTimeout(() => {
+        if (!dragRef.current || dragRef.current.active) return
+        dragRef.current.active = true
+        dragRef.current.holdTimer = null
+        setGrabbing(true)
+        controller.startGrab(dragRef.current.lastX, dragRef.current.lastY)
+        if (reducedMotion) renderOnceRef.current?.()
+      }, HOLD_TO_GRAB_MS),
+    }
+  }
+
+  if (!hydrated) return null
+
+  return createPortal(
+    <div
+      ref={spriteRef}
+      data-testid="hero-duck-sprite"
+      className="pointer-events-none fixed left-0 top-0 z-40 hidden select-none will-change-transform xl:block"
+      style={{
+        width: `${SPRITE_CSS_SIZE}px`,
+        height: `${SPRITE_CSS_SIZE}px`,
+        transform: 'translate3d(-200px, -200px, 0)',
+      }}
+    >
+      <canvas
+        ref={canvasRef}
+        data-testid="hero-duck"
+        width={SPRITE_PIXELS}
+        height={SPRITE_PIXELS}
+        aria-hidden="true"
+        className={`pointer-events-none block h-full w-full transition-opacity duration-300 ${
+          ready ? 'opacity-100' : 'opacity-0'
+        }`}
+        style={{ imageRendering: 'pixelated' }}
+      />
+
+      {/* Asa interactiva centrada sobre el pato: permite hacer clic («cuac») o arrastrarlo por toda la pantalla */}
+      <div
+        role="button"
+        tabIndex={0}
+        aria-label="Pato blanco — haz clic para que haga cuac o arrástralo por la pantalla"
+        data-testid="hero-duck-handle"
+        data-cursor="pointer"
+        data-grabbing={grabbing ? 'true' : 'false'}
+        className={`pointer-events-auto absolute left-1/2 top-1/2 h-[68px] w-[68px] -translate-x-1/2 -translate-y-1/2 touch-none rounded-full focus-visible:outline-none ${
+          grabbing ? 'cursor-grabbing' : 'cursor-grab'
+        }`}
+        onPointerDown={handlePointerDown}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            controller.triggerQuack()
+          }
+        }}
+      />
+    </div>,
+    document.body
   )
 })
 

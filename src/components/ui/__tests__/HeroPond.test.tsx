@@ -23,19 +23,21 @@ describe('HeroPond', () => {
 
     const img = container.querySelector('img')
     expect(img).toHaveAttribute('src', POND_TEXTURE_SRC)
-    // Only the static duck canvas mounts; the animated water canvas is omitted under reduced motion
-    expect(container.querySelectorAll('canvas')).toHaveLength(1)
+    // Water WebGL canvas is omitted under reduced motion; the free-roaming duck mounts via portal
+    expect(container.querySelectorAll('canvas')).toHaveLength(0)
     expect(screen.getByTestId('hero-duck')).toBeInTheDocument()
+    expect(screen.getByTestId('hero-duck-handle')).toHaveAttribute('data-cursor', 'pointer')
     expect(screen.getByTestId('hero-pond')).toBeInTheDocument()
   })
 
-  it('mounts both the water WebGL canvas and the 3D duck layer when motion is allowed', () => {
+  it('mounts both the water WebGL canvas and the portaled grabbable 3D duck layer when motion is allowed', () => {
     mockReducedMotion(false)
     const { container } = render(<HeroPond />)
 
     expect(container.querySelector('img')).toHaveAttribute('src', POND_TEXTURE_SRC)
-    expect(container.querySelectorAll('canvas')).toHaveLength(2)
+    expect(container.querySelectorAll('canvas')).toHaveLength(1)
     expect(screen.getByTestId('hero-duck')).toBeInTheDocument()
+    expect(screen.getByTestId('hero-duck-handle')).toBeInTheDocument()
   })
 
   it('defines valid GLSL uniforms for the water mask and ripple ring buffer', () => {

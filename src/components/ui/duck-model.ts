@@ -1,7 +1,7 @@
-// Modelo voxel 3D del pato optimizado para vista cenital (74°) y contrato DuckRig
+// Modelo voxel 3D de pato blanco optimizado para vista cenital (74°) y contrato DuckRig
 // reutilizable directamente con un .glb exportado desde Blender.
-// Si exportas un .glb desde Blender con los nodos (`body`, `head`, `beak_lower`, `wing_L`, `wing_R`, `tail`),
-// basta devolver un DuckRig para conectarlo al mismo controlador de nado, mirada, ondas y plano de recorte.
+// Si exportas un .glb desde Blender con los nodos (`body`, `head`, `beak_lower`, `wing_L`, `wing_R`,
+// `tail`, `foot_L`, `foot_R`), basta devolver un DuckRig para conectarlo al mismo controlador.
 
 import type * as THREE from 'three'
 import type { DuckPose } from './duck-ai'
@@ -14,17 +14,20 @@ export interface DuckRig {
   wingL: THREE.Group
   wingR: THREE.Group
   tail: THREE.Group
+  footL: THREE.Group
+  footR: THREE.Group
   shadow: THREE.Mesh
+  shadowMat: THREE.MeshBasicMaterial
   dispose: () => void
 }
 
-/** Escala global del pato dentro del mundo 10×8 del estanque */
+/** Escala global del pato dentro de su lienzo local pixel-art (56×56 → 112×112 px) */
 export const DUCK_WORLD_SCALE = 0.72
 
 /**
- * Crea un pato voxel 3D legible desde vista cenital: pico naranja proyectado hacia delante,
- * ojos visibles desde arriba, alas laterales marcadas y sombra pegada al plano del agua.
- * Todos los materiales comparten `waterClipPlane` (y >= 0) para sumergirse limpiamente al bucear.
+ * Crea un pato blanco voxel 3D legible desde vista cenital tanto sobre el fondo oscuro
+ * como sobre el agua del estanque: plumaje blanco luminoso, alas gris perla para contraste,
+ * pico y patitas palmeadas naranjas que asoman al caminar y se sumergen bajo el plano y=0 al nadar.
  */
 export function createVoxelDuck(three: typeof THREE, waterClipPlane: THREE.Plane): DuckRig {
   const geometries: THREE.BufferGeometry[] = []
@@ -48,13 +51,16 @@ export function createVoxelDuck(three: typeof THREE, waterClipPlane: THREE.Plane
       })
     )
 
-  const bodyMat = voxelMat(0xf7d354)      // Amarillo dorado cálido
-  const highlightMat = voxelMat(0xfef0a5) // Crema luminoso en lomo y coronilla
-  const wingMat = voxelMat(0xe2ae2d)      // Ocre cálido para contraste cenital de alas
-  const beakMat = voxelMat(0xf97316)      // Pico naranja vivo
-  const beakTipMat = voxelMat(0xea580c)   // Punta del pico ligeramente más oscura
-  const eyeMat = voxelMat(0x11161f)       // Ojo oscuro
-  const gleamMat = voxelMat(0xffffff)     // Brillo en el ojo
+  const bodyMat = voxelMat(0xffffff)          // Blanco nieve puro principal
+  const highlightMat = voxelMat(0xffffff)     // Blanco brillante en lomo y coronilla
+  const wingMat = voxelMat(0xe2e8f0)          // Blanco perlado suave para contraste cenital de alas
+  const wingHighlightMat = voxelMat(0xf8fafc) // Borde luminoso del ala
+  const shadeMat = voxelMat(0xd5dee8)         // Sombra ventral suave bajo el cuerpo
+  const beakMat = voxelMat(0xf97316)          // Pico naranja vivo
+  const beakTipMat = voxelMat(0xea580c)       // Punta del pico y detalles
+  const footMat = voxelMat(0xf97316)          // Patitas palmeadas naranjas
+  const eyeMat = voxelMat(0x11161f)           // Ojo oscuro nítido sobre blanco
+  const gleamMat = voxelMat(0xffffff)         // Brillo del ojo
 
   const box = (w: number, h: number, d: number, mat: THREE.Material, x = 0, y = 0, z = 0) => {
     const mesh = new three.Mesh(trackGeo(new three.BoxGeometry(w, h, d)), mat)
@@ -66,7 +72,7 @@ export function createVoxelDuck(three: typeof THREE, waterClipPlane: THREE.Plane
   root.name = 'duck_root'
   root.scale.setScalar(DUCK_WORLD_SCALE)
 
-  // Sombra translúcida pegada a la superficie del agua (y = 0.01, sin recorte)
+  // Sombra translúcida pegada al suelo/agua (sin recorte; se separa y suaviza al agarrarlo)
   const shadowMat = trackMat(
     new three.MeshBasicMaterial({
       color: 0x041824,
@@ -81,38 +87,53 @@ export function createVoxelDuck(three: typeof THREE, waterClipPlane: THREE.Plane
   shadow.position.y = 0.01
   root.add(shadow)
 
-  // Cuerpo flotando semi-sumergido en y = 0
+  // Cuerpo flotando/caminando
   const body = new three.Group()
   body.name = 'body'
-  body.position.set(0, 0.22, 0)
+  body.position.set(0, 0.28, 0)
   root.add(body)
 
-  // Tronco principal + lomo superior luminoso (muy legible desde arriba)
+  // Tronco principal + lomo superior luminoso
   body.add(box(0.88, 0.50, 1.12, bodyMat, 0, 0.06, -0.04))
   body.add(box(0.70, 0.14, 0.88, highlightMat, 0, 0.34, -0.04))
-  // Panza sumergida (aparece si se inclina o al zambullirse)
-  body.add(box(0.76, 0.24, 0.96, wingMat, 0, -0.22, -0.04))
+  // Panza inferior (queda bajo el agua al nadar y visible si se inclina o al levantarlo)
+  body.add(box(0.76, 0.22, 0.96, shadeMat, 0, -0.21, -0.04))
+
+  // Patitas palmeadas naranjas (visibles al andar y pataleando al agarrarlo; ocultas bajo y=0 en el agua)
+  const footL = new three.Group()
+  footL.name = 'foot_L'
+  footL.position.set(0.28, -0.32, 0.08)
+  footL.add(box(0.11, 0.18, 0.11, beakTipMat, 0, 0.05, -0.04))
+  footL.add(box(0.26, 0.08, 0.36, footMat, 0.04, -0.04, 0.10))
+  body.add(footL)
+
+  const footR = new three.Group()
+  footR.name = 'foot_R'
+  footR.position.set(-0.28, -0.32, 0.08)
+  footR.add(box(0.11, 0.18, 0.11, beakTipMat, 0, 0.05, -0.04))
+  footR.add(box(0.26, 0.08, 0.36, footMat, -0.04, -0.04, 0.10))
+  body.add(footR)
 
   // Alas laterales bien perfiladas desde vista cenital
   const wingL = new three.Group()
   wingL.name = 'wing_L'
   wingL.position.set(0.44, 0.18, -0.08)
   wingL.add(box(0.18, 0.28, 0.74, wingMat, 0.07, -0.05, 0))
-  wingL.add(box(0.12, 0.12, 0.50, highlightMat, 0.12, 0.06, -0.04))
+  wingL.add(box(0.12, 0.12, 0.50, wingHighlightMat, 0.12, 0.06, -0.04))
   body.add(wingL)
 
   const wingR = new three.Group()
   wingR.name = 'wing_R'
   wingR.position.set(-0.44, 0.18, -0.08)
   wingR.add(box(0.18, 0.28, 0.74, wingMat, -0.07, -0.05, 0))
-  wingR.add(box(0.12, 0.12, 0.50, highlightMat, -0.12, 0.06, -0.04))
+  wingR.add(box(0.12, 0.12, 0.50, wingHighlightMat, -0.12, 0.06, -0.04))
   body.add(wingR)
 
-  // Colita respingona hacia atrás (-Z) — protagonista al zambullirse
+  // Colita respingona hacia atrás (-Z)
   const tail = new three.Group()
   tail.name = 'tail'
   tail.position.set(0, 0.24, -0.56)
-  tail.add(box(0.40, 0.24, 0.32, bodyMat, 0, 0.08, -0.10))
+  tail.add(box(0.40, 0.24, 0.32, wingMat, 0, 0.08, -0.10))
   tail.add(box(0.24, 0.22, 0.22, highlightMat, 0, 0.22, -0.18))
   body.add(tail)
 
@@ -124,17 +145,17 @@ export function createVoxelDuck(three: typeof THREE, waterClipPlane: THREE.Plane
 
   head.add(box(0.46, 0.22, 0.44, bodyMat, 0, 0.05, 0))
   head.add(box(0.66, 0.54, 0.62, bodyMat, 0, 0.36, 0.04))
-  // Coronilla clara + mechón visible desde arriba
+  // Coronilla blanca + mechón superior
   head.add(box(0.48, 0.10, 0.46, highlightMat, 0, 0.64, 0.02))
   head.add(box(0.16, 0.14, 0.22, highlightMat, 0, 0.72, -0.02))
 
   // Ojos colocados en la zona alta-lateral para que se vean nítidos en vista cenital
-  head.add(box(0.11, 0.14, 0.15, eyeMat, 0.30, 0.48, 0.18))
-  head.add(box(0.06, 0.06, 0.06, gleamMat, 0.33, 0.53, 0.22))
-  head.add(box(0.11, 0.14, 0.15, eyeMat, -0.30, 0.48, 0.18))
-  head.add(box(0.06, 0.06, 0.06, gleamMat, -0.33, 0.53, 0.22))
+  head.add(box(0.12, 0.14, 0.15, eyeMat, 0.30, 0.48, 0.18))
+  head.add(box(0.05, 0.06, 0.06, gleamMat, 0.33, 0.53, 0.22))
+  head.add(box(0.12, 0.14, 0.15, eyeMat, -0.30, 0.48, 0.18))
+  head.add(box(0.05, 0.06, 0.06, gleamMat, -0.33, 0.53, 0.22))
 
-  // Pico superior prominente hacia +Z (reconocible al instante desde arriba)
+  // Pico superior prominente hacia +Z
   head.add(box(0.42, 0.12, 0.42, beakMat, 0, 0.33, 0.50))
   head.add(box(0.30, 0.06, 0.14, beakTipMat, 0, 0.37, 0.62))
 
@@ -153,7 +174,10 @@ export function createVoxelDuck(three: typeof THREE, waterClipPlane: THREE.Plane
     wingL,
     wingR,
     tail,
+    footL,
+    footR,
     shadow,
+    shadowMat,
     dispose: () => {
       for (const g of geometries) g.dispose()
       for (const m of materials) m.dispose()
@@ -161,13 +185,18 @@ export function createVoxelDuck(three: typeof THREE, waterClipPlane: THREE.Plane
   }
 }
 
-/** Aplica la pose calculada por DuckController al rig 3D en cada frame */
-export function applyDuckPose(rig: DuckRig, pose: DuckPose, worldW: number, worldH: number) {
-  rig.root.position.x = (pose.u - 0.5) * worldW
-  rig.root.position.z = (pose.v - 0.5) * worldH
+/** Aplica la pose calculada por DuckController al rig 3D centrado en su lienzo local */
+export function applyDuckPose(rig: DuckRig, pose: DuckPose) {
+  // Al levantar el pato (grab) aumentamos ligeramente su escala para simular cercanía a la cámara cenital
+  const liftScale = 1 + pose.lift * 0.24
+  rig.root.scale.setScalar(DUCK_WORLD_SCALE * liftScale)
   rig.root.rotation.y = pose.heading
 
-  rig.body.position.y = 0.22 + pose.bobY
+  // En tierra se apoya sobre las patas (y=0.34); en el agua flota más hundido (y=0.22)
+  const baseBodyY = 0.34 - pose.waterBlend * 0.12
+  rig.body.position.y = baseBodyY + pose.bobY + pose.lift * 0.42
+  // Pequeño desplazamiento hacia el fondo (-Z en pantalla = arriba) al agarrarlo para separarlo de su sombra
+  rig.body.position.z = -pose.lift * 0.22
   rig.body.rotation.x = pose.bodyPitch
   rig.body.rotation.z = pose.bodyRoll
 
@@ -175,9 +204,32 @@ export function applyDuckPose(rig: DuckRig, pose: DuckPose, worldW: number, worl
   rig.head.rotation.x = pose.headPitch
 
   rig.beakLower.rotation.x = pose.beakOpen * 0.55
-  rig.wingL.rotation.z = Math.abs(pose.wingFlap) * 0.65
-  rig.wingR.rotation.z = -Math.abs(pose.wingFlap) * 0.65
+  rig.wingL.rotation.z = Math.abs(pose.wingFlap) * 0.72
+  rig.wingR.rotation.z = -Math.abs(pose.wingFlap) * 0.72
   rig.tail.rotation.y = pose.tailWag * 0.45
 
-  rig.shadow.scale.set(0.95 * pose.shadowScale, 1.22 * pose.shadowScale, 1)
+  // Animación de patas: paso alterno al caminar en tierra, pataleo rápido colgando al agarrarlo
+  const landVis = 1 - pose.waterBlend * 0.75
+  const stepL = pose.footStepL
+  const stepR = pose.footStepR
+  rig.footL.position.set(
+    0.28 + Math.max(0, stepL) * 0.09 * landVis,
+    -0.31 + Math.max(0, stepL) * 0.08 - pose.lift * 0.07,
+    0.10 + stepL * 0.26
+  )
+  rig.footL.rotation.x = -stepL * 0.55 + pose.lift * 0.35
+
+  rig.footR.position.set(
+    -0.28 - Math.max(0, stepR) * 0.09 * landVis,
+    -0.31 + Math.max(0, stepR) * 0.08 - pose.lift * 0.07,
+    0.10 + stepR * 0.26
+  )
+  rig.footR.rotation.x = -stepR * 0.55 + pose.lift * 0.35
+
+  // Sombra en el suelo/agua: gira con el pato en el plano XZ pero queda fija abajo al agarrarlo
+  const shScale = pose.shadowScale * (1 - pose.lift * 0.24)
+  rig.shadow.scale.set(0.95 * shScale, 1.22 * shScale, 1)
+  rig.shadow.position.set(0, 0.01, pose.lift * 0.34)
+  // Más marcada en el agua turquesa, ligeramente más sutil al despegar
+  rig.shadowMat.opacity = (0.34 + pose.waterBlend * 0.14) * (1 - pose.lift * 0.45)
 }
