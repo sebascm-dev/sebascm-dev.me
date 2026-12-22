@@ -1,0 +1,81 @@
+// Puente entre el río (pintado dentro del Hero) y el pato (que se mueve en coordenadas de pantalla).
+// Se lee la posición del contenedor en cada consulta, así que sigue siendo válido al hacer scroll.
+
+import { nearestOnRiver, type RiverPath } from './river-geometry'
+import { hasWaterArrived } from './river-reveal'
+
+export interface RiverSample {
+  /** Punto del eje más cercano, en coordenadas de pantalla */
+  x: number
+  y: number
+  flowX: number
+  flowY: number
+}
+
+export interface DuckRiver {
+  /** Datos de la corriente bajo un punto de la pantalla, o null si ahí no hay agua */
+  sample: (clientX: number, clientY: number) => RiverSample | null
+  /** Punto del río a la vista al que merece la pena nadar o caminar */
+  pickPoint: (x: number, y: number, random: () => number) => { x: number; y: number } | null
+  ripple: (clientX: number, clientY: number, strength: number) => void
+}
+
+export interface RiverRegistration {
+  element: Element
+  path: RiverPath
+  /** Hasta dónde ha llegado el agua (distancia desde el nacimiento); Infinity con el río completo */
+  front: () => number
+  /** Onda en coordenadas del contenedor */
+  addRipple: (x: number, y: number, strength: number) => void
+}
+
+/** Margen de orilla: el pato solo flota cuando está claramente dentro del agua */
+const WATER_RATIO = 0.82
+
+let current: RiverRegistration | null = null
+
+/** Registra el río visible; devuelve la función que lo retira */
+export function registerRiver(registration: RiverRegistration): () => void {
+  current = registration
+  return () => {
+    if (current === registration) current = null
+  }
+}
+
+export const heroRiver: DuckRiver = {
+  sample(clientX, clientY) {
+    if (!current) return null
+    const box = current.element.getBoundingClientRect()
+    const hit = nearestOnRiver(current.path, clientX - box.left, clientY - box.top)
+    if (!hit || hit.distance > hit.half * WATER_RATIO) return null
+    // El cauce que el agua aún no ha abierto es tierra firme
+    if (!hasWaterArrived(hit.along, current.front())) return null
+    return { x: hit.x + box.left, y: hit.y + box.top, flowX: hit.flowX, flowY: hit.flowY }
+  },
+
+  pickPoint(x, y, random) {
+    if (!current) return null
+    const box = current.element.getBoundingClientRect()
+    const front = current.front()
+    const { lengths, vertices } = current.path
+    const candidates = vertices
+      .filter((_, i) => hasWaterArrived(lengths[i], front))
+      .map((v) => ({ x: v.x + box.left, y: v.y + box.top }))
+      .filter((p) => {
+        const distance = Math.hypot(p.x - x, p.y - y)
+        return (
+          p.x > 40 && p.x < window.innerWidth - 40 &&
+          p.y > 40 && p.y < window.innerHeight - 40 &&
+          distance > 90 && distance < 460
+        )
+      })
+    if (candidates.length === 0) return null
+    return candidates[Math.floor(random() * candidates.length) % candidates.length]
+  },
+
+  ripple(clientX, clientY, strength) {
+    if (!current) return
+    const box = current.element.getBoundingClientRect()
+    current.addRipple(clientX - box.left, clientY - box.top, strength)
+  },
+}

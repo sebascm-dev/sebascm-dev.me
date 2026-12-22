@@ -14,12 +14,15 @@ import {
   DuckController,
   createEllipticalNavGrid,
   type DuckCrumb,
+  type DuckPose,
   type DuckSceneObjects,
   type PondRect,
   type WaterNavGrid,
 } from './duck-ai'
-import { applyDuckPose, createVoxelDuck } from './duck-model'
+import { applyDuckPose, createVoxelDuck, createVoxelDuckling } from './duck-model'
+import { DucklingBrood, DUCKLING_COUNT } from './ducklings'
 import { playDuckQuack } from './duck-sound'
+import { heroRiver } from './river-store'
 
 /** Lienzo local pixel-art del pato: 56×56 internos escalados exactamente a 2× (112×112 px CSS) */
 const SPRITE_PIXELS = 56
@@ -30,6 +33,9 @@ const CAMERA_ELEVATION_RAD = (74 * Math.PI) / 180
 const CAMERA_DISTANCE = 14
 const DRAG_THRESHOLD_PX = 5
 const HOLD_TO_GRAB_MS = 140
+/** Tamaño de cada cría respecto a la madre */
+const DUCKLING_SCALE = 0.75
+const DUCKLING_SLOTS = Array.from({ length: DUCKLING_COUNT }, (_, i) => i)
 
 const emptySubscribe = () => () => {}
 
@@ -65,6 +71,8 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
   const spriteRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [ready, setReady] = useState(false)
+  const ducklingRefs = useRef<(HTMLCanvasElement | null)[]>([])
+  const [brood] = useState(() => new DucklingBrood())
   const [grabbing, setGrabbing] = useState(false)
 
   const callbacksRef = useRef({
@@ -92,6 +100,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
     () =>
       new DuckController({
         nav: createEllipticalNavGrid(),
+        river: heroRiver,
         onRipple: (u, v, strength) => callbacksRef.current.onRipple(u, v, strength),
         onQuack: () => playDuckQuack(),
         onFootprint: (x, y, heading) => callbacksRef.current.onFootprint?.(x, y, heading),
@@ -206,11 +215,17 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
         const rig = createVoxelDuck(THREE, waterClipPlane)
         scene.add(rig.root)
 
+        // Un único modelo de cría que se vuelve a posar para cada patito; el grupo lo empequeñece
+        const babyRig = createVoxelDuckling(THREE, waterClipPlane)
+        const baby = new THREE.Group()
+        baby.scale.setScalar(DUCKLING_SCALE)
+        baby.add(babyRig.root)
+        scene.add(baby)
+
         let lastTime = performance.now()
         let envTick = 0
 
-        const renderPose = (dt: number) => {
-          const pose = controller.update(dt)
+        const renderModel = (model: typeof rig, pose: DuckPose) => {
           const clipActive =
             pose.waterBlend > 0.08 && pose.state !== 'grabbed' && pose.state !== 'falling'
           renderer.localClippingEnabled = clipActive
@@ -218,12 +233,39 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
             waterClipPlane.constant = (1 - pose.waterBlend) * 0.55
           }
 
-          applyDuckPose(rig, pose)
+          applyDuckPose(model, pose)
           renderer.render(scene, camera)
+        }
 
+        const moveTo = (element: HTMLElement, pose: DuckPose) => {
           const tx = Math.round(pose.x - SPRITE_CSS_SIZE / 2)
           const ty = Math.round(pose.y - SPRITE_CSS_SIZE / 2)
-          sprite.style.transform = `translate3d(${tx}px, ${ty}px, 0)`
+          element.style.transform = `translate3d(${tx}px, ${ty}px, 0)`
+        }
+
+        const renderPose = (dt: number) => {
+          const pose = controller.update(dt)
+
+          // Primero las crías: cada una se copia a su lienzo antes de pintar encima la siguiente
+          rig.root.visible = false
+          baby.visible = true
+          brood
+            .update(dt, pose, (x, y) => controller.checkInWater(x, y))
+            .forEach((ducklingPose, i) => {
+              const target = ducklingRefs.current[i]
+              const context = target?.getContext('2d')
+              if (!target || !context) return
+              renderModel(babyRig, ducklingPose)
+              context.clearRect(0, 0, SPRITE_PIXELS, SPRITE_PIXELS)
+              context.drawImage(canvas, 0, 0)
+              moveTo(target, ducklingPose)
+            })
+
+          // La madre va al final: es lo que se queda en el lienzo visible
+          rig.root.visible = true
+          baby.visible = false
+          renderModel(rig, pose)
+          moveTo(sprite, pose)
         }
 
         renderOnceRef.current = () => {
@@ -278,6 +320,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
           renderOnceRef.current = null
           document.removeEventListener('visibilitychange', onVisibilityChange)
           rig.dispose()
+          babyRig.dispose()
           renderer.dispose()
         }
       })
@@ -301,7 +344,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
       document.documentElement.removeEventListener('pointerleave', onWindowPointerLeave)
       cleanupThree?.()
     }
-  }, [controller, hydrated, reducedMotion])
+  }, [brood, controller, hydrated, reducedMotion])
 
   const clearDragTimer = () => {
     if (dragRef.current?.holdTimer !== null && dragRef.current?.holdTimer !== undefined) {
@@ -407,6 +450,28 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
   if (!hydrated) return null
 
   return createPortal(
+    <>
+    {DUCKLING_SLOTS.map((i) => (
+      <canvas
+        key={i}
+        ref={(element) => {
+          ducklingRefs.current[i] = element
+        }}
+        data-testid="hero-duckling"
+        width={SPRITE_PIXELS}
+        height={SPRITE_PIXELS}
+        aria-hidden="true"
+        className={`pointer-events-none fixed left-0 top-0 z-[39] hidden select-none will-change-transform transition-opacity duration-300 xl:block ${
+          ready ? 'opacity-100' : 'opacity-0'
+        }`}
+        style={{
+          width: `${SPRITE_CSS_SIZE}px`,
+          height: `${SPRITE_CSS_SIZE}px`,
+          transform: 'translate3d(-200px, -200px, 0)',
+          imageRendering: 'pixelated',
+        }}
+      />
+    ))}
     <div
       ref={spriteRef}
       data-testid="hero-duck-sprite"
@@ -448,7 +513,8 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
           }
         }}
       />
-    </div>,
+    </div>
+    </>,
     document.body
   )
 })

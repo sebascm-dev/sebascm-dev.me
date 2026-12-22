@@ -2,8 +2,13 @@
 // Módulo puro (sin React ni DOM): reutilizable directamente luego en Three.js / R3F
 // como ShaderMaterial bajo el pato 3D para mantener la misma agua y estelas interactivas.
 
-export const POND_TEXTURE_SRC = '/images/pond.webp'
-export const POND_MASK_SRC = '/images/pond-mask.png'
+export const POND_TEXTURE_SRC = '/images/pond-outlet.webp'
+export const POND_MASK_SRC = '/images/pond-mask-outlet.png'
+/**
+ * Desagüe por el que nace el río del Hero, en fracciones de la imagen: centro (u, v), algo por dentro
+ * del borde para que el estanque tape el empalme, y media anchura relativa al ancho.
+ */
+export const POND_OUTLET = { u: 650 / 860, v: 0.9, half: 50 / 860 }
 
 /** Relación de aspecto exacta del recorte 860×688 (5:4) */
 export const POND_WIDTH = 860

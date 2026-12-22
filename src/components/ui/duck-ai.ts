@@ -4,6 +4,7 @@
 // Módulo puro sin Three.js ni DOM: 100 % testeable y reutilizable con cualquier modelo .glb.
 
 import { POND_SWIM_BOUNDS } from './pond-shader'
+import type { DuckRiver } from './river-store'
 
 export type DuckState =
   | 'idle'
@@ -41,6 +42,8 @@ export interface DuckSceneObjects {
   feeder: { x: number; y: number; radius: number } | null
   obstacles: SceneCircle[]
   bushes: SceneCircle[]
+  /** Nido donde descansa después de comer */
+  nest?: { x: number; y: number; radius: number } | null
 }
 
 export interface DuckCrumb {
@@ -87,6 +90,8 @@ export interface DuckPose {
 
 export interface DuckControllerOptions {
   nav: WaterNavGrid
+  /** Río del Hero: segunda masa de agua, con corriente */
+  river?: DuckRiver
   viewport?: { width: number; height: number }
   pondRect?: PondRect | null
   sceneObjects?: DuckSceneObjects
@@ -107,6 +112,7 @@ const SWIM_CURIOUS_SPEED = 104 // px/s nadando curioso
 const TURN_RATE = 5.0
 const MAX_CRUMBS = 6
 const BUSH_RUSTLE_COOLDOWN = 1.8
+const RIVER_DRIFT_SPEED = 20 // px/s que arrastra la corriente a un pato quieto
 
 /** Fallback geométrico mientras carga la máscara real de píxeles (pond-mask.png) */
 export function createEllipticalNavGrid(): WaterNavGrid {
@@ -186,6 +192,7 @@ export class DuckController {
   private readonly onEatPeck?: (x: number, y: number) => void
   private readonly onCrumbEaten?: (id: number) => void
   private readonly rng: () => number
+  private readonly river: DuckRiver | null
 
   private viewportW: number
   private viewportH: number
@@ -208,7 +215,9 @@ export class DuckController {
 
   private targetX: number
   private targetY: number
-  private targetPurpose: 'roam' | 'pond' | 'feeder' | 'crumb' = 'roam'
+  private targetPurpose: 'roam' | 'pond' | 'feeder' | 'crumb' | 'nest' = 'roam'
+  /** Echado en el nido: cabeza recogida */
+  private resting = false
   private targetCrumbId: number | null = null
 
   private inWater = false
@@ -250,6 +259,7 @@ export class DuckController {
     this.onEatPeck = options.onEatPeck
     this.onCrumbEaten = options.onCrumbEaten
     this.rng = options.random ?? Math.random
+    this.river = options.river ?? null
     this.viewportW = options.viewport?.width ?? 1440
     this.viewportH = options.viewport?.height ?? 900
     this.pondRect = options.pondRect ?? null
@@ -299,6 +309,17 @@ export class DuckController {
   }
 
   checkInWater(x: number, y: number): boolean {
+    return this.checkInPond(x, y) || Boolean(this.river?.sample(x, y))
+  }
+
+  /** Onda en el agua que toque: estanque si cae dentro de su rectángulo, río si no */
+  private splash(x: number, y: number, strength: number) {
+    const uv = this.screenToPondUv(x, y)
+    if (uv && uv.u >= 0 && uv.u <= 1 && uv.v >= 0 && uv.v <= 1) this.onRipple?.(uv.u, uv.v, strength)
+    else this.river?.ripple(x, y, strength)
+  }
+
+  private checkInPond(x: number, y: number): boolean {
     const uv = this.screenToPondUv(x, y)
     if (!uv) return false
     if (uv.u < 0 || uv.u > 1 || uv.v < 0 || uv.v > 1) return false
@@ -389,10 +410,7 @@ export class DuckController {
     this.crumbs.push(crumb)
 
     // Si la miga cae al estanque, deja una pequeña onda
-    const uv = this.screenToPondUv(crumb.x, crumb.y)
-    if (uv && this.checkInWater(crumb.x, crumb.y)) {
-      this.onRipple?.(uv.u, uv.v, 0.72)
-    }
+    if (this.checkInWater(crumb.x, crumb.y)) this.splash(crumb.x, crumb.y, 0.72)
 
     if (this.state !== 'grabbed' && this.state !== 'falling') {
       this.chaseNearestCrumb()
@@ -448,19 +466,13 @@ export class DuckController {
     this.state = 'quack'
     this.stateTime = 0
     this.stateDuration = 0.85
-    const uv = this.screenToPondUv(this.x, this.y)
-    if (this.inWater && uv) {
-      this.onRipple?.(uv.u, uv.v, 1.05)
-    }
+    if (this.inWater) this.splash(this.x, this.y, 1.05)
     this.onQuack?.()
   }
 
   /** El usuario agarra al pato para moverlo de sitio por la pantalla */
   startGrab(clientX: number, clientY: number) {
-    const uv = this.screenToPondUv(this.x, this.y)
-    if (this.inWater && uv) {
-      this.onRipple?.(uv.u, uv.v, 1.0)
-    }
+    if (this.inWater) this.splash(this.x, this.y, 1.0)
     this.state = 'grabbed'
     this.stateTime = 0
     this.stateDuration = Number.POSITIVE_INFINITY
@@ -540,6 +552,7 @@ export class DuckController {
 
   private enterIdle(minDur = 2.0, maxExtra = 2.4) {
     this.state = 'idle'
+    this.resting = false
     this.stateTime = 0
     this.stateDuration = minDur + this.rng() * maxExtra
     this.targetPurpose = 'roam'
@@ -549,7 +562,7 @@ export class DuckController {
   private enterWalkTo(
     target: { x: number; y: number },
     mode: 'walk' | 'swim' = 'walk',
-    purpose: 'roam' | 'pond' | 'feeder' = 'roam'
+    purpose: 'roam' | 'pond' | 'feeder' | 'nest' = 'roam'
   ) {
     this.targetX = target.x
     this.targetY = target.y
@@ -583,8 +596,7 @@ export class DuckController {
     this.stateDuration = 2.4
     this.diveRippleDone = false
     this.refreshedInPond = true
-    const uv = this.screenToPondUv(this.x, this.y)
-    if (uv) this.onRipple?.(uv.u, uv.v, 0.85)
+    this.splash(this.x, this.y, 0.85)
   }
 
   /** Comprueba si el pato roza algún arbusto y dispara el efecto de hojas respetando cooldown */
@@ -645,10 +657,7 @@ export class DuckController {
 
     // Detecta entrada o salida del estanque
     if (!airborne && this.inWater !== prevInWater) {
-      const uv = this.screenToPondUv(this.x, this.y)
-      if (uv) {
-        this.onRipple?.(clamp(uv.u, 0, 1), clamp(uv.v, 0, 1), 0.95)
-      }
+      this.splash(this.x, this.y, 0.95)
       if (this.inWater) {
         this.wetTime = 0
         this.dryTime = 0
@@ -741,8 +750,7 @@ export class DuckController {
           this.dryTime = 0
           this.dryTrips = 0
           this.refreshedInPond = false
-          const uv = this.screenToPondUv(this.x, this.y)
-          if (uv) this.onRipple?.(uv.u, uv.v, 1.4)
+          this.splash(this.x, this.y, 1.4)
           this.enterIdle(1.8, 1.6)
         } else {
           this.waterBlend = 0
@@ -785,10 +793,17 @@ export class DuckController {
       }
 
       if (this.stateTime >= this.stateDuration) {
-        this.enterIdle(1.6, 1.8)
+        const nest = this.scene.nest
+        if (nest && this.rng() < 0.65) this.enterWalkTo(nest, 'walk', 'nest')
+        else this.enterIdle(1.6, 1.8)
       }
     } else if (this.state === 'idle') {
       this.lift = Math.max(0, this.lift - dt * 6)
+      if (this.resting) {
+        desiredHeadYaw = 0.85
+        desiredHeadPitch = 0.3
+        bobY = Math.sin(this.totalTime * 1.4) * 0.012
+      }
       if (this.stateTime > 0.9 && this.stateTime < 1.45) {
         tailWag = Math.sin((this.stateTime - 0.9) * 32.0) * 0.75
       }
@@ -797,8 +812,15 @@ export class DuckController {
         this.chaseNearestCrumb()
       } else if (this.stateTime >= this.stateDuration) {
         if (this.inWater) {
+          // En el río se queda más rato y se mueve cauce arriba o abajo
+          const stream =
+            this.river && !this.checkInPond(this.x, this.y) && this.wetTime < 14
+              ? this.river.pickPoint(this.x, this.y, this.rng)
+              : null
           if (!this.refreshedInPond && this.wetTime >= 1.2) {
             this.enterDive()
+          } else if (stream) {
+            this.enterWalkTo(stream, 'swim', 'pond')
           } else if (this.wetTime < 6.0 && this.rng() < 0.45) {
             this.enterWalkTo(this.pickPondTarget(), 'swim', 'pond')
           } else {
@@ -815,7 +837,10 @@ export class DuckController {
             !wantsCoolOff && this.scene.feeder !== null && this.tripsSinceEat >= 2 && this.rng() < 0.75
 
           if (wantsCoolOff) {
-            this.enterWalkTo(this.pickPondTarget(), 'walk', 'pond')
+            // La mitad de las veces se refresca en el río, si tiene uno a la vista
+            const stream =
+              this.river && this.rng() < 0.5 ? this.river.pickPoint(this.x, this.y, this.rng) : null
+            this.enterWalkTo(stream ?? this.pickPondTarget(), 'walk', 'pond')
           } else if (wantsEat) {
             const stand = this.getFeederStandPoint()
             if (stand) {
@@ -847,6 +872,9 @@ export class DuckController {
           this.triggerQuack()
         } else if (this.targetPurpose === 'feeder' && this.scene.feeder) {
           this.enterEat()
+        } else if (this.targetPurpose === 'nest') {
+          this.enterIdle(7, 5)
+          this.resting = true
         } else {
           this.enterIdle(this.inWater ? 1.8 : 2.1, 2.2)
         }
@@ -883,14 +911,11 @@ export class DuckController {
           bodyPitch = -0.05 + Math.sin(this.totalTime * 3.6) * 0.04
           tailWag = Math.sin(this.totalTime * 8.0) * 0.25
 
-          if (this.wakeCooldown <= 0 && this.pondRect && this.pondRect.width > 0) {
+          if (this.wakeCooldown <= 0) {
             const tailX = this.x - Math.sin(this.heading) * 16
             const tailY = this.y - Math.cos(this.heading) * 16
-            const uv = this.screenToPondUv(tailX, tailY)
-            if (uv && uv.u >= 0 && uv.u <= 1 && uv.v >= 0 && uv.v <= 1) {
-              this.onRipple?.(uv.u, uv.v, this.state === 'curious' ? 0.68 : 0.48)
-              this.wakeCooldown = this.state === 'curious' ? 0.34 : 0.48
-            }
+            this.splash(tailX, tailY, this.state === 'curious' ? 0.68 : 0.48)
+            this.wakeCooldown = this.state === 'curious' ? 0.34 : 0.48
           }
         } else {
           this.stridePhase += dt * (this.state === 'curious' ? 14.5 : 10.5)
@@ -947,8 +972,7 @@ export class DuckController {
         shadowScale = 0.78
         if (!this.diveRippleDone && t > 1.05) {
           this.diveRippleDone = true
-          const uv = this.screenToPondUv(this.x, this.y)
-          if (uv) this.onRipple?.(uv.u, uv.v, 0.72)
+          this.splash(this.x, this.y, 0.72)
         }
       } else {
         const k = Math.min(1, (t - (dur - 0.52)) / 0.52)
@@ -960,9 +984,28 @@ export class DuckController {
       }
 
       if (t >= dur) {
-        const uv = this.screenToPondUv(this.x, this.y)
-        if (uv) this.onRipple?.(uv.u, uv.v, 0.9)
+        this.splash(this.x, this.y, 0.9)
         this.enterIdle(1.6, 1.8)
+      }
+    }
+
+    // Quieto en el río, la corriente se lo lleva sin sacarlo del cauce
+    if (this.inWater && (this.state === 'idle' || this.state === 'quack' || this.state === 'dive')) {
+      const stream = this.checkInPond(this.x, this.y) ? null : this.river?.sample(this.x, this.y)
+      if (stream) {
+        const drift = RIVER_DRIFT_SPEED * dt
+        const recentre = Math.min(1, dt * 0.7)
+        this.x = clamp(
+          this.x + stream.flowX * drift + (stream.x - this.x) * recentre,
+          VIEWPORT_MARGIN * 0.5,
+          this.viewportW - VIEWPORT_MARGIN * 0.5
+        )
+        this.y = clamp(
+          this.y + stream.flowY * drift + (stream.y - this.y) * recentre,
+          VIEWPORT_MARGIN * 0.5,
+          this.viewportH - VIEWPORT_MARGIN * 0.5
+        )
+        this.heading = approachAngle(this.heading, Math.atan2(stream.flowX, stream.flowY), dt * 0.9)
       }
     }
 
