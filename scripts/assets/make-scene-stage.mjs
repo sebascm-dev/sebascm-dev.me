@@ -8,6 +8,7 @@
  *   puddle.webp        4 × 52×40   charco con una onda en bucle
  *   reeds-bank.webp    4 × 32×32   matas de juncos
  *   flowers-bank.webp  4 × 24×24   matas de flores
+ *   log.webp           64×24       tronco flotante en horizontal (lo gira el código)
  *
  * Uso: node scripts/assets/make-scene-stage.mjs
  *
@@ -573,6 +574,86 @@ function drawFlowers(index) {
   return canvas;
 }
 
+// ------------------------------------------------------- Tronco flotante ---
+
+/**
+ * El tronco gira con el cauce, así que aquí la luz no viene de ningún lado: el
+ * lomo es claro y los dos costados se oscurecen por igual.
+ */
+async function buildLog() {
+  const width = 64;
+  const height = 24;
+  const canvas = createCanvas(width, height);
+  // Eje apenas curvado y grosor desigual, para que no parezca un tablón.
+  const axisAt = (x) => (height - 1) / 2 + Math.sin(x / 11 + 0.6) * 0.8;
+  const halfAt = (x, side) => {
+    const taper = 8.6 - (x / width) * 1.2;
+    const bumps = (smoothNoise(x, side, 6, 90) - 0.5) * 1.7;
+    const end = Math.min(x - 2, 61 - x);
+    return taper + bumps - 2.6 * Math.max(0, 1 - end / 6) ** 2;
+  };
+
+  // Muñones cortos junto a los extremos, fuera del sitio de los patitos.
+  for (const [from, to] of [[[11, 7], [7.5, 2.5]], [[52, 16], [55.5, 20.5]]]) {
+    forEachCell(canvas, (x, y) => {
+      const { t, distance } = projectOnSegment(x, y, from, to);
+      if (distance < 1.9) canvas.set(x, y, STICK[t > 0.95 ? 3 : distance > 1.2 ? 1 : 2]);
+    });
+  }
+
+  forEachCell(canvas, (x, y) => {
+    const across = y - axisAt(x);
+    const half = halfAt(x, across < 0 ? 0 : 50);
+    const ratio = Math.abs(across) / half;
+    // Extremos rotos: cada fila se astilla a una altura distinta.
+    const left = 2 + noise(0, y, 91) * 2.6 + ratio ** 3 * 2.5;
+    const right = 61 - noise(1, y, 92) * 3.2 - ratio ** 3 * 2.5;
+    if (ratio > 1 || x < left || x > right) return;
+
+    const end = Math.min(x - left, right - x);
+    if (end < 1.8 && ratio < 0.8) return canvas.set(x, y, STICK[end < 0.9 ? 4 : 3]); // madera viva
+    if (end < 3) return canvas.set(x, y, STICK[1]);
+
+    // Tres franjas simétricas dan el volumen redondo; el tramado las une.
+    const dither = (noise(x, y, 98) - 0.5) * 0.14;
+    const level = ratio + dither < 0.46 ? 3 : ratio + dither < 0.78 ? 2 : 1;
+    // Corteza: surcos largos que serpentean y se interrumpen.
+    const wave = across + (smoothNoise(x, 0, 8, 94) - 0.5) * 3 + 30;
+    const row = Math.floor(wave / 2.7);
+    const run = noise(Math.floor((x + noise(row, 0, 95) * 13) / 7), row, 96);
+    if (wave - row * 2.7 < 1 && run > 0.4) return canvas.set(x, y, STICK[level - 1]);
+    canvas.set(x, y, STICK[level === 3 && run > 0.78 && wave - row * 2.7 < 2 ? 4 : level]);
+  });
+
+  // Un nudo a cada extremo del lomo.
+  for (const [cx, cy] of [[10, 13.5], [54, 10]]) {
+    forEachCell(canvas, (x, y) => {
+      const distance = Math.hypot((x - cx) / 1.4, y - cy);
+      if (distance < 2.1) canvas.set(x, y, STICK[distance < 0.8 ? 0 : distance < 1.5 ? 2 : 1]);
+    });
+  }
+  // Musgo pegado a los costados, solo hacia las puntas.
+  for (const [cx, cy, rx] of [[13, 19, 5], [20, 20, 3.5], [45, 3.5, 4.5], [52, 5, 4]]) {
+    forEachCell(canvas, (x, y) => {
+      if (!canvas.get(x, y)) return;
+      const distance = Math.hypot((x - cx) / rx, (y - cy) / 2.1) + (noise(x, y, 97) - 0.5) * 0.7;
+      if (distance < 1) canvas.set(x, y, distance < 0.4 ? BLADE_LIGHT : distance < 0.75 ? GRASS[5] : GRASS[3]);
+    });
+  }
+
+  // Brotes con hojitas que nacen de los muñones.
+  for (const [x, y, direction] of [[9, 4, 1], [54, 19, -1]]) {
+    for (const [dx, dy, color] of [
+      [0, 0, GRASS[4]], [1, -1, BLADE_LIGHT], [2, -1, BLADE_TIP], [3, -2, BLADE_TIP], [2, -2, BLADE_LIGHT],
+      [1, 0, GRASS[5]], [2, 0, GRASS[5]], [3, 0, BLADE_LIGHT],
+    ]) {
+      canvas.set(x + dx * direction, y + dy * direction, color);
+    }
+  }
+  addOutline(canvas, STICK[0]);
+  await save(canvas, "log.webp");
+}
+
 // ------------------------------------------------------------- Ejecución ---
 
 await buildTree();
@@ -582,4 +663,5 @@ await saveStrip([0, 1, 2].map(drawTrail), "trail.webp");
 await saveStrip([0, 1, 2, 3].map(drawPuddle), "puddle.webp");
 await saveStrip([0, 1, 2, 3].map(drawReeds), "reeds-bank.webp");
 await saveStrip([0, 1, 2, 3].map(drawFlowers), "flowers-bank.webp");
+await buildLog();
 console.log("Escenario generado en public/images/scene/");
