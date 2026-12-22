@@ -54,8 +54,8 @@ export default function Hero({
       id="hero"
       className="min-h-screen flex flex-col pointer-events-none relative overflow-hidden"
     >
-      {/* Fondo compartido: cuadrícula con pulso lento y fundidos superior/inferior */}
-      <HeroBackground />
+      {/* Fondo compartido, aquí sin cuadrícula: solo los fundidos superior/inferior */}
+      <HeroBackground grid={false} />
 
       {/* Animales pequeños de la escena en un único lienzo, y pájaros que cruzan de vez en cuando */}
       <HeroCritters />

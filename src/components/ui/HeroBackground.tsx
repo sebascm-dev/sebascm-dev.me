@@ -1,11 +1,15 @@
 /**
  * Fondo compartido entre el Hero del portfolio y la pantalla de acceso (/login):
  * cuadrícula sutil con pulso lento de opacidad y fundidos superior/inferior en #0a0a0a.
+ *
+ * `grid={false}` quita la cuadrícula y deja solo los fundidos. Lo usa la portada:
+ * sus líneas rectas y planas pelean con la perspectiva cenital de la escena y se
+ * transparentan a través del nombre.
  */
-export default function HeroBackground() {
+export default function HeroBackground({ grid = true }: { grid?: boolean }) {
   return (
     <>
-      <div aria-hidden="true" className="hero-grid-bg absolute inset-0 pointer-events-none" />
+      {grid && <div aria-hidden="true" className="hero-grid-bg absolute inset-0 pointer-events-none" />}
       <div
         aria-hidden="true"
         className="absolute inset-x-0 top-0 h-24 pointer-events-none z-10"
