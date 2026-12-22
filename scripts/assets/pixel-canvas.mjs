@@ -91,14 +91,16 @@ export function drawLine(canvas, [x0, y0], [x1, y1], colorAt) {
   }
 }
 
-/** Guarda un lienzo en webp sin pérdida, con alfa 0 o 255. */
+/** Guarda un lienzo en webp sin pérdida; un color [r, g, b, a] lleva su propia alfa. */
 export async function saveCanvas(canvas, target) {
   const { width, height } = canvas;
   const pixels = Buffer.alloc(width * height * 4);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const color = canvas.get(x, y);
-      if (color) pixels.set([...color, 255], (y * width + x) * 4);
+      if (!color) continue;
+      const [r, g, b, alpha = 255] = color;
+      pixels.set([r, g, b, alpha], (y * width + x) * 4);
     }
   }
   await sharp(pixels, { raw: { width, height, channels: 4 } })
