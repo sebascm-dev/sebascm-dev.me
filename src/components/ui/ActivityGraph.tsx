@@ -12,8 +12,6 @@ import {
 } from 'recharts';
 import { IconBrandGithub, IconLock, IconSparkles } from '@tabler/icons-react';
 import { repoActivity, scaleActivity, yDomainMax, type HeroPoint, type ScaledHeroPoint } from '@/lib/github/hero';
-import { useReducedMotion } from '@/lib/use-reduced-motion';
-import RiverBoats from './RiverBoats';
 import RiverSign, { SIGN_HEIGHT, signWidth, spreadSigns } from './RiverSign';
 import HeroRiver from './HeroRiver';
 import { buildRiverPath, labelDrop, riverHalfWidth, smoothRiverLevels } from './river-geometry';
@@ -433,9 +431,6 @@ export default function ActivityGraph({
   tooltipEnabled?: boolean
   initialPoints?: HeroPoint[] | null
 }) {
-  const reducedMotion = useReducedMotion()
-  // Los barquitos esperan a que el agua haya recorrido todo el cauce
-  const [riverDone, setRiverDone] = useState(false)
   const [fetchedData, setFetchedData] = useState<ScaledHeroPoint[] | null>(null)
   const [loading, setLoading] = useState(() => initialPoints == null)
   const data = useMemo(
@@ -654,10 +649,8 @@ export default function ActivityGraph({
   const publishFront = useCallback((front: number) => {
     const wrapper = wrapperRef.current;
     if (!wrapper) return;
-    if (front === Infinity) {
-      wrapper.style.removeProperty('--river-front');
-      setRiverDone(true);
-    } else wrapper.style.setProperty('--river-front', front.toFixed(0));
+    if (front === Infinity) wrapper.style.removeProperty('--river-front');
+    else wrapper.style.setProperty('--river-front', front.toFixed(0));
   }, []);
 
   if (loading || data.length === 0) return null;
@@ -835,10 +828,6 @@ export default function ActivityGraph({
           </AreaChart>
         </ResponsiveContainer>
       </div>
-
-      {river && riverReady && (riverDone || reducedMotion) && (
-        <RiverBoats path={river.path} />
-      )}
 
       {/* Cortina de reveal izquierda→derecha: solo sin río, que se descubre él mismo desde el estanque */}
       {!riverReady && (

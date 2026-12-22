@@ -1,39 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import RiverBoats from '../RiverBoats'
 import RiverSign, { SIGN_HEIGHT, signWidth, spreadSigns } from '../RiverSign'
-import { advanceBoat, boatPose, initialDistances } from '../river-boats'
-import { buildRiverPath } from '../river-geometry'
-
-// Un cauce recto de derecha a izquierda, como sale del estanque
-const path = buildRiverPath(
-  Array.from({ length: 41 }, (_, i) => ({ x: i * 25, y: 500 })),
-  20,
-  null
-)
-
-describe('barquitos', () => {
-  it('salen repartidos y al llegar al final vuelven al principio', () => {
-    expect(initialDistances(3, 900)).toEqual([105, 405, 705])
-    expect(advanceBoat(100, 1, 900)).toBe(116)
-    expect(advanceBoat(899, 1, 900)).toBe(0)
-  })
-
-  it('van por el cauce mirando hacia donde baja', () => {
-    const pose = boatPose(path, 100, 0)!
-    expect(pose.y).toBeCloseTo(500, 0)
-    expect(Math.abs(pose.angle)).toBeCloseTo(90, 0)
-    expect(boatPose(path, path.total + 1, 0)).toBeNull()
-  })
-
-  it('son adorno: ni enlazan ni llevan texto', () => {
-    const { container } = render(<RiverBoats path={path} />)
-    expect(screen.getAllByTestId('river-boat')).toHaveLength(3)
-    expect(container.querySelector('a')).toBeNull()
-    expect(container).toHaveTextContent('')
-    expect(container.firstElementChild).toHaveAttribute('aria-hidden', 'true')
-  })
-})
 
 describe('tablones', () => {
   it('crecen por tramos enteros para que quepa el nombre', () => {
