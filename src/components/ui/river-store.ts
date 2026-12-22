@@ -146,3 +146,31 @@ export const heroRiver: DuckRiver = {
     }
   },
 }
+
+/** El mismo río visto en coordenadas del documento, para quien se mueve con la página */
+export function documentRiver(river: DuckRiver, scroll: () => number = () => window.scrollY): DuckRiver {
+  const lower = <P extends { y: number }>(point: P, by: number): P => ({ ...point, y: point.y + by })
+  return {
+    sample(x, y) {
+      const by = scroll()
+      const hit = river.sample(x, y - by)
+      return hit && lower(hit, by)
+    },
+    pickPoint(x, y, random) {
+      const by = scroll()
+      const found = river.pickPoint(x, y - by, random)
+      return found && lower(found, by)
+    },
+    ripple: (x, y, strength) => river.ripple(x, y - scroll(), strength),
+    course() {
+      const course = river.course?.()
+      if (!course) return null
+      const by = scroll()
+      return {
+        points: course.points.map((point) => lower(point, by)),
+        water: lower(course.water, by),
+        land: lower(course.land, by),
+      }
+    },
+  }
+}

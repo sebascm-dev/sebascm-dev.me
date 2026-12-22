@@ -54,7 +54,9 @@ function flightCritter(flight: Flight, onDone: () => void): Critter {
  */
 function nextFlight(first: boolean): Flight {
   const viewport = { width: window.innerWidth, height: window.innerHeight }
-  const nest = storkNest.position
+  // El nido va con la página; el pájaro vuela sobre la ventana
+  const perch = storkNest.position
+  const nest = perch && { x: perch.x, y: perch.y - window.scrollY }
   if (nest && !storkNest.atHome) return createNestFlight(nest, viewport, 'in')
   let flight = createFlight(viewport)
   while (first && flight.spec.kind === 'stork') flight = createFlight(viewport)
