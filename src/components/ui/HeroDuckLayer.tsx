@@ -20,9 +20,10 @@ import {
   type WaterNavGrid,
 } from './duck-ai'
 import { applyDuckPose, createVoxelDuck, createVoxelDuckling } from './duck-model'
-import { DucklingBrood, DUCKLING_COUNT } from './ducklings'
+import { DucklingBrood, DUCKLING_COUNT, type LogPose } from './ducklings'
 import { playDuckQuack } from './duck-sound'
 import { heroRiver } from './river-store'
+import { heroDirector } from './scene-director'
 
 /** Lienzo local pixel-art del pato: 56×56 internos escalados exactamente a 2× (112×112 px CSS) */
 const SPRITE_PIXELS = 56
@@ -36,6 +37,9 @@ const HOLD_TO_GRAB_MS = 140
 /** Tamaño de cada cría respecto a la madre */
 const DUCKLING_SCALE = 0.75
 const DUCKLING_SLOTS = Array.from({ length: DUCKLING_COUNT }, (_, i) => i)
+/** `log.webp` al doble de su tamaño, como el resto de la escena */
+const LOG_WIDTH = 128
+const LOG_HEIGHT = 48
 
 const emptySubscribe = () => () => {}
 
@@ -54,6 +58,8 @@ interface HeroDuckLayerProps {
   onBushRustle?: (id: string, x: number, y: number) => void
   onEatPeck?: (x: number, y: number) => void
   onCrumbEaten?: (id: number) => void
+  /** Chapoteo de una cría en el charco */
+  onSplash?: (x: number, y: number) => void
 }
 
 /**
@@ -63,7 +69,7 @@ interface HeroDuckLayerProps {
  * - Clic rápido = «cuac» + aleteo; mantener o arrastrar = agarrarlo y soltarlo donde quieras.
  */
 const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function HeroDuckLayer(
-  { getPondRect, onRipple, onFootprint, onBushRustle, onEatPeck, onCrumbEaten },
+  { getPondRect, onRipple, onFootprint, onBushRustle, onEatPeck, onCrumbEaten, onSplash },
   ref
 ) {
   const reducedMotion = useReducedMotion()
@@ -73,6 +79,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
   const [ready, setReady] = useState(false)
   const ducklingRefs = useRef<(HTMLCanvasElement | null)[]>([])
   const [brood] = useState(() => new DucklingBrood())
+  const logRef = useRef<HTMLImageElement>(null)
   const [grabbing, setGrabbing] = useState(false)
 
   const callbacksRef = useRef({
@@ -82,6 +89,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
     onBushRustle,
     onEatPeck,
     onCrumbEaten,
+    onSplash,
   })
   const renderOnceRef = useRef<(() => void) | null>(null)
 
@@ -93,14 +101,16 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
       onBushRustle,
       onEatPeck,
       onCrumbEaten,
+      onSplash,
     }
-  }, [getPondRect, onRipple, onFootprint, onBushRustle, onEatPeck, onCrumbEaten])
+  }, [getPondRect, onRipple, onFootprint, onBushRustle, onEatPeck, onCrumbEaten, onSplash])
 
   const [controller] = useState(
     () =>
       new DuckController({
         nav: createEllipticalNavGrid(),
         river: heroRiver,
+        requestTurn: () => heroDirector.request('family'),
         onRipple: (u, v, strength) => callbacksRef.current.onRipple(u, v, strength),
         onQuack: () => playDuckQuack(),
         onFootprint: (x, y, heading) => callbacksRef.current.onFootprint?.(x, y, heading),
@@ -126,12 +136,16 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
     ref,
     () => ({
       setNavGrid: (nav) => controller.setNavGrid(nav),
-      setSceneObjects: (objects) => controller.setSceneObjects(objects),
+      setSceneObjects: (objects) => {
+        controller.setSceneObjects(objects)
+        // Sin animación no hay siguiente fotograma que las lleve a casa
+        if (reducedMotion) renderOnceRef.current?.()
+      },
       handlePondClick: (clientX, clientY) => controller.handlePondClick(clientX, clientY),
       callToFeeder: () => controller.callToFeeder(),
       addCrumb: (clientX, clientY) => controller.addCrumb(clientX, clientY),
     }),
-    [controller]
+    [controller, reducedMotion]
   )
 
   useEffect(() => {
@@ -243,6 +257,18 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
           element.style.transform = `translate3d(${tx}px, ${ty}px, 0)`
         }
 
+        const moveLog = (log: LogPose | null) => {
+          const element = logRef.current
+          if (!element) return
+          element.style.opacity = log ? '1' : '0'
+          // Al bajarse las crías se desvanece donde estaba
+          if (!log) return
+          const tx = Math.round(log.x - LOG_WIDTH / 2)
+          const ty = Math.round(log.y - LOG_HEIGHT / 2)
+          const angle = Math.atan2(Math.cos(log.heading), Math.sin(log.heading))
+          element.style.transform = `translate3d(${tx}px, ${ty}px, 0) rotate(${angle}rad)`
+        }
+
         const renderPose = (dt: number) => {
           const pose = controller.update(dt)
 
@@ -250,7 +276,10 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
           rig.root.visible = false
           baby.visible = true
           brood
-            .update(dt, pose, (x, y) => controller.checkInWater(x, y))
+            .update(dt, pose, (x, y) => controller.checkInWater(x, y), {
+              ...controller.familyScene(),
+              onSplash: (x, y) => callbacksRef.current.onSplash?.(x, y),
+            })
             .forEach((ducklingPose, i) => {
               const target = ducklingRefs.current[i]
               const context = target?.getContext('2d')
@@ -260,6 +289,8 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
               context.drawImage(canvas, 0, 0)
               moveTo(target, ducklingPose)
             })
+
+          moveLog(brood.log)
 
           // La madre va al final: es lo que se queda en el lienzo visible
           rig.root.visible = true
@@ -343,6 +374,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
       window.removeEventListener('pointermove', onWindowPointerMove)
       document.documentElement.removeEventListener('pointerleave', onWindowPointerLeave)
       cleanupThree?.()
+      controller.releaseTurn()
     }
   }, [brood, controller, hydrated, reducedMotion])
 
@@ -451,6 +483,20 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
 
   return createPortal(
     <>
+    {/* Tronco en el que las crías bajan el río: por debajo de ellas */}
+    {/* eslint-disable-next-line @next/next/no-img-element */}
+    <img
+      ref={logRef}
+      data-testid="hero-duck-log"
+      src="/images/scene/log.webp"
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      width={LOG_WIDTH}
+      height={LOG_HEIGHT}
+      className="pointer-events-none fixed left-0 top-0 z-[38] hidden max-w-none select-none opacity-0 transition-opacity duration-300 xl:block"
+      style={{ width: `${LOG_WIDTH}px`, height: `${LOG_HEIGHT}px`, imageRendering: 'pixelated' }}
+    />
     {DUCKLING_SLOTS.map((i) => (
       <canvas
         key={i}

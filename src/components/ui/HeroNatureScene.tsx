@@ -14,7 +14,14 @@ export interface SceneParticle {
   dx: number
   dy: number
   rot: number
-  kind: 'leaf' | 'seed'
+  kind: 'leaf' | 'seed' | 'drop'
+}
+
+/** Color y contorno de cada partícula: hoja, semilla y gota del charco */
+const PARTICLE_STYLE = {
+  leaf: { width: 6, fill: '#4d9e57', edge: '#1e3d28' },
+  seed: { width: 4, fill: '#facc15', edge: '#78350f' },
+  drop: { width: 4, fill: '#bdf3fb', edge: '#155e75' },
 }
 
 export interface WetFootprint {
@@ -154,6 +161,14 @@ export function computeSceneLayout(
       { id: 'tree-nest', x: stage.tree.x, y: stage.tree.y, radius: stage.tree.radius },
     ],
     nest: { x: nest.x, y: nest.y, radius: nest.radius },
+    // Zona de juego: el centro del prado, algo apartada de su esquina superior derecha, que está vacía
+    home: {
+      x: Math.round(meadow.x - meadow.width * 0.04),
+      y: Math.round(meadow.y + meadow.height * 0.04),
+      width: Math.round(meadow.width * 0.72),
+      height: Math.round(meadow.height * 0.62),
+    },
+    puddle: { x: stage.puddle.x, y: stage.puddle.y, radius: Math.round(stage.puddle.width * 0.25) },
     bushes: [
       { id: bushPondLeft.id, x: bushPondLeft.x, y: bushPondLeft.y, radius: bushPondLeft.radius },
       { id: bushRight.id, x: bushRight.x, y: bushRight.y, radius: bushRight.radius },
@@ -498,13 +513,10 @@ export default function HeroNatureScene({
             style={{
               left: `${pt.x}px`,
               top: `${pt.y}px`,
-              width: pt.kind === 'leaf' ? '6px' : '4px',
-              height: pt.kind === 'leaf' ? '4px' : '4px',
-              backgroundColor: pt.kind === 'leaf' ? '#4d9e57' : '#facc15',
-              boxShadow:
-                pt.kind === 'leaf'
-                  ? '0 0 0 1px #1e3d28'
-                  : '0 0 0 1px #78350f',
+              width: `${PARTICLE_STYLE[pt.kind].width}px`,
+              height: '4px',
+              backgroundColor: PARTICLE_STYLE[pt.kind].fill,
+              boxShadow: `0 0 0 1px ${PARTICLE_STYLE[pt.kind].edge}`,
               ['--dx' as string]: `${pt.dx}px`,
               ['--dy' as string]: `${pt.dy}px`,
               ['--rot' as string]: `${pt.rot}deg`,

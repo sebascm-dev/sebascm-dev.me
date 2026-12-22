@@ -4,7 +4,9 @@
 // Módulo puro sin Three.js ni DOM: 100 % testeable y reutilizable con cualquier modelo .glb.
 // Aquí está el movimiento (cómo llega y cómo se anima); qué le apetece hacer lo decide duck-routine.ts.
 
-import { DuckRoutine, type DuckPlan, type RoutinePurpose, type RoutineWorld } from './duck-routine'
+import { DuckRoutine, type DuckPlan, type RoutinePurpose, type RoutineWorld, type RouteName } from './duck-routine'
+import { bankRoute, floatRoute, fromNearest, type RoutePoint } from './duck-route'
+import type { BroodScene } from './ducklings'
 import { POND_SWIM_BOUNDS } from './pond-shader'
 import type { DuckRiver } from './river-store'
 
@@ -46,6 +48,9 @@ export interface DuckSceneObjects {
   bushes: SceneCircle[]
   /** Nido donde descansa después de comer */
   nest?: { x: number; y: number; radius: number } | null
+  /** Prado de la familia (centro y tamaño); con él la pata vive allí y solo sale a bañarse */
+  home?: { x: number; y: number; width: number; height: number } | null
+  puddle?: { x: number; y: number; radius: number } | null
 }
 
 export interface DuckCrumb {
@@ -103,6 +108,8 @@ export interface DuckControllerOptions {
   onBushRustle?: (id: string, x: number, y: number) => void
   onEatPeck?: (x: number, y: number) => void
   onCrumbEaten?: (id: number) => void
+  /** Turno en la escena para sacar a la familia; devuelve cómo soltarlo, o null si no hay sitio */
+  requestTurn?: () => (() => void) | null
   random?: () => number
 }
 
@@ -115,6 +122,10 @@ const TURN_RATE = 5.0
 const MAX_CRUMBS = 6
 const BUSH_RUSTLE_COOLDOWN = 1.8
 const RIVER_DRIFT_SPEED = 20 // px/s que arrastra la corriente a un pato quieto
+/** Con la familia va a otro ritmo: en casa sin prisa, en fila a paso de cría y río abajo con la corriente */
+const PACE: Partial<Record<RoutinePurpose | 'crumb', number>> = { home: 50, nest: 74, bath: 84, float: 92 }
+/** A esta distancia da por pasado un punto intermedio del recorrido */
+const WAYPOINT_REACH = 34
 
 /** Fallback geométrico mientras carga la máscara real de píxeles (pond-mask.png) */
 export function createEllipticalNavGrid(): WaterNavGrid {
@@ -195,6 +206,8 @@ export class DuckController {
   private readonly onCrumbEaten?: (id: number) => void
   private readonly rng: () => number
   private readonly river: DuckRiver | null
+  private readonly requestTurn?: () => (() => void) | null
+  private turn: (() => void) | null = null
 
   private viewportW: number
   private viewportH: number
@@ -221,6 +234,12 @@ export class DuckController {
   /** Echado en el nido: cabeza recogida */
   private resting = false
   private targetCrumbId: number | null = null
+  /** Puntos que faltan después del objetivo actual */
+  private route: RoutePoint[] = []
+  /** Ya se ha instalado en el prado */
+  private homed = false
+  /** Las crías van en el tronco: desde que toca agua a la vuelta hasta la boca del prado */
+  private logAfloat = false
 
   private inWater = false
   private waterBlend = 0
@@ -258,6 +277,7 @@ export class DuckController {
     this.rng = options.random ?? Math.random
     this.routine = new DuckRoutine(this.rng)
     this.river = options.river ?? null
+    this.requestTurn = options.requestTurn
     this.viewportW = options.viewport?.width ?? 1440
     this.viewportH = options.viewport?.height ?? 900
     this.pondRect = options.pondRect ?? null
@@ -331,6 +351,26 @@ export class DuckController {
 
   setSceneObjects(scene: DuckSceneObjects) {
     this.scene = scene
+    // La primera vez que sabe dónde está su prado, aparece echada en el nido
+    if (this.homed || !scene.home || !scene.nest) return
+    this.homed = true
+    this.hasAnchoredToPond = true
+    this.x = this.targetX = scene.nest.x
+    this.y = this.targetY = scene.nest.y
+    this.inWater = false
+    this.waterBlend = 0
+    this.enterIdle(2.5, 1.5)
+  }
+
+  /** Lo que las crías necesitan saber para decidir si juegan, siguen a la madre o van en el tronco */
+  familyScene(): BroodScene {
+    const { home = null, nest = null, puddle = null } = this.scene
+    let mode: BroodScene['mode'] = 'follow'
+    if (this.homed && home) {
+      if (!this.routine.withBrood) mode = 'home'
+      else if (this.logAfloat) mode = 'ride'
+    }
+    return { mode, home, nest, puddle }
   }
 
   setEnvironment(viewportW: number, viewportH: number, pondRect: PondRect | null) {
@@ -384,6 +424,7 @@ export class DuckController {
       this.enterEat()
       return true
     }
+    this.route = []
     this.targetX = stand.x
     this.targetY = stand.y
     this.targetPurpose = 'feeder'
@@ -428,6 +469,7 @@ export class DuckController {
         bestDist = d
       }
     }
+    this.route = []
     this.targetX = best.x
     this.targetY = best.y
     this.targetPurpose = 'crumb'
@@ -447,6 +489,7 @@ export class DuckController {
     const target = this.pondUvToScreen(clampedUv.u, clampedUv.v)
     if (Math.hypot(target.x - this.x, target.y - this.y) < 18) return false
 
+    this.route = []
     this.targetX = target.x
     this.targetY = target.y
     this.targetPurpose = 'pond'
@@ -461,6 +504,7 @@ export class DuckController {
   /** Clic rápido sobre el pato: «cuac», aleteo y salpicadura si está en el agua */
   triggerQuack() {
     if (this.state === 'grabbed' || this.state === 'falling') return
+    this.route = []
     this.state = 'quack'
     this.stateTime = 0
     this.stateDuration = 0.85
@@ -471,6 +515,7 @@ export class DuckController {
   /** El usuario agarra al pato para moverlo de sitio por la pantalla */
   startGrab(clientX: number, clientY: number) {
     if (this.inWater) this.splash(this.x, this.y, 1.0)
+    this.route = []
     this.state = 'grabbed'
     this.stateTime = 0
     this.stateDuration = Number.POSITIVE_INFINITY
@@ -549,6 +594,7 @@ export class DuckController {
   }
 
   private enterIdle(minDur = 2.0, maxExtra = 2.4) {
+    this.route = []
     this.state = 'idle'
     this.resting = false
     this.stateTime = 0
@@ -562,6 +608,7 @@ export class DuckController {
     mode: 'walk' | 'swim' = 'walk',
     purpose: RoutinePurpose = 'roam'
   ) {
+    this.route = []
     this.targetX = target.x
     this.targetY = target.y
     this.targetPurpose = purpose
@@ -572,6 +619,7 @@ export class DuckController {
   }
 
   private enterEat() {
+    this.route = []
     this.state = 'eat'
     this.stateTime = 0
     this.stateDuration = 2.6 + this.rng() * 1.1
@@ -589,6 +637,7 @@ export class DuckController {
   }
 
   private enterDive() {
+    this.route = []
     this.state = 'dive'
     this.stateTime = 0
     this.stateDuration = 2.4
@@ -610,13 +659,80 @@ export class DuckController {
       pondPoint: () => this.pickPondTarget(),
       screenPoint: () => this.pickScreenTarget(),
       feederStand: () => this.getFeederStandPoint(),
+      family: this.scene.home
+        ? { spot: () => this.pickHomeSpot(), canBathe: () => this.canBathe(), claimTurn: () => this.claimTurn() }
+        : null,
     }
+  }
+
+  private claimTurn(): boolean {
+    if (!this.requestTurn) return true
+    this.turn = this.requestTurn()
+    return this.turn !== null
+  }
+
+  /** Deja libre su turno en la escena */
+  releaseTurn() {
+    this.turn?.()
+    this.turn = null
+  }
+
+  private canBathe(): boolean {
+    return Boolean(this.pondRect && this.pondRect.width > 0 && this.river?.course?.())
+  }
+
+  private pickHomeSpot(): { x: number; y: number } {
+    const home = this.scene.home
+    if (!home) return this.pickScreenTarget()
+    for (let attempt = 0; attempt < 14; attempt++) {
+      const x = home.x + (this.rng() - 0.5) * home.width
+      const y = home.y + (this.rng() - 0.5) * home.height
+      if (Math.hypot(x - this.x, y - this.y) > 40 && !this.isInsideObstacle(x, y)) return { x, y }
+    }
+    return { x: home.x, y: home.y }
+  }
+
+  /** Puntos de un recorrido de la salida al baño, ya metidos en pantalla y sin caer sobre un obstáculo */
+  private routePoints(name: RouteName, resume: boolean): RoutePoint[] {
+    const nest = this.scene.nest
+    const course = this.river?.course?.()
+    if (!course || !nest) return []
+    let points: RoutePoint[]
+    if (name === 'float') points = floatRoute(course)
+    else if (name === 'ashore') points = [course.land, nest]
+    else points = bankRoute(course, { x: this.viewportW * 0.5, y: this.viewportH * 0.45 })
+    if (resume) points = fromNearest(points, { x: this.x, y: this.y })
+    // La ida termina metiéndose en el estanque
+    if (name === 'bank') points = [...points, this.pickPondTarget()]
+
+    const margin = VIEWPORT_MARGIN * 0.6
+    return points
+      .map((p) => ({
+        x: clamp(p.x, margin, this.viewportW - margin),
+        y: clamp(p.y, margin, this.viewportH - margin),
+      }))
+      .filter((p, i, all) => i === all.length - 1 || !this.isInsideObstacle(p.x, p.y))
   }
 
   private follow(plan: DuckPlan) {
     if (plan.kind === 'dive') this.enterDive()
     else if (plan.kind === 'go') this.enterWalkTo(plan.target, plan.mode, plan.purpose)
-    else {
+    else if (plan.kind === 'call') {
+      // Cuac sin sonido: una web no debería ponerse a graznar sola
+      this.route = []
+      this.state = 'quack'
+      this.stateTime = 0
+      this.stateDuration = 1.1
+    } else if (plan.kind === 'route') {
+      const [first, ...rest] = this.routePoints(plan.route, plan.resume)
+      if (!first) {
+        this.routine.endOuting()
+        this.enterIdle(1.5, 1.5)
+        return
+      }
+      this.enterWalkTo(first, plan.route === 'float' ? 'swim' : 'walk', plan.purpose)
+      this.route = rest
+    } else {
       this.enterIdle(plan.min, plan.extra)
       this.resting = plan.rest ?? false
     }
@@ -692,6 +808,9 @@ export class DuckController {
     }
 
     if (!airborne) this.routine.tick(dt, this.inWater)
+    if (this.turn && this.routine.stage === 'home') this.releaseTurn()
+    if (airborne || this.routine.stage !== 'returning') this.logAfloat = false
+    else if (this.inWater) this.logAfloat = true
 
     const targetWaterBlend = this.inWater && !airborne ? 1 : 0
     this.waterBlend += (targetWaterBlend - this.waterBlend) * Math.min(1, dt * 7.0)
@@ -826,8 +945,14 @@ export class DuckController {
       const dy = this.targetY - this.y
       const dist = Math.hypot(dx, dy)
 
-      if (dist < 16 || this.stateTime >= this.stateDuration) {
-        if (this.targetPurpose === 'crumb' && this.targetCrumbId !== null) {
+      const passing = this.route.length > 0
+      if (dist < (passing ? WAYPOINT_REACH : 16) || this.stateTime >= this.stateDuration) {
+        const next = this.route.shift()
+        if (next) {
+          this.targetX = next.x
+          this.targetY = next.y
+          this.stateTime = 0
+        } else if (this.targetPurpose === 'crumb' && this.targetCrumbId !== null) {
           const eatenId = this.targetCrumbId
           this.crumbs = this.crumbs.filter((c) => c.id !== eatenId)
           this.onCrumbEaten?.(eatenId)
@@ -844,13 +969,12 @@ export class DuckController {
         this.heading = approachAngle(this.heading, desiredHeading, TURN_RATE * dt)
 
         const align = Math.max(0.3, Math.cos(wrapAngle(desiredHeading - this.heading)))
-        const baseSpeed = this.inWater
-          ? this.state === 'curious'
-            ? SWIM_CURIOUS_SPEED
-            : SWIM_SPEED
-          : this.state === 'curious'
-            ? WALK_CURIOUS_SPEED
-            : WALK_SPEED
+        const baseSpeed =
+          this.state === 'curious'
+            ? this.inWater
+              ? SWIM_CURIOUS_SPEED
+              : WALK_CURIOUS_SPEED
+            : PACE[this.targetPurpose] ?? (this.inWater ? SWIM_SPEED : WALK_SPEED)
 
         const step = Math.min(dist, baseSpeed * align * dt)
         this.x = clamp(
