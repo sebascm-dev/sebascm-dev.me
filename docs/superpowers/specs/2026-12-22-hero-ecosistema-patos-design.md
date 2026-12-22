@@ -17,6 +17,8 @@ Este documento explica el **cómo**. El estado y las horas están en Notion
   cliente pulse «Cuéntame tu Proyecto».
 - Como máximo dos animales haciendo algo llamativo a la vez.
 - La escena de tierra y los patos solo existen a partir de 1280 px.
+- El Hero no lleva cuadrícula de fondo: sus líneas planas rompen la vista cenital
+  y se transparentan a través del nombre.
 - Con movimiento reducido (`prefers-reduced-motion`), la escena queda quieta.
 - Los barquitos de papel solo muestran mensajes de commits de repositorios
   públicos: la actividad incluye también repositorios privados de clientes.
@@ -31,6 +33,8 @@ Este documento explica el **cómo**. El estado y las horas están en Notion
   hace cumplir el límite de dos a la vez.
 - **Una capa de sprites común** para los animales pequeños, en vez de un lienzo
   por animal.
+- **El camino al baño se calcula sobre el cauce real** (`duck-route.ts`): el río
+  cambia con los commits y con la pantalla, así que no hay coordenadas fijas.
 - Los assets se generan con scripts de `scripts/assets/` y van a
   `public/images/scene/`.
 
