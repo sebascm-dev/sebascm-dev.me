@@ -38,7 +38,8 @@ export interface RiverHit {
 export interface RiverDecoration extends Point {
   /** Distancia desde el nacimiento: marca cuándo le llega el agua */
   along: number
-  kind: 'rock' | 'grass' | 'reeds'
+  /** `cattails` y `flowers` son la vegetación que crece con los commits */
+  kind: 'rock' | 'grass' | 'reeds' | 'cattails' | 'flowers'
   size: number
   variant: number
   rotation: number
@@ -300,6 +301,90 @@ export function labelDrop(points: Point[], index: number, half: number, width: n
   return bottom - center.y
 }
 
+/** Boca por la que se entra al agua desde el prado, siempre en la orilla de arriba */
+export interface RiverMouth {
+  /** Distancia desde el nacimiento */
+  along: number
+  /** Punto del eje y de la orilla */
+  x: number
+  y: number
+  shoreX: number
+  shoreY: number
+  /** Normal unitaria tierra adentro */
+  normalX: number
+  normalY: number
+  half: number
+  /** Media longitud de orilla abierta */
+  reach: number
+}
+
+/** Sitúa la boca en el tramo que pasa por debajo de `x`, o null si el río no llega hasta ahí */
+export function findRiverMouth(path: RiverPath, x: number, reach: number): RiverMouth | null {
+  const { vertices, lengths } = path
+  let index = -1
+  vertices.forEach((v, i) => {
+    if (index < 0 || Math.abs(v.x - x) < Math.abs(vertices[index].x - x)) index = i
+  })
+  if (index < 0 || Math.abs(vertices[index].x - x) > reach) return null
+  // Tangente medida en toda la boca: un día suelto no debe torcerla
+  let before = index
+  let after = index
+  while (before > 0 && lengths[index] - lengths[before] < reach * 0.6) before--
+  while (after < vertices.length - 1 && lengths[after] - lengths[index] < reach * 0.6) after++
+  const dx = vertices[after].x - vertices[before].x
+  const dy = vertices[after].y - vertices[before].y
+  const length = Math.hypot(dx, dy)
+  if (length === 0) return null
+  const flip = dx > 0 ? 1 : -1
+  const normalX = (dy / length) * flip
+  const normalY = (-dx / length) * flip
+  const v = vertices[index]
+  return {
+    along: lengths[index],
+    x: v.x,
+    y: v.y,
+    shoreX: v.x + normalX * v.half,
+    shoreY: v.y + normalY * v.half,
+    normalX,
+    normalY,
+    half: v.half,
+    reach,
+  }
+}
+
+/** Despeja la boca y la enmarca con piedras y matas a cada lado, de mayor a menor hacia fuera */
+export function frameRiverMouth(path: RiverPath, mouth: RiverMouth, decorations: RiverDecoration[]): RiverDecoration[] {
+  const kept = decorations.filter((d) => {
+    const inland = (d.x - mouth.x) * mouth.normalX + (d.y - mouth.y) * mouth.normalY > 0
+    return !inland || Math.abs(d.along - mouth.along) > mouth.reach * 1.75
+  })
+  // [desvío a lo largo en bocas, distancia al eje en medias anchuras, tipo, tamaño en medias anchuras, variante]
+  const frame: [number, number, RiverDecoration['kind'], number, number][] = [
+    [-1.12, 1.2, 'rock', 1.5, 0], [-1.42, 1.42, 'rock', 1.05, 3], [-1.2, 1.72, 'cattails', 1.9, 1], [-1.62, 1.12, 'rock', 1.35, 2],
+    [1.08, 1.32, 'rock', 1.2, 4], [1.3, 1.1, 'rock', 1.6, 1], [1.46, 1.62, 'grass', 1.5, 0], [1.66, 1.3, 'cattails', 1.7, 2],
+  ]
+  for (const [shift, offset, kind, size, variant] of frame) {
+    const along = mouth.along + shift * mouth.reach
+    const i = path.lengths.findIndex((length) => length >= along)
+    if (i < 1) continue
+    const a = path.vertices[i - 1]
+    const b = path.vertices[i]
+    const span = path.lengths[i] - path.lengths[i - 1] || 1
+    const t = (along - path.lengths[i - 1]) / span
+    const flip = (b.y - a.y) * mouth.normalX - (b.x - a.x) * mouth.normalY >= 0 ? 1 : -1
+    kept.push({
+      kind,
+      x: a.x + (b.x - a.x) * t + ((b.y - a.y) / span) * flip * offset * a.half,
+      y: a.y + (b.y - a.y) * t - ((b.x - a.x) / span) * flip * offset * a.half,
+      along,
+      size: size * a.half,
+      variant,
+      rotation: 0,
+    })
+  }
+  return kept
+}
+
 /** Generador pseudoaleatorio con semilla: las piedras no cambian de sitio al redimensionar o repintar */
 function seededRandom(seed: number) {
   let state = seed >>> 0
@@ -385,4 +470,56 @@ export function placeRiverDecorations(
   }
 
   return decorations
+}
+
+/** Separación entre los sitios donde puede brotar una mata */
+const BLOOM_STEP = 22
+
+/**
+ * Juncos y flores en la orilla de abajo: cuantos más commits tenga un tramo (`lushAt`, de 0 a 1),
+ * más tupida y más ancha es la franja. Con semilla propia, para no mover las piedras.
+ */
+export function placeRiverBloom(
+  path: RiverPath,
+  lushAt: (x: number) => number,
+  clearings: RiverClearing[] = [],
+  seed = 11
+): RiverDecoration[] {
+  const random = seededRandom(seed)
+  const bloom: RiverDecoration[] = []
+  let segment = 1
+
+  for (let along = 0; along < path.total; along += BLOOM_STEP) {
+    while (segment < path.vertices.length - 1 && path.lengths[segment] < along) segment++
+    const a = path.vertices[segment - 1]
+    const b = path.vertices[segment]
+    const span = path.lengths[segment] - path.lengths[segment - 1]
+    if (!span) continue
+    const t = (along - path.lengths[segment - 1]) / span
+    const half = a.half + (b.half - a.half) * t
+    const centerX = a.x + (b.x - a.x) * t
+    const centerY = a.y + (b.y - a.y) * t
+
+    const [roll, offsetRoll, kindRoll, variantRoll, jitterRoll, turnRoll] = Array.from({ length: 6 }, random)
+    const lush = Math.max(0, Math.min(1, lushAt(centerX)))
+    if (roll >= lush * 0.75) continue
+
+    // La normal que apunta hacia abajo en pantalla, corra el agua hacia donde corra
+    const flip = b.x - a.x < 0 ? -1 : 1
+    const offset = half * (1.6 + offsetRoll * (0.6 + lush * 1.6))
+    const x = centerX - ((b.y - a.y) / span) * flip * offset + (jitterRoll - 0.5) * BLOOM_STEP
+    const y = centerY + (Math.abs(b.x - a.x) / span) * offset
+
+    const hit = nearestOnRiver(path, x, y)
+    if (hit && hit.distance < hit.half * 1.3) continue
+    if (clearings.some((c) => Math.hypot(x - c.x, y - c.y) < c.radius)) continue
+
+    const kind = kindRoll < 0.45 ? 'cattails' : 'flowers'
+    const size = Math.round(half * (kind === 'cattails' ? 2 : 1.5))
+    if (bloom.some((d) => Math.hypot(x - d.x, y - d.y) < (size + d.size) * 0.3)) continue
+
+    bloom.push({ kind, x, y, along, size, variant: Math.floor(variantRoll * 4), rotation: (turnRoll - 0.5) * 0.4 })
+  }
+
+  return bloom
 }

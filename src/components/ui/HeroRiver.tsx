@@ -8,6 +8,9 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useReducedMotion } from '@/lib/use-reduced-motion'
 import {
   buildRiverField,
+  findRiverMouth,
+  frameRiverMouth,
+  placeRiverBloom,
   placeRiverDecorations,
   RIVER_PIXEL,
   type RiverClearing,
@@ -16,6 +19,7 @@ import {
 } from './river-geometry'
 import { RIVER_FRAGMENT_SHADER, RIVER_MAX_RIPPLES, RIVER_VERTEX_SHADER } from './river-shader'
 import { registerRiver } from './river-store'
+import { useHeroMeadow } from './use-hero-meadow'
 import {
   decorationGrowth,
   frontPace,
@@ -31,8 +35,12 @@ import {
 const ROCKS_SRC = '/images/scene/river-rocks.webp'
 const GRASS_SRC = '/images/scene/grass.webp'
 const REEDS_SRC = '/images/scene/reeds.webp'
-/** Lado de cada piedra dentro de la tira de sprites */
-const ROCK_FRAME = 24
+const CATTAILS_SRC = '/images/scene/reeds-bank.webp'
+const FLOWERS_SRC = '/images/scene/flowers-bank.webp'
+/** Lado de cada variante en las decoraciones que vienen en tira de sprites */
+const SHEET_FRAMES: Partial<Record<RiverDecoration['kind'], number>> = { rock: 24, cattails: 32, flowers: 24 }
+/** Dónde cae la boca respecto al centro del prado, en fracción de su ancho: bajo la comida */
+const MOUTH_IN_MEADOW = 0.14
 /** ~30 fps bastan para el agua y ahorran batería */
 const FRAME_MS = 32
 /** Mientras aparece va a unos 60 fps: a 30 el frente avanzaría a saltos */
@@ -46,6 +54,8 @@ interface HeroRiverProps {
   path: RiverPath
   /** Zonas sin piedras ni matas para que se lean los rótulos */
   clearings?: RiverClearing[]
+  /** Actividad (0..1) en cada abscisa: hace la orilla más o menos frondosa */
+  lushAt?: (x: number) => number
   width: number
   height: number
   /** Atenúa el río mientras se destaca un repositorio en la gráfica */
@@ -130,11 +140,12 @@ function drawDecorations(
     ctx.save()
     ctx.translate(x, y)
     ctx.rotate(item.rotation)
-    if (item.kind === 'rock') {
-      const frames = Math.max(1, Math.floor(image.width / ROCK_FRAME))
+    const frame = SHEET_FRAMES[item.kind]
+    if (frame) {
+      const frames = Math.max(1, Math.floor(image.width / frame))
       ctx.drawImage(
         image,
-        (item.variant % frames) * ROCK_FRAME, 0, ROCK_FRAME, ROCK_FRAME,
+        (item.variant % frames) * frame, 0, frame, frame,
         -size / 2, -size / 2, size, size
       )
     } else {
@@ -177,7 +188,7 @@ function drawSpray(canvas: HTMLCanvasElement, particles: SprayParticle[], front:
 }
 
 export default function HeroRiver({
-  path, clearings, width, height, dimmed = false, onReady, onFront,
+  path, clearings, lushAt, width, height, dimmed = false, onReady, onFront,
 }: HeroRiverProps) {
   const reducedMotion = useReducedMotion()
   const rootRef = useRef<HTMLDivElement>(null)
@@ -193,10 +204,16 @@ export default function HeroRiver({
   const frontRef = useRef(-Infinity)
 
   const field = useMemo(() => buildRiverField(path, width, height), [path, width, height])
-  const decorations = useMemo(
-    () => placeRiverDecorations(path, clearings).sort((a, b) => a.y - b.y),
-    [path, clearings]
+  // Boca por la que los patos entran al agua desde el prado; el terreno baja hasta ella
+  const meadow = useHeroMeadow()
+  const mouth = useMemo(
+    () => meadow && findRiverMouth(path, meadow.x + meadow.width * MOUTH_IN_MEADOW, Math.max(50, Math.min(80, meadow.width * 0.19))),
+    [path, meadow]
   )
+  const decorations = useMemo(() => {
+    const all = [...placeRiverDecorations(path, clearings), ...(lushAt ? placeRiverBloom(path, lushAt, clearings) : [])]
+    return (mouth ? frameRiverMouth(path, mouth, all) : all).sort((a, b) => a.y - b.y)
+  }, [path, clearings, lushAt, mouth])
 
   // El pato consulta este registro para saber dónde hay agua
   useEffect(() => {
@@ -205,6 +222,7 @@ export default function HeroRiver({
     return registerRiver({
       element,
       path,
+      mouth,
       front: () => frontRef.current,
       addRipple: (x, y, strength) => {
         const base = (rippleCursorRef.current++ % RIVER_MAX_RIPPLES) * 4
@@ -214,7 +232,7 @@ export default function HeroRiver({
         )
       },
     })
-  }, [path])
+  }, [path, mouth])
 
   useEffect(() => {
     const canvas = waterRef.current
@@ -254,6 +272,11 @@ export default function HeroRiver({
     gl.uniform1i(gl.getUniformLocation(program, 'uField'), 0)
     gl.uniform2f(gl.getUniformLocation(program, 'uSize'), field.cols, field.rows)
     gl.uniform1f(gl.getUniformLocation(program, 'uPace'), pace / RIVER_PIXEL)
+    gl.uniform4f(
+      gl.getUniformLocation(program, 'uMouth'),
+      (mouth?.along ?? 0) / RIVER_PIXEL, (mouth?.reach ?? 0) / RIVER_PIXEL, mouth?.normalX ?? 0, mouth?.normalY ?? 0
+    )
+    gl.uniform2f(gl.getUniformLocation(program, 'uMouthAt'), (mouth?.x ?? 0) / RIVER_PIXEL, (mouth?.y ?? 0) / RIVER_PIXEL)
     const uTime = gl.getUniformLocation(program, 'uTime')
     const uFront = gl.getUniformLocation(program, 'uFront')
     const uRipples = gl.getUniformLocation(program, 'uRipples')
@@ -312,9 +335,9 @@ export default function HeroRiver({
     onReady(true)
     if (!reducedMotion) rafId = window.requestAnimationFrame(loop)
 
-    Promise.all([loadImage(ROCKS_SRC), loadImage(GRASS_SRC), loadImage(REEDS_SRC)]).then(([rock, grass, reeds]) => {
+    Promise.all([ROCKS_SRC, GRASS_SRC, REEDS_SRC, CATTAILS_SRC, FLOWERS_SRC].map(loadImage)).then(([rock, grass, reeds, cattails, flowers]) => {
       if (cancelled) return
-      images = { rock, grass, reeds }
+      images = { rock, grass, reeds, cattails, flowers }
       drawDecorations(banks, decorations, images, -Infinity, frontRef.current, pace)
       decoratedFront = frontRef.current
     })
@@ -329,7 +352,7 @@ export default function HeroRiver({
       gl.deleteShader(vertex)
       gl.deleteShader(fragment)
     }
-  }, [field, path, decorations, reducedMotion, onReady, onFront])
+  }, [field, path, mouth, decorations, reducedMotion, onReady, onFront])
 
   const layer = 'absolute left-0 top-0 h-full w-full'
 

@@ -5,9 +5,18 @@
 
 import { useEffect } from 'react'
 import { useReducedMotion } from '@/lib/use-reduced-motion'
-import { BIRD_FRAMES, createFlight, isFlightOver, nextFlightDelay, sampleBird, type Flight } from './bird-flight'
+import {
+  BIRD_FRAMES,
+  createFlight,
+  createNestFlight,
+  isFlightOver,
+  nextFlightDelay,
+  sampleBird,
+  type Flight,
+} from './bird-flight'
 import { heroCritters, type Critter } from './critter-layer'
 import { heroDirector } from './scene-director'
+import { storkNest } from './stork-nest'
 
 /** Primer vuelo pronto, para que se note que el cielo está vivo */
 const FIRST_DELAY_MS = 2500
@@ -27,11 +36,27 @@ function flightCritter(flight: Flight, onDone: () => void): Critter {
       return flight.members.flatMap((member) => {
         const pose = sampleBird(flight, member, elapsed)
         if (!pose) return []
-        const { x, y, angle, frame } = pose
-        return [{ src: `/images/scene/bird-${kind}.webp`, frames: BIRD_FRAMES, frame, size, x, y, angle, shadow: SHADOW_OFFSET }]
+        const { x, y, angle, frame, altitude } = pose
+        const shadow = { dx: SHADOW_OFFSET.dx * altitude, dy: SHADOW_OFFSET.dy * altitude }
+        return [{ src: `/images/scene/bird-${kind}.webp`, frames: BIRD_FRAMES, frame, size, x, y, angle, shadow }]
       })
     },
   }
+}
+
+/**
+ * Con nido a la vista, la cigüeña sale de él y el vuelo siguiente es siempre su regreso.
+ * El primero es de golondrinas, para que al llegar se la vea en casa.
+ */
+function nextFlight(first: boolean): Flight {
+  const viewport = { width: window.innerWidth, height: window.innerHeight }
+  const nest = storkNest.position
+  if (nest && !storkNest.atHome) return createNestFlight(nest, viewport, 'in')
+  let flight = createFlight(viewport)
+  while (first && flight.spec.kind === 'stork') flight = createFlight(viewport)
+  if (!nest || flight.spec.kind !== 'stork') return flight
+  storkNest.setHome(false)
+  return createNestFlight(nest, viewport, 'out')
 }
 
 export default function HeroBirds() {
@@ -42,6 +67,7 @@ export default function HeroBirds() {
     let timer = 0
     let removeFlight: (() => void) | null = null
     let disposed = false
+    let first = true
 
     const schedule = (delay: number) => {
       timer = window.setTimeout(launch, delay)
@@ -50,9 +76,11 @@ export default function HeroBirds() {
     function launch() {
       const release = document.hidden ? null : heroDirector.request('birds')
       if (!release) return schedule(RETRY_MS)
-      const flight = createFlight({ width: window.innerWidth, height: window.innerHeight })
+      const flight = nextFlight(first)
+      first = false
       removeFlight = heroCritters.add(
         flightCritter(flight, () => {
+          if (flight.perch === 'to') storkNest.setHome(true)
           release()
           removeFlight = null
           if (!disposed) schedule(nextFlightDelay() * 1000)
@@ -65,6 +93,7 @@ export default function HeroBirds() {
       disposed = true
       window.clearTimeout(timer)
       removeFlight?.()
+      storkNest.setHome(true)
     }
   }, [reducedMotion])
 

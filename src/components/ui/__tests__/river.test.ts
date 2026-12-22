@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest'
 import {
   buildRiverField,
   buildRiverPath,
+  findRiverMouth,
+  frameRiverMouth,
   labelDrop,
   minBendRadius,
   nearestOnRiver,
+  placeRiverBloom,
   placeRiverDecorations,
   riverHalfWidth,
   RIVER_MIN_BEND,
@@ -14,7 +17,7 @@ import {
 } from '../river-geometry'
 import { BIRD_SPECS, createFlight, isFlightOver, sampleBird } from '../bird-flight'
 import { DuckController, createEllipticalNavGrid } from '../duck-ai'
-import { heroRiver, registerRiver, type DuckRiver } from '../river-store'
+import { heroRiver, registerRiver, riverEntry, type DuckRiver } from '../river-store'
 import {
   arrivalOpacity,
   decorationGrowth,
@@ -91,6 +94,16 @@ describe('cauce del río', () => {
     const place = (y: number) =>
       placeRiverDecorations(buildRiverPath([{ x: 0, y }, { x: 1500, y }], 30, null)).map(({ kind, x, variant }) => ({ kind, x, variant }))
     expect(place(203)).toEqual(place(200))
+  })
+
+  it('hace brotar juncos y flores bajo el río según la actividad', () => {
+    const path = buildRiverPath([{ x: 0, y: 200 }, { x: 1500, y: 200 }], 30, null)
+    const lush = placeRiverBloom(path, () => 1)
+
+    expect(placeRiverBloom(path, () => 0)).toEqual([])
+    expect(lush.length).toBeGreaterThan(placeRiverBloom(path, () => 0.3).length)
+    expect(lush.every((d) => d.y > 200 + 30)).toBe(true)
+    expect(placeRiverBloom(path, (x) => (x > 750 ? 1 : 0)).every((d) => d.x > 730)).toBe(true)
   })
 
   it('ensancha el río con la pantalla, dentro de unos límites', () => {
@@ -241,6 +254,47 @@ describe('erosión: el agua abre el cauce', () => {
     expect(heroRiver.sample(300, 200)).not.toBeNull()
     unregister()
     expect(heroRiver.sample(300, 200)).toBeNull()
+  })
+})
+
+describe('boca del río bajo el prado', () => {
+  // Cauce en pendiente: baja hacia la izquierda, como el de la portada
+  const path = buildRiverPath(Array.from({ length: 101 }, (_, i) => ({ x: i * 10, y: 500 - i * 2 })), 30, null)
+  const mouth = findRiverMouth(path, 400, 70)!
+
+  it('se abre en la orilla de arriba, perpendicular al cauce', () => {
+    expect(mouth.normalY).toBeLessThan(0)
+    expect(mouth.normalX * 10 + mouth.normalY * -2).toBeCloseTo(0, 5)
+    expect(Math.hypot(mouth.shoreX - mouth.x, mouth.shoreY - mouth.y)).toBeCloseTo(30, 5)
+    expect(findRiverMouth(path, 5000, 70)).toBeNull()
+  })
+
+  it('no deja piedras en el paso y lo enmarca por los dos lados, siempre en tierra', () => {
+    const framed = frameRiverMouth(path, mouth, placeRiverDecorations(path))
+    const inland = framed.filter((d) => (d.x - mouth.x) * mouth.normalX + (d.y - mouth.y) * mouth.normalY > 0)
+    const near = inland.filter((d) => Math.abs(d.along - mouth.along) < mouth.reach * 1.75)
+
+    expect(near.every((d) => Math.abs(d.along - mouth.along) > mouth.reach)).toBe(true)
+    expect(near.some((d) => d.along < mouth.along)).toBe(true)
+    expect(near.some((d) => d.along > mouth.along)).toBe(true)
+    expect(near.every((d) => nearestOnRiver(path, d.x, d.y)!.distance > 30)).toBe(true)
+  })
+
+  it('da el punto de entrada en pantalla: agua donde se flota y arena delante', () => {
+    let front = 0
+    const unregister = registerRiver({
+      element: { getBoundingClientRect: () => ({ left: 0, top: -120 }) } as Element,
+      path, mouth, front: () => front, addRipple: () => {},
+    })
+    expect(riverEntry()!.ready).toBe(false)
+    front = Infinity
+    const entry = riverEntry()!
+    expect(entry.ready).toBe(true)
+    expect(entry.water.y).toBeCloseTo(mouth.y - 120 + mouth.normalY * 18, 5) // sigue al scroll
+    expect(heroRiver.sample(entry.water.x, entry.water.y)).not.toBeNull()
+    expect(heroRiver.sample(entry.land.x, entry.land.y)).toBeNull()
+    unregister()
+    expect(riverEntry()).toBeNull()
   })
 })
 

@@ -3,6 +3,7 @@ import ActivityGraphLoader from '@/components/ui/ActivityGraphLoader'
 import HeroBackground from '@/components/ui/HeroBackground'
 import HeroBirds from '@/components/ui/HeroBirds'
 import HeroCritters from '@/components/ui/HeroCritters'
+import HeroTerrain from '@/components/ui/HeroTerrain'
 import HeroPondLoader from '@/components/ui/HeroPondLoader'
 import HeroProjectStack from '@/components/ui/HeroProjectStack'
 import { IconMapPin, IconBrandGithub, IconMail } from '@tabler/icons-react'
@@ -59,6 +60,9 @@ export default function Hero({
       {/* Animales pequeños de la escena en un único lienzo, y pájaros que cruzan de vez en cuando */}
       <HeroCritters />
       <HeroBirds />
+
+      {/* Prado de los patos y su bajada: debajo del río, que le abre la orilla */}
+      <HeroTerrain />
 
       {showActivity && (
         <ActivityGraphLoader
