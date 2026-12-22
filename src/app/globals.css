@@ -571,21 +571,6 @@ html.custom-cursor :is(
   100% { opacity: 0; }
 }
 
-@keyframes scene-firefly {
-  0%, 100% {
-    opacity: 0.15;
-    transform: translate(0px, 0px) scale(0.85);
-  }
-  35% {
-    opacity: 0.88;
-    transform: translate(var(--fx1, 10px), var(--fy1, -12px)) scale(1.15);
-  }
-  70% {
-    opacity: 0.42;
-    transform: translate(var(--fx2, -8px), var(--fy2, -4px)) scale(0.95);
-  }
-}
-
 .scene-sway {
   animation: scene-sway 4.6s ease-in-out infinite;
   transform-origin: 50% 82%;
@@ -653,10 +638,6 @@ html.custom-cursor :is(
   animation: scene-footprint 4.4s ease-out forwards;
 }
 
-.scene-firefly {
-  animation: scene-firefly 7.2s ease-in-out infinite;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .scene-sway,
   .scene-bob,
@@ -664,8 +645,7 @@ html.custom-cursor :is(
   .scene-stork,
   .scene-appear,
   .scene-rustle,
-  .scene-feeder-pop,
-  .scene-firefly {
+  .scene-feeder-pop {
     animation: none;
   }
 }
