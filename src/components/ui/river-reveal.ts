@@ -28,6 +28,24 @@ export function revealFront(elapsed: number, total: number): number {
   return easeFront((elapsed - REVEAL_DELAY) / REVEAL_SECONDS) * total * REVEAL_OVERSHOOT
 }
 
+/** Velocidad mínima del agua que persigue al scroll, y cuánto acelera cuanto más atrás se queda (1/s) */
+const CHASE_SPEED = 260
+const CHASE_GAIN = 2.6
+
+/**
+ * Frente que persigue una meta (hasta dónde se ha bajado la página). Nunca retrocede: el cauce ya
+ * abierto se queda abierto. Al rebasar el final devuelve Infinity, como el río terminado.
+ */
+export function chaseFront(front: number, goal: number, dt: number, total: number): number {
+  if (front === Infinity) return front
+  const from = Math.max(0, front)
+  const next = Math.min(Math.max(from, goal), from + (CHASE_SPEED + Math.max(0, goal - from) * CHASE_GAIN) * dt)
+  return next >= total * REVEAL_OVERSHOOT ? Infinity : next
+}
+
+/** Meta que da el río por terminado, con la cola turbia ya aclarada */
+export const finishedFront = (total: number) => total * REVEAL_OVERSHOOT + 1
+
 /** Velocidad media del frente (px/s): da escala a la zona agrietada y a la cola turbia */
 export function frontPace(total: number): number {
   return Math.max(80, (total * REVEAL_OVERSHOOT) / REVEAL_SECONDS)

@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { Geist, Geist_Mono } from 'next/font/google'
 import './globals.css'
 import { about } from '@/data/about'
+import { siteUrl } from '@/lib/site'
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -12,13 +13,6 @@ const geistMono = Geist_Mono({
   variable: '--font-geist-mono',
   subsets: ['latin'],
 })
-
-// Dirección pública del sitio: de ella salen las URL absolutas al compartir el
-// enlace. Vercel expone el dominio de producción (sin protocolo), así que un
-// dominio propio se recoge al conectarlo, sin tocar código.
-const siteUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL
-  ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-  : 'https://sebascm-dev.vercel.app'
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
