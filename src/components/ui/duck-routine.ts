@@ -60,7 +60,10 @@ const NEST_REST = { min: 7, extra: 5 }
 /** La primera salida llega pronto, para que quien entra la vea */
 const FIRST_OUTING = 12
 const OUTING_PAUSE = { min: 40, extra: 30 }
-const BATH_TIME = 11
+/** Lo que dura el baño: el rato de juego de las crías */
+const BATH_TIME = 22
+/** Del cuac de vuelta a arrancar río abajo: lo que tardan en ponerse en fila */
+const GATHER_TIME = 2.4
 
 export class DuckRoutine {
   private readonly rng: () => number
@@ -73,6 +76,8 @@ export class DuckRoutine {
   private familyStage: FamilyStage = 'home'
   private homeTime = 0
   private bathTime = 0
+  /** Momento del baño en que las ha llamado para irse, o null si aún no toca */
+  private gatheredAt: number | null = null
   private nextOuting = FIRST_OUTING
   private escorting = false
 
@@ -87,6 +92,11 @@ export class DuckRoutine {
   /** Las crías la acompañan en la salida que tiene entre manos */
   get withBrood() {
     return this.escorting
+  }
+
+  /** Se baña sin prisa: las crías pueden jugar a su aire */
+  get playtime() {
+    return this.familyStage === 'bathing' && this.gatheredAt === null
   }
 
   /** Cuenta cuánto lleva en el agua o fuera de ella */
@@ -137,6 +147,7 @@ export class DuckRoutine {
     if (purpose === 'bath' && this.familyStage === 'going') {
       this.familyStage = 'bathing'
       this.bathTime = 0
+      this.gatheredAt = null
       this.refreshedInPond = false
       return { kind: 'idle', min: 0.8, extra: 0.6 }
     }
@@ -160,6 +171,12 @@ export class DuckRoutine {
         return { kind: 'route', route: 'bank', purpose: 'bath', resume: true }
       case 'bathing':
         if (this.bathTime >= BATH_TIME) {
+          // Antes de irse, un cuac para que dejen de jugar y vuelvan a la fila
+          if (this.gatheredAt === null) {
+            this.gatheredAt = this.bathTime
+            return { kind: 'call' }
+          }
+          if (this.bathTime - this.gatheredAt < GATHER_TIME) return { kind: 'idle', min: 0.4, extra: 0.2 }
           this.familyStage = 'returning'
           return { kind: 'route', route: 'float', purpose: 'float', resume: true }
         }
