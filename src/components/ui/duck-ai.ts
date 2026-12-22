@@ -2,7 +2,9 @@
 // Camina libremente, esquiva rocas/árboles, sacude arbustos al pasar, deja huellas húmedas al salir
 // del estanque, come en su comedero, persigue migas de pan, se refresca en el estanque y se deja arrastrar.
 // Módulo puro sin Three.js ni DOM: 100 % testeable y reutilizable con cualquier modelo .glb.
+// Aquí está el movimiento (cómo llega y cómo se anima); qué le apetece hacer lo decide duck-routine.ts.
 
+import { DuckRoutine, type DuckPlan, type RoutinePurpose, type RoutineWorld } from './duck-routine'
 import { POND_SWIM_BOUNDS } from './pond-shader'
 import type { DuckRiver } from './river-store'
 
@@ -215,7 +217,7 @@ export class DuckController {
 
   private targetX: number
   private targetY: number
-  private targetPurpose: 'roam' | 'pond' | 'feeder' | 'crumb' | 'nest' = 'roam'
+  private targetPurpose: RoutinePurpose | 'crumb' = 'roam'
   /** Echado en el nido: cabeza recogida */
   private resting = false
   private targetCrumbId: number | null = null
@@ -227,12 +229,7 @@ export class DuckController {
   private wetStepsRemaining = 0
   private wetStepCooldown = 0
 
-  // Ritmo autónomo: pasea por la pantalla, come en el comedero y vuelve al estanque a refrescarse
-  private dryTrips = 0
-  private dryTime = 0
-  private wetTime = 6.5
-  private refreshedInPond = true
-  private tripsSinceEat = 0
+  private readonly routine: DuckRoutine
   private eatPeckCooldown = 0
 
   // Objetos interactivos de la escena
@@ -259,6 +256,7 @@ export class DuckController {
     this.onEatPeck = options.onEatPeck
     this.onCrumbEaten = options.onCrumbEaten
     this.rng = options.random ?? Math.random
+    this.routine = new DuckRoutine(this.rng)
     this.river = options.river ?? null
     this.viewportW = options.viewport?.width ?? 1440
     this.viewportH = options.viewport?.height ?? 900
@@ -562,7 +560,7 @@ export class DuckController {
   private enterWalkTo(
     target: { x: number; y: number },
     mode: 'walk' | 'swim' = 'walk',
-    purpose: 'roam' | 'pond' | 'feeder' | 'nest' = 'roam'
+    purpose: RoutinePurpose = 'roam'
   ) {
     this.targetX = target.x
     this.targetY = target.y
@@ -577,7 +575,7 @@ export class DuckController {
     this.state = 'eat'
     this.stateTime = 0
     this.stateDuration = 2.6 + this.rng() * 1.1
-    this.tripsSinceEat = 0
+    this.routine.noteMeal()
     this.eatPeckCooldown = 0.25
     this.targetPurpose = 'roam'
     this.targetCrumbId = null
@@ -595,8 +593,33 @@ export class DuckController {
     this.stateTime = 0
     this.stateDuration = 2.4
     this.diveRippleDone = false
-    this.refreshedInPond = true
+    this.routine.noteDive()
     this.splash(this.x, this.y, 0.85)
+  }
+
+  /** Lo que la rutina puede consultar del mundo antes de decidir */
+  private routineWorld(): RoutineWorld {
+    return {
+      inWater: this.inWater,
+      hasPond: this.pondRect !== null && this.pondRect.width > 0,
+      hasRiver: this.river !== null,
+      hasFeeder: this.scene.feeder !== null,
+      nest: this.scene.nest ?? null,
+      inPond: () => this.checkInPond(this.x, this.y),
+      riverPoint: () => this.river?.pickPoint(this.x, this.y, this.rng) ?? null,
+      pondPoint: () => this.pickPondTarget(),
+      screenPoint: () => this.pickScreenTarget(),
+      feederStand: () => this.getFeederStandPoint(),
+    }
+  }
+
+  private follow(plan: DuckPlan) {
+    if (plan.kind === 'dive') this.enterDive()
+    else if (plan.kind === 'go') this.enterWalkTo(plan.target, plan.mode, plan.purpose)
+    else {
+      this.enterIdle(plan.min, plan.extra)
+      this.resting = plan.rest ?? false
+    }
   }
 
   /** Comprueba si el pato roza algún arbusto y dispara el efecto de hojas respetando cooldown */
@@ -659,10 +682,7 @@ export class DuckController {
     if (!airborne && this.inWater !== prevInWater) {
       this.splash(this.x, this.y, 0.95)
       if (this.inWater) {
-        this.wetTime = 0
-        this.dryTime = 0
-        this.dryTrips = 0
-        this.refreshedInPond = false
+        this.routine.enterWater()
         this.wetStepsRemaining = 0
       } else {
         // Sale del estanque con las patitas mojadas: dejará 7 huellas tenues en el suelo
@@ -671,13 +691,7 @@ export class DuckController {
       }
     }
 
-    if (!airborne) {
-      if (this.inWater) {
-        this.wetTime += dt
-      } else {
-        this.dryTime += dt
-      }
-    }
+    if (!airborne) this.routine.tick(dt, this.inWater)
 
     const targetWaterBlend = this.inWater && !airborne ? 1 : 0
     this.waterBlend += (targetWaterBlend - this.waterBlend) * Math.min(1, dt * 7.0)
@@ -746,10 +760,7 @@ export class DuckController {
         this.inWater = landedInWater
         if (landedInWater) {
           this.waterBlend = 1
-          this.wetTime = 0
-          this.dryTime = 0
-          this.dryTrips = 0
-          this.refreshedInPond = false
+          this.routine.enterWater()
           this.splash(this.x, this.y, 1.4)
           this.enterIdle(1.8, 1.6)
         } else {
@@ -792,11 +803,7 @@ export class DuckController {
         this.onEatPeck?.(fx, fy)
       }
 
-      if (this.stateTime >= this.stateDuration) {
-        const nest = this.scene.nest
-        if (nest && this.rng() < 0.65) this.enterWalkTo(nest, 'walk', 'nest')
-        else this.enterIdle(1.6, 1.8)
-      }
+      if (this.stateTime >= this.stateDuration) this.follow(this.routine.afterMeal(this.routineWorld()))
     } else if (this.state === 'idle') {
       this.lift = Math.max(0, this.lift - dt * 6)
       if (this.resting) {
@@ -811,51 +818,7 @@ export class DuckController {
       if (this.crumbs.length > 0 && this.stateTime > 0.25) {
         this.chaseNearestCrumb()
       } else if (this.stateTime >= this.stateDuration) {
-        if (this.inWater) {
-          // En el río se queda más rato y se mueve cauce arriba o abajo
-          const stream =
-            this.river && !this.checkInPond(this.x, this.y) && this.wetTime < 14
-              ? this.river.pickPoint(this.x, this.y, this.rng)
-              : null
-          if (!this.refreshedInPond && this.wetTime >= 1.2) {
-            this.enterDive()
-          } else if (stream) {
-            this.enterWalkTo(stream, 'swim', 'pond')
-          } else if (this.wetTime < 6.0 && this.rng() < 0.45) {
-            this.enterWalkTo(this.pickPondTarget(), 'swim', 'pond')
-          } else {
-            this.dryTrips = 0
-            this.dryTime = 0
-            this.enterWalkTo(this.pickScreenTarget(), 'walk', 'roam')
-          }
-        } else {
-          const wantsCoolOff =
-            this.pondRect !== null &&
-            this.pondRect.width > 0 &&
-            (this.dryTrips >= 3 || this.dryTime >= 22)
-          const wantsEat =
-            !wantsCoolOff && this.scene.feeder !== null && this.tripsSinceEat >= 2 && this.rng() < 0.75
-
-          if (wantsCoolOff) {
-            // La mitad de las veces se refresca en el río, si tiene uno a la vista
-            const stream =
-              this.river && this.rng() < 0.5 ? this.river.pickPoint(this.x, this.y, this.rng) : null
-            this.enterWalkTo(stream ?? this.pickPondTarget(), 'walk', 'pond')
-          } else if (wantsEat) {
-            const stand = this.getFeederStandPoint()
-            if (stand) {
-              this.enterWalkTo(stand, 'walk', 'feeder')
-            } else {
-              this.dryTrips += 1
-              this.tripsSinceEat += 1
-              this.enterWalkTo(this.pickScreenTarget(), 'walk', 'roam')
-            }
-          } else {
-            this.dryTrips += 1
-            this.tripsSinceEat += 1
-            this.enterWalkTo(this.pickScreenTarget(), 'walk', 'roam')
-          }
-        }
+        this.follow(this.routine.whenIdle(this.routineWorld()))
       }
     } else if (this.state === 'walk' || this.state === 'swim' || this.state === 'curious') {
       this.lift = Math.max(0, this.lift - dt * 6)
@@ -872,11 +835,8 @@ export class DuckController {
           this.triggerQuack()
         } else if (this.targetPurpose === 'feeder' && this.scene.feeder) {
           this.enterEat()
-        } else if (this.targetPurpose === 'nest') {
-          this.enterIdle(7, 5)
-          this.resting = true
         } else {
-          this.enterIdle(this.inWater ? 1.8 : 2.1, 2.2)
+          this.follow(this.routine.afterArrival(this.targetPurpose, this.inWater))
         }
       } else {
         const steered = this.inWater ? { dx, dy } : this.applyObstacleAvoidance(dx, dy)
