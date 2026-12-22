@@ -276,36 +276,6 @@ export default function HeroNatureScene({
 
   if (!hydrated) return null
 
-  const fireflies = [
-    {
-      x: layout.treePond.x - 42,
-      y: layout.treePond.y - 46,
-      delay: '0s',
-      fx1: '12px',
-      fy1: '-14px',
-      fx2: '-9px',
-      fy2: '-5px',
-    },
-    {
-      x: layout.bushPondLeft.x + 18,
-      y: layout.bushPondLeft.y + 8,
-      delay: '2.1s',
-      fx1: '-10px',
-      fy1: '-10px',
-      fx2: '8px',
-      fy2: '6px',
-    },
-    {
-      x: layout.feeder.x + 26,
-      y: layout.feeder.y - 34,
-      delay: '3.8s',
-      fx1: '9px',
-      fy1: '-12px',
-      fx2: '-7px',
-      fy2: '4px',
-    },
-  ]
-
   const bushes = [layout.bushPondLeft, layout.bushRight]
 
   return createPortal(
@@ -576,22 +546,6 @@ export default function HeroNatureScene({
             <Particle key={pt.id} particle={pt} />
           ))}
 
-        {/* Luciérnagas cian (acento #22d3ee) flotando muy sutilmente cerca de los bordes */}
-        {fireflies.map((ff, idx) => (
-          <span
-            key={idx}
-            className="scene-firefly pointer-events-none absolute h-[3px] w-[3px] rounded-full bg-[#67e8f9] shadow-[0_0_8px_2px_rgba(34,211,238,0.7)]"
-            style={{
-              left: `${ff.x}px`,
-              top: `${ff.y}px`,
-              animationDelay: ff.delay,
-              ['--fx1' as string]: ff.fx1,
-              ['--fy1' as string]: ff.fy1,
-              ['--fx2' as string]: ff.fx2,
-              ['--fy2' as string]: ff.fy2,
-            }}
-          />
-        ))}
       </div>
     </>,
     document.body

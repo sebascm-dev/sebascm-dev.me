@@ -1,5 +1,6 @@
 import { about } from '@/data/about'
 import ActivityGraphLoader from '@/components/ui/ActivityGraphLoader'
+import HeroAmbience from '@/components/ui/HeroAmbience'
 import HeroBackground from '@/components/ui/HeroBackground'
 import HeroBirds from '@/components/ui/HeroBirds'
 import HeroCritters from '@/components/ui/HeroCritters'
@@ -82,6 +83,9 @@ export default function Hero({
           <HeroProjectStack projects={projects} />
         </div>
       )}
+
+      {/* Luz de noche, nubes, chaparrones, hojas y luciérnagas: por debajo del texto o sin taparlo */}
+      <HeroAmbience />
 
       {/* Contenido: Server Component con entrada escalonada en CSS puro (se pinta con el HTML, sin esperar a JS) */}
       <div className="flex-1 flex items-start">
