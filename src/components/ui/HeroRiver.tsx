@@ -415,6 +415,7 @@ export default function HeroRiver({
       />
       <canvas
         ref={banksRef}
+        data-river-bank
         width={field.cols}
         height={field.rows}
         className={layer}
@@ -422,6 +423,7 @@ export default function HeroRiver({
       />
       <canvas
         ref={sprayRef}
+        data-river-bank
         width={SPRAY_SIZE}
         height={SPRAY_SIZE}
         className="absolute left-0 top-0"
