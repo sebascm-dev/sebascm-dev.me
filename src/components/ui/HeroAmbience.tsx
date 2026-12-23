@@ -122,10 +122,13 @@ function groundAt(pond: Box, hero: DOMRect, x: number, y: number): LeafGround {
  * data-testid porque es el único nombre estable que ya tienen todas.
  */
 const LIT_PIECES = [
-  'hero-terrain', 'hero-river', 'hero-duck-home', 'hero-nature-scene',
+  'hero-terrain', 'hero-duck-home', 'hero-nature-scene',
   'hero-critters', 'hero-critters-floor', 'hero-critters-water', 'hero-critters-ground',
   'hero-duck', 'hero-duckling',
-].map((id) => `[data-testid="${id}"]`).concat('[data-testid="hero-pond"] > img', '[data-testid="hero-pond"] > canvas')
+].map((id) => `[data-testid="${id}"]`)
+
+/** Lo que se ve en todos los anchos */
+const LIT_ALWAYS = ['[data-testid="hero-pond"] > img', '[data-testid="hero-pond"] > canvas', '.journey-turtle']
 
 /** Nenúfares, juncos y árbol ya usan `filter` para su sombra: hay que repetírsela */
 const LIT_PLANTS = ['.scene-bob', '.scene-sway']
@@ -133,12 +136,18 @@ const PLANT_SHADOW = 'drop-shadow(0 6px 10px rgba(0,0,0,0.75))'
 
 function SceneLight({ night, raining }: { night: number; raining: boolean }) {
   const filter = sceneFilter(night, raining)
-  const light = filter
-    ? `${LIT_PIECES.join(',')}{filter:${filter};transition:filter 2s,opacity .3s}` +
-      `${LIT_PLANTS.join(',')}{filter:${filter} ${PLANT_SHADOW}}` +
-      `image[href$="sign.webp"]{filter:brightness(${(1 - night * 0.25).toFixed(2)})}`
-    : ''
-  return <style>{`@media (min-width:1280px){${light}}`}</style>
+  if (!filter) return null
+  const lit = (pieces: string[]) => `${pieces.join(',')}{filter:${filter};transition:filter 2s,opacity .3s}`
+  return (
+    <style>
+      {lit(LIT_ALWAYS) +
+        // El río del móvil oscurece el agua en su shader: un filtro sobre un lienzo tan alto saldría caro
+        `@media (max-width:1023px){${lit(['[data-river-bank]'])}}` +
+        `@media (min-width:1024px){${lit(['[data-testid="hero-river"]'])}` +
+        `image[href$="sign.webp"]{filter:brightness(${(1 - night * 0.25).toFixed(2)})}}` +
+        `@media (min-width:1280px){${lit(LIT_PIECES)}${LIT_PLANTS.join(',')}{filter:${filter} ${PLANT_SHADOW}}}`}
+    </style>
+  )
 }
 
 /** Resplandor de luna sobre el suelo */
@@ -423,7 +432,8 @@ export default function HeroAmbience() {
     )
   }, [layout, box])
 
-  if (!box || !layout) return null
+  // Sin escena de tierra (móvil, tableta y ventanas medianas) solo hace falta la luz
+  if (!box || !layout) return <SceneLight night={night} raining={false} />
   const { pond } = box
   const layer = 'pointer-events-none absolute inset-0 overflow-hidden select-none'
   const glow = raining ? 0 : Math.max(0, (night - 0.4) / 0.6)

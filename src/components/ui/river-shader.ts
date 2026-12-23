@@ -191,7 +191,21 @@ vec3 muddyWater(vec3 color, vec2 px, float along, float ratio, float behind) {
   return color;
 }
 
-void main() {
+// La misma luz que sceneFilter() da en CSS al estanque y a las orillas: brillo, saturación y tono
+vec3 nightfall(vec3 color) {
+  color *= 1.0 - uNight * 0.45;
+  float gray = dot(color, vec3(0.213, 0.715, 0.072));
+  color = mix(vec3(gray), color, 1.0 - uNight * 0.3);
+  float turn = radians(uNight * 7.0);
+  vec3 shift = vec3(
+    dot(color, vec3(-0.213, -0.715, 0.928)),
+    dot(color, vec3(0.143, 0.140, -0.283)),
+    dot(color, vec3(-0.787, 0.715, 0.072))
+  );
+  return clamp(vec3(gray) + (color - gray) * cos(turn) + shift * sin(turn), 0.0, 1.0);
+}
+
+void paint() {
   vec4 field = texture2D(uField, vUv);
   if (field.a < 0.004) discard;
 
@@ -305,7 +319,7 @@ void main() {
       // La arena se deshace en granos sueltos hacia tierra
       if (fade > 1.0 || hash(px) * 0.85 + noise(px * 0.15) * 0.3 < fade) discard;
       color = (hash(px + 7.0) > 0.7 ? vec3(0.66, 0.54, 0.37) : vec3(0.55, 0.44, 0.30)) * (1.0 - fade * 0.45);
-      gl_FragColor = vec4(color * mix(vec3(1.0), vec3(0.50, 0.55, 0.64), uNight), 1.0);
+      gl_FragColor = vec4(color, 1.0);
       return;
     }
     vec3 clod = clods(px / 6.0);
@@ -314,7 +328,12 @@ void main() {
     if (hash(px) > 0.9) color *= 1.3;
   }
 
-  color *= mix(vec3(1.0), vec3(0.50, 0.55, 0.64), uNight);
   gl_FragColor = vec4(color, 1.0);
+}
+
+void main() {
+  paint();
+  // Al final y para todo: agua, mar y orilla se oscurecen igual
+  if (uNight > 0.0) gl_FragColor.rgb = nightfall(gl_FragColor.rgb);
 }
 `
