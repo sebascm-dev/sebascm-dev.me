@@ -10,16 +10,13 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { useReducedMotion } from '@/lib/use-reduced-motion'
 import {
-  CLOUD,
   createLeaf,
   createRain,
   DROP_LIFE,
   forcesRain,
-  nextCloudDelay,
   nextLeafDelay,
   nextRainDelay,
   placeFireflies,
-  planCloud,
   RAIN_SECONDS,
   rainIntensity,
   sceneFilter,
@@ -30,9 +27,10 @@ import {
   type RainDrop,
   type RainSplash,
 } from './ambience'
+import CloudShadows from './CloudShadows'
 import { heroCritters } from './critter-layer'
 import { computeSceneLayout } from './HeroNatureScene'
-import { POND_MASK_SRC } from './pond-shader'
+import { POND_MASK_SRC, POND_TEXTURE_SRC } from './pond-shader'
 import { heroRiver } from './river-store'
 import { sceneSky } from './scene-sky'
 import { useHeroMeadow } from './use-hero-meadow'
@@ -43,6 +41,8 @@ const PIXEL = 2
 const PIXELATED = { imageRendering: 'pixelated' as const }
 const MOON_SIZE = 56
 const MAX_LEAVES = 3
+/** Lo que oscurecen las nubes el agua y el prado; la hierba de alrededor lleva además la de HeroGround */
+const CLOUD_STRENGTH = 0.24
 
 /* ----------------------------------------------------------- Geometría */
 
@@ -172,54 +172,6 @@ function MoonGlint({ pond, night, still }: { pond: Box; night: number; still: bo
         opacity: night * 0.7,
         backgroundImage: 'url(/images/scene/moon-glint.webp)',
         backgroundSize: `${MOON_SIZE * 4}px ${MOON_SIZE}px`,
-      }}
-    />
-  )
-}
-
-/* --------------------------------------------------------------- Nubes */
-
-/** Mueve la misma sombra por el suelo y por el estanque. La anima el compositor: no hay fotogramas en JS */
-function useClouds(active: boolean, refs: RefObject<HTMLElement | null>[], width: number, height: number) {
-  useEffect(() => {
-    if (!active) return
-    let timer = 0
-    let animations: Animation[] = []
-
-    const pass = (skip: number) => {
-      const { from, to, seconds } = planCloud(width, height, Math.random)
-      const frames = [from, to].map(({ x, y }) => ({ transform: `translate3d(${x}px, ${y}px, 0)` }))
-      animations = refs.flatMap((ref) => ref.current?.animate?.(frames, { duration: seconds * 1000, fill: 'both' }) ?? [])
-      if (!animations.length) return
-      animations.forEach((animation) => {
-        animation.currentTime = seconds * 1000 * skip
-      })
-      animations[0].onfinish = () => {
-        timer = window.setTimeout(() => pass(0), nextCloudDelay(Math.random) * 1000)
-      }
-    }
-
-    // La primera ya va de camino al entrar
-    pass(0.25)
-    return () => {
-      window.clearTimeout(timer)
-      animations.forEach((animation) => animation.cancel())
-    }
-  }, [active, refs, width, height])
-}
-
-function Cloud({ cloudRef }: { cloudRef: RefObject<HTMLDivElement | null> }) {
-  return (
-    <div
-      ref={cloudRef}
-      data-testid="ambience-cloud"
-      className="absolute left-0 top-0 will-change-transform"
-      style={{
-        ...PIXELATED,
-        ...CLOUD,
-        transform: `translate3d(${-CLOUD.width}px, 0, 0)`,
-        backgroundImage: 'url(/images/scene/cloud-shadow.webp)',
-        backgroundSize: '100% 100%',
       }}
     />
   )
@@ -377,16 +329,12 @@ export default function HeroAmbience() {
   const raining = useRain(moving)
 
   const rootRef = useRef<HTMLDivElement>(null)
-  const groundCloudRef = useRef<HTMLDivElement>(null)
-  const pondCloudRef = useRef<HTMLDivElement>(null)
-  const cloudRefs = useMemo(() => [groundCloudRef, pondCloudRef], [])
   const groundRainRef = useRef<HTMLCanvasElement>(null)
   const pondRainRef = useRef<HTMLCanvasElement>(null)
   const airRainRef = useRef<HTMLCanvasElement>(null)
 
   const width = box?.viewport.width ?? 0
   const height = box?.viewport.height ?? 0
-  useClouds(moving, cloudRefs, width, height)
 
   useEffect(() => {
     if (moving) loadPondMask()
@@ -486,7 +434,7 @@ export default function HeroAmbience() {
 
       <div ref={rootRef} aria-hidden="true" data-testid="hero-ambience" className={`${layer} z-[5]`}>
         {night > 0 && <div className="absolute inset-0" style={{ background: moonlight(night) }} />}
-        {moving && <Cloud cloudRef={groundCloudRef} />}
+        {moving && <CloudShadows strength={CLOUD_STRENGTH} />}
         {raining && <RainCanvas canvasRef={groundRainRef} width={width} height={height} />}
       </div>
 
@@ -497,8 +445,9 @@ export default function HeroAmbience() {
       >
         {night > 0 && <MoonGlint pond={pond} night={night} still={reducedMotion} />}
         {moving && (
-          <div className="absolute" style={{ left: -pond.left, top: -pond.top }}>
-            <Cloud cloudRef={pondCloudRef} />
+          // Recortada a la silueta del estanque: en las esquinas de su caja ya da sombra la capa de abajo
+          <div className="absolute inset-0" style={{ maskImage: `url(${POND_TEXTURE_SRC})`, maskSize: '100% 100%' }}>
+            <CloudShadows strength={CLOUD_STRENGTH} left={pond.left} top={pond.top} />
           </div>
         )}
         {raining && <RainCanvas canvasRef={pondRainRef} width={pond.width} height={pond.height} />}

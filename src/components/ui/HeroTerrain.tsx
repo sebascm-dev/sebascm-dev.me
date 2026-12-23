@@ -4,6 +4,8 @@
 // del Hero, como el río, así que los dos se desplazan juntos sin depender de JavaScript.
 
 import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useReducedMotion } from '@/lib/use-reduced-motion'
+import { blowOver } from './blow-over'
 import { useHeroMeadow } from './use-hero-meadow'
 import { riverStage, riverVersion, subscribeRiver } from './river-store'
 import { frontPace } from './river-reveal'
@@ -16,6 +18,7 @@ const RIVER_TIMEOUT_MS = 5000
 export default function HeroTerrain() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const meadow = useHeroMeadow()
+  const reducedMotion = useReducedMotion()
   const river = useSyncExternalStore(subscribeRiver, riverVersion, () => 0)
 
   useEffect(() => {
@@ -38,6 +41,7 @@ export default function HeroTerrain() {
       !stage || !mouth ? 0
         : front === Infinity ? 1
           : Math.max(0, Math.min(1, (front - mouth.along + mouth.reach) / (frontPace(stage.path.total) * 0.8)))
+    const wind = reducedMotion ? null : blowOver(ctx, image, terrain.left, terrain.top)
     let drawn = -1
     const draw = () => {
       const progress = progressAt(stage?.front() ?? -Infinity)
@@ -45,9 +49,10 @@ export default function HeroTerrain() {
       drawn = progress
       composeTerrain(terrain, progress, image.data)
       ctx.putImageData(image, 0, 0)
+      wind?.changed()
     }
     draw()
-    if (!mouth || drawn >= 1) return
+    if (!mouth || drawn >= 1) return () => wind?.remove()
 
     let rafId = 0
     const started = performance.now()
@@ -58,8 +63,11 @@ export default function HeroTerrain() {
       rafId = window.requestAnimationFrame(loop)
     }
     rafId = window.requestAnimationFrame(loop)
-    return () => window.cancelAnimationFrame(rafId)
-  }, [meadow, river])
+    return () => {
+      window.cancelAnimationFrame(rafId)
+      wind?.remove()
+    }
+  }, [meadow, river, reducedMotion])
 
   if (!meadow) return null
   return (

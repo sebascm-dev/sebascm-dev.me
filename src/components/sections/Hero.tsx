@@ -4,6 +4,7 @@ import HeroAmbience from '@/components/ui/HeroAmbience'
 import HeroBackground from '@/components/ui/HeroBackground'
 import HeroBirds from '@/components/ui/HeroBirds'
 import HeroCritters from '@/components/ui/HeroCritters'
+import HeroGround from '@/components/ui/HeroGround'
 import HeroTerrain from '@/components/ui/HeroTerrain'
 import HeroPondLoader from '@/components/ui/HeroPondLoader'
 import HeroProjectStack from '@/components/ui/HeroProjectStack'
@@ -73,6 +74,9 @@ export default function Hero({
       {/* Fondo compartido, aquí sin cuadrícula: solo los fundidos superior/inferior */}
       <HeroBackground grid={false} fadeHeight="min(14%, 9rem)" fadeClassName="max-lg:hidden" />
 
+      {/* Hierba en penumbra bajo toda la escena: va antes que las demás capas porque comparten z-0 */}
+      <HeroGround />
+
       {/* Animales pequeños de la escena en un único lienzo, y pájaros que cruzan de vez en cuando */}
       <HeroCritters />
       <HeroBirds />
@@ -110,7 +114,7 @@ export default function Hero({
         {/* En el móvil la presentación ocupa la primera pantalla justa, con los botones en su borde de abajo;
             si es baja (navegador con sus barras), se aprietan los huecos para que quepan */}
         <div data-journey-column className="max-sm:flex max-sm:flex-col max-sm:min-h-svh w-full max-w-[560px] lg:max-w-5xl mx-auto px-6 pt-[calc(min(100vw,560px)*0.71+0.75rem)] max-sm:[@media(max-height:740px)]:pt-[calc(100vw*0.69+0.5rem)] pb-5 max-sm:[@media(max-height:740px)]:pb-3 sm:pb-8 lg:pt-28 lg:[@media(max-height:800px)]:pt-24 lg:pb-56 pointer-events-none relative z-10">
-          <div data-journey-intro className="pointer-events-auto max-lg:max-w-[80%] max-sm:flex max-sm:flex-1 max-sm:flex-col">
+          <div data-journey-intro data-ground-quiet className="pointer-events-auto max-lg:max-w-[80%] max-sm:flex max-sm:flex-1 max-sm:flex-col">
 
             {/* Nombre */}
             <p

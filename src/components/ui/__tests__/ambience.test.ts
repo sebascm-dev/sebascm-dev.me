@@ -4,8 +4,6 @@ import {
   createRain,
   forcesRain,
   placeFireflies,
-  planCloud,
-  CLOUD,
   RAIN_SECONDS,
   rainIntensity,
   sceneFilter,
@@ -28,15 +26,6 @@ describe('luz de la escena', () => {
     expect(night).toBeLessThan(dusk)
     expect(wetNight).toBeLessThan(night)
     expect(wetNight).toBeGreaterThan(0.35)
-  })
-})
-
-describe('nubes', () => {
-  it('entran y salen enteras de la pantalla', () => {
-    const { from, to, seconds } = planCloud(1440, 900, seededRandom(1))
-    expect(from.x).toBeLessThanOrEqual(-CLOUD.width)
-    expect(to.x).toBeGreaterThanOrEqual(1440)
-    expect(seconds).toBeGreaterThan(30)
   })
 })
 

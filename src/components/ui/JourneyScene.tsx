@@ -9,6 +9,8 @@ import { useReducedMotion } from '@/lib/use-reduced-motion'
 import HeroRiver, { type RiverDrive } from './HeroRiver'
 import { playDuckQuack } from './duck-sound'
 import { sceneFilter } from './ambience'
+import { blowOver } from './blow-over'
+import CloudShadows from './CloudShadows'
 import { BROOD, DUCK_HEADINGS, DUCK_POSES, familyGoal, JourneyFamily, type FamilySprite } from './journey-family'
 import ProjectGroves from './ProjectGroves'
 import type { Box, GroveSpot } from './grove'
@@ -27,6 +29,7 @@ import { finishedFront } from './river-reveal'
 import { heroRiver } from './river-store'
 import { composeTerrain, paintTerrain } from './terrain'
 import { BEDTIME } from './day-clock'
+import { offsetBox } from './scene-measure'
 import { useNight } from './use-night'
 
 const PIXELATED = { imageRendering: 'pixelated' as const }
@@ -39,22 +42,9 @@ const RIVER_PACE = 420
 
 /* ------------------------------------------------------------- Medidas */
 
-/** Caja respecto al Hero con offsetTop, que ignora las animaciones de entrada */
 function boxIn(root: HTMLElement, selector: string) {
   const element = root.querySelector<HTMLElement>(selector)
   return element && offsetBox(root, element)
-}
-
-function offsetBox(root: HTMLElement, element: HTMLElement) {
-  let left = 0
-  let top = 0
-  let current: HTMLElement | null = element
-  while (current && current !== root) {
-    left += current.offsetLeft
-    top += current.offsetTop
-    current = current.offsetParent as HTMLElement | null
-  }
-  return { left, top, width: element.offsetWidth, height: element.offsetHeight }
 }
 
 interface SceneLayout extends JourneyLayout {
@@ -97,7 +87,7 @@ function measure(root: HTMLElement): SceneLayout | null {
 
 /* -------------------------------------------------------------- Piezas */
 
-function Meadow({ layout, filter }: { layout: JourneyLayout; filter?: string }) {
+function Meadow({ layout, still, filter }: { layout: JourneyLayout; still: boolean; filter?: string }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const terrain = useMemo(() => paintTerrain(nestMeadow(layout), null, null), [layout])
   useEffect(() => {
@@ -106,7 +96,8 @@ function Meadow({ layout, filter }: { layout: JourneyLayout; filter?: string }) 
     const image = ctx.createImageData(terrain.cols, terrain.rows)
     composeTerrain(terrain, 0, image.data)
     ctx.putImageData(image, 0, 0)
-  }, [terrain])
+    return still ? undefined : blowOver(ctx, image, terrain.left, terrain.top).remove
+  }, [terrain, still])
   return (
     // Con su medida desde el primer pintado: si se coloca después, el navegador lo cuenta como un salto
     <canvas
@@ -382,7 +373,7 @@ export default function JourneyScene() {
           onReady={ignoreReady}
           onFront={arrive}
         />
-        <Meadow layout={layout} filter={filter} />
+        <Meadow layout={layout} still={reducedMotion} filter={filter} />
         <div style={{ filter }}>
           <Prop src="nest" {...onMeadow(80, 70)} width={meadow.width * 0.34} height={meadow.width * 0.34} className="!drop-shadow-none" />
           <Prop src="food" {...onMeadow(152, 92)} width={meadow.width * 0.27} height={meadow.width * 0.27} className="!drop-shadow-none" />
@@ -411,6 +402,11 @@ export default function JourneyScene() {
         <Prop src="reeds" {...pondAt(0.15, 0.78)} width={64} height={64} className="scene-sway" />
         <Prop src="bush" {...pondAt(0.07, 0.2)} width={68} height={62} />
         <Prop src="tree" {...pondAt(0.99, 0.5)} width={126} height={118} className="scene-sway" />
+      </div>
+
+      {/* Por encima de patos y copas, y por debajo de los textos (z-10) */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[7] select-none overflow-hidden">
+        <CloudShadows strength={0.24} />
       </div>
     </>
   )

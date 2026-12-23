@@ -1,4 +1,4 @@
-// Ambiente de la escena: luz de noche, nubes, chaparrones, hojas y luciérnagas. Módulo puro:
+// Ambiente de la escena: luz de noche, chaparrones, hojas y luciérnagas. Módulo puro:
 // aquí se decide qué pasa y dónde; HeroAmbience.tsx lo pinta.
 
 import type { CritterSprite } from './critter-layer'
@@ -36,27 +36,6 @@ export function sceneFilter(night: number, raining: boolean): string | null {
   const saturation = (1 - night * 0.3) * (1 - rain * 0.2)
   return `brightness(${brightness.toFixed(3)}) saturate(${saturation.toFixed(3)}) hue-rotate(${(night * 7).toFixed(1)}deg)`
 }
-
-/* --------------------------------------------------------------- Nubes */
-
-/** Tamaño en pantalla de la sombra (320×200 px de arte) */
-export const CLOUD = { width: 640, height: 400 }
-
-export interface CloudPass {
-  from: Point
-  to: Point
-  seconds: number
-}
-
-/** Una sombra que cruza de izquierda a derecha, algo caída, y sale entera por el otro lado */
-export function planCloud(width: number, height: number, random: Random): CloudPass {
-  const y = between(random, -0.35, 0.75) * height
-  const from = { x: -CLOUD.width, y }
-  const to = { x: width, y: y + between(random, 0.05, 0.16) * width }
-  return { from, to, seconds: Math.hypot(to.x - from.x, to.y - from.y) / between(random, 26, 38) }
-}
-
-export const nextCloudDelay = (random: Random) => between(random, 12, 32)
 
 /* ----------------------------------------------------------- Chaparrón */
 

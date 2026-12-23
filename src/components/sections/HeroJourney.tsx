@@ -139,7 +139,7 @@ export default function HeroJourney({ stops, email, github, location, ...footer 
       <div aria-hidden="true" data-journey-nest className="h-[min(64vw,250px)]" />
 
       <section aria-labelledby="journey-contact" className="pb-9 pl-1 pt-5">
-        <div className="pointer-events-auto max-w-[calc(100%-62px)]">
+        <div data-ground-quiet className="pointer-events-auto max-w-[calc(100%-62px)]">
           <div className="mb-3 flex items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/images/scene/mailbox.webp" alt="" width={43} height={50} className="shrink-0" style={{ imageRendering: 'pixelated' }} />
