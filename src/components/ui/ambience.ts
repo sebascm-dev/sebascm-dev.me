@@ -25,16 +25,20 @@ export function seededRandom(seed: number): Random {
 
 /* ------------------------------------------------------------------ Luz */
 
+/** Luz de la escena: brillo, saturación y giro de tono (grados) */
+export function sceneLight(night: number, raining: boolean): [number, number, number] {
+  const rain = raining ? 1 : 0
+  return [(1 - night * 0.45) * (1 - rain * 0.16), (1 - night * 0.3) * (1 - rain * 0.2), night * 7]
+}
+
 /**
  * Filtro CSS que oscurece y enfría una pieza de la escena; null a pleno día, para no gastar en
  * filtros que no hacen nada. Siempre con las mismas funciones, o el cambio de luz no podría fundirse.
  */
 export function sceneFilter(night: number, raining: boolean): string | null {
   if (night <= 0 && !raining) return null
-  const rain = raining ? 1 : 0
-  const brightness = (1 - night * 0.45) * (1 - rain * 0.16)
-  const saturation = (1 - night * 0.3) * (1 - rain * 0.2)
-  return `brightness(${brightness.toFixed(3)}) saturate(${saturation.toFixed(3)}) hue-rotate(${(night * 7).toFixed(1)}deg)`
+  const [brightness, saturation, turn] = sceneLight(night, raining)
+  return `brightness(${brightness.toFixed(3)}) saturate(${saturation.toFixed(3)}) hue-rotate(${turn.toFixed(1)}deg)`
 }
 
 /* ----------------------------------------------------------- Chaparrón */

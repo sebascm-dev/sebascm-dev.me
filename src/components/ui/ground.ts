@@ -7,7 +7,7 @@
 
 import { RIVER_PIXEL, type RiverPath } from './river-geometry'
 import { createBrush, noise, pack, smoothNoise, type Color } from './terrain-brush'
-import { breezeOver, overlap, WIND, type Breeze } from './wind'
+import { plantTufts, type Blades, type Tuft } from './grass'
 
 export interface GroundBox {
   left: number
@@ -25,6 +25,8 @@ export interface GroundSpec {
   glades: GroundBox[]
   /** Cuánto de noche es (0..1) */
   night: number
+  /** Deja las matas sin pintar: las pondrá `sprout`, para que las mueva el viento */
+  bare?: boolean
 }
 
 /** Trozo del lienzo, en píxeles de arte */
@@ -42,30 +44,31 @@ export interface Ground {
   flood: (path: RiverPath | null) => GroundArea | null
   /** Hasta dónde ha llegado el agua: la ribera reverdece a su paso. Devuelve lo que hay que repintar */
   advance: (front: number) => GroundArea | null
-  /** Píxeles RGBA de un trozo, con la hierba vencida si hace viento */
-  paint: (area: GroundArea, breeze?: Breeze | null) => Uint8ClampedArray<ArrayBuffer>
+  /** Píxeles RGBA de un trozo */
+  paint: (area: GroundArea) => Uint8ClampedArray<ArrayBuffer>
+  /** La hierba de todo el suelo, brizna a brizna */
+  sprout: () => Blades
 }
 
 // Del más hondo al más claro. El quinto es casi el borde del prado (GRASS[0]); los dos últimos, solo briznas
 const DAY: Color[] = [[17, 26, 25], [22, 34, 32], [28, 43, 39], [34, 54, 47], [40, 64, 54], [49, 79, 62], [62, 97, 69]]
 const NIGHT: Color[] = [[13, 20, 21], [17, 26, 27], [20, 33, 33], [25, 41, 39], [29, 48, 45], [36, 60, 53], [45, 73, 62]]
+/** Las briznas nacen del color del suelo y, al tumbarse, tiran hacia el verde del prado */
+export const BLADE_LOOK: { lift: number; tip: [number, number, number] } = { lift: 1.3, tip: [160, 310, 130] }
 /** Tono más claro del suelo liso */
 const TOP_LEVEL = 4
-/** Tonos que se aclara en la cresta de una ola de viento */
-const GLEAM = 2
 
 /** Lado de la rejilla en la que se calculan las manchas grandes, que cambian despacio */
 const NODE = 8
 /** Lado de la rejilla de las manchas pequeñas */
 const SPOT = 9
-/** Una mata como mucho en cada celda de este lado */
+/** Una mata como mucho en cada celda de este lado: pintada en el suelo o, más tupida, con briznas sueltas */
 const TUFT_CELL = 7
+const SPROUT_CELL = 3.2
 /** Chinas, hojas caídas y tréboles: una celda mayor */
 const LITTER_CELL = 26
-/** Lo más que se vence una brizna con el viento */
-const BEND = 3
 /** Lo más que se sale una mata o un adorno de su celda */
-const SPILL = 5 + BEND
+const SPILL = 5
 /** Ancho de la ribera verde, desde la orilla (px CSS) */
 const BANK = 150
 /** Distancia (px CSS) que recorre el agua mientras un punto de la ribera termina de reverdecer */
@@ -88,7 +91,7 @@ function nearness(x: number, y: number, box: GroundBox, fade: number): number {
   return soften(clamp(1 - Math.hypot(dx, dy) / fade, 0, 1))
 }
 
-export function createGround({ width, height, quiet, glades, night }: GroundSpec): Ground {
+export function createGround({ width, height, quiet, glades, night, bare = false }: GroundSpec): Ground {
   const cols = Math.max(1, Math.ceil(width / RIVER_PIXEL))
   const rows = Math.max(1, Math.ceil(height / RIVER_PIXEL))
   const across = Math.ceil(cols / NODE) + 2
@@ -184,8 +187,44 @@ export function createGround({ width, height, quiet, glades, night }: GroundSpec
   }
   const levelAt = (x: number, y: number) => between(level, across, NODE, x, y) + between(spots, spotsAcross, SPOT, x, y)
 
-  const paint = (area: GroundArea, breeze?: Breeze | null) => {
-    const wind = breeze?.areas.some((gust) => overlap(gust, area)) ? breezeOver(area, breeze) : null
+  /** Un punto al azar en cada celda que pueda asomar en un trozo */
+  const scatter = (area: GroundArea, cell: number, seed: number, place: (x: number, y: number, gx: number, gy: number) => void) => {
+    for (let gy = Math.max(0, Math.floor((area.y - SPILL) / cell)); gy * cell < area.y + area.height + SPILL; gy++) {
+      for (let gx = Math.max(0, Math.floor((area.x - SPILL) / cell)); gx * cell < area.x + area.width + SPILL; gx++) {
+        const x = Math.floor((gx + noise(gx, gy, seed)) * cell)
+        const y = Math.floor((gy + noise(gx, gy, seed + 1)) * cell)
+        if (x < cols && y < rows) place(x, y, gx, gy)
+      }
+    }
+  }
+
+  // Matas vistas desde arriba, apretadas en corros y con calvas entre ellos
+  const eachTuft = (area: GroundArea, cell: number, thick: number, place: (tuft: Tuft, hush: number, gx: number, gy: number) => void) =>
+    scatter(area, cell, 6, (x, y, gx, gy) => {
+      const hush = between(calm, across, NODE, x, y)
+      if (noise(gx, gy, 8) > (thick + smoothNoise(x, y, 46, 4) * 0.85) * (1 - hush * 0.45)) return
+      const tuft = {
+        x,
+        y,
+        blades: 3 + Math.floor(noise(gx, gy, 9) * 4),
+        length: 2 + noise(gx, gy, 11) * 2.4,
+        turn: noise(gx, gy, 10) * Math.PI * 2,
+        own: noise(gx, gy, 13),
+        glow: 1 - hush * 0.35,
+        give: 1 - hush * 0.3,
+      }
+      place(tuft, hush, gx, gy)
+    })
+
+  const sprout = () => {
+    const tufts: Tuft[] = []
+    eachTuft({ x: 0, y: 0, width: cols, height: rows }, SPROUT_CELL, 0.42, (tuft) =>
+      tufts.push({ ...tuft, blades: tuft.blades > 4 ? 2 : 1, length: tuft.length + 1.2 })
+    )
+    return plantTufts(tufts, rows, (i, seed) => noise(i, seed, 14))
+  }
+
+  const paint = (area: GroundArea) => {
     const pixels = new Uint32Array(area.width * area.height)
     const { set } = createBrush(pixels, area.width, area.height)
     const dot = (x: number, y: number, color: Color) => set(x - area.x, y - area.y, color)
@@ -195,7 +234,6 @@ export function createGround({ width, height, quiet, glades, night }: GroundSpec
     // Las dos rejillas se cruzan una vez por fila: dentro de ella solo queda interpolar a lo ancho
     const levels = new Float32Array(across)
     const patches = new Float32Array(spotsAcross)
-    const hushes = new Float32Array(across)
     const crossRow = (field: Float32Array, row: Float32Array, cell: number, y: number) => {
       const gy = Math.floor(y / cell)
       const start = Math.floor(area.x / cell)
@@ -208,56 +246,35 @@ export function createGround({ width, height, quiet, glades, night }: GroundSpec
     for (let y = area.y; y < bottom; y++) {
       crossRow(level, levels, NODE, y)
       crossRow(spots, patches, SPOT, y)
-      if (wind) crossRow(calm, hushes, NODE, y)
       for (let x = area.x; x < right; x++) {
         const gx = (x / NODE) | 0
         const sx = (x / SPOT) | 0
-        let tone =
+        const tone =
           levels[gx] + (levels[gx + 1] - levels[gx]) * (x / NODE - gx) +
           patches[sx] + (patches[sx + 1] - patches[sx]) * (x / SPOT - sx) +
           0.45 + grain[(y % GRAIN) * GRAIN + (x % GRAIN)] * 0.55
-        // La hierba vencida enseña el envés: la ola pasa más clara, y más discreta detrás de los textos
-        if (wind) tone += wind.shine(x, y) * GLEAM * (1 - hushes[gx] * 0.5)
         pixels[(y - area.y) * area.width + x - area.x] = packed[tone <= 0 ? 0 : tone >= TOP_LEVEL ? TOP_LEVEL : tone | 0]
       }
     }
 
-    /** Un punto al azar en cada celda que pueda asomar en este trozo */
-    const scatter = (cell: number, seed: number, place: (x: number, y: number, gx: number, gy: number) => void) => {
-      for (let gy = Math.max(0, Math.floor((area.y - SPILL) / cell)); gy * cell < bottom + SPILL; gy++) {
-        for (let gx = Math.max(0, Math.floor((area.x - SPILL) / cell)); gx * cell < right + SPILL; gx++) {
-          const x = Math.floor((gx + noise(gx, gy, seed)) * cell)
-          const y = Math.floor((gy + noise(gx, gy, seed + 1)) * cell)
-          if (x < cols && y < rows) place(x, y, gx, gy)
+    if (!bare) {
+      eachTuft(area, TUFT_CELL, 0.12, ({ x, y, blades, length, turn }, hush, gx, gy) => {
+        const ground = levelAt(x, y)
+        const tone = (rise: number) => tones[clamp(Math.round(ground + rise * (1 - hush * 0.3)), 0, tones.length - 1)]
+        for (let b = 0; b < blades; b++) {
+          const angle = turn + (b / blades) * Math.PI * 2 + (noise(gx + b, gy, 12) - 0.5) * 0.8
+          // La luz entra por arriba a la izquierda, como en el resto de la escena
+          const lit = Math.cos(angle + Math.PI * 0.75) > -0.1
+          for (let t = 0.8; t <= length; t += 0.8) {
+            dot(Math.round(x + Math.cos(angle) * t), Math.round(y + Math.sin(angle) * t), tone(lit ? (t > length - 1 ? 2.3 : 1.7) : 0.8))
+          }
         }
-      }
+        dot(x, y, tone(-0.8))
+      })
     }
 
-    // Matas vistas desde arriba, apretadas en corros y con calvas entre ellos
-    scatter(TUFT_CELL, 6, (x, y, gx, gy) => {
-      const hush = between(calm, across, NODE, x, y)
-      if (noise(gx, gy, 8) > (0.12 + smoothNoise(x, y, 46, 4) * 0.85) * (1 - hush * 0.45)) return
-      const lean = wind ? wind.lean(x, y) * BEND : 0
-      const ground = levelAt(x, y) + (wind ? wind.shine(x, y) * GLEAM * (1 - hush * 0.5) : 0)
-      const tone = (rise: number) => tones[clamp(Math.round(ground + rise * (1 - hush * 0.3)), 0, tones.length - 1)]
-      const blades = 3 + Math.floor(noise(gx, gy, 9) * 4)
-      const turn = noise(gx, gy, 10) * Math.PI * 2
-      const length = 2 + noise(gx, gy, 11) * 2.4
-      for (let b = 0; b < blades; b++) {
-        const angle = turn + (b / blades) * Math.PI * 2 + (noise(gx + b, gy, 12) - 0.5) * 0.8
-        // La luz entra por arriba a la izquierda, como en el resto de la escena
-        const lit = Math.cos(angle + Math.PI * 0.75) > -0.1
-        for (let t = 0.8; t <= length; t += 0.8) {
-          // La raíz no se mueve; la punta, la que más
-          const sway = lean * (t / length)
-          dot(Math.round(x + Math.cos(angle) * t + WIND.x * sway), Math.round(y + Math.sin(angle) * t + WIND.y * sway), tone(lit ? (t > length - 1 ? 2.3 : 1.7) : 0.8))
-        }
-      }
-      dot(x, y, tone(-0.8))
-    })
-
     // Adornos solo en la ribera: sueltos sobre el fondo oscuro parecerían estrellas
-    scatter(LITTER_CELL, 21, (x, y, gx, gy) => {
+    scatter(area, LITTER_CELL, 21, (x, y, gx, gy) => {
       const ground = levelAt(x, y)
       if (ground < 2.3 || between(calm, across, NODE, x, y) > 0.05) return
       const shade = (r: number, g: number, b: number): Color => {
@@ -283,7 +300,7 @@ export function createGround({ width, height, quiet, glades, night }: GroundSpec
     return new Uint8ClampedArray(pixels.buffer)
   }
 
-  return { cols, rows, flood, advance, paint }
+  return { cols, rows, flood, advance, paint, sprout }
 }
 
 /** Parte una zona en franjas de `pixels` píxeles como mucho, para repartirlas entre fotogramas */

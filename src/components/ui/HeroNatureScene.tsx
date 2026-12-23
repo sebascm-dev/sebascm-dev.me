@@ -443,7 +443,7 @@ export default function HeroNatureScene({
                 event.stopPropagation()
                 onBushClick(bush.id, bush.x, bush.y)
               }}
-              className="hero-fade-in pointer-events-auto absolute rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="hero-fade-in scene-gust pointer-events-auto absolute rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               style={{
                 left: `${bush.x - bush.width / 2}px`,
                 top: `${bush.y - bush.height / 2}px`,
