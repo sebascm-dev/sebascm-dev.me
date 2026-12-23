@@ -113,12 +113,12 @@ export default function Hero({
       <div className="lg:flex-1 flex items-start">
         {/* En el móvil la presentación ocupa la primera pantalla justa, con los botones en su borde de abajo;
             si es baja (navegador con sus barras), se aprietan los huecos para que quepan */}
-        <div data-journey-column className="max-sm:flex max-sm:flex-col max-sm:min-h-svh w-full max-w-[560px] lg:max-w-5xl mx-auto px-6 pt-[calc(min(100vw,560px)*0.71+0.75rem)] max-sm:[@media(max-height:740px)]:pt-[calc(100vw*0.69+0.5rem)] pb-5 max-sm:[@media(max-height:740px)]:pb-3 sm:pb-8 lg:pt-28 lg:[@media(max-height:800px)]:pt-24 lg:pb-56 pointer-events-none relative z-10">
+        <div data-journey-column className="max-sm:flex max-sm:flex-col max-sm:min-h-svh w-full max-w-[560px] lg:max-w-5xl mx-auto px-6 pt-[calc(min(100vw,560px)*0.71+0.75rem)] max-sm:[@media(max-height:740px)]:pt-[calc(100vw*0.68+0.25rem)] pb-5 max-sm:[@media(max-height:740px)]:pb-3 sm:pb-8 lg:pt-28 lg:[@media(max-height:800px)]:pt-24 lg:pb-56 pointer-events-none relative z-10">
           <div data-journey-intro data-ground-quiet className="pointer-events-auto max-lg:max-w-[80%] max-sm:flex max-sm:flex-1 max-sm:flex-col">
 
             {/* Nombre */}
             <p
-              className="hero-enter font-mono text-xs text-[var(--accent)] mb-5 max-sm:[@media(max-height:740px)]:mb-2.5 sm:[@media(max-height:800px)]:mb-3 tracking-[0.25em] uppercase"
+              className="hero-enter font-mono text-xs text-[var(--accent)] mb-5 max-sm:[@media(max-height:740px)]:mb-2 sm:[@media(max-height:800px)]:mb-3 tracking-[0.25em] uppercase"
               style={{ animationDelay: '0ms' }}
             >
               Hola, soy
@@ -126,7 +126,7 @@ export default function Hero({
 
             <h1
               data-journey-title
-              className="hero-enter max-lg:w-fit text-[min(13.6vw,76px)] lg:text-8xl font-bold tracking-tight leading-[0.9] mb-5 max-sm:[@media(max-height:740px)]:mb-3 sm:[@media(max-height:800px)]:mb-3"
+              className="hero-enter max-lg:w-fit text-[min(13.6vw,76px)] lg:text-8xl font-bold tracking-tight leading-[0.9] mb-5 max-sm:[@media(max-height:740px)]:mb-2.5 sm:[@media(max-height:800px)]:mb-3"
               style={{ animationDelay: '45ms' }}
             >
               {firstName}
@@ -139,7 +139,7 @@ export default function Hero({
 
             {/* Rol: en móvil, en una sola línea y sin la raya; el margen negativo aprovecha el hueco hasta el río */}
             <div
-              className="hero-enter flex items-center gap-3 max-lg:-mr-5 mb-3 lg:mb-5 sm:[@media(max-height:800px)]:mb-3"
+              className="hero-enter flex items-center gap-3 max-lg:-mr-5 mb-3 max-sm:[@media(max-height:740px)]:mb-2 lg:mb-5 sm:[@media(max-height:800px)]:mb-3"
               style={{ animationDelay: '90ms' }}
             >
               <div className="hidden lg:block h-[1px] w-8 bg-[var(--accent)]/40" />
@@ -150,7 +150,7 @@ export default function Hero({
 
             <p
               data-journey-bio
-              className="hero-enter text-sm sm:text-base text-[var(--foreground)]/65 lg:text-[var(--foreground)]/50 max-w-2xl leading-relaxed mb-5 max-sm:[@media(max-height:740px)]:mb-3 sm:mb-8 sm:[@media(max-height:800px)]:mb-4"
+              className="hero-enter text-sm sm:text-base text-[var(--foreground)]/65 lg:text-[var(--foreground)]/50 max-w-2xl leading-relaxed mb-5 max-sm:[@media(max-height:740px)]:mb-2.5 max-sm:[@media(max-height:740px)]:leading-normal sm:mb-8 sm:[@media(max-height:800px)]:mb-4"
               style={{ animationDelay: '135ms' }}
             >
               {tagline}
@@ -160,7 +160,7 @@ export default function Hero({
 
             {/* Estado laboral en móvil y tableta; en escritorio va en la esquina de abajo */}
             <p
-              className={`hero-enter mb-2.5 flex items-center gap-2 text-xs font-medium max-sm:mt-auto lg:hidden ${available ? 'text-emerald-400' : 'text-sky-400'}`}
+              className={`hero-enter mb-2.5 max-sm:[@media(max-height:740px)]:mb-2 flex items-center gap-2 text-xs font-medium max-sm:mt-auto lg:hidden ${available ? 'text-emerald-400' : 'text-sky-400'}`}
               style={{ animationDelay: '160ms' }}
             >
               <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full bg-current ${available ? 'animate-pulse' : ''}`} />
@@ -170,7 +170,7 @@ export default function Hero({
             {/* CTAs + localización (data-hero-actions: el gráfico de actividad empieza justo debajo) */}
             <div
               data-hero-actions
-              className="hero-enter flex flex-col lg:flex-row max-lg:max-w-[300px] items-stretch lg:items-center gap-2.5 lg:gap-4"
+              className="hero-enter flex flex-col lg:flex-row max-lg:max-w-[300px] items-stretch lg:items-center gap-2.5 max-sm:[@media(max-height:740px)]:gap-2 lg:gap-4"
               style={{ animationDelay: '180ms' }}
             >
               <a
