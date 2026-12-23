@@ -501,12 +501,6 @@ html.custom-cursor :is(
   to { opacity: 1; }
 }
 
-/* Recorta la gráfica en vez de taparla: debajo está el suelo pintado. Por arriba y por abajo no recorta */
-@keyframes hero-chart-reveal {
-  from { clip-path: inset(-100vh 100% -100vh 0); }
-  to { clip-path: inset(-100vh 0 -100vh 0); }
-}
-
 .hero-enter {
   animation: hero-enter 250ms cubic-bezier(0, 0, 0.58, 1) both;
 }
@@ -515,15 +509,88 @@ html.custom-cursor :is(
   animation: hero-fade-in 500ms ease-out both;
 }
 
-.hero-chart-reveal {
-  animation: hero-chart-reveal 6s cubic-bezier(0.4, 0, 0.2, 1) both;
+/* Pantalla de carga de la portada (SceneLoader): los patos andan en su sitio y el suelo pasa por debajo.
+   Solo se animan transformaciones, que no se paran aunque la página esté ocupada arrancando */
+@property --hole {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+.scene-loader {
+  --ground: #16221f;
+  background: var(--ground);
+  /* Si el JavaScript no llega o falla, se quita sola */
+  animation: scene-loader-giveup 400ms ease-out 7s forwards;
+}
+
+.scene-loader[data-live] {
+  animation: none;
+}
+
+.scene-loader-strip {
+  mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
+}
+
+.scene-loader-tile {
+  image-rendering: pixelated;
+  animation: scene-loader-tile 7.4s linear infinite;
+}
+
+.scene-loader-step {
+  image-rendering: pixelated;
+  animation: scene-loader-step 520ms steps(4) infinite;
+}
+
+/* Se abre desde los patos como una onda en el agua: el aro claro es la cresta, y detrás queda su estela */
+.scene-loader[data-state='leaving'] {
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 50% 47%,
+    #7fd0c4 calc(var(--hole) - 8px),
+    #c9efe6 calc(var(--hole) - 7px),
+    #c9efe6 calc(var(--hole) - 2px),
+    var(--ground) calc(var(--hole) - 1px)
+  );
+  mask-image: radial-gradient(
+    circle at 50% 47%,
+    transparent calc(var(--hole) - 27px),
+    rgb(0 0 0 / 0.3) calc(var(--hole) - 26px),
+    rgb(0 0 0 / 0.3) calc(var(--hole) - 9px),
+    #000 calc(var(--hole) - 8px)
+  );
+  animation: scene-loader-open 800ms cubic-bezier(0.5, 0, 0.3, 1) both;
+}
+
+@keyframes scene-loader-tile {
+  to { transform: translate3d(var(--tile), 0, 0); }
+}
+
+@keyframes scene-loader-step {
+  to { transform: translate3d(-100%, 0, 0); }
+}
+
+@keyframes scene-loader-open {
+  to { --hole: calc(75vmax + 30px); }
+}
+
+@keyframes scene-loader-giveup {
+  to { opacity: 0; visibility: hidden; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .hero-enter,
   .hero-fade-in,
-  .hero-chart-reveal {
+  .scene-loader-tile,
+  .scene-loader-step {
     animation: none;
+  }
+
+  /* Sin onda: un fundido corto */
+  .scene-loader[data-state='leaving'] {
+    background: var(--ground);
+    mask-image: none;
+    animation: scene-loader-giveup 250ms ease-out forwards;
   }
 }
 
@@ -601,14 +668,6 @@ html.custom-cursor :is(
   animation: scene-stork 9s step-end infinite;
 }
 
-/* La playa aparece cuando el agua ya ha abierto el cauce */
-@keyframes scene-appear {
-  from { opacity: 0; }
-}
-.scene-appear {
-  animation: scene-appear 1.2s ease-out 2.5s backwards;
-}
-
 .scene-rustle {
   animation: scene-rustle 380ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -642,7 +701,6 @@ html.custom-cursor :is(
   .scene-bob,
   .scene-puddle,
   .scene-stork,
-  .scene-appear,
   .scene-rustle,
   .scene-feeder-pop {
     animation: none;
@@ -650,16 +708,6 @@ html.custom-cursor :is(
 }
 
 /* ------------------------------------------------ Río vertical de móvil y tableta */
-
-/* Proyecto de la orilla: aparece cuando le llega el agua y ya ha brotado la hierba (data-state lo pone
-   JourneyScene; sin JavaScript se ve siempre) */
-.journey-stop {
-  transition: opacity 520ms ease-out 380ms;
-}
-.journey-stop[data-state='waiting']:not(:focus-within) {
-  opacity: 0;
-  transition: none;
-}
 
 .journey-turtle {
   width: 40px;
@@ -677,6 +725,5 @@ html.custom-cursor :is(
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .journey-stop { transition: none; }
   .journey-hint { animation: none; }
 }
