@@ -1,98 +1,92 @@
 import { describe, expect, it } from 'vitest'
 import { seededRandom } from '../ambience'
 import { cloudSize, paintCloud, planClouds } from '../clouds'
-import { createGround, type GroundArea } from '../ground'
 import { RIVER_PIXEL } from '../river-geometry'
-import { createBreeze, grassMask, gustLanes, isGustOver, planGust, swayGrass, WIND, type Gust } from '../wind'
-import { mergeAreas } from '../wind-store'
+import { crosswind, downwind, frontAt, gustArrival, gustReach, isGustOver, nextGustDelay, planGust, SETTLE, springBack, WIND } from '../wind'
+import { rustleFrames } from '../wind-rustle'
 
-const view = { left: 0, top: 600, width: 1440, height: 900 }
-const gust: Gust = { x: 200, y: 200, along: 120, across: 100, speed: 100, born: 0, life: 4, seed: 3 }
+const VIEWS = [
+  { left: 0, top: 0, width: 1920, height: 950 },
+  { left: 0, top: 600, width: 1440, height: 900 },
+  { left: 0, top: 1800, width: 390, height: 844 },
+]
 
 describe('ráfagas de viento', () => {
-  it('pasan por la parte de la página que se está viendo', () => {
+  it.each(VIEWS)('pasan por lo que se está viendo ($width × $height)', (view) => {
     const random = seededRandom(5)
-    for (let i = 0; i < 40; i++) {
-      const planned = planGust(view, 10, random)
-      const half = (planned.speed * planned.life) / 2
-      const middle = { x: planned.x + WIND.x * half, y: planned.y + WIND.y * half }
-      expect(middle.x).toBeGreaterThan(view.left)
-      expect(middle.x).toBeLessThan(view.left + view.width)
-      expect(middle.y).toBeGreaterThan(view.top)
-      expect(middle.y).toBeLessThan(view.top + view.height)
-      expect(isGustOver(planned, 10)).toBe(false)
-      expect(isGustOver(planned, 10 + planned.life)).toBe(true)
-    }
-    expect([390, 1024, 2560].map(gustLanes)).toEqual([1, 1, 3])
-  })
-
-  it('solo mueven la hierba dentro de la zona que anuncian, y en calma no hay viento', () => {
-    expect(createBreeze([gust], -1)).toBeNull()
-    expect(createBreeze([gust], 4)).toBeNull()
-    const breeze = createBreeze([gust], 1.5)!
-    const [area] = breeze.areas
-    let strongest = 0
-    for (let y = 0; y < 500; y += 6) {
-      for (let x = 0; x < 700; x += 6) {
-        const { lean, shine } = breeze.sample(x, y)
-        expect(lean).toBeLessThanOrEqual(1)
-        expect(shine).toBeLessThanOrEqual(1)
-        strongest = Math.max(strongest, lean)
-        const [col, row] = [x / RIVER_PIXEL, y / RIVER_PIXEL]
-        const inside = col >= area.x && row >= area.y && col < area.x + area.width && row < area.y + area.height
-        if (!inside) expect(lean + shine).toBe(0)
+    for (let i = 0; i < 60; i++) {
+      const gust = planGust(view, 10, random)
+      let strongest = 0
+      for (let y = view.top; y < view.top + view.height; y += 20) {
+        for (let x = 0; x < view.width; x += 20) strongest = Math.max(strongest, gustReach(gust, x, y))
       }
+      expect(strongest).toBeGreaterThan(0.6)
+      expect(strongest).toBeLessThanOrEqual(1)
     }
-    expect(strongest).toBeGreaterThan(0.7)
   })
 
-  it('avanzan a favor del viento', () => {
-    const [before, after] = [1, 2].map((now) => createBreeze([gust], now)!.areas[0])
-    expect(after.x).toBeGreaterThan(before.x + 40)
-    expect(after.y).toBeGreaterThan(before.y)
-  })
-
-  it('el suelo cambia bajo la ráfaga y vuelve a quedar como estaba', () => {
-    const ground = createGround({ width: 700, height: 500, quiet: [], glades: [], night: 0 })
-    const breeze = createBreeze([gust], 1.5)!
-    const [zone] = breeze.areas
-    const still = ground.paint(zone)
-    const blown = ground.paint(zone, breeze)
-    let moved = 0
-    for (let i = 0; i < still.length; i += 4) if (still[i + 1] !== blown[i + 1]) moved++
-    expect(moved / (still.length / 4)).toBeGreaterThan(0.1)
-    expect(ground.paint(zone)).toEqual(still)
-    // Lejos de la ráfaga no se toca nada
-    const far: GroundArea = { x: 280, y: 200, width: 60, height: 40 }
-    expect(ground.paint(far, breeze)).toEqual(ground.paint(far))
-  })
-
-  it('en el prado se mueve la hierba, pero no la tierra ni las piedras', () => {
-    const layer: GroundArea = { x: 100, y: 60, width: 120, height: 90 }
-    const pixels = new Uint8ClampedArray(layer.width * layer.height * 4)
-    const isEarth = (x: number) => x > 50 && x < 70
-    for (let i = 0; i < pixels.length / 4; i++) {
-      const x = i % layer.width
-      pixels.set(isEarth(x) ? [107, 87, 66, 255] : i % 3 ? [64, 110, 72, 255] : [123, 165, 82, 255], i * 4)
+  it('no barren toda la pantalla: siempre queda hierba en calma', () => {
+    const random = seededRandom(9)
+    const [view] = VIEWS
+    for (let i = 0; i < 40; i++) {
+      const gust = planGust(view, 0, random)
+      let [windy, all] = [0, 0]
+      for (let y = 0; y < view.height; y += 20) {
+        for (let x = 0; x < view.width; x += 20) {
+          all++
+          if (gustReach(gust, x, y) > 0.1) windy++
+        }
+      }
+      expect(windy / all).toBeLessThan(0.75)
     }
-    const swayed = swayGrass(pixels, grassMask(pixels), layer, layer, createBreeze([gust], 1.5)!)
-    let moved = 0
-    for (let i = 0; i < pixels.length / 4; i++) {
-      const same = pixels[i * 4 + 1] === swayed[i * 4 + 1]
-      if (isEarth(i % layer.width)) expect(same).toBe(true)
-      else if (!same) moved++
-      expect(swayed[i * 4 + 3]).toBe(255)
-    }
-    expect(moved).toBeGreaterThan(1000)
   })
 
-  it('las zonas que se pisan se repintan juntas, y las sueltas, aparte', () => {
-    const areas = [
-      { x: 0, y: 0, width: 10, height: 10 },
-      { x: 50, y: 50, width: 10, height: 10 },
-      { x: 5, y: 5, width: 10, height: 10 },
-    ]
-    expect(mergeAreas(areas)).toEqual([{ x: 50, y: 50, width: 10, height: 10 }, { x: 0, y: 0, width: 15, height: 15 }])
+  it('nacen fuera de su recorrido, avanzan a favor del viento y se acaban cuando la hierba ya está quieta', () => {
+    const gust = planGust(VIEWS[0], 10, seededRandom(2))
+    expect(isGustOver(gust, 10)).toBe(false)
+    expect(frontAt(gust, 10)).toBe(gust.from)
+    const end = gust.born + (gust.to - gust.from) / gust.speed
+    expect(isGustOver(gust, end + SETTLE - 0.1)).toBe(false)
+    expect(isGustOver(gust, end + SETTLE + 0.1)).toBe(true)
+    // Un punto más a favor del viento la recibe después, a la velocidad del frente
+    const [x, y] = [600, 300]
+    const later = gustArrival(gust, x + WIND.x * 100, y + WIND.y * 100) - gustArrival(gust, x, y)
+    expect(later).toBeCloseTo(100 / gust.speed, 3)
+    expect(downwind(x + WIND.x * 100, y + WIND.y * 100) - downwind(x, y)).toBeCloseTo(100, 0)
+    expect(crosswind(x + WIND.x * 100, y + WIND.y * 100)).toBeCloseTo(crosswind(x, y), 5)
+  })
+
+  it('dejan respirar a la escena entre una y otra', () => {
+    const random = seededRandom(4)
+    const delays = Array.from({ length: 400 }, () => nextGustDelay(random))
+    const mean = delays.reduce((sum, delay) => sum + delay, 0) / delays.length
+    expect(Math.min(...delays)).toBeGreaterThan(0.5)
+    expect(mean).toBeGreaterThan(3)
+    expect(mean).toBeLessThan(5)
+  })
+})
+
+describe('la hierba responde como un muelle', () => {
+  const curve = Array.from({ length: 301 }, (_, i) => springBack((i / 100)))
+
+  it('se tumba deprisa, se pasa de largo al soltarla y acaba quieta', () => {
+    expect(springBack(-1)).toBe(0)
+    expect(springBack(0.25)).toBeGreaterThan(0.8)
+    expect(Math.max(...curve)).toBeLessThan(1.2)
+    expect(Math.min(...curve)).toBeLessThan(-0.12)
+    expect(curve.indexOf(Math.min(...curve))).toBeGreaterThan(110)
+    expect(Math.abs(springBack(SETTLE))).toBeLessThan(0.02)
+  })
+
+  it('no da saltos', () => {
+    for (let i = 1; i < curve.length; i++) expect(Math.abs(curve[i] - curve[i - 1])).toBeLessThan(0.1)
+  })
+
+  it('las plantas grandes giran menos que las pequeñas, y todas acaban en su sitio', () => {
+    const turns = (size: number) =>
+      Math.max(...rustleFrames(size, 1).map(({ transform }) => Math.abs(Number(/rotate\((.+)deg/.exec(String(transform))![1]))))
+    expect(turns(200)).toBeLessThan(turns(50))
+    expect(rustleFrames(120, 1).at(-1)).toEqual({ transform: 'translate(0.00px, 0.00px) rotate(0.00deg)' })
   })
 })
 

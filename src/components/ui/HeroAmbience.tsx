@@ -35,12 +35,17 @@ import { heroRiver } from './river-store'
 import { sceneSky } from './scene-sky'
 import { useHeroMeadow } from './use-hero-meadow'
 import { useNight } from './use-night'
+import { gustArrival, gustReach, WIND } from './wind'
+import { onGust } from './wind-store'
 
 /** Píxeles de pantalla por píxel de arte */
 const PIXEL = 2
 const PIXELATED = { imageRendering: 'pixelated' as const }
 const MOON_SIZE = 56
 const MAX_LEAVES = 3
+/** Con esta fuerza (0..1) una ráfaga arranca una hoja, y a esta velocidad se la lleva (px/s) */
+const LEAF_GUST = 0.35
+const LEAF_SPEED = 48
 /** Lo que oscurecen las nubes el agua y el prado; la hierba de alrededor lleva además la de HeroGround */
 const CLOUD_STRENGTH = 0.24
 
@@ -395,12 +400,10 @@ export default function HeroAmbience() {
     const removers = new Set<() => void>()
     let timer = 0
 
-    const drop = () => {
-      timer = window.setTimeout(drop, nextLeafDelay(Math.random) * 1000)
+    const shed = (source: LeafTree) => {
       const root = rootRef.current
       if (!root || document.hidden || removers.size >= MAX_LEAVES) return
       let hero = root.getBoundingClientRect()
-      const source = trees[Math.random() < 0.6 ? 0 : 1]
       const leaf = createLeaf(source, (x, y) => groundAt(box.pond, hero, x, y), Math.random)
       const remove = heroCritters.add({
         step(dt) {
@@ -412,9 +415,27 @@ export default function HeroAmbience() {
       })
       removers.add(remove)
     }
+    const drop = () => {
+      timer = window.setTimeout(drop, nextLeafDelay(Math.random) * 1000)
+      shed(trees[Math.random() < 0.6 ? 0 : 1])
+    }
     timer = window.setTimeout(drop, 3000)
+
+    // La ráfaga que pasa por el árbol de la cigüeña se lleva una hoja con ella
+    const blown = new Set<number>()
+    const calm = onGust((gust) => {
+      if (gustReach(gust, tree.x, tree.y) < LEAF_GUST) return
+      const wait = gustArrival(gust, tree.x, tree.y) - performance.now() / 1000
+      const id = window.setTimeout(() => {
+        blown.delete(id)
+        shed({ x: tree.x, y: tree.y, radius: tree.radius, wind: { x: WIND.x * LEAF_SPEED, y: WIND.y * LEAF_SPEED } })
+      }, Math.max(0, wait + 0.2) * 1000)
+      blown.add(id)
+    })
     return () => {
       window.clearTimeout(timer)
+      calm()
+      blown.forEach((id) => window.clearTimeout(id))
       for (const remove of [...removers]) remove()
     }
   }, [moving, layout, box])

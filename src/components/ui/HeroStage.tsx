@@ -45,41 +45,39 @@ export default function HeroStage({
         }}
       />
 
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        data-testid="hero-tree-nest"
-        src="/images/scene/tree-nest.webp"
-        alt=""
+      {/* Copa y cigüeña se mueven juntas cuando pasa una ráfaga */}
+      <div
         aria-hidden="true"
-        draggable={false}
-        width={tree.width}
-        height={tree.height}
-        className="pointer-events-none absolute drop-shadow-[0_14px_26px_rgba(0,0,0,0.85)]"
-        style={{
-          ...PIXELATED,
-          left: tree.x - tree.width / 2,
-          top: tree.y - tree.height / 2,
-          width: tree.width,
-          height: tree.height,
-        }}
-      />
-
-      {atHome && (
-        <span
-          data-testid="hero-stork"
-          aria-hidden="true"
-          className="scene-stork pointer-events-none absolute"
-          style={{
-            ...PIXELATED,
-            left: stork.x - STORK_SIZE / 2,
-            top: stork.y - STORK_SIZE / 2,
-            width: STORK_SIZE,
-            height: STORK_SIZE,
-            backgroundImage: 'url(/images/scene/stork-sit.webp)',
-            backgroundSize: `${STORK_SIZE * 4}px ${STORK_SIZE}px`,
-          }}
+        className="scene-gust pointer-events-none absolute"
+        style={{ left: tree.x - tree.width / 2, top: tree.y - tree.height / 2, width: tree.width, height: tree.height }}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          data-testid="hero-tree-nest"
+          src="/images/scene/tree-nest.webp"
+          alt=""
+          draggable={false}
+          width={tree.width}
+          height={tree.height}
+          className="block h-full w-full max-w-none drop-shadow-[0_14px_26px_rgba(0,0,0,0.85)]"
+          style={PIXELATED}
         />
-      )}
+        {atHome && (
+          <span
+            data-testid="hero-stork"
+            className="scene-stork absolute"
+            style={{
+              ...PIXELATED,
+              left: stork.x - STORK_SIZE / 2 - (tree.x - tree.width / 2),
+              top: stork.y - STORK_SIZE / 2 - (tree.y - tree.height / 2),
+              width: STORK_SIZE,
+              height: STORK_SIZE,
+              backgroundImage: 'url(/images/scene/stork-sit.webp)',
+              backgroundSize: `${STORK_SIZE * 4}px ${STORK_SIZE}px`,
+            }}
+          />
+        )}
+      </div>
     </>
   )
 }

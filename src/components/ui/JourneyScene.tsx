@@ -9,9 +9,10 @@ import { useReducedMotion } from '@/lib/use-reduced-motion'
 import HeroRiver, { type RiverDrive } from './HeroRiver'
 import { playDuckQuack } from './duck-sound'
 import { sceneFilter } from './ambience'
-import { blowOver } from './blow-over'
 import CloudShadows from './CloudShadows'
 import { BROOD, DUCK_HEADINGS, DUCK_POSES, familyGoal, JourneyFamily, type FamilySprite } from './journey-family'
+import HeroGrass, { useLiveGrass } from './HeroGrass'
+import { plantMeadow } from './meadow-grass'
 import ProjectGroves from './ProjectGroves'
 import type { Box, GroveSpot } from './grove'
 import {
@@ -87,8 +88,9 @@ function measure(root: HTMLElement): SceneLayout | null {
 
 /* -------------------------------------------------------------- Piezas */
 
-function Meadow({ layout, still, filter }: { layout: JourneyLayout; still: boolean; filter?: string }) {
+function Meadow({ layout, filter }: { layout: JourneyLayout; filter?: string }) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const live = useLiveGrass()
   const terrain = useMemo(() => paintTerrain(nestMeadow(layout), null, null), [layout])
   useEffect(() => {
     const ctx = ref.current?.getContext('2d')
@@ -96,8 +98,8 @@ function Meadow({ layout, still, filter }: { layout: JourneyLayout; still: boole
     const image = ctx.createImageData(terrain.cols, terrain.rows)
     composeTerrain(terrain, 0, image.data)
     ctx.putImageData(image, 0, 0)
-    return still ? undefined : blowOver(ctx, image, terrain.left, terrain.top).remove
-  }, [terrain, still])
+    return live ? plantMeadow(image, terrain).remove : undefined
+  }, [terrain, live])
   return (
     // Con su medida desde el primer pintado: si se coloca después, el navegador lo cuenta como un salto
     <canvas
@@ -363,6 +365,8 @@ export default function JourneyScene() {
     <>
       <div ref={rootRef} data-testid="journey-scene" aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 select-none overflow-hidden">
         <ProjectGroves spots={layout.stops} slots={slots} axisX={scene.axisX} arrived={arrived} still={reducedMotion} filter={filter} />
+        <Meadow layout={layout} filter={filter} />
+        <HeroGrass layer="meadow" />
         <HeroRiver
           path={scene.path}
           width={layout.column.left * 2 + layout.column.width}
@@ -373,23 +377,25 @@ export default function JourneyScene() {
           onReady={ignoreReady}
           onFront={arrive}
         />
-        <Meadow layout={layout} still={reducedMotion} filter={filter} />
         <div style={{ filter }}>
           <Prop src="nest" {...onMeadow(80, 70)} width={meadow.width * 0.34} height={meadow.width * 0.34} className="!drop-shadow-none" />
           <Prop src="food" {...onMeadow(152, 92)} width={meadow.width * 0.27} height={meadow.width * 0.27} className="!drop-shadow-none" />
-          <Prop src="tree-nest" {...tree} width={treeSide} height={treeSide} />
-          <span
-            className="scene-stork absolute"
-            style={{
-              ...PIXELATED,
-              left: tree.x - treeSide / 2 + treeSide * 0.6 - 48,
-              top: tree.y - treeSide / 2 + treeSide * 0.6 - 48,
-              width: 96,
-              height: 96,
-              backgroundImage: 'url(/images/scene/stork-sit.webp)',
-              backgroundSize: '384px 96px',
-            }}
-          />
+          {/* Copa y cigüeña se mueven juntas cuando pasa una ráfaga */}
+          <div className="scene-gust absolute" style={{ left: tree.x - treeSide / 2, top: tree.y - treeSide / 2, width: treeSide, height: treeSide }}>
+            <Prop src="tree-nest" x={treeSide / 2} y={treeSide / 2} width={treeSide} height={treeSide} />
+            <span
+              className="scene-stork absolute"
+              style={{
+                ...PIXELATED,
+                left: treeSide * 0.6 - 48,
+                top: treeSide * 0.6 - 48,
+                width: 96,
+                height: 96,
+                backgroundImage: 'url(/images/scene/stork-sit.webp)',
+                backgroundSize: '384px 96px',
+              }}
+            />
+          </div>
         </div>
       </div>
 
@@ -400,7 +406,7 @@ export default function JourneyScene() {
         <Prop src="lilypad" {...pondAt(0.8, 0.42)} width={52} height={42} className="scene-bob" />
         <Prop src="lilypad" {...pondAt(0.3, 0.34)} width={40} height={32} className="scene-bob" />
         <Prop src="reeds" {...pondAt(0.15, 0.78)} width={64} height={64} className="scene-sway" />
-        <Prop src="bush" {...pondAt(0.07, 0.2)} width={68} height={62} />
+        <Prop src="bush" {...pondAt(0.07, 0.2)} width={68} height={62} className="scene-gust" />
         <Prop src="tree" {...pondAt(0.99, 0.5)} width={126} height={118} className="scene-sway" />
       </div>
 
