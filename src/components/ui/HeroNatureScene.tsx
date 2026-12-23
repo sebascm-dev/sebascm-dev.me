@@ -1,11 +1,14 @@
 'use client'
 
-import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import type { DuckCrumb, DuckSceneObjects, PondRect } from './duck-ai'
 import HeroStage from './HeroStage'
 import { computeMeadow, computeStage, heroTextLeftFor, type StageBox } from './scene-stage'
 import { useHeroMeadow } from './use-hero-meadow'
+import { riverStage, riverVersion, subscribeRiver } from './river-store'
+import type { RiverClearing, RiverPath } from './river-geometry'
+import { findNook, NOOK_PIECES } from './turtle-nook'
 
 export interface SceneParticle {
   id: number
@@ -89,6 +92,13 @@ interface HeroNatureSceneProps {
 
 const emptySubscribe = () => () => {}
 
+/** El río se mide varias veces mientras entra la página: se espera a que lleve este tiempo quieto */
+const RIVER_SETTLE_MS = 1200
+/** Si en este tiempo no hay río (sin datos), el rincón de la tortuga sale en su sitio de siempre */
+const RIVER_TIMEOUT_MS = 5000
+/** Ancho del texto de los botones, desde el borde izquierdo del Hero */
+const ACTIONS_WIDTH = 620
+
 /**
  * Calcula las posiciones de todos los elementos naturales del Hero en función del viewport
  * y del estanque real, enmarcando los bordes sin invadir nunca el texto ni la gráfica.
@@ -96,7 +106,8 @@ const emptySubscribe = () => () => {}
 export function computeSceneLayout(
   viewport: { width: number; height: number },
   pondRect: PondRect | null,
-  meadowBox?: StageBox | null
+  meadowBox?: StageBox | null,
+  river?: { path: RiverPath; clearings?: RiverClearing[] } | null
 ) {
   const vw = Math.max(1280, viewport.width)
   const vh = Math.max(700, viewport.height)
@@ -150,20 +161,23 @@ export function computeSceneLayout(
     rot: 138,
   }
 
-  const rightClusterY = Math.round(Math.max(pond.height + 104, vh * 0.52) + scroll)
-  const rockRight = {
-    id: 'rock-right',
-    x: Math.round(vw - 214),
-    y: rightClusterY,
-    width: 64,
-    height: 46,
-    radius: 26,
-  }
-
-  const bushRight = {
+  // La roca de la tortuga y su arbusto: cerca de este punto, pero siempre fuera del cauce
+  const usualNook = { x: Math.round(vw - 214), y: Math.round(Math.max(pond.height + 104, vh * 0.52) + scroll) }
+  const nook = river
+    ? findNook(usualNook, {
+        path: river.path,
+        labels: river.clearings ?? [],
+        pond,
+        left: heroTextLeft + ACTIONS_WIDTH,
+        right: vw - 8,
+        bottom: vh - 8,
+      })
+    : usualNook
+  const rockRight = nook && { id: 'rock-right', ...nook, width: 64, height: 46, radius: 26 }
+  const bushRight = nook && {
     id: 'bush-right',
-    x: Math.round(vw - 256),
-    y: rightClusterY + 34,
+    x: nook.x + NOOK_PIECES.bush.x,
+    y: nook.y + NOOK_PIECES.bush.y,
     width: 60,
     height: 54,
     radius: 25,
@@ -199,10 +213,10 @@ export function computeSceneLayout(
   const objects: DuckSceneObjects = {
     feeder: { x: feeder.x, y: feeder.y, radius: feeder.radius },
     lilypads: [lilypad1, lilypad2].map(({ x, y }) => ({ x, y })),
-    turtleRock: { x: rockRight.x, y: rockRight.y },
+    turtleRock: nook ?? undefined,
     obstacles: [
       { id: treePond.id, x: treePond.x, y: treePond.y, radius: treePond.radius },
-      { id: rockRight.id, x: rockRight.x, y: rockRight.y, radius: rockRight.radius },
+      ...(rockRight ? [{ id: rockRight.id, x: rockRight.x, y: rockRight.y, radius: rockRight.radius }] : []),
       { id: 'tree-nest', x: stage.tree.x, y: stage.tree.y, radius: stage.tree.radius },
     ],
     nest: { x: nest.x, y: nest.y, radius: nest.radius },
@@ -216,7 +230,7 @@ export function computeSceneLayout(
     puddle: { x: stage.puddle.x, y: stage.puddle.y, radius: Math.round(stage.puddle.width * 0.25) },
     bushes: [
       { id: bushPondLeft.id, x: bushPondLeft.x, y: bushPondLeft.y, radius: bushPondLeft.radius },
-      { id: bushRight.id, x: bushRight.x, y: bushRight.y, radius: bushRight.radius },
+      ...(bushRight ? [{ id: bushRight.id, x: bushRight.x, y: bushRight.y, radius: bushRight.radius }] : []),
     ],
   }
 
@@ -257,18 +271,29 @@ export default function HeroNatureScene({
   const hydrated = useSyncExternalStore(emptySubscribe, () => true, () => false)
   const meadow = useHeroMeadow()
   // Toda la escena va en coordenadas del documento, sin scroll: se mueve con la página
+  const river = useSyncExternalStore(subscribeRiver, riverVersion, () => 0)
   const layout = useMemo(
-    () => computeSceneLayout(viewport, pondRect && { ...pondRect, top: 0 }, meadow),
-    [viewport, pondRect, meadow]
+    () => computeSceneLayout(viewport, pondRect && { ...pondRect, top: 0 }, meadow, river ? riverStage() : null),
+    [viewport, pondRect, meadow, river]
   )
 
+  // El rincón de la tortuga sale cuando el cauce ya no se mueve; así nunca se le ve saltar de sitio
+  const [nookReady, setNookReady] = useState(false)
   useEffect(() => {
-    onSceneLayout(layout.objects)
-  }, [layout.objects, onSceneLayout])
+    if (nookReady) return
+    const timer = window.setTimeout(() => setNookReady(true), river ? RIVER_SETTLE_MS : RIVER_TIMEOUT_MS)
+    return () => window.clearTimeout(timer)
+  }, [river, nookReady])
+  const rockRight = nookReady ? layout.rockRight : null
+
+  useEffect(() => {
+    // Mientras no hay roca tampoco hay tortuga
+    onSceneLayout(nookReady ? layout.objects : { ...layout.objects, turtleRock: undefined })
+  }, [layout.objects, nookReady, onSceneLayout])
 
   if (!hydrated) return null
 
-  const bushes = [layout.bushPondLeft, layout.bushRight]
+  const bushes = [layout.bushPondLeft, ...(nookReady && layout.bushRight ? [layout.bushRight] : [])]
   const sceneHeight = Math.max(700, viewport.height)
 
   return createPortal(
@@ -383,23 +408,26 @@ export default function HeroNatureScene({
         ))}
 
         {/* Rocas con musgo (obstáculos reales que el pato esquiva) */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/images/scene/rock-cluster.webp"
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          width={layout.rockRight.width}
-          height={layout.rockRight.height}
-          className="pointer-events-none absolute opacity-90 drop-shadow-[0_8px_16px_rgba(0,0,0,0.75)]"
-          style={{
-            left: `${layout.rockRight.x - layout.rockRight.width / 2}px`,
-            top: `${layout.rockRight.y - layout.rockRight.height / 2}px`,
-            width: `${layout.rockRight.width}px`,
-            height: `${layout.rockRight.height}px`,
-            imageRendering: 'pixelated',
-          }}
-        />
+        {rockRight && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            data-testid="hero-turtle-rock"
+            src="/images/scene/rock-cluster.webp"
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            width={rockRight.width}
+            height={rockRight.height}
+            className="hero-fade-in pointer-events-none absolute drop-shadow-[0_8px_16px_rgba(0,0,0,0.75)]"
+            style={{
+              left: `${rockRight.x - rockRight.width / 2}px`,
+              top: `${rockRight.y - rockRight.height / 2}px`,
+              width: `${rockRight.width}px`,
+              height: `${rockRight.height}px`,
+              imageRendering: 'pixelated',
+            }}
+          />
+        )}
 
         {/* Arbustos interactivos (se agitan y sueltan hojitas al pasar el pato o hacer clic) */}
         {bushes.map((bush) => {
@@ -415,7 +443,7 @@ export default function HeroNatureScene({
                 event.stopPropagation()
                 onBushClick(bush.id, bush.x, bush.y)
               }}
-              className="pointer-events-auto absolute rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+              className="hero-fade-in pointer-events-auto absolute rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
               style={{
                 left: `${bush.x - bush.width / 2}px`,
                 top: `${bush.y - bush.height / 2}px`,

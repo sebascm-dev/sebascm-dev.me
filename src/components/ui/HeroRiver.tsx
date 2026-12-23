@@ -238,6 +238,7 @@ export default function HeroRiver({
       element,
       path,
       mouth,
+      clearings,
       front: () => frontRef.current,
       addRipple: (x, y, strength) => {
         const base = (rippleCursorRef.current++ % RIVER_MAX_RIPPLES) * 4
@@ -247,7 +248,7 @@ export default function HeroRiver({
         )
       },
     })
-  }, [path, mouth])
+  }, [path, mouth, clearings])
 
   useEffect(() => {
     const canvas = waterRef.current
