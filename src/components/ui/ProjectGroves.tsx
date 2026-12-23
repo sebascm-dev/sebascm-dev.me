@@ -5,12 +5,11 @@
 
 import { useEffect, useMemo, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { composeGrove, paintGrove, type Grove, type GrovePlant, type GroveSpot, type PixelLayer } from './grove'
+import { paintGrove, type Grove, type GrovePlant, type GroveSpot, type PixelLayer } from './grove'
 import { useLiveGrass } from './HeroGrass'
 import { plantMeadow } from './meadow-grass'
 import { RIVER_PIXEL } from './river-geometry'
 
-const GROW_MS = 1100
 const SHEETS: Record<GrovePlant['kind'], { src: string; frame: number; frames: number }> = {
   rock: { src: '/images/scene/river-rocks.webp', frame: 24, frames: 6 },
   cattails: { src: '/images/scene/reeds-bank.webp', frame: 32, frames: 4 },
@@ -25,41 +24,17 @@ const canvasStyle = (layer: PixelLayer, origin = { left: 0, top: 0 }) => ({
   top: layer.top * RIVER_PIXEL - origin.top,
 })
 
-function Ground({ ground, grown, still, filter }: { ground: Grove['ground']; grown: boolean; still: boolean; filter?: string }) {
+function Ground({ ground, filter }: { ground: Grove['ground']; filter?: string }) {
   const ref = useRef<HTMLCanvasElement>(null)
-  const progressRef = useRef(0)
   const live = useLiveGrass()
 
   useEffect(() => {
     const ctx = ref.current?.getContext('2d')
     if (!ctx) return
-    const image = ctx.createImageData(ground.cols, ground.rows)
-    const draw = (progress: number) => {
-      composeGrove(ground, progress, image.data)
-      ctx.putImageData(image, 0, 0)
-    }
-    if (!grown) return
-    if (still || progressRef.current >= 1) {
-      progressRef.current = 1
-      draw(1)
-      return live ? plantMeadow(image, ground).remove : undefined
-    }
-    let mow: (() => void) | undefined
-    let rafId = 0
-    let last = performance.now()
-    const frame = (now: number) => {
-      progressRef.current = Math.min(1, progressRef.current + Math.max(0, now - last) / GROW_MS)
-      last = now
-      draw(progressRef.current)
-      if (progressRef.current < 1) rafId = window.requestAnimationFrame(frame)
-      else if (live) mow = plantMeadow(image, ground).remove
-    }
-    rafId = window.requestAnimationFrame(frame)
-    return () => {
-      window.cancelAnimationFrame(rafId)
-      mow?.()
-    }
-  }, [ground, grown, still, live])
+    const image = new ImageData(ground.pixels, ground.cols, ground.rows)
+    ctx.putImageData(image, 0, 0)
+    return live ? plantMeadow(image, ground).remove : undefined
+  }, [ground, live])
 
   return <canvas ref={ref} data-testid="journey-grove" width={ground.cols} height={ground.rows} className="absolute" style={{ ...canvasStyle(ground), filter }} />
 }
@@ -71,9 +46,7 @@ function Rim({ rim, plants, pool, filter }: { rim: PixelLayer; plants: GrovePlan
     const ctx = ref.current?.getContext('2d')
     if (!ctx) return
     let alive = true
-    const image = ctx.createImageData(rim.cols, rim.rows)
-    image.data.set(rim.pixels)
-    ctx.putImageData(image, 0, 0)
+    ctx.putImageData(new ImageData(rim.pixels, rim.cols, rim.rows), 0, 0)
     const load = (kind: GrovePlant['kind']) =>
       new Promise<[string, HTMLImageElement | null]>((resolve) => {
         const sheet = new Image()
@@ -108,14 +81,11 @@ function Rim({ rim, plants, pool, filter }: { rim: PixelLayer; plants: GrovePlan
   return <canvas ref={ref} width={rim.cols} height={rim.rows} className="absolute max-w-none" style={{ ...canvasStyle(rim, pool), filter }} />
 }
 
-export default function ProjectGroves({ spots, slots, axisX, arrived, still, filter }: {
+export default function ProjectGroves({ spots, slots, axisX, filter }: {
   spots: GroveSpot[]
   /** Hueco de cada captura en el contenido, donde se monta su orilla */
   slots: (HTMLElement | null)[]
   axisX: (y: number) => number
-  /** Cuántas paradas ha alcanzado ya el agua */
-  arrived: number
-  still: boolean
   filter?: string
 }) {
   const groves = useMemo(() => spots.map((spot, i) => paintGrove(spot, axisX, i * 7 + 1)), [spots, axisX])
@@ -124,7 +94,7 @@ export default function ProjectGroves({ spots, slots, axisX, arrived, still, fil
     const slot = slots[i]
     return (
       <span key={i}>
-        <Ground ground={ground} grown={i < arrived} still={still} filter={filter} />
+        <Ground ground={ground} filter={filter} />
         {rim && pool && slot && createPortal(<Rim rim={rim} plants={plants} pool={pool} filter={filter} />, slot)}
       </span>
     )

@@ -22,12 +22,8 @@ export interface Terrain {
   top: number
   cols: number
   rows: number
-  /** Solo el prado, tal como se ve antes de que llegue el agua */
-  meadow: Uint8ClampedArray
-  /** El prado con la bajada al río (igual que `meadow` si no hay río) */
-  full: Uint8ClampedArray
-  /** Turno (0..1) en el que cada píxel de la bajada sale a la luz: del agua hacia el prado */
-  order: Float32Array
+  /** RGBA del prado, con su bajada si pasa un río */
+  pixels: Uint8ClampedArray<ArrayBuffer>
 }
 
 /** Lienzo de referencia del prado: nido, comida y charco se colocan con estas coordenadas */
@@ -351,24 +347,5 @@ export function paintTerrain(box: TerrainBox, path: RiverPath | null, mouth: Riv
     return new Uint8ClampedArray(pixels.buffer)
   }
 
-  const meadow = paint(false)
-  const full = mouth && path ? paint(true) : meadow
-  const order = new Float32Array(size)
-  for (let y = 0; y < rows; y++) {
-    for (let x = 0; x < cols; x++) {
-      const climb = Math.max(0, Math.min(1, up[y * cols + x] / (descent || 1)))
-      order[y * cols + x] = climb * 0.72 + noise(Math.floor(x / 3), Math.floor(y / 3), 90) * 0.28
-    }
-  }
-  return { left, top, cols, rows, meadow, full, order }
-}
-
-/** Mezcla prado y bajada según lo que se haya descubierto ya (0 = solo prado, 1 = terreno completo) */
-export function composeTerrain(terrain: Terrain, progress: number, target: Uint8ClampedArray): void {
-  if (progress >= 1) return target.set(terrain.full)
-  target.set(terrain.meadow)
-  if (progress <= 0) return
-  const from = new Uint32Array(terrain.full.buffer)
-  const to = new Uint32Array(target.buffer, target.byteOffset, target.length / 4)
-  for (let i = 0; i < to.length; i++) if (terrain.order[i] < progress) to[i] = from[i]
+  return { left, top, cols, rows, pixels: paint(Boolean(mouth && path)) }
 }

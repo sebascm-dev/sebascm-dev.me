@@ -124,7 +124,7 @@ export default function HeroJourney({ stops, email, github, location, ...footer 
                 <li
                   key={stop.key}
                   data-journey-stop={side}
-                  className={`journey-stop pointer-events-auto mb-40 w-[63%] max-w-[330px] ${side === 'right' ? 'ml-auto' : ''}`}
+                  className={`pointer-events-auto mb-40 w-[63%] max-w-[330px] ${side === 'right' ? 'ml-auto' : ''}`}
                 >
                   <Stop stop={stop} />
                 </li>

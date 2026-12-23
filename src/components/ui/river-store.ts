@@ -3,7 +3,6 @@
 
 import type { RiverCourse } from './duck-route'
 import { nearestOnRiver, type RiverClearing, type RiverMouth, type RiverPath } from './river-geometry'
-import { hasWaterArrived } from './river-reveal'
 
 export interface RiverSample {
   /** Punto del eje más cercano, en coordenadas de pantalla */
@@ -19,7 +18,7 @@ export interface DuckRiver {
   /** Punto del río a la vista al que merece la pena nadar o caminar */
   pickPoint: (x: number, y: number, random: () => number) => { x: number; y: number } | null
   ripple: (clientX: number, clientY: number, strength: number) => void
-  /** Cauce del estanque a la boca del prado, en pantalla; null mientras no se pueda recorrer entero */
+  /** Cauce del estanque a la boca del prado, en pantalla; null si no hay río o no pasa por el prado */
   course?: () => RiverCourse | null
 }
 
@@ -30,8 +29,6 @@ export interface RiverRegistration {
   mouth?: RiverMouth | null
   /** Rótulos de la gráfica: ahí no se pone nada */
   clearings?: RiverClearing[]
-  /** Hasta dónde ha llegado el agua (distancia desde el nacimiento); Infinity con el río completo */
-  front: () => number
   /** Onda en coordenadas del contenedor */
   addRipple: (x: number, y: number, strength: number) => void
 }
@@ -70,8 +67,8 @@ export function registerRiver(registration: RiverRegistration): () => void {
   }
 }
 
-/** Cauce, boca y avance del agua, en coordenadas del Hero: con esto se pinta el terreno */
-export const riverStage = (): Pick<RiverRegistration, 'path' | 'mouth' | 'clearings' | 'front'> | null => current
+/** Cauce y boca, en coordenadas del Hero: con esto se pinta el terreno */
+export const riverStage = (): Pick<RiverRegistration, 'path' | 'mouth' | 'clearings'> | null => current
 
 export interface RiverEntry {
   /** Primer punto donde ya se flota, frente a la boca */
@@ -80,20 +77,18 @@ export interface RiverEntry {
   land: { x: number; y: number }
   /** Media longitud de orilla sin obstáculos */
   reach: number
-  /** Falso mientras el agua no haya llegado hasta aquí */
-  ready: boolean
 }
 
 /** Paso entre el prado y el río, en coordenadas de pantalla; null si no hay río o no pasa bajo el prado */
 export function riverEntry(): RiverEntry | null {
   if (!current?.mouth) return null
   const box = current.element.getBoundingClientRect()
-  const { x, y, half, normalX, normalY, reach, along } = current.mouth
+  const { x, y, half, normalX, normalY, reach } = current.mouth
   const at = (halves: number) => ({
     x: x + normalX * half * halves + box.left,
     y: y + normalY * half * halves + box.top,
   })
-  return { water: at(0.6), land: at(2), reach, ready: hasWaterArrived(along, current.front()) }
+  return { water: at(0.6), land: at(2), reach }
 }
 
 export const heroRiver: DuckRiver = {
@@ -102,18 +97,13 @@ export const heroRiver: DuckRiver = {
     const box = current.element.getBoundingClientRect()
     const hit = nearestOnRiver(current.path, clientX - box.left, clientY - box.top)
     if (!hit || hit.distance > hit.half * WATER_RATIO) return null
-    // El cauce que el agua aún no ha abierto es tierra firme
-    if (!hasWaterArrived(hit.along, current.front())) return null
     return { x: hit.x + box.left, y: hit.y + box.top, flowX: hit.flowX, flowY: hit.flowY }
   },
 
   pickPoint(x, y, random) {
     if (!current) return null
     const box = current.element.getBoundingClientRect()
-    const front = current.front()
-    const { lengths, vertices } = current.path
-    const candidates = vertices
-      .filter((_, i) => hasWaterArrived(lengths[i], front))
+    const candidates = current.path.vertices
       .map((v) => ({ x: v.x + box.left, y: v.y + box.top }))
       .filter((p) => {
         const distance = Math.hypot(p.x - x, p.y - y)
@@ -135,7 +125,7 @@ export const heroRiver: DuckRiver = {
 
   course() {
     const entry = riverEntry()
-    if (!current?.mouth || !entry?.ready) return null
+    if (!current?.mouth || !entry) return null
     const box = current.element.getBoundingClientRect()
     const { lengths, vertices } = current.path
     const { along } = current.mouth

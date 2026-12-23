@@ -1,8 +1,8 @@
 'use client'
 
 // Suelo de la portada, debajo de todo lo demás: un solo lienzo para escritorio, tableta y móvil. Se pinta
-// por franjas repartidas entre fotogramas, empezando por lo que se ve; la ribera reverdece cuando pasa el
-// agua. Encima lleva las briznas que mueve el viento y las sombras de las nubes.
+// por franjas repartidas entre fotogramas, empezando por lo que se ve; junto al río es más verde.
+// Encima lleva las briznas que mueve el viento y las sombras de las nubes.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import CloudShadows from './CloudShadows'
@@ -11,16 +11,16 @@ import HeroGrass, { useLiveGrass } from './HeroGrass'
 import { RIVER_PIXEL } from './river-geometry'
 import { riverStage, riverVersion, subscribeRiver } from './river-store'
 import { offsetBox } from './scene-measure'
+import { isSceneCovered, sceneBusy, sceneReady } from './scene-ready'
 import { useHeroMeadow } from './use-hero-meadow'
 import { useNight } from './use-night'
 import { useWindRustle } from './wind-rustle'
 import { registerGrass, type GrassHandle } from './wind-store'
 
-/** Tiempo que se pinta como mucho en cada fotograma, y tamaño de las franjas que lo reparten */
+/** Tiempo que se pinta como mucho en cada fotograma, a la vista o tras la pantalla de carga, y tamaño de las franjas */
 const BUDGET_MS = 5
+const COVERED_BUDGET_MS = 28
 const SLICE_PIXELS = 12_000
-/** Cada cuánto se mira por dónde va el agua: el verde sale despacio, no hace falta más */
-const WATCH_MS = 110
 
 interface Frame {
   width: number
@@ -95,7 +95,6 @@ export default function HeroGround() {
     if (work.current?.key !== key) {
       const ground = createGround(spec)
       ground.flood(stage?.path ?? null)
-      if (stage) ground.advance(stage.front())
       resize(canvas, ctx, ground.cols, ground.rows)
       const slices = sliceArea({ x: 0, y: 0, width: ground.cols, height: ground.rows }, SLICE_PIXELS)
       const hidden = Math.max(0, -canvas.getBoundingClientRect().top) / RIVER_PIXEL
@@ -123,20 +122,19 @@ export default function HeroGround() {
     }
 
     let rafId = 0
-    let watched = -Infinity
-    const loop = (now: number) => {
-      const front = stage?.front() ?? Infinity
-      if (stage && queue.length === 0 && (front === Infinity || now - watched > WATCH_MS)) {
-        watched = now
-        const dirty = ground.advance(front)
-        if (dirty) queue.push(...sliceArea(dirty, SLICE_PIXELS))
-      }
-      const until = performance.now() + BUDGET_MS
+    if (queue.length > 0) sceneBusy('ground')
+    const loop = () => {
+      const until = performance.now() + (isSceneCovered() ? COVERED_BUDGET_MS : BUDGET_MS)
       while (queue.length > 0 && performance.now() < until) {
         draw(queue.shift()!)
       }
       if (queue.length === 0 && !current.planted) plant()
-      if (queue.length > 0 || front !== Infinity) rafId = window.requestAnimationFrame(loop)
+      if (queue.length > 0) {
+        rafId = window.requestAnimationFrame(loop)
+        return
+      }
+      sceneReady('ground')
+      if (!live) sceneReady('grass')
     }
     rafId = window.requestAnimationFrame(loop)
     return () => window.cancelAnimationFrame(rafId)

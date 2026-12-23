@@ -2,9 +2,11 @@
 // todas las capas, con un único reloj. Quien quiera moverse con cada ráfaga, se apunta con `onGust`.
 
 import { sceneLight } from './ambience'
+import { afterPaint } from './gl-program'
 import { createGrassField, type GrassField, type GrassPlot } from './grass-field'
 import type { GroundBox } from './ground'
 import { RIVER_PIXEL } from './river-geometry'
+import { isSceneCovered, sceneReady } from './scene-ready'
 import { sceneSky } from './scene-sky'
 import { isGustOver, MAX_GUSTS, nextGustDelay, planGust, type Gust } from './wind'
 
@@ -14,10 +16,8 @@ export type GrassLayer = 'ground' | 'meadow'
 /** Con ráfaga hace falta soltura; la brisa sola es tan lenta que con la mitad de fotogramas basta */
 const GUST_MS = 1000 / 30
 const BREEZE_MS = 1000 / 15
-/** Las briznas esperan a que la página esté puesta: arrancar WebGL se nota en la carga */
-const START_DELAY_MS = 900
-/** Calma al entrar: primero corre el agua */
-const FIRST_GUST = 2.2
+/** Calma al entrar, hasta la primera ráfaga */
+const FIRST_GUST = 2.6
 /** Lo que tarda en brotar la hierba de una parcela nueva, en segundos */
 const SPROUT_SECONDS = 0.9
 /** Filas de más que se pintan por encima y por debajo de lo que se ve, para que aguanten el scroll */
@@ -48,6 +48,7 @@ export function subscribeGrass(onChange: () => void): () => void {
 function fail() {
   if (failed) return
   failed = true
+  sceneReady('grass')
   failureListeners.forEach((listener) => listener())
 }
 
@@ -104,15 +105,21 @@ function frame(ms: number) {
     // El suelo ya se pinta de noche; el prado y las pozas se oscurecen con un filtro, y su hierba, igual
     field.draw({ time: now, gusts, ...drawn, grown, light: layer === 'ground' ? [1, 1, 0] : tinted })
   }
+  if (plots.size > 0) sceneReady('grass')
 }
 
 /* ---------------------------------------------------------------- Lienzos */
+
+/** Lo que se planta tras la pantalla de carga aparece ya crecido */
+const birth = () => (isSceneCovered() ? -Infinity : performance.now() / 1000)
 
 /** Pone en marcha el lienzo de una capa; devuelve la función que lo suelta */
 export function attachGrass(canvas: HTMLCanvasElement, layer: GrassLayer): () => void {
   let field: GrassField | null = null
   let detached = false
   const start = async () => {
+    await afterPaint()
+    if (detached) return
     const created = await createGrassField(canvas)
     if (detached) return created?.dispose()
     if (!created) return fail()
@@ -126,15 +133,14 @@ export function attachGrass(canvas: HTMLCanvasElement, layer: GrassLayer): () =>
     for (const [plot, entry] of plots) {
       if (entry.layer !== layer) continue
       field.add(plot)
-      entry.born = now
+      entry.born = birth()
     }
     refreshGrass()
   }
-  const timer = window.setTimeout(start, START_DELAY_MS)
+  void start()
   canvas.addEventListener('webglcontextlost', fail)
   return () => {
     detached = true
-    window.clearTimeout(timer)
     canvas.removeEventListener('webglcontextlost', fail)
     if (!field) return
     field.dispose()
@@ -153,7 +159,7 @@ export function refreshGrass() {
 
 /** Apunta una parcela de hierba. `sprouting`: brota poco a poco en vez de aparecer ya crecida */
 export function registerGrass(plot: GrassPlot, layer: GrassLayer, sprouting = true) {
-  plots.set(plot, { layer, born: sprouting ? performance.now() / 1000 : -Infinity })
+  plots.set(plot, { layer, born: sprouting ? birth() : -Infinity })
   fields.get(layer)?.add(plot)
   refreshGrass()
   return {

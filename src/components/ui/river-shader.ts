@@ -1,6 +1,5 @@
 // Shader del río: lee la textura de campo (ver river-geometry.ts) y pinta agua con corriente, espuma
-// y orillas erosionadas (playa, talud y tierra desmoronada). Durante la aparición, `uFront` marca hasta
-// dónde ha llegado el agua: por delante el suelo se agrieta y por detrás el cauce se ensancha y se aclara.
+// y orillas erosionadas (playa, talud y tierra desmoronada).
 // Se dibuja a baja resolución y se amplía sin suavizado (pixel-art).
 
 import { RIVER_BEND_SCALE, RIVER_RATIO_SCALE } from './river-geometry'
@@ -31,9 +30,6 @@ uniform float uTime;
 // Boca que da al prado: distancia y media longitud (0 = no hay), y normal tierra adentro
 uniform vec4 uMouth;
 uniform vec2 uMouthAt;
-// Avance del frente y su velocidad, en píxeles de arte (y por segundo)
-uniform float uFront;
-uniform float uPace;
 // Cuánto de noche es (0..1): en el móvil la luz se aplica aquí, porque un filtro CSS saldría caro
 uniform float uNight;
 // Distancia recorrida a la que empieza el mar (0 = no hay)
@@ -173,24 +169,6 @@ vec3 waterColor(vec2 px, float along, float ratio, float edge, float mouth, floa
   return color;
 }
 
-// Agua cargada de tierra justo detrás del frente, con la espuma sucia que empuja por delante
-vec3 muddyWater(vec3 color, vec2 px, float along, float ratio, float behind) {
-  float silt = exp(-behind / (uPace * 0.42)) * 1.35;
-  float swirl = noise(vec2((along - uTime * uPace * 0.8) * 0.09, ratio * 5.0) + px * 0.05);
-  silt += (swirl - 0.5) * 0.5 * min(1.0, silt * 2.0);
-  // En escalones con tramado, para que el aclarado sea pixel-art y no un degradado
-  silt += (mod(px.x + px.y, 2.0) - 0.5) * 0.14;
-  silt = clamp(floor(silt * 5.0) / 5.0, 0.0, 0.92);
-  vec3 mud = swirl > 0.62 ? vec3(0.54, 0.41, 0.27) : swirl > 0.36 ? vec3(0.43, 0.32, 0.205) : vec3(0.33, 0.24, 0.155);
-  color = mix(color, mud, silt);
-
-  float crest = 3.0 + noise(px * 0.22 + uTime * 5.0) * 6.0;
-  float froth = noise(px * 0.3 - uTime * 4.0) - behind / (uPace * 0.13);
-  if (behind < crest) return vec3(0.90, 0.88, 0.78);
-  if (froth > 0.42) return vec3(0.74, 0.68, 0.54);
-  return color;
-}
-
 // La misma luz que sceneFilter() da en CSS al estanque y a las orillas: brillo, saturación y tono
 vec3 nightfall(vec3 color) {
   color *= 1.0 - uNight * 0.45;
@@ -234,48 +212,21 @@ void paint() {
     edge -= mouth * (0.24 + 0.035 * sin(uTime * 0.9 + noise(px * 0.05) * 5.0));
   }
 
-  // Distancia por detrás (>0) o por delante (<0) del frente: una lengua con dedos que buscan camino
-  float flank = min(ratio, 1.0);
-  float behind = uFront - along - flank * flank * 9.0 + (noise(px * 0.12) - 0.5) * 24.0;
-
-  if (behind < 0.0) {
-    // Suelo intacto que se agrieta y, terrón a terrón, se hunde justo antes de que llegue el agua
-    float zone = -behind / clamp(uPace * 0.26, 18.0, 90.0);
-    if (zone > 1.0 || edge > 1.75 - zone * 0.5) discard;
-    vec3 clod = clods(px / 7.5);
-    if (clod.z < zone * 1.15 - 0.12) discard;
-    bool crack = clod.x < 0.1 + (1.0 - zone) * 0.16;
-    vec3 soil = clod.z > 0.6 ? vec3(0.40, 0.29, 0.185) : vec3(0.315, 0.225, 0.142);
-    soil *= 1.0 - zone * 0.55;
-    if (hash(px) > 0.86) soil *= 1.35;
-    // Al hundirse, el terrón encoge y deja ver el hoyo
-    float sink = clamp((0.42 - zone) * 2.6 + clod.z * 0.3, 0.0, 1.0);
-    if (crack || clod.y > 0.75 - sink * 0.42) soil = vec3(0.075, 0.052, 0.036);
-    gl_FragColor = vec4(soil, 1.0);
-    return;
-  }
-
-  // El cauce nace estrecho y se ensancha desmoronando sus orillas
-  edge /= mix(0.66, 1.0, smoothstep(0.0, uPace * 0.5, behind));
-  float settled = smoothstep(uPace * 0.12, uPace * 0.85, behind);
-
   if (edge < 1.0) {
-    vec3 water = waterColor(px, along, ratio, edge, mouth, sea);
-    if (behind < uPace * 1.3) water = muddyWater(water, px, along, ratio, behind);
-    gl_FragColor = vec4(water, 1.0);
+    gl_FragColor = vec4(waterColor(px, along, ratio, edge, mouth, sea), 1.0);
     return;
   }
 
   // Perfil de la orilla, del agua hacia fuera: playa, talud y tierra resquebrajada
-  float beach = (0.25 + inner * 0.30 - outer * 0.17) * mix(0.25, 1.0, settled);
+  float beach = 0.25 + inner * 0.30 - outer * 0.17;
   float slump = smoothstep(0.52, 0.72, noise(px * 0.06 + 40.0));
   float wall = (0.25 + outer * 0.30 - inner * 0.14 + slump * 0.18) * wild;
   // En la boca no hay talud: la playa se ensancha y empalma con la arena del terreno
   wall *= 1.0 - mouth;
-  beach = mix(beach, 0.34 * settled, mouth);
+  beach = mix(beach, 0.34, mouth);
   // En la costa tampoco: arena ancha
   wall *= 1.0 - sea;
-  beach += sea * 0.42 * settled;
+  beach += sea * 0.42;
   float jag = ((noise(px * 0.17 + 9.0) - 0.5) * 0.24 + (hash(floor(px / 3.0)) - 0.5) * 0.12) * wild;
   float foot = 1.0 + beach + jag * 0.35;
   float lip = foot + wall + jag * 0.65;
@@ -295,8 +246,6 @@ void paint() {
       float damp = edge + (noise(px * 0.16) - 0.5) * 0.14 + (mod(px.x + px.y, 2.0) - 0.5) * 0.05;
       color = damp < 1.07 ? vec3(0.545, 0.475, 0.335) : damp < 1.17 ? vec3(0.62, 0.52, 0.355) : grain > 0.9 ? vec3(0.66, 0.54, 0.37) : damp < 1.27 ? vec3(0.72, 0.60, 0.41) : vec3(0.78, 0.66, 0.45);
     }
-    // Recién abierta es barro; después se seca y queda arena
-    color = mix(vec3(0.34, 0.25, 0.165) * (0.85 + grain * 0.3), color, floor(settled * 4.0 + grain * 0.9) / 4.0 > 0.75 ? 1.0 : settled * 0.6);
     // Sombra que arroja el talud sobre la playa
     if (light < -0.15 && mouth < 0.5 && edge > foot - 0.1 * wild) color *= 0.52;
   } else if (mouth > 0.55) {

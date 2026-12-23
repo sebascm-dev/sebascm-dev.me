@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { chaseFront, finishedFront } from '../river-reveal'
 import { buildRiverField, placeRiverBloom, placeRiverDecorations, RIVER_PIXEL, RIVER_RATIO_SCALE } from '../river-geometry'
 import { BROOD, DUCK_HEADINGS, familyGoal, headingColumn, JourneyFamily } from '../journey-family'
-import { paintGrove, composeGrove, RIM_PAD } from '../grove'
+import { paintGrove, RIM_PAD } from '../grove'
 import {
   alongAtY,
   axisXAt,
@@ -90,21 +89,6 @@ describe('trazado del río del móvil', () => {
     expect(alongAtY(path, 1e6)).toBe(path.total)
     expect(alongAtY(path, path.vertices[40].y)).toBeCloseTo(path.lengths[40], 3)
     expect(alongAtY(path, 900)).toBeGreaterThan(alongAtY(path, 800))
-  })
-})
-
-describe('agua empujada por el scroll', () => {
-  it('avanza hacia la meta, sin pasarse, y no vuelve atrás al subir', () => {
-    let front = 0
-    for (let i = 0; i < 300; i++) front = chaseFront(front, 500, 1 / 30, 3000)
-    expect(front).toBeCloseTo(500, 0)
-    expect(chaseFront(front, 100, 1 / 30, 3000)).toBe(front)
-  })
-
-  it('termina del todo al llegar al final', () => {
-    let front = 0
-    for (let i = 0; i < 900; i++) front = chaseFront(front, finishedFront(3000), 1 / 30, 3000)
-    expect(front).toBe(Infinity)
   })
 })
 
@@ -224,14 +208,7 @@ describe('pozas de proyecto', () => {
     const { ground, rim, plants } = paintGrove({ side: 'left', pool: null, text: { ...text, left: 20 } }, () => 356)
     expect(rim).toBeNull()
     expect(plants).toHaveLength(0)
-    const count = (progress: number) => {
-      const target = new Uint8ClampedArray(ground.pixels.length)
-      composeGrove(ground, progress, target)
-      return target.filter((value, i) => i % 4 === 3 && value > 0).length
-    }
-    expect(count(0)).toBe(0)
-    expect(count(0.5)).toBeGreaterThan(0)
-    expect(count(1)).toBeGreaterThan(count(0.5))
+    expect(ground.pixels.some((value, i) => i % 4 === 3 && value > 0)).toBe(true)
   })
 })
 
@@ -274,9 +251,6 @@ describe('final del recorrido', () => {
     }
     expect(ratioAt(200, path.sea!.shore(200) - 30)).toBeGreaterThan(1)
     expect(rows).toBe(Math.ceil(layout.height / RIVER_PIXEL))
-    // El frente tiene recorrido de sobra para llenarlo entero
-    const farthest = path.sea!.along + Math.hypot(768 * 0.8, 220)
-    expect(finishedFront(path.total)).toBeGreaterThan(farthest)
   })
 
   it('en la arena no crecen plantas de río ni hay piedras', () => {

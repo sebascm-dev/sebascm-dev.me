@@ -9,6 +9,7 @@ import {
   nearestOnRiver,
   placeRiverBloom,
   placeRiverDecorations,
+  pointAlong,
   riverHalfWidth,
   RIVER_MIN_BEND,
   RIVER_PIXEL,
@@ -18,19 +19,6 @@ import {
 import { BIRD_SPECS, createFlight, isFlightOver, sampleBird } from '../bird-flight'
 import { DuckController, createEllipticalNavGrid } from '../duck-ai'
 import { documentRiver, heroRiver, registerRiver, riverEntry, type DuckRiver } from '../river-store'
-import {
-  arrivalOpacity,
-  decorationGrowth,
-  easeFront,
-  frontPace,
-  hasWaterArrived,
-  isRevealOver,
-  pointAlong,
-  popScale,
-  revealFront,
-  stepSpray,
-  type SprayParticle,
-} from '../river-reveal'
 
 // Curva de la más antigua (izquierda) a la de hoy (derecha)
 const curve = [
@@ -175,23 +163,8 @@ describe('meandros amplios', () => {
   })
 })
 
-describe('erosión: el agua abre el cauce', () => {
-  const path = buildRiverPath([{ x: 0, y: 200 }, { x: 1000, y: 200 }], 20, null)
-
-  it('avanza siempre, sin prisa al arrancar, y recorre todo el río en unos 6 s', () => {
-    let previous = -1
-    for (let t = 0; t < 7.1; t += 0.1) {
-      const front = revealFront(t, 4000)
-      expect(front).toBeGreaterThanOrEqual(previous)
-      previous = front
-    }
-    expect(revealFront(0, 4000)).toBe(0)
-    expect(revealFront(5, 4000)).toBeLessThan(4000)
-    expect(revealFront(6.2, 4000)).toBeGreaterThan(4000)
-    expect(revealFront(20, 4000)).toBe(Infinity)
-    expect(isRevealOver(Infinity)).toBe(true) // movimiento reducido
-    expect(easeFront(1)).toBeCloseTo(1)
-  })
+describe('cauce ya hecho', () => {
+  const path = buildRiverPath(Array.from({ length: 101 }, (_, i) => ({ x: i * 10, y: 200 })), 20, null)
 
   it('distingue la orilla exterior de la interior en las curvas', () => {
     // Arco cuyo centro está abajo: la orilla de arriba es la exterior
@@ -206,54 +179,21 @@ describe('erosión: el agua abre el cauce', () => {
     expect(bend(250, 152)).toBeGreaterThan(0) // el 0 se reserva para «fuera del río»
   })
 
-  it('localiza el frente sobre el eje y nada fuera del cauce', () => {
+  it('localiza un punto del eje por su distancia al nacimiento y nada fuera del cauce', () => {
     expect(pointAlong(path, 250)).toMatchObject({ x: 750, y: 200, half: 20, flowX: -1 })
     expect(pointAlong(path, 1001)).toBeNull()
     expect(pointAlong(path, -1)).toBeNull()
   })
 
-  it('saca las piedras cuando las rebasa el agua', () => {
-    expect(decorationGrowth(500, 400, 700)).toBe(0)
-    expect(decorationGrowth(500, 600, 700)).toBeGreaterThan(0)
-    expect(decorationGrowth(500, Infinity, 700)).toBe(1)
-    expect(popScale(0)).toBe(0)
-    expect(popScale(0.7)).toBeGreaterThan(1) // rebote
-    expect(popScale(1)).toBe(1)
-  })
-
-  it('los rótulos se ven enteros si no hay animación en marcha', () => {
-    expect(arrivalOpacity(123.4)).toContain('var(--river-front, 1000000) - 123')
-  })
-
-  it('lanza terrones y gotas desde el frente, sin pasarse, y todos acaban cayendo', () => {
-    const front = pointAlong(path, 500)!
-    let particles: SprayParticle[] = []
-    for (let i = 0; i < 200; i++) particles = stepSpray(particles, 0.016, front, frontPace(4000), Math.random)
-    expect(particles.length).toBeGreaterThan(10)
-    expect(particles.length).toBeLessThanOrEqual(90)
-    expect(particles.every((p) => p.z >= 0)).toBe(true)
-
-    for (let i = 0; i < 100; i++) particles = stepSpray(particles, 0.016, null, frontPace(4000), Math.random)
-    expect(particles).toEqual([])
-  })
-
-  it('el pato no encuentra agua donde todavía no ha llegado', () => {
-    let front = 300
-    const unregister = registerRiver({
-      element: document.createElement('div'),
-      path,
-      front: () => front,
-      addRipple: () => {},
-    })
-    expect(hasWaterArrived(290, front)).toBe(false) // recién abierto: aún es un reguero
+  it('el pato encuentra agua en todo el cauce, y solo mientras hay río', () => {
+    const unregister = registerRiver({ element: document.createElement('div'), path, addRipple: () => {} })
     expect(heroRiver.sample(800, 200)).not.toBeNull()
-    expect(heroRiver.sample(300, 200)).toBeNull()
-    expect(heroRiver.pickPoint(300, 200, () => 0)).toBeNull()
-
-    front = Infinity
-    expect(heroRiver.sample(300, 200)).not.toBeNull()
+    expect(heroRiver.sample(20, 200)).not.toBeNull()
+    expect(heroRiver.sample(300, 300)).toBeNull()
+    expect(heroRiver.pickPoint(300, 200, () => 0)).not.toBeNull()
     unregister()
-    expect(heroRiver.sample(300, 200)).toBeNull()
+    expect(heroRiver.sample(800, 200)).toBeNull()
+    expect(heroRiver.pickPoint(300, 200, () => 0)).toBeNull()
   })
 })
 
@@ -281,15 +221,11 @@ describe('boca del río bajo el prado', () => {
   })
 
   it('da el punto de entrada en pantalla: agua donde se flota y arena delante', () => {
-    let front = 0
     const unregister = registerRiver({
       element: { getBoundingClientRect: () => ({ left: 0, top: -120 }) } as Element,
-      path, mouth, front: () => front, addRipple: () => {},
+      path, mouth, addRipple: () => {},
     })
-    expect(riverEntry()!.ready).toBe(false)
-    front = Infinity
     const entry = riverEntry()!
-    expect(entry.ready).toBe(true)
     expect(entry.water.y).toBeCloseTo(mouth.y - 120 + mouth.normalY * 18, 5) // sigue al scroll
     expect(heroRiver.sample(entry.water.x, entry.water.y)).not.toBeNull()
     expect(heroRiver.sample(entry.land.x, entry.land.y)).toBeNull()

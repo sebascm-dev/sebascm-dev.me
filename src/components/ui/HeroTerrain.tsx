@@ -8,12 +8,9 @@ import HeroGrass, { useLiveGrass } from './HeroGrass'
 import { plantMeadow } from './meadow-grass'
 import { useHeroMeadow } from './use-hero-meadow'
 import { riverStage, riverVersion, subscribeRiver } from './river-store'
-import { frontPace } from './river-reveal'
 import { RIVER_PIXEL } from './river-geometry'
-import { composeTerrain, paintTerrain } from './terrain'
-
-/** Si en este tiempo no ha arrancado el agua es que no hay WebGL: se queda solo el prado */
-const RIVER_TIMEOUT_MS = 5000
+import { sceneReady } from './scene-ready'
+import { paintTerrain } from './terrain'
 
 export default function HeroTerrain() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -33,41 +30,10 @@ export default function HeroTerrain() {
     canvas.style.height = `${terrain.rows * RIVER_PIXEL}px`
     canvas.style.left = `${terrain.left * RIVER_PIXEL}px`
     canvas.style.top = `${terrain.top * RIVER_PIXEL}px`
-    const image = ctx.createImageData(terrain.cols, terrain.rows)
-
-    // La bajada sale a la luz cuando el agua pasa por la boca, de la orilla hacia el prado
-    const mouth = stage?.mouth
-    const progressAt = (front: number) =>
-      !stage || !mouth ? 0
-        : front === Infinity ? 1
-          : Math.max(0, Math.min(1, (front - mouth.along + mouth.reach) / (frontPace(stage.path.total) * 0.8)))
-    let grass: ReturnType<typeof plantMeadow> | null = null
-    let drawn = -1
-    const draw = () => {
-      const progress = progressAt(stage?.front() ?? -Infinity)
-      if (progress === drawn) return
-      drawn = progress
-      composeTerrain(terrain, progress, image.data)
-      ctx.putImageData(image, 0, 0)
-      grass?.repaint(0, 0, image)
-    }
-    draw()
-    if (live) grass = plantMeadow(image, terrain)
-    if (!mouth || drawn >= 1) return () => grass?.remove()
-
-    let rafId = 0
-    const started = performance.now()
-    const loop = (now: number) => {
-      draw()
-      if (drawn >= 1) return
-      if (stage.front() === -Infinity && now - started > RIVER_TIMEOUT_MS) return
-      rafId = window.requestAnimationFrame(loop)
-    }
-    rafId = window.requestAnimationFrame(loop)
-    return () => {
-      window.cancelAnimationFrame(rafId)
-      grass?.remove()
-    }
+    const image = new ImageData(terrain.pixels, terrain.cols, terrain.rows)
+    ctx.putImageData(image, 0, 0)
+    sceneReady('terrain')
+    return live ? plantMeadow(image, terrain).remove : undefined
   }, [meadow, river, live])
 
   if (!meadow) return null
