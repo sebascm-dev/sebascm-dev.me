@@ -40,10 +40,8 @@ export interface GroundArea {
 export interface Ground {
   cols: number
   rows: number
-  /** Traza el río que reverdece su ribera; null lo quita. Devuelve lo que hay que repintar */
+  /** Traza el río, que reverdece su ribera; null lo quita. Devuelve lo que hay que repintar */
   flood: (path: RiverPath | null) => GroundArea | null
-  /** Hasta dónde ha llegado el agua: la ribera reverdece a su paso. Devuelve lo que hay que repintar */
-  advance: (front: number) => GroundArea | null
   /** Píxeles RGBA de un trozo */
   paint: (area: GroundArea) => Uint8ClampedArray<ArrayBuffer>
   /** La hierba de todo el suelo, brizna a brizna */
@@ -71,8 +69,6 @@ const LITTER_CELL = 26
 const SPILL = 5
 /** Ancho de la ribera verde, desde la orilla (px CSS) */
 const BANK = 150
-/** Distancia (px CSS) que recorre el agua mientras un punto de la ribera termina de reverdecer */
-const GREENING = 170
 /** Cuánto se pierde el efecto de cada caja hacia fuera (px CSS) */
 const GLADE_FADE = 130
 const QUIET_FADE = 90
@@ -106,11 +102,10 @@ export function createGround({ width, height, quiet, glades, night, bare = false
   const packed = tones.map(pack)
   const dim = 1 - night * 0.25
 
-  /** Nivel sin río, cuánto lo aclara la ribera, cuándo le llega el agua y nivel que se pinta */
+  /** Nivel sin río, cuánto lo apaga el texto, cuánto lo aclara la ribera y nivel que se pinta */
   const base = new Float32Array(nodes)
   const calm = new Float32Array(nodes)
   const lift = new Float32Array(nodes)
-  const along = new Float32Array(nodes)
   for (let i = 0; i < nodes; i++) {
     const x = (i % across) * NODE
     const y = Math.floor(i / across) * NODE
@@ -129,15 +124,14 @@ export function createGround({ width, height, quiet, glades, night, bare = false
     return { x, y, width: clamp((to.x + 1) * NODE + SPILL, 0, cols) - x, height: clamp((to.y + 1) * NODE + SPILL, 0, rows) - y }
   }
 
-  const advance = (front: number) => {
+  /** Aplica la ribera al suelo. Devuelve la zona que ha cambiado */
+  const relight = () => {
     const from = { x: Infinity, y: Infinity }
     const to = { x: -Infinity, y: -Infinity }
     for (let i = 0; i < nodes; i++) {
-      const growth = lift[i] > 0 ? soften(clamp((front - along[i]) / GREENING, 0, 1)) : 0
-      // `level` guarda 32 bits: sin redondear, lo ya terminado parecería cambiar siempre
-      const next = Math.fround(base[i] + lift[i] * growth)
-      // Los cambios que no moverían ni un píxel esperan a juntarse, salvo el último
-      if (next === level[i] || (growth < 1 && lift[i] > 0 && Math.abs(next - level[i]) < 0.05)) continue
+      // `level` guarda 32 bits: sin redondear, parecería cambiar siempre
+      const next = Math.fround(base[i] + lift[i])
+      if (next === level[i]) continue
       level[i] = next
       const x = i % across
       const y = Math.floor(i / across)
@@ -166,14 +160,11 @@ export function createGround({ width, height, quiet, glades, night, bare = false
           const distance = Math.hypot(x * step - vertex.x, y * step - vertex.y)
           const near = soften(clamp((reach - distance) / BANK, 0, 1)) * 1.5
           const i = y * across + x
-          if (near <= lift[i]) continue
-          lift[i] = near
-          // De la orilla hacia fuera: lo más lejano reverdece un poco después
-          along[i] = last + distance * 0.4
+          lift[i] = Math.max(lift[i], near)
         }
       }
     })
-    return advance(-Infinity)
+    return relight()
   }
 
   const between = (field: Float32Array, stride: number, cell: number, x: number, y: number) => {
@@ -300,7 +291,7 @@ export function createGround({ width, height, quiet, glades, night, bare = false
     return new Uint8ClampedArray(pixels.buffer)
   }
 
-  return { cols, rows, flood, advance, paint, sprout }
+  return { cols, rows, flood, paint, sprout }
 }
 
 /** Parte una zona en franjas de `pixels` píxeles como mucho, para repartirlas entre fotogramas */

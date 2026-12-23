@@ -1,6 +1,7 @@
 // Pinta en un lienzo WebGL las briznas de una capa de hierba: la del suelo o la que crece encima (prado y
 // pozas). Cada parcela aporta su dibujo fijo, que da color a la hierba que nace en él.
 
+import { linkProgram } from './gl-program'
 import { bladesBetween, BLADE_VERTICES, type Blades } from './grass'
 import { GRASS_FRAGMENT_SHADER, GRASS_VERTEX_SHADER } from './grass-shader'
 import type { GroundArea } from './ground'
@@ -31,25 +32,6 @@ export interface GrassScene {
   grown: (plot: GrassPlot) => number
 }
 
-async function link(gl: WebGLRenderingContext) {
-  const program = gl.createProgram()
-  if (!program) return null
-  for (const [type, source] of [[gl.VERTEX_SHADER, GRASS_VERTEX_SHADER], [gl.FRAGMENT_SHADER, GRASS_FRAGMENT_SHADER]] as const) {
-    const shader = gl.createShader(type)
-    if (!shader) return null
-    gl.shaderSource(shader, source)
-    gl.compileShader(shader)
-    gl.attachShader(program, shader)
-  }
-  gl.linkProgram(program)
-  // Preguntar antes de tiempo si ha compilado pararía la página: donde se puede, se espera a que avise
-  const parallel = gl.getExtension('KHR_parallel_shader_compile')
-  while (parallel && !gl.isContextLost() && !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) {
-    await new Promise((resolve) => setTimeout(resolve, 30))
-  }
-  return gl.getProgramParameter(program, gl.LINK_STATUS) ? program : null
-}
-
 const ATTRIBUTES = [
   { name: 'aRoot', data: 'roots', size: 2, type: 'SHORT', normalized: false },
   { name: 'aRest', data: 'rests', size: 2, type: 'BYTE', normalized: false },
@@ -60,7 +42,7 @@ const UNIFORMS = ['uCanvas', 'uOrigin', 'uSize', 'uTime', 'uGrow', 'uGusts', 'uT
 /** null si el navegador no puede con WebGL */
 export async function createGrassField(canvas: HTMLCanvasElement) {
   const gl = canvas.getContext('webgl', { alpha: true, antialias: false, depth: false, powerPreference: 'low-power' })
-  const program = gl && (await link(gl))
+  const program = gl && (await linkProgram(gl, GRASS_VERTEX_SHADER, GRASS_FRAGMENT_SHADER))
   if (!gl || !program) return null
   gl.useProgram(program)
   const locations = ATTRIBUTES.map(({ name }) => gl.getAttribLocation(program, name))

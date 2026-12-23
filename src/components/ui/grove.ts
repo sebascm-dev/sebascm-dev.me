@@ -29,7 +29,7 @@ export interface PixelLayer {
   top: number
   cols: number
   rows: number
-  pixels: Uint8ClampedArray
+  pixels: Uint8ClampedArray<ArrayBuffer>
 }
 
 export interface GrovePlant extends Point {
@@ -42,10 +42,7 @@ export interface GrovePlant extends Point {
 
 export interface Grove {
   /** Va debajo del río, que le recorta la orilla */
-  ground: PixelLayer & {
-    /** Turno (0..1) en el que brota cada píxel: del agua hacia tierra adentro */
-    order: Float32Array
-  }
+  ground: PixelLayer
   /** Va encima de la captura: le come las esquinas y le pone orilla */
   rim: PixelLayer | null
   /** Piedras y matas del borde de la charca, de arriba abajo */
@@ -113,7 +110,6 @@ export function paintGrove(spot: GroveSpot, axisX: (y: number) => number, seed =
   const banks = new Float32Array(size).fill(1e3)
   const shades = new Float32Array(size)
   const pixels = new Uint32Array(size)
-  const order = new Float32Array(size)
 
   for (let row = 0; row < rows; row++) {
     const y = top + row + 0.5
@@ -128,7 +124,6 @@ export function paintGrove(spot: GroveSpot, axisX: (y: number) => number, seed =
       const toAxis = (axis[row] - x) * toRiver
       depth = Math.min(depth + wobble, toAxis + 2)
       depths[index] = depth
-      order[index] = Math.max(0, Math.min(1, toAxis / cols)) * 0.72 + noise(Math.floor(col / 3), Math.floor(row / 3), 90) * 0.28
       if (poolShape) banks[index] = -insideBox(x, y, poolShape, poolRadius) - (shape5[index] - 0.5) * 3.4 - (shape15[index] - 0.5) * 3
       shades[index] = insideBox(x, y, textShade, 10) + (shape5[index] - 0.5) * 5
       if (depth <= 0) continue
@@ -202,7 +197,7 @@ export function paintGrove(spot: GroveSpot, axisX: (y: number) => number, seed =
     if (depth < 10 && roll < 0.4) pebble(x, y, 2 + noise(x, y, 73) * 2.6, 1.8 + noise(x, y, 73) * 2)
   })
 
-  const ground = { left, top, cols, rows, pixels: new Uint8ClampedArray(pixels.buffer), order }
+  const ground = { left, top, cols, rows, pixels: new Uint8ClampedArray(pixels.buffer) }
   return pool && poolShape
     ? { ground, rim: paintRim(pool, ground, pixels, banks), plants: placePlants(poolShape, poolRadius, side, seed) }
     : { ground, rim: null, plants: [] }
@@ -279,12 +274,4 @@ function placePlants(shape: ReturnType<typeof toArt>, radius: number, side: Side
     }
   }
   return plants.sort((a, b) => a.y - b.y)
-}
-
-/** Lo que ha brotado ya del claro (0 = nada, 1 = entero) */
-export function composeGrove({ pixels, order }: Grove['ground'], progress: number, target: Uint8ClampedArray): void {
-  if (progress >= 1) return target.set(pixels)
-  const from = new Uint32Array(pixels.buffer)
-  const to = new Uint32Array(target.buffer, target.byteOffset, target.length / 4)
-  for (let i = 0; i < to.length; i++) to[i] = order[i] < progress ? from[i] : 0
 }

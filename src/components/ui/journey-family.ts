@@ -2,9 +2,8 @@
 // abajo siguiendo el scroll y acaban en el nido. Al subir, vuelven. Módulo puro: devuelve qué sprite
 // de las hojas de scripts/assets/make-duck-sprites.mjs va en cada sitio.
 
-import type { Point } from './river-geometry'
+import { pointAlong, type Point } from './river-geometry'
 import { alongAtY, type FamilyRoute } from './journey-path'
-import { pointAlong } from './river-reveal'
 
 export const DUCK_HEADINGS = 16
 export const DUCK_POSES = 9

@@ -13,7 +13,9 @@ import { playBushRustle, playSeedRattle } from './duck-sound'
 import HeroDuckLayer, { type HeroDuckHandle } from './HeroDuckLayer'
 import HeroNatureScene, { type SceneParticle, type WetFootprint } from './HeroNatureScene'
 import HeroPondLife from './HeroPondLife'
+import { linkProgram } from './gl-program'
 import { registerPondRipples } from './pond-ripples'
+import { sceneReady } from './scene-ready'
 import {
   POND_FRAGMENT_SHADER,
   POND_HEIGHT,
@@ -34,18 +36,6 @@ const NAV_SAMPLE_W = 64
 const NAV_SAMPLE_H = 51
 const IGNORE_CRUMB_SELECTOR =
   'a, button, input, textarea, select, h1, h2, h3, p, span, [role="button"], [data-cursor="pointer"]'
-
-function compileShader(gl: WebGLRenderingContext, type: number, source: string): WebGLShader | null {
-  const shader = gl.createShader(type)
-  if (!shader) return null
-  gl.shaderSource(shader, source)
-  gl.compileShader(shader)
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-    gl.deleteShader(shader)
-    return null
-  }
-  return shader
-}
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -286,18 +276,17 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
   }, [getPondRect])
 
   useEffect(() => {
-    if (reducedMotion) return
     const canvas = canvasRef.current
     const container = containerRef.current
-    if (!canvas || !container) return
-
+    // Sin animación se queda la imagen fija de debajo
+    if (reducedMotion || !canvas || !container) return sceneReady('pond')
     const gl = canvas.getContext('webgl', {
       alpha: true,
       antialias: false,
       premultipliedAlpha: false,
       powerPreference: 'low-power',
     })
-    if (!gl) return
+    if (!gl) return sceneReady('pond')
 
     let disposed = false
     let rafId = 0
@@ -305,52 +294,8 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
     let textures: WebGLTexture[] = []
     let buffer: WebGLBuffer | null = null
     let program: WebGLProgram | null = null
-
-    const vertexShader = compileShader(gl, gl.VERTEX_SHADER, POND_VERTEX_SHADER)
-    const fragmentShader = compileShader(gl, gl.FRAGMENT_SHADER, POND_FRAGMENT_SHADER)
-    if (!vertexShader || !fragmentShader) return
-
-    program = gl.createProgram()
-    if (!program) return
-    gl.attachShader(program, vertexShader)
-    gl.attachShader(program, fragmentShader)
-    gl.linkProgram(program)
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      gl.deleteProgram(program)
-      gl.deleteShader(vertexShader)
-      gl.deleteShader(fragmentShader)
-      return
-    }
-    gl.deleteShader(vertexShader)
-    gl.deleteShader(fragmentShader)
-
-    gl.useProgram(program)
-
-    buffer = gl.createBuffer()
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
-    gl.bufferData(
-      gl.ARRAY_BUFFER,
-      new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
-      gl.STATIC_DRAW
-    )
-    const aPosition = gl.getAttribLocation(program, 'aPosition')
-    gl.enableVertexAttribArray(aPosition)
-    gl.vertexAttribPointer(aPosition, 2, gl.FLOAT, false, 0, 0)
-
-    const uPond = gl.getUniformLocation(program, 'uPond')
-    const uMask = gl.getUniformLocation(program, 'uMask')
-    const uTime = gl.getUniformLocation(program, 'uTime')
-    const uPixelGrid = gl.getUniformLocation(program, 'uPixelGrid')
-    const uRipples = gl.getUniformLocation(program, 'uRipples')
-
-    gl.uniform1i(uPond, 0)
-    gl.uniform1i(uMask, 1)
-    gl.uniform2f(uPixelGrid, POND_PIXEL_GRID[0], POND_PIXEL_GRID[1])
-
-    for (let i = 0; i < POND_MAX_RIPPLES; i++) {
-      ripplesRef.current[i * 4 + 2] = -10
-      ripplesRef.current[i * 4 + 3] = 0
-    }
+    let uTime: WebGLUniformLocation | null = null
+    let uRipples: WebGLUniformLocation | null = null
 
     const renderFrame = (now: number) => {
       if (disposed) return
@@ -369,7 +314,7 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
     }
 
     const startLoop = () => {
-      if (!disposed && visible && !document.hidden && rafId === 0) {
+      if (program && textures.length > 0 && !disposed && visible && !document.hidden && rafId === 0) {
         rafId = window.requestAnimationFrame(renderFrame)
       }
     }
@@ -402,25 +347,56 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
     observer?.observe(container)
     document.addEventListener('visibilitychange', onVisibilityChange)
 
-    Promise.all([loadImage(POND_TEXTURE_SRC), loadImage(POND_MASK_SRC)])
-      .then(([pondImg, maskImg]) => {
-        if (disposed) return
-        const nav = extractDepthNavGrid(maskImg)
-        if (nav) {
-          navRef.current = nav
-          duckRef.current?.setNavGrid(nav)
-        }
+    const start = async () => {
+      // El programa se compila mientras llegan las imágenes
+      const [linked, pondImg, maskImg] = await Promise.all([
+        linkProgram(gl, POND_VERTEX_SHADER, POND_FRAGMENT_SHADER),
+        loadImage(POND_TEXTURE_SRC),
+        loadImage(POND_MASK_SRC),
+      ])
+      if (disposed) return gl.deleteProgram(linked)
+      const nav = extractDepthNavGrid(maskImg)
+      if (nav) {
+        navRef.current = nav
+        duckRef.current?.setNavGrid(nav)
+      }
+      if (!linked) return
+      program = linked
+      gl.useProgram(program)
 
-        const t0 = createTexture(gl, 0, pondImg)
-        const t1 = createTexture(gl, 1, maskImg)
-        if (!t0 || !t1) return
-        textures = [t0, t1]
-        startTimeRef.current = performance.now()
-        renderFrame(startTimeRef.current)
-        setWebglReady(true)
-      })
+      buffer = gl.createBuffer()
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW)
+      const aPosition = gl.getAttribLocation(program, 'aPosition')
+      gl.enableVertexAttribArray(aPosition)
+      gl.vertexAttribPointer(aPosition, 2, gl.FLOAT, false, 0, 0)
+
+      uTime = gl.getUniformLocation(program, 'uTime')
+      uRipples = gl.getUniformLocation(program, 'uRipples')
+      gl.uniform1i(gl.getUniformLocation(program, 'uPond'), 0)
+      gl.uniform1i(gl.getUniformLocation(program, 'uMask'), 1)
+      gl.uniform2f(gl.getUniformLocation(program, 'uPixelGrid'), POND_PIXEL_GRID[0], POND_PIXEL_GRID[1])
+
+      for (let i = 0; i < POND_MAX_RIPPLES; i++) {
+        ripplesRef.current[i * 4 + 2] = -10
+        ripplesRef.current[i * 4 + 3] = 0
+      }
+
+      const t0 = createTexture(gl, 0, pondImg)
+      const t1 = createTexture(gl, 1, maskImg)
+      if (!t0 || !t1) return
+      textures = [t0, t1]
+      startTimeRef.current = performance.now()
+      renderFrame(startTimeRef.current)
+      setWebglReady(true)
+    }
+
+    start()
       .catch(() => {
         // Mantiene la imagen estática de respaldo sin romper la portada
+      })
+      .finally(() => {
+        if (!disposed) sceneReady('pond')
       })
 
     return () => {

@@ -41,7 +41,6 @@ describe('suelo de la escena', () => {
   it('pintado a trozos sale igual que de una vez', () => {
     const ground = createGround(spec)
     ground.flood(river)
-    ground.advance(Infinity)
     const once = ground.paint(whole(ground))
     const pieces = sliceArea(whole(ground), 5000).flatMap((slice) => [
       { ...slice, width: 133 },
@@ -57,35 +56,28 @@ describe('suelo de la escena', () => {
     expect(joined).toEqual(once)
   })
 
-  it('la ribera solo reverdece por donde ya ha pasado el agua', () => {
+  it('la ribera es más verde que el resto y sin río vuelve a ser suelo', () => {
     const ground = createGround(spec)
-    expect(ground.flood(river)).toBeNull()
     const dry = ground.paint(whole(ground))
-    const area = ground.advance(320)!
-    // Lo que queda por delante del agua ni se repinta
-    expect(area.x * RIVER_PIXEL).toBeGreaterThan(200)
-    const half = ground.paint(whole(ground))
-    expect(light(half, ground.cols, 560, 280, 80, 80)).toBeGreaterThan(light(dry, ground.cols, 560, 280, 80, 80) + 3)
-    expect(light(half, ground.cols, 0, 280, 160, 80)).toBe(light(dry, ground.cols, 0, 280, 160, 80))
+    const area = ground.flood(river)!
+    // Lo que queda lejos del agua ni se repinta
+    expect(area.y * RIVER_PIXEL).toBeGreaterThan(100)
+    const wet = ground.paint(whole(ground))
+    expect(light(wet, ground.cols, 0, 280, 640, 80)).toBeGreaterThan(light(dry, ground.cols, 0, 280, 640, 80) + 3)
+    // Con el mismo cauce no queda nada por repintar
+    expect(ground.flood(river)).toBeNull()
 
-    ground.advance(Infinity)
-    const done = ground.paint(whole(ground))
-    expect(light(done, ground.cols, 0, 280, 160, 80)).toBeGreaterThan(light(dry, ground.cols, 0, 280, 160, 80) + 3)
-    // Terminado el río no queda nada por repintar
-    expect(ground.advance(Infinity)).toBeNull()
+    expect(ground.flood(null)).toEqual(area)
+    expect(ground.paint(whole(ground))).toEqual(dry)
   })
 
-  it('repintar solo lo que devuelve advance deja el lienzo como si se pintara entero', () => {
+  it('repintar solo lo que devuelve flood deja el lienzo como si se pintara entero', () => {
     const ground = createGround(spec)
-    ground.flood(river)
     const canvas = ground.paint(whole(ground))
-    for (let front = 0; front < 1000; front += 45) {
-      const area = ground.advance(front)
-      if (!area) continue
-      const part = ground.paint(area)
-      for (let row = 0; row < area.height; row++) {
-        canvas.set(part.subarray(row * area.width * 4, (row + 1) * area.width * 4), ((area.y + row) * ground.cols + area.x) * 4)
-      }
+    const area = ground.flood(river)!
+    const part = ground.paint(area)
+    for (let row = 0; row < area.height; row++) {
+      canvas.set(part.subarray(row * area.width * 4, (row + 1) * area.width * 4), ((area.y + row) * ground.cols + area.x) * 4)
     }
     expect(canvas).toEqual(ground.paint(whole(ground)))
   })

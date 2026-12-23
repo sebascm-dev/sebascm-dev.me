@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildRiverPath, findRiverMouth, RIVER_PIXEL } from '../river-geometry'
 import { computeMeadow } from '../scene-stage'
-import { composeTerrain, paintTerrain } from '../terrain'
+import { paintTerrain } from '../terrain'
 
 type Screen = [number, number, number, number, number]
 
@@ -26,7 +26,7 @@ describe('terreno del prado', () => {
     const solid = (x: number, y: number) => {
       const col = Math.floor(x / RIVER_PIXEL) - terrain.left
       const row = Math.floor(y / RIVER_PIXEL) - terrain.top
-      return terrain.full[(row * terrain.cols + col) * 4 + 3] === 255
+      return terrain.pixels[(row * terrain.cols + col) * 4 + 3] === 255
     }
     const nest = { x: meadow.x - meadow.width * 0.136, y: meadow.y - meadow.height * 0.09 }
     const food = { x: meadow.x + meadow.width * 0.19, y: meadow.y + meadow.height * 0.135 }
@@ -50,23 +50,16 @@ describe('terreno del prado', () => {
     const { meadow, mouth, terrain } = build(SCREENS[1])
     const beyond = { x: mouth.x - mouth.normalX * mouth.half * 1.5, y: mouth.y - mouth.normalY * mouth.half * 1.5 }
     const index = (Math.floor(beyond.y / RIVER_PIXEL) - terrain.top) * terrain.cols + Math.floor(beyond.x / RIVER_PIXEL) - terrain.left
-    expect(terrain.full[index * 4 + 3]).toBe(0)
+    expect(terrain.pixels[index * 4 + 3]).toBe(0)
 
+    // La bajada añade tierra más abajo del prado
     const alone = paintTerrain(meadow, null, null)
-    expect(alone.full).toBe(alone.meadow)
+    const painted = ({ pixels }: typeof terrain) => pixels.filter((value, i) => i % 4 === 3 && value > 0).length
+    expect(painted(terrain)).toBeGreaterThan(painted(alone))
   })
 
-  it('la bajada se descubre poco a poco y siempre igual', () => {
+  it('se pinta siempre igual', () => {
     const { terrain } = build(SCREENS[1])
-    const painted = (progress: number) => {
-      const target = new Uint8ClampedArray(terrain.full.length)
-      composeTerrain(terrain, progress, target)
-      let count = 0
-      for (let i = 3; i < target.length; i += 4) if (target[i]) count++
-      return count
-    }
-    expect(painted(0)).toBeLessThan(painted(0.5))
-    expect(painted(0.5)).toBeLessThan(painted(1))
-    expect(build(SCREENS[1]).terrain.full).toEqual(terrain.full)
+    expect(build(SCREENS[1]).terrain.pixels).toEqual(terrain.pixels)
   })
 })

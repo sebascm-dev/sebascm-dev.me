@@ -1,12 +1,12 @@
 'use client'
 
-// Escena del móvil y la tableta: un río vertical que se abre conforme se baja la página, con la familia
-// de patos nadando a la altura de lo que se lee. Mide el contenido ya maquetado y traza el cauce a su
+// Escena del móvil y la tableta: un río vertical que recorre toda la página, con la familia de patos
+// nadando a la altura de lo que se lee. Mide el contenido ya maquetado y traza el cauce a su
 // alrededor, así que los textos y tablones no dependen de ella: sin JavaScript se leen igual.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useReducedMotion } from '@/lib/use-reduced-motion'
-import HeroRiver, { type RiverDrive } from './HeroRiver'
+import HeroRiver from './HeroRiver'
 import { playDuckQuack } from './duck-sound'
 import { sceneFilter } from './ambience'
 import CloudShadows from './CloudShadows'
@@ -16,7 +16,6 @@ import { plantMeadow } from './meadow-grass'
 import ProjectGroves from './ProjectGroves'
 import type { Box, GroveSpot } from './grove'
 import {
-  alongAtY,
   axisXAt,
   buildFamilyRoute,
   buildJourneyPath,
@@ -26,9 +25,9 @@ import {
 } from './journey-path'
 import { pondRipple } from './pond-ripples'
 import { RIVER_PIXEL } from './river-geometry'
-import { finishedFront } from './river-reveal'
 import { heroRiver } from './river-store'
-import { composeTerrain, paintTerrain } from './terrain'
+import { sceneReady } from './scene-ready'
+import { paintTerrain } from './terrain'
 import { BEDTIME } from './day-clock'
 import { offsetBox } from './scene-measure'
 import { useNight } from './use-night'
@@ -37,9 +36,6 @@ const PIXELATED = { imageRendering: 'pixelated' as const }
 /** Lado de cada celda de las hojas de sprites, en píxeles de arte */
 const DUCK_CELL = 56
 const DUCKLING_CELL = 42
-/** El agua va un poco por delante del borde inferior de la pantalla */
-const LOOK_AHEAD = 70
-const RIVER_PACE = 420
 
 /* ------------------------------------------------------------- Medidas */
 
@@ -95,8 +91,7 @@ function Meadow({ layout, filter }: { layout: JourneyLayout; filter?: string }) 
   useEffect(() => {
     const ctx = ref.current?.getContext('2d')
     if (!ctx) return
-    const image = ctx.createImageData(terrain.cols, terrain.rows)
-    composeTerrain(terrain, 0, image.data)
+    const image = new ImageData(terrain.pixels, terrain.cols, terrain.rows)
     ctx.putImageData(image, 0, 0)
     return live ? plantMeadow(image, terrain).remove : undefined
   }, [terrain, live])
@@ -144,6 +139,13 @@ function Prop({ src, x, y, width, height, className = '' }: PropBox) {
   )
 }
 
+/** Las hojas de sprites van de fondo en CSS: así se sabe cuándo se pueden pintar */
+const loadSheet = (name: string) => {
+  const image = new Image()
+  image.src = `/images/scene/${name}-sheet.webp`
+  return image.decode().catch(() => {})
+}
+
 /** Discos en fila que cubren una caja de texto */
 function textClearings(box: Box) {
   const radius = box.height / 2 + 14
@@ -176,6 +178,10 @@ function Family({ layout, route, still, night }: {
   useEffect(() => {
     nightRef.current = night
   }, [night])
+
+  useEffect(() => {
+    void Promise.all(['duck', 'duckling'].map(loadSheet)).then(() => sceneReady('ducks'))
+  }, [])
 
   useEffect(() => {
     const root = rootRef.current
@@ -268,15 +274,12 @@ function Family({ layout, route, still, night }: {
 
 /* ------------------------------------------------------------ Conjunto */
 
-const ignoreReady = () => {}
-
 export default function JourneyScene() {
   const reducedMotion = useReducedMotion()
   const night = useNight()
   const rootRef = useRef<HTMLDivElement>(null)
   const [layout, setLayout] = useState<SceneLayout | null>(null)
-  /** Paradas a las que ya ha llegado el agua, y el hueco de la captura de cada una */
-  const [arrived, setArrived] = useState(0)
+  /** Hueco de la captura de cada parada */
   const [slots, setSlots] = useState<(HTMLElement | null)[]>([])
   const nightRef = useRef(night)
 
@@ -309,43 +312,14 @@ export default function JourneyScene() {
     const meadow = nestMeadow(layout)
     return {
       path,
-      end: layout.height + LOOK_AHEAD - 12,
       route: buildFamilyRoute(layout, path),
-      // Cada poza brota cuando el agua llega a su altura
-      arrivals: layout.stops.map((stop) => alongAtY(path, stop.top + (stop.bottom - stop.top) * 0.55)),
       // Ni sobre el prado ni sobre las letras crecen matas
       clearings: [{ x: meadow.x, y: meadow.y, radius: meadow.width * 0.52 }, ...[layout.title, ...(layout.bio ? [layout.bio] : []), ...layout.stops.map(({ text }) => text)].flatMap(textClearings)],
       axisX: (y: number) => axisXAt(path, y),
     }
   }, [layout])
 
-  const drive = useMemo<RiverDrive | undefined>(() => {
-    if (!scene) return undefined
-    return {
-      pace: RIVER_PACE,
-      night: () => nightRef.current,
-      goal: () => {
-        const top = rootRef.current?.getBoundingClientRect().top ?? 0
-        const y = window.innerHeight - top + LOOK_AHEAD
-        // Al final de la página el agua termina de llenar el mar
-        if (y >= scene.end) return finishedFront(scene.path.total)
-        return alongAtY(scene.path, y)
-      },
-    }
-  }, [scene])
-
-  const arrive = useCallback(
-    (front: number) => {
-      const stops = rootRef.current?.parentElement?.querySelectorAll<HTMLElement>('[data-journey-stop]')
-      stops?.forEach((stop, i) => {
-        const state = front >= (scene?.arrivals[i] ?? 0) ? 'here' : 'waiting'
-        if (stop.dataset.state !== state) stop.dataset.state = state
-      })
-      setArrived(scene?.arrivals.filter((along) => front >= along).length ?? 0)
-    },
-    [scene]
-  )
-
+  const waterNight = useCallback(() => nightRef.current, [])
   const filter = sceneFilter(night, false) ?? undefined
   const lushAt = useCallback(() => 0.62, [])
 
@@ -364,7 +338,7 @@ export default function JourneyScene() {
   return (
     <>
       <div ref={rootRef} data-testid="journey-scene" aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 select-none overflow-hidden">
-        <ProjectGroves spots={layout.stops} slots={slots} axisX={scene.axisX} arrived={arrived} still={reducedMotion} filter={filter} />
+        <ProjectGroves spots={layout.stops} slots={slots} axisX={scene.axisX} filter={filter} />
         <Meadow layout={layout} filter={filter} />
         <HeroGrass layer="meadow" />
         <HeroRiver
@@ -373,9 +347,8 @@ export default function JourneyScene() {
           height={layout.height}
           clearings={scene.clearings}
           lushAt={lushAt}
-          drive={drive}
-          onReady={ignoreReady}
-          onFront={arrive}
+          tall
+          night={waterNight}
         />
         <div style={{ filter }}>
           <Prop src="nest" {...onMeadow(80, 70)} width={meadow.width * 0.34} height={meadow.width * 0.34} className="!drop-shadow-none" />

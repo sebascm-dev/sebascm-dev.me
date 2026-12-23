@@ -28,6 +28,7 @@ import { heroDirector } from './scene-director'
 import { heroCritters } from './critter-layer'
 import { Fox, FoxSchedule } from './fox'
 import { isBedtime } from './day-clock'
+import { sceneReady } from './scene-ready'
 import { sceneSky } from './scene-sky'
 import { FamilyCare } from './family-care'
 import { storkNest } from './stork-nest'
@@ -216,7 +217,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
     document.documentElement.addEventListener('pointerleave', onWindowPointerLeave, { passive: true })
 
     import('three')
-      .then((THREE) => {
+      .then(async (THREE) => {
         if (disposed) return
 
         let renderer: import('three').WebGLRenderer
@@ -275,6 +276,10 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
         baby.scale.setScalar(DUCKLING_SCALE)
         baby.add(babyRig.root)
         scene.add(baby)
+
+        // Compilar aparte evita que el primer dibujo pare la página
+        await renderer.compileAsync(scene, camera)
+        if (disposed) return renderer.dispose()
 
         let lastTime = performance.now()
         let envTick = 0
@@ -431,6 +436,9 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
       })
       .catch(() => {
         // Si WebGL o la carga diferida fallan, el estanque sigue funcionando intacto
+      })
+      .finally(() => {
+        if (!disposed) sceneReady('ducks')
       })
 
     return () => {

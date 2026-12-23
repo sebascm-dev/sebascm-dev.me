@@ -572,3 +572,35 @@ export function placeRiverBloom(
 
   return bloom
 }
+
+export interface AxisPoint {
+  x: number
+  y: number
+  half: number
+  flowX: number
+  flowY: number
+}
+
+/** Punto del eje a una distancia dada del nacimiento, o null si está fuera del cauce */
+export function pointAlong(path: RiverPath, along: number): AxisPoint | null {
+  if (path.vertices.length < 2 || along < 0 || along > path.total) return null
+  let low = 1
+  let high = path.vertices.length - 1
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (path.lengths[middle] < along) low = middle + 1
+    else high = middle
+  }
+  const a = path.vertices[low - 1]
+  const b = path.vertices[low]
+  const span = path.lengths[low] - path.lengths[low - 1]
+  if (span <= 0) return null
+  const t = (along - path.lengths[low - 1]) / span
+  return {
+    x: a.x + (b.x - a.x) * t,
+    y: a.y + (b.y - a.y) * t,
+    half: a.half + (b.half - a.half) * t,
+    flowX: (b.x - a.x) / span,
+    flowY: (b.y - a.y) / span,
+  }
+}

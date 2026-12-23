@@ -92,8 +92,6 @@ interface HeroNatureSceneProps {
 
 const emptySubscribe = () => () => {}
 
-/** El río se mide varias veces mientras entra la página: se espera a que lleve este tiempo quieto */
-const RIVER_SETTLE_MS = 1200
 /** Si en este tiempo no hay río (sin datos), el rincón de la tortuga sale en su sitio de siempre */
 const RIVER_TIMEOUT_MS = 5000
 /** Ancho del texto de los botones, desde el borde izquierdo del Hero */
@@ -277,13 +275,14 @@ export default function HeroNatureScene({
     [viewport, pondRect, meadow, river]
   )
 
-  // El rincón de la tortuga sale cuando el cauce ya no se mueve; así nunca se le ve saltar de sitio
-  const [nookReady, setNookReady] = useState(false)
+  // El rincón de la tortuga espera a que haya cauce, que es quien le da sitio; si no lo hay, sale por su cuenta
+  const [riverless, setRiverless] = useState(false)
+  const nookReady = river > 0 || riverless
   useEffect(() => {
-    if (nookReady) return
-    const timer = window.setTimeout(() => setNookReady(true), river ? RIVER_SETTLE_MS : RIVER_TIMEOUT_MS)
+    if (river) return
+    const timer = window.setTimeout(() => setRiverless(true), RIVER_TIMEOUT_MS)
     return () => window.clearTimeout(timer)
-  }, [river, nookReady])
+  }, [river])
   const rockRight = nookReady ? layout.rockRight : null
 
   useEffect(() => {
