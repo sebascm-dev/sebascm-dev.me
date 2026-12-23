@@ -162,6 +162,22 @@ describe('tortuga', () => {
       expect(Math.hypot(sprite.x - 1220, sprite.y - 470)).toBeLessThan(50)
     }
   })
+
+  it('no se mete en el arroyo que pasa junto a su roca', () => {
+    const turtle = new Turtle(seeded())
+    const wet = (x: number) => x > 1238
+    const river = {
+      sample: (x: number, y: number) => (wet(x) ? { x, y, flowX: 0, flowY: 1 } : null),
+      pickPoint: () => null,
+    }
+    const spots = new Set<number>()
+    for (let i = 0; i < 4000; i++) {
+      const [sprite] = turtle.step(0.05, world({ river }))
+      expect(wet(sprite.x)).toBe(false)
+      spots.add(Math.round(sprite.x))
+    }
+    expect(spots.size).toBeGreaterThan(8)
+  })
 })
 
 describe('gorrión', () => {

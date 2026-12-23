@@ -2,7 +2,7 @@
 // Se lee la posición del contenedor en cada consulta, así que sigue siendo válido al hacer scroll.
 
 import type { RiverCourse } from './duck-route'
-import { nearestOnRiver, type RiverMouth, type RiverPath } from './river-geometry'
+import { nearestOnRiver, type RiverClearing, type RiverMouth, type RiverPath } from './river-geometry'
 import { hasWaterArrived } from './river-reveal'
 
 export interface RiverSample {
@@ -28,6 +28,8 @@ export interface RiverRegistration {
   path: RiverPath
   /** Boca que da al prado, si la hay */
   mouth?: RiverMouth | null
+  /** Rótulos de la gráfica: ahí no se pone nada */
+  clearings?: RiverClearing[]
   /** Hasta dónde ha llegado el agua (distancia desde el nacimiento); Infinity con el río completo */
   front: () => number
   /** Onda en coordenadas del contenedor */
@@ -69,7 +71,7 @@ export function registerRiver(registration: RiverRegistration): () => void {
 }
 
 /** Cauce, boca y avance del agua, en coordenadas del Hero: con esto se pinta el terreno */
-export const riverStage = (): Pick<RiverRegistration, 'path' | 'mouth' | 'front'> | null => current
+export const riverStage = (): Pick<RiverRegistration, 'path' | 'mouth' | 'clearings' | 'front'> | null => current
 
 export interface RiverEntry {
   /** Primer punto donde ya se flota, frente a la boca */

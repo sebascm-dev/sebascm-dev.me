@@ -521,7 +521,10 @@ export class Turtle implements Animal {
         // Solo por la derecha y por debajo: a la izquierda de la roca está el arbusto
         const angle = (-0.15 + this.random() * 0.75) * Math.PI
         const radius = 34 + this.random() * 12
-        this.goal = { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius }
+        const goal = { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius }
+        // El arroyo pasa al lado: si ahí hay agua, lo piensa otra vez
+        if (world.river.sample(world.rock.x + goal.x, world.rock.y + goal.y)) this.timer = 0.5
+        else this.goal = goal
       }
       return [draw(SHEETS.turtle, 0, at, this.angle, 'floor')]
     }
