@@ -679,7 +679,8 @@ export default function ActivityGraph({
       {/* El chart empieza bajo los botones del hero, así el pico nunca invade el texto */}
       <div
         ref={plotRef}
-        className="absolute left-0 right-0 bottom-36 sm:bottom-24 pointer-events-auto [&_g:focus:not(:focus-visible)]:outline-none"
+        // Sin río, la gráfica se descubre de izquierda a derecha; el río lo hace él mismo desde el estanque
+        className={`absolute left-0 right-0 bottom-36 sm:bottom-24 pointer-events-auto [&_g:focus:not(:focus-visible)]:outline-none ${riverReady ? '' : 'hero-chart-reveal'}`}
         style={{ top: chartTop ?? '10%', overflow: 'visible' }}
         onMouseLeave={tooltipEnabled ? () => setHover(null) : undefined}
       >
@@ -828,14 +829,6 @@ export default function ActivityGraph({
           </AreaChart>
         </ResponsiveContainer>
       </div>
-
-      {/* Cortina de reveal izquierda→derecha: solo sin río, que se descubre él mismo desde el estanque */}
-      {!riverReady && (
-        <div
-          className="hero-curtain absolute left-0 right-0 bottom-[5%] pointer-events-none z-20 will-change-transform"
-          style={{ top: chartTop ?? '10%', background: '#0a0a0a', transformOrigin: 'right' }}
-        />
-      )}
 
     </div>
 

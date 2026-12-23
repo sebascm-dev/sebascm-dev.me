@@ -5,6 +5,7 @@
 
 import { useEffect, useMemo, useRef } from 'react'
 import { createPortal } from 'react-dom'
+import { blowOver } from './blow-over'
 import { composeGrove, paintGrove, type Grove, type GrovePlant, type GroveSpot, type PixelLayer } from './grove'
 import { RIVER_PIXEL } from './river-geometry'
 
@@ -39,8 +40,9 @@ function Ground({ ground, grown, still, filter }: { ground: Grove['ground']; gro
     if (still || progressRef.current >= 1) {
       progressRef.current = 1
       draw(1)
-      return
+      return still ? undefined : blowOver(ctx, image, ground.left, ground.top).remove
     }
+    let calm: (() => void) | undefined
     let rafId = 0
     let last = performance.now()
     const frame = (now: number) => {
@@ -48,9 +50,13 @@ function Ground({ ground, grown, still, filter }: { ground: Grove['ground']; gro
       last = now
       draw(progressRef.current)
       if (progressRef.current < 1) rafId = window.requestAnimationFrame(frame)
+      else calm = blowOver(ctx, image, ground.left, ground.top).remove
     }
     rafId = window.requestAnimationFrame(frame)
-    return () => window.cancelAnimationFrame(rafId)
+    return () => {
+      window.cancelAnimationFrame(rafId)
+      calm?.()
+    }
   }, [ground, grown, still])
 
   return <canvas ref={ref} data-testid="journey-grove" width={ground.cols} height={ground.rows} className="absolute" style={{ ...canvasStyle(ground), filter }} />

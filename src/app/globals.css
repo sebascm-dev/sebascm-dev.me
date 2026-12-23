@@ -501,9 +501,10 @@ html.custom-cursor :is(
   to { opacity: 1; }
 }
 
-@keyframes hero-curtain {
-  from { transform: scaleX(1); }
-  to { transform: scaleX(0); }
+/* Recorta la gráfica en vez de taparla: debajo está el suelo pintado. Por arriba y por abajo no recorta */
+@keyframes hero-chart-reveal {
+  from { clip-path: inset(-100vh 100% -100vh 0); }
+  to { clip-path: inset(-100vh 0 -100vh 0); }
 }
 
 .hero-enter {
@@ -514,17 +515,15 @@ html.custom-cursor :is(
   animation: hero-fade-in 500ms ease-out both;
 }
 
-.hero-curtain {
-  animation: hero-curtain 6s cubic-bezier(0.4, 0, 0.2, 1) both;
+.hero-chart-reveal {
+  animation: hero-chart-reveal 6s cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .hero-enter,
-  .hero-fade-in {
+  .hero-fade-in,
+  .hero-chart-reveal {
     animation: none;
-  }
-  .hero-curtain {
-    display: none;
   }
 }
 
