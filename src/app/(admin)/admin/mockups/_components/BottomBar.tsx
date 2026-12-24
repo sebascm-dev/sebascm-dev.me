@@ -1,0 +1,130 @@
+'use client'
+
+import { useDeferredValue, useRef, useState } from 'react'
+import { Reorder } from 'framer-motion'
+import { IconCopy, IconPlus, IconTrash } from '@tabler/icons-react'
+import { MAX_SLIDES, TEMPLATES, TEMPLATE_CATEGORIES, applyTemplate, createSlide, duplicateSlide, insertSlide, removeSlide, reorderSlides, slideOfKind, type Slide, type SlideKind } from '@/lib/mockup'
+import css from './studio.module.css'
+import { MockupCanvas } from './MockupCanvas'
+import { Preview } from './Preview'
+import { SizePicker } from './SizePicker'
+import { Dialog, Popover, cx } from './ui'
+import { useStudio } from './useStudio'
+
+const THUMB = { width: 59, height: 44 }
+
+function SlideThumb({ slide, index }: { slide: Slide; index: number }) {
+  const { doc, goToSlide, changeDoc } = useStudio()
+  const ref = useRef<HTMLButtonElement>(null)
+  const [menu, setMenu] = useState(false)
+  const active = doc.activeId === slide.id
+  const shown = useDeferredValue(slide)
+  const item = 'w-full h-9 px-3 flex items-center gap-2 rounded-[10px] text-[13px] hover:bg-[#2c2c2c]'
+
+  return (
+    <Reorder.Item value={slide.id} as="div" className="relative shrink-0" whileDrag={{ scale: 1.08, zIndex: 5 }}>
+      <button
+        ref={ref}
+        type="button"
+        aria-label={`Diapositiva ${index + 1}`}
+        aria-current={active}
+        title={active ? 'Clic para ver las opciones' : `Diapositiva ${index + 1}`}
+        onClick={() => (active ? setMenu((m) => !m) : goToSlide(slide.id))}
+        onContextMenu={(e) => {
+          e.preventDefault()
+          setMenu(true)
+        }}
+        className={cx('block overflow-hidden rounded-[14px] transition-opacity', active ? 'shadow-[0_0_0_2px_#181818,0_0_0_3.5px_#f0f0f0]' : 'opacity-60 hover:opacity-100')}
+      >
+        <Preview slide={shown} width={THUMB.width} height={THUMB.height} cover />
+      </button>
+      <Popover open={menu} onClose={() => setMenu(false)} anchor={ref} side="top" width={168} title={`Diapositiva ${index + 1}`} bare>
+        <div className="p-1.5">
+          <button type="button" className={item} disabled={doc.slides.length >= MAX_SLIDES} onClick={() => { setMenu(false); changeDoc((d) => duplicateSlide(d, slide.id)) }}>
+            <IconCopy size={15} /> Duplicar
+          </button>
+          <button type="button" className={cx(item, 'text-[#ff5a5a]')} onClick={() => { setMenu(false); changeDoc((d) => removeSlide(d, slide.id)) }}>
+            <IconTrash size={15} /> Eliminar
+          </button>
+        </div>
+      </Popover>
+    </Reorder.Item>
+  )
+}
+
+const KINDS: { id: SlideKind; label: string }[] = [
+  { id: 'mockup', label: 'Mockup' },
+  { id: 'text', label: 'Texto' },
+  { id: 'both', label: 'Mockup + texto' },
+]
+
+export function AddSlideDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { slide, state, changeDoc, setTab } = useStudio()
+  const add = (next: Slide, tab: 'mockup' | 'text') => {
+    changeDoc((d) => insertSlide(d, next))
+    setTab(tab)
+    onClose()
+  }
+  // Templates show, and use, the screenshot the user is already working with.
+  const withMedia = (next: ReturnType<typeof slideOfKind>): Slide => ({ ...slide, state: next })
+
+  return (
+    <Dialog open={open} onClose={onClose} title="Añadir una diapositiva" width={880}>
+      <div className="grid grid-cols-3 gap-3">
+        {KINDS.map((kind) => (
+          <button key={kind.id} type="button" onClick={() => add(createSlide(slideOfKind(kind.id, state)), kind.id === 'mockup' ? 'mockup' : 'text')} className="group rounded-[16px] p-2 bg-[var(--control)] hover:bg-[#141414]">
+            <span className="grid place-items-center h-[150px] rounded-[10px] overflow-hidden">
+              <KindPreview kind={kind.id} />
+            </span>
+            <span className="mt-2 mb-1 block text-[13px]">{kind.label}</span>
+          </button>
+        ))}
+      </div>
+      {TEMPLATE_CATEGORIES.map((category) => (
+        <section key={category.id} className="mt-6">
+          <h3 className="mb-2.5 text-[14px] text-[var(--ink-2)]">{category.label}</h3>
+          <div className="grid grid-cols-4 gap-3">
+            {TEMPLATES.filter((t) => t.category === category.id).map((template) => {
+              const next = withMedia(applyTemplate(state, template))
+              return (
+                <button key={template.id} type="button" title={template.label} aria-label={template.label} onClick={() => add({ ...next, id: createSlide().id, backgroundImage: null, customPalette: null }, 'mockup')} className="rounded-[12px] overflow-hidden bg-[var(--control)] transition-[filter,transform] hover:brightness-110 active:scale-[0.98]">
+                  <Preview slide={next} width={199} height={149} />
+                </button>
+              )
+            })}
+          </div>
+        </section>
+      ))}
+    </Dialog>
+  )
+}
+
+function KindPreview({ kind }: { kind: SlideKind }) {
+  const { state } = useStudio()
+  const [slide] = useState(() => createSlide(slideOfKind(kind, { ...state, width: 1920, height: 1080 })))
+  return <MockupCanvas slide={slide} width={266} preview />
+}
+
+export function BottomBar({ onAdd }: { onAdd: () => void }) {
+  const { doc, changeDoc } = useStudio()
+  const ids = doc.slides.map((s) => s.id)
+  return (
+    <div className={cx(css.edge, 'h-16 max-w-full px-2.5 flex items-center gap-2.5 rounded-[32px] bg-[var(--panel)] shadow-[0_10px_20px_-5px_rgba(0,0,0,0.5)]')}>
+      <SizePicker />
+      <Reorder.Group
+        as="div"
+        axis="x"
+        values={ids}
+        onReorder={(next: string[]) => changeDoc((d) => reorderSlides(d, next), 'reorder')}
+        className={cx(css.scroll, 'min-w-0 flex gap-2 overflow-x-auto overflow-y-hidden px-1.5 py-1.5 [mask-image:none]')}
+      >
+        {doc.slides.map((slide, i) => (
+          <SlideThumb key={slide.id} slide={slide} index={i} />
+        ))}
+      </Reorder.Group>
+      <button type="button" onClick={onAdd} disabled={doc.slides.length >= MAX_SLIDES} title="Añadir una diapositiva (N)" aria-label="Añadir una diapositiva" className="h-11 w-[59px] shrink-0 grid place-items-center rounded-[14px] bg-[#222] transition-colors hover:bg-[#2c2c2c] disabled:opacity-40">
+        <IconPlus size={18} />
+      </button>
+    </div>
+  )
+}

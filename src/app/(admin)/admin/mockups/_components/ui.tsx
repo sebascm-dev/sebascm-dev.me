@@ -1,198 +1,218 @@
 'use client'
 
-// Small building blocks shared by every editor panel, styled after the admin:
-// #0d0d0d panels, #1a1a1a borders and the cyan accent.
+// Building blocks of the studio. They only know about looks and gestures;
+// what they change is the business of the panels.
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
-import { motion } from 'framer-motion'
-import { clampNumber } from '@/lib/mockup'
-import { SPRING, press } from './motion'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
+import { AnimatePresence, motion } from 'framer-motion'
+import { IconAdjustmentsHorizontal, IconX } from '@tabler/icons-react'
+import css from './studio.module.css'
+import { EASE, SPRING, popover } from './motion'
 
-export function SectionLabel({ children, action }: { children: ReactNode; action?: ReactNode }) {
+export const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(' ')
+
+/** Element popovers are portalled into, so they inherit the studio's fonts and tokens. */
+export const PortalContext = createContext<HTMLElement | null>(null)
+
+/** White ring, set apart from the element, that marks the selected option. */
+export const RING = 'shadow-[0_0_0_2px_var(--panel),0_0_0_3px_#f0f0f0]'
+
+// ─── Buttons ────────────────────────────────────────────────────────────────
+
+type ButtonProps = ComponentProps<'button'> & { active?: boolean }
+
+/** Round 32 px button, always inside a `Pill`. The label doubles as tooltip. */
+export function IconButton({ active, className, title, ...props }: ButtonProps & { title: string }) {
   return (
-    <div className="flex items-center justify-between mb-2">
-      <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-widest font-[var(--font-fira-code)]">
-        {children}
-      </p>
-      {action}
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      aria-pressed={active}
+      className={cx(
+        'h-8 min-w-8 px-2 grid place-items-center rounded-full text-[var(--ink)] transition-colors hover:bg-[#222] active:scale-95 disabled:opacity-30 disabled:hover:bg-transparent',
+        active && 'bg-[#222]',
+        className,
+      )}
+      {...props}
+    />
+  )
+}
+
+/** Recessed capsule that groups header buttons. */
+export function Pill({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cx(css.edge, 'h-9 p-0.5 flex items-center rounded-full bg-[var(--control)]', className)}>{children}</div>
+}
+
+/** Full-width recessed button of the panels. */
+export function WideButton({ active, className, ...props }: ButtonProps) {
+  return (
+    <button
+      type="button"
+      className={cx('w-full h-8 px-3 flex items-center justify-center gap-1.5 rounded-[9px] bg-[#222] text-[13px] transition-colors hover:bg-[#2c2c2c] active:scale-[0.98] disabled:opacity-40', active && 'bg-[#2c2c2c]', className)}
+      {...props}
+    />
+  )
+}
+
+/** Hide and delete, at the foot of the Mockup and Text tabs. */
+export function HideDelete({ hidden, onToggle, onDelete }: { hidden: boolean; onToggle: () => void; onDelete: () => void }) {
+  const base = 'h-8 rounded-full text-[13px] transition-colors active:scale-[0.97]'
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <button type="button" onClick={onToggle} aria-pressed={hidden} className={cx(base, 'bg-[#222] hover:bg-[#2c2c2c]')}>
+        {hidden ? 'Mostrar' : 'Ocultar'}
+      </button>
+      <button type="button" onClick={onDelete} className={cx(base, 'bg-[#222] text-[#ff5a5a] hover:bg-[#ff4444] hover:text-white')}>
+        Eliminar
+      </button>
     </div>
   )
 }
 
-export function Section({ label, action, children }: { label: string; action?: ReactNode; children: ReactNode }) {
+// ─── Structure ──────────────────────────────────────────────────────────────
+
+export function Section({ title, action, children }: { title?: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <section className="px-3 py-3 border-t border-[#1a1a1a] first:border-t-0">
-      <SectionLabel action={action}>{label}</SectionLabel>
-      {children}
+    <section>
+      {title && (
+        <div className="h-5 mb-2 flex items-center justify-between">
+          <h3 className="text-[14px] font-medium text-[var(--ink-2)]">{title}</h3>
+          {action}
+        </div>
+      )}
+      <div className="grid grid-cols-1 gap-2">{children}</div>
     </section>
   )
 }
 
+export const Divider = () => <div className="h-px bg-[linear-gradient(to_right,transparent,rgba(240,240,240,0.1)_20%,rgba(240,240,240,0.1)_80%,transparent)]" />
+
+/** Option tile: a picture and its name, ringed when chosen. */
+export function Tile({
+  label,
+  active,
+  onClick,
+  children,
+  className,
+  height = 46,
+  title,
+}: {
+  label?: string
+  active?: boolean
+  onClick: () => void
+  children?: ReactNode
+  className?: string
+  height?: number
+  title?: string
+}) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={active} title={title ?? label} aria-label={title ?? label} className="group block w-full min-w-0 text-center rounded-[13px]">
+      <span
+        className={cx('relative block w-full overflow-hidden rounded-[13px] bg-[var(--control)] transition-[box-shadow,filter] duration-150 group-hover:brightness-125 group-active:scale-[0.97]', active && RING, className)}
+        style={{ height }}
+      >
+        {children}
+      </span>
+      {label && <span className={cx('mt-1.5 block truncate text-[11px] leading-[14px]', active ? 'text-[var(--ink)]' : 'text-[var(--ink-2)]')}>{label}</span>}
+    </button>
+  )
+}
+
+/** Large option of the Slide tab: 96 × 40 with a hint of its current value. */
+export function EffectTile({ label, active, onClick, buttonRef, children }: { label: string; active: boolean; onClick: () => void; buttonRef?: RefObject<HTMLButtonElement | null>; children: ReactNode }) {
+  return (
+    <button ref={buttonRef} type="button" onClick={onClick} aria-haspopup="dialog" className="group text-center rounded-[13px]">
+      <span className={cx('relative block h-10 overflow-hidden rounded-[13px] bg-[var(--control)] transition group-hover:brightness-125 group-active:scale-[0.97]', active && RING)}>{children}</span>
+      <span className="mt-1.5 block text-[11px] leading-[14px] text-[var(--ink-2)]">{label}</span>
+    </button>
+  )
+}
+
+// ─── Inputs ─────────────────────────────────────────────────────────────────
+
 /**
- * A filled bar with the label inside, like the sliders in shots.so. The native
- * range input sits invisibly on top, so keyboard and pointer input still work.
+ * Slider drawn as a filled bar with its name and value inside. Double click
+ * goes back to `reset`.
  */
-export function BarSlider({
+export function Slider({
   label,
   value,
   min,
   max,
   step = 1,
-  suffix = '',
   onChange,
+  format = (v) => String(Math.round(v)),
+  reset,
+  variant = 'fill',
 }: {
   label: string
   value: number
   min: number
   max: number
   step?: number
-  suffix?: string
   onChange: (value: number) => void
+  format?: (value: number) => string
+  reset?: number
+  variant?: 'fill' | 'knob'
 }) {
-  const percent = ((value - min) / (max - min)) * 100
-
+  const ratio = Math.min(1, Math.max(0, (value - min) / (max - min)))
   return (
-    <div className="relative h-8 rounded-lg bg-[#111] border border-[#1a1a1a] overflow-hidden">
-      <div className="absolute inset-y-0 left-0 bg-[#22d3ee]/15" style={{ width: `${percent}%` }} />
-      <div
-        className="absolute top-1.5 bottom-1.5 w-[3px] rounded-full bg-[#22d3ee]"
-        style={{ left: `calc(${percent}% - ${percent > 2 ? 3 : 0}px)` }}
-      />
-      <div className="relative h-full flex items-center justify-between px-3 pointer-events-none">
-        <span className="text-[11px] text-gray-400">{label}</span>
-        <span className="text-[11px] text-gray-300 font-[var(--font-fira-code)] tabular-nums">
-          {value}
-          {suffix}
-        </span>
+    <div className={cx(css.slider, 'relative h-[34px] rounded-[12px] bg-[var(--control)] p-[3px] overflow-hidden')} onDoubleClick={reset === undefined ? undefined : () => onChange(reset)}>
+      <div className="relative h-7 rounded-[9px] overflow-hidden">
+        {variant === 'fill' && <div className="absolute inset-y-0 left-0 rounded-[9px] bg-[var(--active)]" style={{ width: `calc(8px + ${ratio} * (100% - 8px))` }} />}
+        <div
+          className={cx('absolute top-1/2 -translate-y-1/2 rounded-full bg-[#777]', variant === 'fill' ? 'h-3 w-0.5' : 'h-[22px] w-1 bg-[#9a9a9a]')}
+          style={{ left: `calc(3px + ${ratio} * (100% - 8px))` }}
+        />
+        <div className="absolute inset-0 px-3 flex items-center justify-between text-[11px] font-normal text-[var(--ink-2)] pointer-events-none">
+          <span>{label}</span>
+          <span className="tabular-nums">{format(value)}</span>
+        </div>
       </div>
-      <input
-        type="range"
-        aria-label={label}
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(clampNumber(Number(e.target.value), min, max))}
-        className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize"
-      />
+      <input type="range" className={css.range} min={min} max={max} step={step} value={value} aria-label={label} aria-valuetext={format(value)} onChange={(e) => onChange(Number(e.target.value))} />
     </div>
   )
 }
 
-/** A preview tile with a caption underneath — the unit of every option grid. */
-export function Tile({
-  label,
-  active,
-  onClick,
-  disabled,
-  title,
-  children,
-}: {
-  label?: string
-  active?: boolean
-  onClick?: () => void
-  disabled?: boolean
-  title?: string
-  children: ReactNode
-}) {
-  return (
-    <motion.button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      title={title ?? label}
-      {...(disabled ? {} : press)}
-      className="group flex flex-col items-center gap-1 min-w-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-    >
-      <span
-        className={
-          active
-            ? 'w-full aspect-square rounded-lg overflow-hidden ring-2 ring-[#22d3ee] ring-offset-2 ring-offset-[#0d0d0d] flex items-center justify-center bg-[#111]'
-            : 'w-full aspect-square rounded-lg overflow-hidden border border-[#1a1a1a] group-hover:border-[#2a2a2a] transition-colors flex items-center justify-center bg-[#111]'
-        }
-      >
-        {children}
-      </span>
-      {label && (
-        <span className={active ? 'text-[10px] text-white truncate max-w-full' : 'text-[10px] text-gray-500 truncate max-w-full'}>
-          {label}
-        </span>
-      )}
-    </motion.button>
-  )
-}
-
-/** On/off switch in the admin's style. */
-export function Toggle({
-  checked,
-  onChange,
-  label,
-  disabled,
-}: {
-  checked: boolean
-  onChange: (checked: boolean) => void
-  label: string
-  disabled?: boolean
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={
-        checked
-          ? 'relative w-9 h-5 p-0.5 flex justify-end rounded-full bg-[#22d3ee] border border-[#22d3ee] transition-colors duration-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed'
-          : 'relative w-9 h-5 p-0.5 flex justify-start rounded-full bg-[#1f1f1f] border border-[#2a2a2a] transition-colors duration-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed'
-      }
-    >
-      {/* `layout` springs the knob between the two flex ends */}
-      <motion.span
-        layout
-        transition={SPRING}
-        className={checked ? 'w-3.5 h-3.5 rounded-full bg-white shadow' : 'w-3.5 h-3.5 rounded-full bg-white/40'}
-      />
-    </button>
-  )
-}
-
-/** Segmented control: a pill track with one highlighted option. */
-export function Segmented<T extends string>({
+/** Switch between a few options, with a pill that slides under the chosen one. */
+export function Segmented<T extends string | number | null>({
   options,
   value,
   onChange,
-  size = 'md',
+  label,
+  className,
+  height = 30,
+  round = false,
 }: {
   options: { id: T; label: ReactNode; title?: string }[]
   value: T
-  onChange: (value: T) => void
-  size?: 'sm' | 'md'
+  onChange: (id: T) => void
+  label: string
+  className?: string
+  height?: number
+  round?: boolean
 }) {
-  const pad = size === 'sm' ? 'py-1 text-[11px]' : 'py-1.5 text-xs'
-  // One layoutId per control, so the pill slides within this control only and
-  // never flies across to another Segmented on the page.
-  const pillId = useId()
+  const id = useId()
   return (
-    <div className="flex p-1 gap-1 rounded-xl bg-[#111] border border-[#1a1a1a]">
+    <div role="radiogroup" aria-label={label} className={cx('flex p-[3px] bg-[var(--control)]', round ? 'rounded-full' : 'rounded-[12px]', className)}>
       {options.map((option) => {
         const active = option.id === value
         return (
           <button
-            key={option.id}
+            key={String(option.id)}
             type="button"
+            role="radio"
+            aria-checked={active}
             title={option.title}
+            aria-label={option.title}
             onClick={() => onChange(option.id)}
-            className={
-              active
-                ? `relative flex-1 inline-flex items-center justify-center gap-1.5 px-2 ${pad} rounded-lg text-white font-medium cursor-pointer`
-                : `relative flex-1 inline-flex items-center justify-center gap-1.5 px-2 ${pad} rounded-lg text-gray-500 hover:text-white transition-colors cursor-pointer`
-            }
+            className={cx('relative flex-1 min-w-0 grid place-items-center text-[12px] transition-colors', round ? 'rounded-full' : 'rounded-[9px]', active ? 'text-[var(--ink)]' : 'text-[var(--ink-3)] hover:text-[var(--ink-2)]')}
+            style={{ height }}
           >
-            {active && <motion.span layoutId={pillId} transition={SPRING} className="absolute inset-0 rounded-lg bg-[#1f1f1f]" />}
-            <span className="relative inline-flex items-center gap-1.5">{option.label}</span>
+            {active && <motion.span layoutId={id} transition={SPRING} className={cx('absolute inset-0 bg-[var(--active)]', round ? 'rounded-full' : 'rounded-[9px]')} />}
+            <span className="relative">{option.label}</span>
           </button>
         )
       })}
@@ -200,69 +220,352 @@ export function Segmented<T extends string>({
   )
 }
 
-/**
- * Fixed-position style that pins a dropdown under its trigger. The panels live
- * inside scrolling columns, and `overflow: auto` clips absolutely positioned
- * children on both axes — fixed positioning escapes that clipping.
- */
-export function useAnchoredPanel(
-  triggerRef: RefObject<HTMLElement | null>,
-  open: boolean,
-  /** Below the trigger (dropdowns) or beside it (the effect flyouts). */
-  placement: 'below' | 'right' = 'below',
-): CSSProperties {
-  const [position, setPosition] = useState({ top: 0, left: 0 })
-
-  useLayoutEffect(() => {
-    if (!open) return
-    const place = () => {
-      const rect = triggerRef.current?.getBoundingClientRect()
-      if (!rect) return
-      setPosition(
-        placement === 'right'
-          ? // Kept on screen: a flyout opened low in the column slides up to fit.
-            { top: Math.max(16, Math.min(rect.top, window.innerHeight - 480)), left: rect.right + 12 }
-          : { top: rect.bottom + 8, left: rect.left },
-      )
-    }
-    place()
-    // Capture phase, so scrolling the column the trigger sits in also counts.
-    window.addEventListener('scroll', place, true)
-    window.addEventListener('resize', place)
-    return () => {
-      window.removeEventListener('scroll', place, true)
-      window.removeEventListener('resize', place)
-    }
-  }, [triggerRef, open, placement])
-
-  return {
-    position: 'fixed',
-    top: position.top,
-    left: position.left,
-    maxHeight: `calc(100vh - ${position.top + 16}px)`,
-  }
+export function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className="w-full h-[34px] px-3 flex items-center justify-between rounded-[12px] bg-[var(--control)] text-[12px] text-[var(--ink-2)]">
+      {label}
+      <span className={cx('relative w-8 h-[18px] rounded-full transition-colors', checked ? 'bg-[#f0f0f0]' : 'bg-[#333]')}>
+        <span className={cx('absolute top-0.5 size-3.5 rounded-full transition-[left,background-color]', checked ? 'left-4 bg-[#0e0e0e]' : 'left-0.5 bg-[#999]')} />
+      </span>
+    </button>
+  )
 }
 
-/** Calls `onOutside` on a pointer press outside `ref` while `active`. */
-export function useOutsideClick(ref: RefObject<HTMLElement | null>, active: boolean, onOutside: () => void) {
-  const handler = useRef(onOutside)
-  useEffect(() => {
-    handler.current = onOutside
-  })
+export function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (hex: string) => void }) {
+  // The draft lets a half-typed code stay on screen without reaching the canvas.
+  const [draft, setDraft] = useState<string | null>(null)
+  return (
+    <div className="h-[34px] pl-1.5 pr-3 flex items-center gap-2 rounded-[12px] bg-[var(--control)]">
+      <label className="relative size-6 shrink-0 rounded-[8px] overflow-hidden shadow-[inset_0_0_0_1px_rgba(255,255,255,0.15)]" style={{ background: value }}>
+        <span className="sr-only">{label}</span>
+        <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="absolute -inset-2 opacity-0 cursor-pointer" />
+      </label>
+      <input
+        aria-label={`${label}, código`}
+        value={draft ?? value}
+        onChange={(e) => {
+          const next = e.target.value
+          setDraft(next)
+          if (/^#[0-9a-f]{6}$/i.test(next)) onChange(next.toLowerCase())
+        }}
+        onBlur={() => setDraft(null)}
+        className="w-full min-w-0 bg-transparent text-[12px] uppercase tabular-nums outline-none select-text"
+      />
+    </div>
+  )
+}
+
+/** File input behind any element; `open` shows the system dialog. */
+export function useFilePicker(onPick: (file: File) => void) {
+  const ref = useRef<HTMLInputElement>(null)
+  const input = (
+    <input
+      ref={ref}
+      type="file"
+      accept="image/*"
+      className="hidden"
+      onChange={(e) => {
+        const file = e.target.files?.[0]
+        // Cleared so picking the same file twice in a row still fires.
+        e.target.value = ''
+        if (file) onPick(file)
+      }}
+    />
+  )
+  const open = useCallback(() => ref.current?.click(), [])
+  return { input, open }
+}
+
+// ─── Pads ───────────────────────────────────────────────────────────────────
+
+/** Square of positions dragged with the pointer or moved with the arrows. */
+export function Pad({
+  x,
+  y,
+  onMove,
+  label,
+  className,
+  style,
+  children,
+  onReset,
+}: {
+  /** Handle position, 0-1 on each axis from the top-left corner. */
+  x: number
+  y: number
+  onMove: (x: number, y: number) => void
+  label: string
+  className?: string
+  style?: CSSProperties
+  children?: ReactNode
+  onReset?: () => void
+}) {
+  const clamp = (v: number) => Math.min(1, Math.max(0, v))
+  const move = (e: React.PointerEvent<HTMLDivElement>) => {
+    const box = e.currentTarget.getBoundingClientRect()
+    onMove(clamp((e.clientX - box.left) / box.width), clamp((e.clientY - box.top) / box.height))
+  }
+  return (
+    <div
+      role="application"
+      aria-label={`${label}. Usa las flechas para moverlo.`}
+      tabIndex={0}
+      className={cx('relative overflow-hidden touch-none cursor-grab active:cursor-grabbing bg-[var(--control)]', className)}
+      style={style}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId)
+        move(e)
+      }}
+      onPointerMove={(e) => {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) move(e)
+      }}
+      onDoubleClick={onReset}
+      onKeyDown={(e) => {
+        const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
+        if (!step) return
+        e.preventDefault()
+        e.stopPropagation()
+        onMove(clamp(x + step[0] * 0.02), clamp(y + step[1] * 0.02))
+      }}
+    >
+      {children}
+      <span
+        className="absolute size-[22px] -ml-[11px] -mt-[11px] rounded-full border-2 border-white/85 bg-white/25 shadow-[0_1px_6px_rgba(0,0,0,0.5)] pointer-events-none"
+        style={{ left: `calc(14px + ${clamp(x)} * (100% - 28px))`, top: `calc(14px + ${clamp(y)} * (100% - 28px))` }}
+      />
+    </div>
+  )
+}
+
+// ─── Popover ────────────────────────────────────────────────────────────────
+
+/** `over` covers the column from below its tabs, like the device catalogue of shots.so. */
+type Side = 'right' | 'left' | 'top' | 'bottom' | 'over'
+
+const GAP = 10
+const EDGE = 12
+
+/**
+ * Floating panel anchored to its trigger and kept inside the window. Closes on
+ * Escape or on a click elsewhere; the click still reaches what was clicked.
+ */
+export function Popover({
+  open,
+  onClose,
+  anchor,
+  side,
+  width,
+  title,
+  children,
+  align = 'center',
+  bare = false,
+}: {
+  open: boolean
+  onClose: () => void
+  anchor: RefObject<HTMLElement | null>
+  side: Side
+  width: number
+  title: string
+  children: ReactNode
+  align?: 'start' | 'center' | 'end'
+  /** Without title bar or padding, for content that brings its own. */
+  bare?: boolean
+}) {
+  const portal = useContext(PortalContext)
+  return portal
+    ? createPortal(
+        <AnimatePresence>
+          {open && (
+            <PopoverPanel onClose={onClose} anchor={anchor} side={side} width={width} title={title} align={align} bare={bare}>
+              {children}
+            </PopoverPanel>
+          )}
+        </AnimatePresence>,
+        portal,
+      )
+    : null
+}
+
+function PopoverPanel({ onClose, anchor, side, width, title, children, align, bare }: Omit<Parameters<typeof Popover>[0], 'open'>) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [position, setPosition] = useState<{ left: number; top: number; maxHeight: number } | null>(null)
+
+  useLayoutEffect(() => {
+    const place = () => {
+      const node = ref.current
+      const trigger = anchor.current?.getBoundingClientRect()
+      if (!node || !trigger) return
+      const height = node.scrollHeight
+      const along = (start: number, size: number, own: number) => (align === 'start' ? start : align === 'end' ? start + size - own : start + size / 2 - own / 2)
+      // Panels are 220 px columns: side popovers clear the whole column, so
+      // they always line up whichever control opened them.
+      const column = anchor.current?.closest('[data-column]')?.getBoundingClientRect() ?? trigger
+      const raw = {
+        right: { left: column.right + GAP, top: along(trigger.top, trigger.height, height) },
+        left: { left: column.left - GAP - width, top: along(trigger.top, trigger.height, height) },
+        top: { left: along(trigger.left, trigger.width, width), top: trigger.top - GAP - height },
+        bottom: { left: along(trigger.left, trigger.width, width), top: trigger.bottom + GAP },
+        over: { left: column.left + 10, top: column.top + 104 },
+      }[side]
+      const top = Math.max(EDGE, Math.min(raw.top, window.innerHeight - EDGE - height))
+      const left = Math.max(EDGE, Math.min(raw.left, window.innerWidth - EDGE - width))
+      setPosition((p) => {
+        const next = { left: Math.round(left), top: Math.round(top), maxHeight: window.innerHeight - 2 * EDGE }
+        return p && p.left === next.left && p.top === next.top && p.maxHeight === next.maxHeight ? p : next
+      })
+    }
+    place()
+    const observer = new ResizeObserver(place)
+    if (ref.current?.firstElementChild) observer.observe(ref.current.firstElementChild)
+    window.addEventListener('resize', place)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', place)
+    }
+  }, [anchor, side, width, align])
 
   useEffect(() => {
-    if (!active) return
-    const onPointerDown = (event: PointerEvent) => {
-      if (ref.current && !ref.current.contains(event.target as Node)) handler.current()
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Element
+      // Popovers opened from this one live outside its DOM but belong to it.
+      if (ref.current?.contains(target) || anchor.current?.contains(target)) return
+      if (target.closest?.('[data-keep-popover]')) return
+      const other = target.closest?.('[data-popover]')
+      if (other && ref.current && ref.current.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) return
+      onClose()
     }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') handler.current()
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      const open = document.querySelectorAll('[data-popover]')
+      if (open[open.length - 1] !== ref.current) return
+      e.stopPropagation()
+      onClose()
+      anchor.current?.focus()
     }
-    document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
+    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown, true)
     return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown, true)
     }
-  }, [ref, active])
+  }, [anchor, onClose])
+
+  const origin = { right: 'left center', left: 'right center', top: 'center bottom', bottom: 'center top', over: 'left top' }[side]
+  return (
+    <motion.div
+      ref={ref}
+      data-popover
+      role="dialog"
+      aria-label={title}
+      variants={popover}
+      initial="hidden"
+      animate={position ? 'visible' : 'hidden'}
+      exit="exit"
+      className={cx(css.panel, css.thinScroll, 'fixed z-[60] shadow-[0_24px_60px_-12px_rgba(0,0,0,0.75),0_0_0_0.5px_rgba(240,240,240,0.14)]')}
+      style={{ width, left: position?.left ?? 0, top: position?.top ?? 0, maxHeight: position?.maxHeight, transformOrigin: origin }}
+    >
+      <div>
+        {bare ? (
+          children
+        ) : (
+          <>
+            <header className="h-11 pl-4 pr-2 flex items-center justify-between">
+              <h2 className="text-[14px] font-medium">{title}</h2>
+              <button type="button" onClick={onClose} aria-label="Cerrar" className="size-7 grid place-items-center rounded-full text-[var(--ink-3)] hover:bg-[#2c2c2c] hover:text-[var(--ink)]">
+                <IconX size={15} />
+              </button>
+            </header>
+            <div className="px-3 pb-3 grid grid-cols-1 gap-3">{children}</div>
+          </>
+        )}
+      </div>
+    </motion.div>
+  )
+}
+
+/** Small slider icon that opens the fine settings of a section. */
+export function MoreButton({ title, children, width = 200, side = 'right' }: { title: string; children: ReactNode; width?: number; side?: Side }) {
+  const ref = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  const close = useCallback(() => setOpen(false), [])
+  return (
+    <>
+      <button ref={ref} type="button" title={title} aria-label={title} aria-expanded={open} onClick={() => setOpen((o) => !o)} className={cx('size-6 -mr-1 grid place-items-center rounded-full transition-colors hover:bg-[#2c2c2c] hover:text-[var(--ink)]', open ? 'bg-[#2c2c2c] text-[var(--ink)]' : 'text-[var(--ink-3)]')}>
+        <IconAdjustmentsHorizontal size={15} />
+      </button>
+      <Popover open={open} onClose={close} anchor={ref} side={side} width={width} title={title}>
+        {children}
+      </Popover>
+    </>
+  )
+}
+
+/** Local open state plus the ref a popover needs. */
+export function usePopover<T extends HTMLElement = HTMLButtonElement>() {
+  const ref = useRef<T>(null)
+  const [open, setOpen] = useState(false)
+  return { ref, open, toggle: useCallback(() => setOpen((o) => !o), []), close: useCallback(() => setOpen(false), []), show: useCallback(() => setOpen(true), []) }
+}
+
+/** Centred dialog over a dimmed studio. */
+export function Dialog({ open, onClose, title, width, children }: { open: boolean; onClose: () => void; title: string; width: number; children: ReactNode }) {
+  const portal = useContext(PortalContext)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const previous = document.activeElement as HTMLElement | null
+    ref.current?.focus()
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        onClose()
+      }
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true)
+      previous?.focus()
+    }
+  }, [open, onClose])
+
+  return portal
+    ? createPortal(
+        <AnimatePresence>
+          {open && (
+            <motion.div
+              className="fixed inset-0 z-[70] grid place-items-center p-6 bg-black/60"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={EASE}
+              onPointerDown={(e) => {
+                if (e.target === e.currentTarget) onClose()
+              }}
+            >
+              <motion.div
+                ref={ref}
+                role="dialog"
+                aria-modal="true"
+                aria-label={title}
+                tabIndex={-1}
+                variants={popover}
+                initial="hidden"
+                animate="visible"
+                exit="exit"
+                className={cx(css.panel, 'max-h-full flex flex-col outline-none shadow-[0_40px_90px_-20px_#000,0_0_0_0.5px_rgba(240,240,240,0.14)]')}
+                style={{ width, maxWidth: '100%' }}
+              >
+                <header className="shrink-0 h-14 pl-6 pr-4 flex items-center justify-between">
+                  <h2 className="text-[16px] font-medium">{title}</h2>
+                  <button type="button" onClick={onClose} aria-label="Cerrar" className="size-8 grid place-items-center rounded-full bg-[#222] hover:bg-[#2c2c2c]">
+                    <IconX size={16} />
+                  </button>
+                </header>
+                <div className={cx(css.thinScroll, 'px-6 pb-6')}>{children}</div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        portal,
+      )
+    : null
 }

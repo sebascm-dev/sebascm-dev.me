@@ -3,187 +3,379 @@
 /* eslint-disable @next/next/no-img-element */
 // The watermark logo is an in-memory data URL; next/image adds nothing here.
 
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type CSSProperties } from 'react'
+import { forwardRef, memo, useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react'
 import {
+  NOISE_KINDS,
+  SAFE_BOX,
   analysePalette,
   buildLightOverlay,
+  buildMagicBackgrounds,
+  buildPortrait,
   buildShadow,
   buildShapes,
   buildTransform,
   buildVfxLayers,
+  deviceForSlot,
   findDevice,
   findShadowScene,
   fitMockupWidth,
+  fontFamily,
+  isGradient,
+  textReferenceWidth,
   mockupAspect,
+  mockupEm,
+  perspectiveLength,
+  radiusLength,
   resolveBackground,
   resolveSlots,
+  slidePalette,
+  slotHeight,
   watermarkPlacement,
-  type BackgroundContext,
+  type BackgroundPreset,
   type MockupState,
-  type StyleId,
+  type Slide,
+  type SlotPlacement,
+  type TextItem,
+  type VfxLayer,
 } from '@/lib/mockup'
-import { DeviceFrame } from './DeviceFrame'
+import { DeviceFrame, type EmptyScreen } from './DeviceFrame'
 import { SHAPE_COLORS, ShapeView } from './Shapes'
+import { buildShell } from './shells'
 
-/** The screenshot shown by one device of the composition. */
-export type SlotMedia = {
-  image: string | null
-  /** Width / height of the screenshot, once it has loaded. */
-  aspect: number | null
+/** Margin around the text, and its distance to the mockup, in canvas widths. */
+const TEXT_MARGIN = 0.09
+/** Widest an automatic text block grows, in % of the canvas. */
+const TEXT_MAX_WIDTH = { side: 42, stacked: 82 }
+
+export type CanvasHandlers = {
+  /** A file dropped straight onto one of the devices. */
+  onDropSlot: (slot: number, file: File) => void
+  onTextChange: (id: string, content: string) => void
+  onTextSelect: (id: string) => void
+  selectedTextId: string | null
 }
 
 type Props = {
-  state: MockupState
-  /** One entry per visible device, in slot order. */
-  slots: SlotMedia[]
-  /** Dominant colours of the main screenshot, most common first. */
-  palette: string[]
-  background: BackgroundContext
-  /** Called when a file is dropped straight onto one of the devices. */
-  onDropSlot?: (slot: number, file: File) => void
+  slide: Slide
+  /** On-screen width, in px. Everything else derives from it. */
+  width: number
+  /** Uses the reduced copy of the screenshots. */
+  preview?: boolean
+  /** What devices without a screenshot show. */
+  empty?: EmptyScreen
+  /** Present only on the canvas being edited. */
+  handlers?: CanvasHandlers
 }
 
-// SVG turbulence tile used as film grain. Inline, so the export needs no fetch.
-const NOISE =
-  "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>\")"
-
-/**
- * Decorative shell around the mockup. Flat rgba on purpose: foreignObject —
- * how html-to-image serialises the DOM — drops backdrop-filter, so a real
- * frosted blur would silently vanish from the exported file.
- *
- * @param u Size of one canvas pixel in on-screen pixels.
- */
-function shellStyle(styleId: StyleId, radius: number, u: number): CSSProperties {
-  const shell = (padding: number, rest: CSSProperties): CSSProperties => ({
-    padding: padding * u,
-    borderRadius: (radius + padding) * u,
-    ...rest,
-  })
-
-  switch (styleId) {
-    case 'glass-light':
-      return shell(18, { background: 'rgba(255, 255, 255, 0.25)', border: `${1.5 * u}px solid rgba(255, 255, 255, 0.5)` })
-    case 'glass-dark':
-      return shell(18, { background: 'rgba(0, 0, 0, 0.3)', border: `${1.5 * u}px solid rgba(255, 255, 255, 0.14)` })
-    case 'liquid':
-      return shell(14, {
-        background: 'repeating-linear-gradient(135deg, #fde047 0 6%, #fb923c 6% 12%, #f43f5e 12% 16%, #facc15 16% 22%)',
-        boxShadow: `inset 0 0 0 ${2 * u}px rgba(255, 255, 255, 0.55)`,
-      })
-    case 'inset-light':
-      return shell(16, { background: 'rgba(255, 255, 255, 0.55)', boxShadow: `inset 0 ${2 * u}px ${10 * u}px rgba(0, 0, 0, 0.25)` })
-    case 'inset-dark':
-      return shell(16, { background: 'rgba(0, 0, 0, 0.45)', boxShadow: `inset 0 ${2 * u}px ${12 * u}px rgba(0, 0, 0, 0.6)` })
-    case 'outline':
-      return shell(8, { border: `${1.5 * u}px solid rgba(255, 255, 255, 0.6)` })
-    case 'border':
-      return shell(12, { background: '#ffffff' })
-    case 'retro':
-      // Neo-brutalist: heavy outline plus a hard, unblurred offset shadow.
-      return shell(0, { border: `${4 * u}px solid #0a0a0a`, boxShadow: `${12 * u}px ${12 * u}px 0 #0a0a0a` })
-    case 'card':
-      return shell(22, { background: '#ffffff', border: `${1 * u}px solid rgba(0, 0, 0, 0.06)` })
-    case 'stack':
-      // Cards stacked behind are box-shadows with a negative spread: they
-      // follow the border radius for free and add no nodes to the export.
-      return shell(0, {
-        boxShadow: `0 ${14 * u}px 0 ${-7 * u}px rgba(255, 255, 255, 0.75), 0 ${28 * u}px 0 ${-14 * u}px rgba(255, 255, 255, 0.45)`,
-      })
-    case 'stack-2':
-      return shell(0, {
-        boxShadow: `${14 * u}px ${-14 * u}px 0 ${-5 * u}px rgba(255, 255, 255, 0.75), ${28 * u}px ${-28 * u}px 0 ${-10 * u}px rgba(255, 255, 255, 0.45)`,
-      })
-    default:
-      return {}
+/** One result per palette: every thumbnail of a slide asks for the same list. */
+const magicCache = new WeakMap<string[], BackgroundPreset[]>()
+export function magicBackgroundsFor(palette: string[]): BackgroundPreset[] {
+  let magic = magicCache.get(palette)
+  if (!magic) {
+    magic = buildMagicBackgrounds(palette)
+    magicCache.set(palette, magic)
   }
+  return magic
+}
+
+const blend = (mode: string | undefined) => mode as CSSProperties['mixBlendMode']
+
+function Layers({ layers }: { layers: VfxLayer[] }) {
+  return layers.map((layer, i) => (
+    <div
+      key={i}
+      className="absolute inset-0 pointer-events-none"
+      // backgroundSize goes in the shorthand's wake, or it would be reset by it.
+      style={{ background: layer.background, ...(layer.backgroundSize ? { backgroundSize: layer.backgroundSize } : null), opacity: layer.opacity, mixBlendMode: blend(layer.mixBlendMode) }}
+    />
+  ))
 }
 
 /** Visual treatment of the watermark for each style and theme. */
-function watermarkStyle(state: MockupState, u: number): CSSProperties {
+function watermarkStyle(state: MockupState, unit: number): CSSProperties {
   const dark = state.watermarkTheme === 'dark'
-  const ink = dark ? '#0a0a0a' : '#ffffff'
-  const scale = state.watermarkSize / 80
-  const base: CSSProperties = { color: ink, fontSize: 30 * u * scale, lineHeight: 1, letterSpacing: '0.02em' }
+  const u = unit * (state.watermarkSize / 80)
+  const base: CSSProperties = { color: dark ? '#0a0a0a' : '#ffffff', fontSize: 34 * u, fontWeight: 500, lineHeight: 1, letterSpacing: '-0.01em' }
 
   switch (state.watermarkStyle) {
     case 'shadow':
-      return { ...base, textShadow: `0 ${2 * u}px ${10 * u}px rgba(0, 0, 0, ${dark ? 0.15 : 0.55})` }
+      return { ...base, textShadow: `0 ${2 * unit}px ${12 * unit}px rgba(0, 0, 0, ${dark ? 0.2 : 0.6})` }
     case 'glass':
       return {
         ...base,
-        padding: `${10 * u * scale}px ${16 * u * scale}px`,
+        padding: `${14 * u}px ${24 * u}px`,
         borderRadius: 999,
         background: dark ? 'rgba(255, 255, 255, 0.45)' : 'rgba(0, 0, 0, 0.28)',
-        border: `${1 * u}px solid ${dark ? 'rgba(0, 0, 0, 0.1)' : 'rgba(255, 255, 255, 0.3)'}`,
+        boxShadow: `inset 0 0 0 ${1.5 * unit}px ${dark ? 'rgba(255, 255, 255, 0.5)' : 'rgba(255, 255, 255, 0.25)'}`,
       }
     case 'badge':
       return {
         ...base,
         color: dark ? '#ffffff' : '#0a0a0a',
-        padding: `${10 * u * scale}px ${18 * u * scale}px`,
+        padding: `${14 * u}px ${26 * u}px`,
         borderRadius: 999,
         background: dark ? '#0a0a0a' : '#ffffff',
-        boxShadow: `0 ${4 * u}px ${14 * u}px rgba(0, 0, 0, 0.25)`,
+        boxShadow: `0 ${4 * unit}px ${18 * unit}px rgba(0, 0, 0, 0.25)`,
       }
     default:
       return { ...base, opacity: 0.85 }
   }
 }
 
-export const MockupCanvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas(
-  { state, slots, palette, background, onDropSlot },
-  ref,
-) {
-  const rootRef = useRef<HTMLDivElement>(null)
-  useImperativeHandle(ref, () => rootRef.current as HTMLDivElement)
+function TextLine({ item, fontSize, textAlign, handlers }: { item: TextItem; fontSize: number; textAlign: MockupState['textAlign']; handlers?: CanvasHandlers }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const editable = Boolean(handlers)
 
-  // One canvas pixel in on-screen pixels. Every length authored in canvas
-  // pixels is multiplied by it, and the export then scales by the inverse — so
-  // the file looks the same whatever the size of the preview.
-  const [unit, setUnit] = useState(0.4)
-  useEffect(() => {
-    const node = rootRef.current
+  // The browser owns the text while it is being typed: writing it back on every
+  // keystroke would send the caret to the start.
+  useLayoutEffect(() => {
+    if (ref.current && ref.current.textContent !== item.content) ref.current.textContent = item.content
+  }, [item.content, editable])
+
+  const gradient = isGradient(item.fill)
+  const style: CSSProperties = {
+    fontFamily: fontFamily(item.fontId),
+    fontSize,
+    fontWeight: item.bold ? 700 : 400,
+    fontStyle: item.italic ? 'italic' : 'normal',
+    textTransform: item.uppercase ? 'uppercase' : 'none',
+    lineHeight: fontSize > 0 && item.size >= 3.5 ? 1.08 : 1.35,
+    letterSpacing: item.size >= 3.5 ? '-0.03em' : '-0.01em',
+    textAlign,
+    opacity: item.opacity / 100,
+    whiteSpace: 'pre-wrap',
+    maxWidth: '100%',
+    overflowWrap: 'break-word',
+    // Letter widths that scale exactly: the same slide is drawn at many sizes
+    // (stage, thumbnails, export) and must break its lines in the same place.
+    textRendering: 'geometricPrecision',
+    // Descenders of a clipped gradient need the box to reach below them.
+    paddingBottom: gradient ? '0.12em' : undefined,
+    marginBottom: gradient ? '-0.12em' : undefined,
+    ...(gradient
+      ? { backgroundImage: item.fill, WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', WebkitTextFillColor: 'transparent', caretColor: '#ffffff' }
+      : { color: item.fill }),
+  }
+
+  if (!handlers) return <div style={style}>{item.content}</div>
+
+  return (
+    <div
+      ref={ref}
+      data-keep-popover
+      role="textbox"
+      aria-label="Texto de la diapositiva"
+      contentEditable="plaintext-only"
+      suppressContentEditableWarning
+      spellCheck={false}
+      className="pointer-events-auto cursor-text rounded-[0.12em] outline-offset-4 outline-white/60 hover:outline hover:outline-1 data-[selected=true]:outline data-[selected=true]:outline-1"
+      data-selected={handlers.selectedTextId === item.id}
+      style={{ ...style, minWidth: '0.5em' }}
+      onPointerDown={(e) => e.stopPropagation()}
+      onFocus={() => handlers.onTextSelect(item.id)}
+      onClick={() => handlers.onTextSelect(item.id)}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') e.currentTarget.blur()
+      }}
+      onInput={(e) => handlers.onTextChange(item.id, e.currentTarget.textContent ?? '')}
+    />
+  )
+}
+
+function TextBlock({ state, width, margin, handlers }: { state: MockupState; width: number; margin: CSSProperties; handlers?: CanvasHandlers }) {
+  const side = state.textPosition === 'left' || state.textPosition === 'right'
+  const alignment = { left: 'flex-start', center: 'center', right: 'flex-end' }[state.textAlign]
+  const maxWidth = side ? TEXT_MAX_WIDTH.side : TEXT_MAX_WIDTH.stacked
+  const reference = textReferenceWidth(width, (width * state.height) / state.width)
+  return (
+    <div
+      className="relative flex flex-col shrink-0"
+      style={{
+        ...margin,
+        zIndex: 10,
+        gap: (state.textGap / 1000) * width,
+        width: state.textWidth === null ? 'max-content' : (state.textWidth / 100) * width,
+        maxWidth: state.textWidth === null ? (maxWidth / 100) * width : undefined,
+        alignItems: state.textWidth === null ? alignment : 'stretch',
+        // On the cross axis the block goes where its alignment says.
+        alignSelf: side ? { start: 'flex-start', center: 'center', end: 'flex-end' }[state.textVerticalAlign] : alignment,
+      }}
+    >
+      {state.texts.map((item) => (
+        <TextLine key={item.id} item={item} textAlign={state.textAlign} fontSize={(item.size / 100) * reference * (state.textSize / 50)} handlers={handlers} />
+      ))}
+    </div>
+  )
+}
+
+type DeviceViewProps = {
+  slide: Slide
+  index: number
+  placement: SlotPlacement
+  width: number
+  preview: boolean
+  empty: EmptyScreen
+  background: string
+  /** How far the composition has been dragged from its place, in px. */
+  offset: { x: number; y: number }
+  handlers?: CanvasHandlers
+}
+
+/** One device of the composition: placement, 3D, frame style and shadow. */
+function DeviceView({ slide, index, placement, width, preview, empty, background, offset, handlers }: DeviceViewProps) {
+  const { state } = slide
+  const media = slide.media[index]
+  const ref = deviceForSlot(state, index)
+  const device = findDevice(ref.deviceId)
+  const variant = device.variants.find((v) => v.id === ref.variantId) ?? device.variants[0]
+  const height = (width * state.height) / state.width
+
+  const aspect = mockupAspect(device, media.aspect)
+  const percent = fitMockupWidth({
+    canvasAspect: state.width / state.height,
+    mockupAspect: aspect,
+    zoom: state.zoom,
+    box: { width: placement.scale, height: slotHeight(placement) },
+  })
+  const deviceWidth = (percent / 100) * width
+  const em = mockupEm(deviceWidth, aspect)
+  // Styles wrap the flat, media-shaped devices; physical ones keep their body.
+  const flat = device.kind === 'screenshot' || device.kind === 'browser'
+  const shell = flat ? buildShell(state.styleId, em) : null
+  const radius = radiusLength(state.radius, em)
+  const shadow = buildShadow(state.shadowMode, state.shadowOpacity, slidePalette(slide)[0] ?? null, em, { x: state.lightX, y: state.lightY })
+  const x = (placement.x / 100) * width
+  const y = (placement.y / 100) * height
+
+  const frame = (
+    <DeviceFrame
+      device={device}
+      variant={variant}
+      image={preview ? (media.thumb ?? media.image) : media.image}
+      radius={radius}
+      em={em}
+      // With a frame style, the shadow belongs to the frame's outline instead.
+      shadow={shell ? 'none' : shadow}
+      light={buildLightOverlay(state.lightAngle, state.lightIntensity)}
+      empty={empty}
+    />
+  )
+
+  const outerShadow = shell && [shell.outer, shadow].filter((v) => v && v !== 'none').join(', ')
+  const outerRadius = shell ? (radius > 0 ? radius + shell.padding : 0) : 0
+
+  return (
+    <div className="absolute left-1/2 top-1/2" style={{ transform: `translate(${x}px, ${y}px)`, zIndex: placement.z ?? index }}>
+      <div
+        // Only the device itself catches pointer and drop events, so overlapping
+        // slots never steal each other's drops. data-slot tells the editor which
+        // device a click landed on.
+        data-slot={index}
+        className={handlers ? (media.image ? 'pointer-events-auto' : 'pointer-events-auto cursor-pointer') : undefined}
+        title={handlers && !media.image ? 'Haz clic para elegir una captura' : undefined}
+        style={{ width: deviceWidth, transform: 'translate(-50%, -50%)' }}
+        onDragOver={handlers ? (e) => e.preventDefault() : undefined}
+        onDrop={
+          handlers
+            ? (e) => {
+                const file = e.dataTransfer.files[0]
+                if (!file) return
+                e.preventDefault()
+                e.stopPropagation()
+                handlers.onDropSlot(index, file)
+              }
+            : undefined
+        }
+      >
+        <div
+          style={{
+            transform: buildTransform({
+              rotateX: state.rotateX + placement.rotateX,
+              rotateY: state.rotateY + placement.rotateY,
+              rotateZ: state.rotateZ + placement.rotateZ,
+              perspective: perspectiveLength(state.perspective, em),
+            }),
+          }}
+        >
+          {shell ? (
+            <div className="relative" style={{ margin: -shell.padding, padding: shell.padding, borderRadius: outerRadius, boxShadow: outerShadow || undefined }}>
+              <div className="absolute inset-0 overflow-hidden" style={{ borderRadius: outerRadius }}>
+                {shell.frost && background !== 'transparent' ? (
+                  <div
+                    className="absolute"
+                    style={{
+                      width,
+                      height,
+                      left: `calc(${deviceWidth / 2 + shell.padding - offset.x - x}px - var(--cell-x, ${width / 2}px))`,
+                      top: `calc(${deviceWidth / aspect / 2 + shell.padding - offset.y - y}px - var(--cell-y, ${height / 2}px))`,
+                      background,
+                      filter: `blur(${shell.frost * em}px)`,
+                    }}
+                  />
+                ) : null}
+                <div className="absolute inset-0" style={{ background: shell.background, boxShadow: shell.inset, borderRadius: outerRadius }} />
+              </div>
+              <div className="relative">{frame}</div>
+            </div>
+          ) : (
+            frame
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Publishes where the centre of `cell` falls on the canvas as CSS variables,
+ * so the glass frames can line their backdrop up when a text pushes them off
+ * the middle. Straight to the DOM: it is layout, and needs no second render.
+ */
+function usePublishedCentre(cell: RefObject<HTMLDivElement | null>) {
+  useLayoutEffect(() => {
+    const node = cell.current
     if (!node) return
-    const observer = new ResizeObserver(([entry]) => setUnit(entry.contentRect.width / state.width))
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [state.width])
+    node.style.setProperty('--cell-x', `${node.offsetLeft + node.offsetWidth / 2}px`)
+    node.style.setProperty('--cell-y', `${node.offsetTop + node.offsetHeight / 2}px`)
+  })
+}
 
-  const device = findDevice(state.deviceId)
-  const variant = device.variants.find((v) => v.id === state.variantId) ?? device.variants[0]
-  // Styles wrap the flat, media-shaped devices; physical devices keep their body.
-  const adaptive = device.kind === 'screenshot' || device.kind === 'browser'
-  const styled = adaptive && state.styleId !== 'default'
-  const shadow = buildShadow(state.shadowMode, state.shadowOpacity, palette[0] ?? null, unit * 2)
-  const light = buildLightOverlay(state.lightAngle, state.lightIntensity)
-  const shell = styled ? shellStyle(state.styleId, state.radius, unit) : null
-  const placements = resolveSlots(state.count, state.arrangementId)
+const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, width, preview = false, empty = 'prompt', handlers }, ref) {
+  const { state } = slide
+  const unit = width / state.width
+  const height = state.height * unit
+  const cellRef = useRef<HTMLDivElement>(null)
 
-  const backgroundBlur = (state.portraitMode === 'lens' ? state.portraitBlur : 0) + state.bgBlur
+  const palette = slidePalette(slide)
+  const background = resolveBackground(state.backgroundId, {
+    customColor: state.customColor,
+    imageUrl: slide.backgroundImage,
+    magic: magicBackgroundsFor(palette),
+  })
+  const portrait = buildPortrait(state.portraitMode, state.portraitIntensity)
+  const backgroundBlur = portrait.blur + state.bgBlur
   const shadowScene = state.sceneId === 'shadow' ? findShadowScene(state.sceneShadowId) : null
   const brand = analysePalette(palette).brand
   const shapeColors: [string, string] = brand.length ? [brand[0], brand[1] ?? SHAPE_COLORS[1]] : SHAPE_COLORS
+  const grain = state.noise > 0 ? NOISE_KINDS.find((n) => n.id === state.noiseKind) : undefined
 
-  const renderMockup = (media: SlotMedia) => {
-    const frame = (
-      <DeviceFrame
-        device={device}
-        variant={variant}
-        image={media.image}
-        radius={state.radius * unit}
-        // With a shell, the shadow belongs to the shell's outline instead.
-        shadow={styled ? 'none' : shadow}
-        light={light}
-      />
-    )
-    if (!shell) return frame
-    return (
-      <div style={{ ...shell, boxShadow: [shell.boxShadow, shadow].filter((v) => v && v !== 'none').join(', ') || undefined }}>
-        {frame}
-      </div>
-    )
-  }
+  const placements = resolveSlots(state.count, state.arrangementId)
+  const showMockup = state.hasMockup && !state.hideMockup
+  const showText = !state.hideText && state.texts.length > 0
+
+  // A lone device takes its own space next to the text; a group takes the box
+  // it is arranged in. Zoom is left out, so zooming never pushes the text.
+  const lone = deviceForSlot(state, 0)
+  const loneAspect = mockupAspect(findDevice(lone.deviceId), slide.media[0].aspect)
+  const cellWidth =
+    state.count === 1
+      ? (fitMockupWidth({ canvasAspect: state.width / state.height, mockupAspect: loneAspect, zoom: 100 }) / 100) * width
+      : (SAFE_BOX.width / 100) * width
+  const cellHeight = state.count === 1 ? cellWidth / loneAspect : (SAFE_BOX.height / 100) * height
+  usePublishedCentre(cellRef)
+
+  const offsetX = (state.offsetX / 100) * width
+  const offsetY = (state.offsetY / 100) * height
 
   const shadowLayer = shadowScene && (
     <div
@@ -198,30 +390,35 @@ export const MockupCanvas = forwardRef<HTMLDivElement, Props>(function MockupCan
     />
   )
 
+  // The text always comes first, whichever edge the line starts from.
+  const [direction, start, end] = (
+    {
+      left: ['row', 'marginLeft', 'marginRight'],
+      right: ['row-reverse', 'marginRight', 'marginLeft'],
+      top: ['column', 'marginTop', 'marginBottom'],
+      bottom: ['column-reverse', 'marginBottom', 'marginTop'],
+    } as const
+  )[state.textPosition]
+
   return (
-    <div
-      ref={rootRef}
-      className="relative w-full overflow-hidden"
-      style={{ aspectRatio: `${state.width} / ${state.height}` }}
-    >
-      {/* Background — blurred and slightly enlarged when blurred, so the soft
-          edge never reveals the canvas behind it */}
+    <div ref={ref} className="relative overflow-hidden" style={{ width, height, contain: 'strict', fontFamily: 'var(--font-studio), system-ui, sans-serif' }}>
+      {/* Background — slightly enlarged when blurred, so the soft edge never
+          reveals what is behind the canvas */}
       <div
         className="absolute inset-0"
         style={{
-          background: resolveBackground(state.backgroundId, background),
+          background,
           filter: backgroundBlur > 0 ? `blur(${backgroundBlur * unit}px)` : undefined,
-          transform: backgroundBlur > 0 ? 'scale(1.08)' : undefined,
+          transform: backgroundBlur > 0 ? 'scale(1.1)' : undefined,
         }}
       />
 
-      {state.portraitMode === 'stage' && (
-        // Stage: a spotlight falls on the mockup while the edges sink into shade.
+      <Layers layers={portrait.behind} />
+
+      {grain && (
         <div
           className="absolute inset-0 pointer-events-none"
-          style={{
-            background: `radial-gradient(ellipse 55% 60% at 50% 46%, rgba(0, 0, 0, 0) 35%, rgba(0, 0, 0, ${0.35 + state.portraitBlur / 120}) 100%)`,
-          }}
+          style={{ backgroundImage: grain.background, backgroundSize: `${grain.tile * unit}px`, opacity: (state.noise / 100) * 0.7, mixBlendMode: 'overlay' }}
         />
       )}
 
@@ -235,73 +432,45 @@ export const MockupCanvas = forwardRef<HTMLDivElement, Props>(function MockupCan
 
       {state.sceneLayer === 'underlay' && shadowLayer}
 
-      {!state.hideMockup && (
-        // The whole composition moves together; offsets are % of the canvas.
-        <div className="absolute inset-0 pointer-events-none" style={{ transform: `translate(${state.offsetX}%, ${state.offsetY}%)` }}>
-          {placements.map((placement, index) => {
-            const media = slots[index] ?? { image: null, aspect: null }
-            const width =
-              fitMockupWidth({
-                canvasAspect: state.width / state.height,
-                mockupAspect: mockupAspect(device, media.aspect),
-                zoom: state.zoom,
-              }) * placement.scale
-
-            return (
-              <div
-                key={index}
-                className="absolute inset-0 flex items-center justify-center"
-                style={{ transform: `translate(${placement.x}%, ${placement.y}%)`, zIndex: placement.z ?? index }}
-              >
-                <div
-                  // Only the device itself catches pointer and drop events, so
-                  // overlapping slots never steal each other's drops. data-slot
-                  // lets the editor tell which device a click landed on.
-                  data-slot={index}
-                  className={onDropSlot && !media.image ? 'pointer-events-auto cursor-pointer' : 'pointer-events-auto'}
-                  title={onDropSlot && !media.image ? 'Clic para elegir una captura' : undefined}
-                  style={{ width: `${width}%` }}
-                  onDragOver={onDropSlot ? (e) => e.preventDefault() : undefined}
-                  onDrop={
-                    onDropSlot
-                      ? (e) => {
-                          const file = e.dataTransfer.files[0]
-                          if (!file) return
-                          e.preventDefault()
-                          e.stopPropagation()
-                          onDropSlot(index, file)
-                        }
-                      : undefined
-                  }
-                >
-                  <div
-                    style={{
-                      transform: buildTransform({
-                        rotateX: state.rotateX + placement.rotateX,
-                        rotateY: state.rotateY + placement.rotateY,
-                        rotateZ: state.rotateZ + placement.rotateZ,
-                        perspective: state.perspective,
-                      }),
-                      transformStyle: 'preserve-3d',
-                    }}
-                  >
-                    {renderMockup(media)}
-                  </div>
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      )}
+      {/* Text and mockup share a flex line. The outer auto margins centre the
+          pair while it fits; once it does not, they collapse and the text stays
+          put at its margin while the mockup runs off the canvas. */}
+      <div
+        className="absolute inset-0 flex pointer-events-none"
+        style={{
+          flexDirection: direction,
+          alignItems: 'center',
+          justifyContent: showText ? 'flex-start' : 'center',
+          padding: showText ? TEXT_MARGIN * width : 0,
+          gap: showText && showMockup ? (TEXT_MARGIN * width * state.textMockupGap) / 100 : 0,
+        }}
+      >
+        {showText && (
+          <TextBlock state={state} width={width} handlers={handlers} margin={{ [start]: 'auto', ...(showMockup ? null : { [end]: 'auto' }) }} />
+        )}
+        {showMockup && (
+          <div ref={cellRef} className="relative shrink-0" style={{ width: cellWidth, height: cellHeight, ...(showText ? { [end]: 'auto' } : null) }}>
+            <div className="absolute inset-0" style={{ transform: offsetX || offsetY ? `translate(${offsetX}px, ${offsetY}px)` : undefined }}>
+              {placements.map((placement, index) => (
+                <DeviceView
+                  key={index}
+                  slide={slide}
+                  index={index}
+                  placement={placement}
+                  width={width}
+                  preview={preview}
+                  empty={empty}
+                  background={background}
+                  offset={{ x: offsetX, y: offsetY }}
+                  handlers={handlers}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
 
       {state.sceneLayer === 'overlay' && shadowLayer}
-
-      {state.noise > 0 && (
-        <div
-          className="absolute inset-0 pointer-events-none"
-          style={{ backgroundImage: NOISE, backgroundSize: `${160 * unit * 2}px`, opacity: (state.noise / 100) * 0.6, mixBlendMode: 'overlay' }}
-        />
-      )}
 
       {state.vignette > 0 && (
         <div
@@ -310,30 +479,13 @@ export const MockupCanvas = forwardRef<HTMLDivElement, Props>(function MockupCan
         />
       )}
 
-      {buildVfxLayers(state.vfx, state.vfxIntensity).map((layer, i) => (
-        <div
-          key={i}
-          className="absolute inset-0 pointer-events-none"
-          style={{
-            background: layer.background,
-            backgroundSize: layer.backgroundSize,
-            opacity: layer.opacity,
-            mixBlendMode: layer.mixBlendMode as CSSProperties['mixBlendMode'],
-          }}
-        />
-      ))}
+      <Layers layers={portrait.above} />
+      <Layers layers={buildVfxLayers(state.vfx, state.vfxIntensity)} />
 
       {state.watermarkEnabled && (state.watermarkImage || state.watermarkText.trim()) && (
-        <div
-          className="absolute pointer-events-none font-[var(--font-fira-code)] whitespace-nowrap"
-          style={{ ...watermarkPlacement(state.watermarkPosition, state.watermarkInset), ...watermarkStyle(state, unit) }}
-        >
+        <div className="absolute pointer-events-none whitespace-nowrap" style={{ ...watermarkPlacement(state.watermarkPosition, state.watermarkInset), ...watermarkStyle(state, unit) }}>
           {state.watermarkImage ? (
-            <img
-              src={state.watermarkImage}
-              alt=""
-              style={{ height: 44 * unit * (state.watermarkSize / 80), width: 'auto', display: 'block' }}
-            />
+            <img src={state.watermarkImage} alt="" style={{ height: 48 * unit * (state.watermarkSize / 80), width: 'auto', display: 'block' }} />
           ) : (
             state.watermarkText
           )}
@@ -342,3 +494,5 @@ export const MockupCanvas = forwardRef<HTMLDivElement, Props>(function MockupCan
     </div>
   )
 })
+
+export const MockupCanvas = memo(Canvas)

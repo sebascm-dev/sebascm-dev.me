@@ -1,15 +1,17 @@
+import type { Metadata } from 'next'
 import { requireAdmin } from '@/lib/auth'
 import { MockupEditorLoader } from './_components/MockupEditorLoader'
+
+export const metadata: Metadata = { title: 'Mockups' }
 
 export default async function MockupsPage() {
   await requireAdmin()
 
+  // The studio covers the admin panel; the heading is for screen readers.
   return (
-    <div>
-      <p className="text-xs font-semibold text-gray-500 uppercase tracking-widest font-[var(--font-fira-code)] mb-4">
-        Mockups
-      </p>
+    <>
+      <h1 className="sr-only">Estudio de mockups</h1>
       <MockupEditorLoader />
-    </div>
+    </>
   )
 }

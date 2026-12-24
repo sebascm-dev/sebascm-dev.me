@@ -5,8 +5,10 @@
 // html-to-image needs the plain <img> it serialises, not Next's optimiser.
 
 import type { CSSProperties, ReactNode } from 'react'
-import { GEOMETRY, type DevicePreset, type DeviceVariant } from '@/lib/mockup'
+import { GEOMETRY, PLACEHOLDER_ASPECT, type DevicePreset, type DeviceVariant } from '@/lib/mockup'
 import { mixHex } from '@/lib/mockup/palette'
+
+export type EmptyScreen = 'prompt' | 'wallpaper' | 'blank'
 
 type Props = {
   device: DevicePreset
@@ -15,12 +17,14 @@ type Props = {
   image: string | null
   /** Corner radius in on-screen px, for the screenshot and browser devices. */
   radius: number
+  /** Size of one mockup em in on-screen px. */
+  em: number
   /** box-shadow applied to the device body. */
   shadow: string
   /** background-image of the light reflection laid over the screen. */
   light: string
-  /** Placeholder wording; thumbnails pass an empty string to stay quiet. */
-  placeholder?: string
+  /** What an empty screen shows: the drop prompt, a wallpaper in catalogues, or nothing in exports. */
+  empty?: EmptyScreen
 }
 
 // Every measurement below is a fraction of the device width expressed in cqw,
@@ -32,18 +36,50 @@ function metal(color: string): string {
   return `linear-gradient(145deg, ${mixHex(color, '#ffffff', 0.35)} 0%, ${color} 45%, ${mixHex(color, '#000000', 0.3)} 100%)`
 }
 
+/** Drop prompt drawn on an empty screen. Decorative: the whole device is the target. */
+function Prompt({ em }: { em: number }) {
+  const tile = 'absolute rounded-[22%] grid place-items-center'
+  return (
+    <div className="absolute inset-0 flex flex-col items-center justify-center text-center leading-tight" style={{ background: '#0e0e0e', gap: em * 0.5 }}>
+      <div className="relative" style={{ width: em * 5.6, height: em * 4, marginBottom: em * 0.4 }}>
+        <span className={tile} style={{ width: em * 3, height: em * 3, left: 0, top: em * 0.2, transform: 'rotate(-10deg)', background: 'linear-gradient(160deg, #4b4b4e, #262628)' }}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="#8c8c90" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ width: '56%' }}>
+            <rect x="4" y="5" width="16" height="14" rx="2.5" />
+            <path d="M8 3v2M16 3v2M4 9h16" />
+          </svg>
+        </span>
+        <span className={tile} style={{ width: em * 3.2, height: em * 3.2, right: 0, top: em * 0.1, transform: 'rotate(8deg)', background: 'linear-gradient(160deg, #77777b, #3c3c3f)', boxShadow: `0 ${em * 0.2}px ${em * 0.7}px rgba(0, 0, 0, 0.5)` }}>
+          <svg viewBox="0 0 24 24" fill="#d6d6d9" style={{ width: '62%' }}>
+            <circle cx="8.5" cy="8.5" r="2.2" />
+            <path d="M3 19l5.6-6.4a1.4 1.4 0 012.1 0l2.3 2.6 2.2-2.4a1.4 1.4 0 012.1 0L21 17.4V19a1 1 0 01-1 1H4a1 1 0 01-1-1z" />
+          </svg>
+        </span>
+        <span className="absolute grid place-items-center rounded-full bg-white" style={{ width: em * 1.5, height: em * 1.5, left: em * 2.15, bottom: 0, boxShadow: `0 ${em * 0.1}px ${em * 0.5}px rgba(0, 0, 0, 0.45)` }}>
+          <svg viewBox="0 0 12 12" stroke="#0e0e0e" strokeWidth="1.8" strokeLinecap="round" style={{ width: '58%' }}>
+            <path d="M6 2v8M2 6h8" />
+          </svg>
+        </span>
+      </div>
+      <span style={{ fontSize: em * 2, fontWeight: 500, letterSpacing: '-0.02em', color: 'rgba(240, 240, 240, 0.42)' }}>Suelta o pega</span>
+      <span style={{ fontSize: em, fontWeight: 500, color: 'rgba(240, 240, 240, 0.3)' }}>tu captura</span>
+    </div>
+  )
+}
+
 function Screen({
   image,
   fixed,
   light,
-  placeholder,
+  em,
+  empty,
   wallpaper,
 }: {
   image: string | null
   /** True for devices with a fixed screen ratio: the image then fills it. */
   fixed: boolean
   light: string
-  placeholder: string
+  em: number
+  empty: EmptyScreen
   wallpaper: string
 }) {
   const overlay =
@@ -63,28 +99,20 @@ function Screen({
     )
   }
 
-  const content = placeholder ? (
-    <div className="absolute inset-0 flex flex-col items-center justify-center gap-[1.2cqw] text-center">
-      <span className="font-semibold text-white/60" style={{ fontSize: '4.5cqw', lineHeight: 1.1 }}>
-        {placeholder}
-      </span>
-      <span className="text-white/35" style={{ fontSize: '1.8cqw' }}>
-        o pegala con Ctrl+V
-      </span>
-    </div>
-  ) : null
-
-  return fixed ? (
-    <div className="absolute inset-0" style={{ background: wallpaper }}>
-      {content}
-      {overlay}
-    </div>
-  ) : (
-    <div className="relative w-full aspect-[16/10] bg-[#1c1c1c]">
+  const content = empty === 'prompt' ? <Prompt em={em} /> : null
+  return (
+    <div className={fixed ? 'absolute inset-0' : 'relative w-full'} style={{ background: empty === 'wallpaper' ? wallpaper : '#0e0e0e', aspectRatio: fixed ? undefined : PLACEHOLDER_ASPECT }}>
       {content}
       {overlay}
     </div>
   )
+}
+
+/** Screens for the catalogue cards: our own backdrops, a different one per device. */
+const WALLPAPERS = ['desktop-1', 'abstract-1', 'earth-3', 'desktop-6', 'abstract-10', 'earth-7', 'desktop-2', 'abstract-9', 'earth-1', 'desktop-11']
+function wallpaperFor(device: DevicePreset): string {
+  const index = [...device.id].reduce((sum, c) => sum + c.charCodeAt(0), 0) % WALLPAPERS.length
+  return `url("/images/mockups/fondos/${WALLPAPERS[index]}-mini.webp") center / cover`
 }
 
 function Root({ children, style }: { children: ReactNode; style?: CSSProperties }) {
@@ -95,12 +123,12 @@ function Root({ children, style }: { children: ReactNode; style?: CSSProperties 
   )
 }
 
-export function DeviceFrame({ device, variant, image, radius, shadow, light, placeholder = 'Drop or Paste' }: Props) {
+export function DeviceFrame({ device, variant, image, radius, em, shadow, light, empty = 'prompt' }: Props) {
   const g = GEOMETRY
   const ratio = device.screen ? `${device.screen.width} / ${device.screen.height}` : undefined
-  const wallpaper = `radial-gradient(120% 80% at 30% 20%, ${mixHex(variant.color, '#ffffff', 0.25)} 0%, ${mixHex(variant.color, '#000000', 0.55)} 70%)`
+  const wallpaper = wallpaperFor(device)
   const screen = (
-    <Screen image={image} fixed={Boolean(device.screen)} light={light} placeholder={placeholder} wallpaper={wallpaper} />
+    <Screen image={image} fixed={Boolean(device.screen)} light={light} em={em} empty={empty} wallpaper={wallpaper} />
   )
 
   switch (device.kind) {
@@ -124,15 +152,15 @@ export function DeviceFrame({ device, variant, image, radius, shadow, light, pla
         <Root>
           <div style={{ borderRadius: radius, boxShadow: shadow, overflow: 'hidden' }} className="leading-[0]">
             <div
-              className="flex items-center"
-              style={{ height: cq(g.browserBar), background: bar, borderBottom: `1px solid ${line}`, gap: cq(0.012), padding: `0 ${cq(0.014)}` }}
+              className="relative flex items-center"
+              style={{ height: cq(g.browserBar), background: bar, boxShadow: `inset 0 -1px 0 ${line}`, gap: cq(0.0085), padding: `0 ${cq(0.015)}` }}
             >
               {['#ff5f57', '#febc2e', '#28c840'].map((c) => (
-                <span key={c} className="rounded-full shrink-0" style={{ width: cq(0.011), height: cq(0.011), background: c }} />
+                <span key={c} className="rounded-full shrink-0" style={{ width: cq(0.0115), height: cq(0.0115), background: c }} />
               ))}
               <span
-                className="flex-1"
-                style={{ height: cq(0.022), marginLeft: cq(0.02), marginRight: cq(0.08), borderRadius: cq(0.006), background: isLight ? '#ffffff' : '#2a2a2a', border: `1px solid ${line}` }}
+                className="absolute left-1/2 -translate-x-1/2"
+                style={{ width: cq(0.34), height: cq(0.024), borderRadius: cq(0.0065), background: isLight ? '#ffffff' : '#2b2b2d', boxShadow: `inset 0 0 0 1px ${line}` }}
               />
             </div>
             {screen}
@@ -142,40 +170,62 @@ export function DeviceFrame({ device, variant, image, radius, shadow, light, pla
     }
 
     case 'phone':
+    case 'fold':
     case 'tablet': {
       const phone = device.kind === 'phone'
       const bezel = phone ? g.phoneBezel : g.tabletBezel
-      const edge = phone ? 0.01 : 0.008
-      const outerRadius = phone ? 0.15 : 0.05
+      const edge = phone ? 0.0125 : 0.007
+      const outerRadius = phone ? (device.cutout === 'punch' ? 0.115 : 0.158) : device.kind === 'fold' ? 0.055 : 0.045
+      const button = (side: 'left' | 'right', top: string, height: number) => (
+        <span
+          className="absolute"
+          style={{ [side]: cq(-0.007), top, width: cq(0.012), height: cq(height), borderRadius: cq(0.004), background: `linear-gradient(90deg, ${mixHex(variant.color, '#000000', 0.45)}, ${mixHex(variant.color, '#ffffff', 0.12)})` }}
+        />
+      )
       return (
         <Root>
-          <div style={{ padding: cq(edge), borderRadius: cq(outerRadius), background: metal(variant.color), boxShadow: shadow }}>
-            <div style={{ padding: cq(bezel - edge), borderRadius: cq(outerRadius - edge), background: '#050505' }}>
-              <div className="relative overflow-hidden" style={{ aspectRatio: ratio, borderRadius: cq(phone ? 0.115 : 0.025) }}>
+          {phone && (
+            <>
+              {device.cutout !== 'punch' && button('left', '17%', 0.055)}
+              {device.cutout !== 'punch' && button('left', '24%', 0.105)}
+              {device.cutout !== 'punch' && button('left', '31.5%', 0.105)}
+              {device.cutout === 'punch' && button('right', '19%', 0.2)}
+              {button('right', device.cutout === 'punch' ? '32%' : '26%', device.cutout === 'punch' ? 0.11 : 0.165)}
+            </>
+          )}
+          <div
+            className="relative"
+            style={{
+              padding: cq(edge),
+              borderRadius: cq(outerRadius),
+              background: metal(variant.color),
+              // A light rim outside and a dark one inside read as a rounded edge.
+              boxShadow: [`inset 0 0 0 ${cq(0.0025)} ${mixHex(variant.color, '#ffffff', 0.45)}`, `inset 0 0 ${cq(0.008)} ${cq(0.003)} rgba(0, 0, 0, 0.45)`, shadow !== 'none' ? shadow : null].filter(Boolean).join(', '),
+            }}
+          >
+            <div style={{ padding: cq(bezel - edge), borderRadius: cq(outerRadius - edge), background: '#030303', boxShadow: `0 0 0 ${cq(0.002)} rgba(0, 0, 0, 0.7)` }}>
+              <div className="relative overflow-hidden" style={{ aspectRatio: ratio, borderRadius: cq(outerRadius - bezel) }}>
                 {screen}
+                {device.kind === 'fold' && (
+                  <div className="absolute inset-y-0 left-1/2 -translate-x-1/2 pointer-events-none" style={{ width: '7%', background: 'linear-gradient(90deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.16) 45%, rgba(255, 255, 255, 0.12) 55%, rgba(0, 0, 0, 0))' }} />
+                )}
                 {phone && device.cutout === 'island' && (
-                  <div className="absolute left-1/2 -translate-x-1/2 bg-black rounded-full" style={{ top: cq(0.022), width: cq(0.27), height: cq(0.075) }} />
+                  <div className="absolute left-1/2 -translate-x-1/2 bg-black rounded-full" style={{ top: cq(0.028), width: cq(0.275), height: cq(0.08) }} />
                 )}
                 {phone && device.cutout === 'notch' && (
                   <div
                     className="absolute left-1/2 -translate-x-1/2 top-0 bg-black"
-                    style={{ width: cq(0.36), height: cq(0.07), borderRadius: `0 0 ${cq(0.05)} ${cq(0.05)}` }}
+                    style={{ width: cq(0.4), height: cq(0.07), borderRadius: `0 0 ${cq(0.05)} ${cq(0.05)}` }}
                   />
                 )}
-                {phone && device.cutout === 'punch' && (
-                  <div className="absolute left-1/2 -translate-x-1/2 bg-black rounded-full" style={{ top: cq(0.03), width: cq(0.034), height: cq(0.034) }} />
+                {device.cutout === 'punch' && (
+                  <div className="absolute left-1/2 -translate-x-1/2 bg-black rounded-full" style={{ left: phone ? undefined : '75%', top: cq(phone ? 0.032 : 0.014), width: cq(phone ? 0.04 : 0.014), height: cq(phone ? 0.04 : 0.014) }} />
                 )}
               </div>
             </div>
           </div>
-          {phone ? (
-            <>
-              <span className="absolute rounded-l-sm" style={{ left: cq(-0.008), top: '21%', width: cq(0.009), height: cq(0.07), background: metal(variant.color) }} />
-              <span className="absolute rounded-l-sm" style={{ left: cq(-0.008), top: '30%', width: cq(0.009), height: cq(0.11), background: metal(variant.color) }} />
-              <span className="absolute rounded-r-sm" style={{ right: cq(-0.008), top: '27%', width: cq(0.009), height: cq(0.15), background: metal(variant.color) }} />
-            </>
-          ) : (
-            <span className="absolute left-1/2 -translate-x-1/2 rounded-full bg-[#1a1a1a]" style={{ top: cq(0.011), width: cq(0.009), height: cq(0.009) }} />
+          {device.kind === 'tablet' && (
+            <span className="absolute left-1/2 -translate-x-1/2 rounded-full bg-[#1c1c20]" style={{ top: cq(0.0145), width: cq(0.008), height: cq(0.008) }} />
           )}
         </Root>
       )
@@ -192,9 +242,9 @@ export function DeviceFrame({ device, variant, image, radius, shadow, light, pla
       return (
         <Root>
           <div style={{ ...bandStyle, borderRadius: `${cq(0.08)} ${cq(0.08)} 0 0` }} />
-          <div style={{ padding: cq(0.015), borderRadius: cq(0.22), background: metal(variant.color), boxShadow: shadow }}>
-            <div style={{ padding: cq(g.watchBezel - 0.015), borderRadius: cq(0.2), background: '#050505' }}>
-              <div className="relative overflow-hidden" style={{ aspectRatio: ratio, borderRadius: cq(0.14) }}>
+          <div style={{ padding: cq(0.015), borderRadius: device.round ? '50%' : cq(0.25), background: metal(variant.color), boxShadow: shadow }}>
+            <div style={{ padding: cq(g.watchBezel - 0.015), borderRadius: device.round ? '50%' : cq(0.235), background: '#050505' }}>
+              <div className="relative overflow-hidden" style={{ aspectRatio: ratio, borderRadius: device.round ? '50%' : cq(0.17) }}>
                 {screen}
               </div>
             </div>
@@ -221,7 +271,9 @@ export function DeviceFrame({ device, variant, image, radius, shadow, light, pla
           >
             <div className="relative overflow-hidden" style={{ aspectRatio: ratio, borderRadius: cq(0.004) }}>
               {screen}
-              <div className="absolute left-1/2 -translate-x-1/2 top-0 bg-[#070707]" style={{ width: cq(0.07), height: cq(0.014), borderRadius: `0 0 ${cq(0.006)} ${cq(0.006)}` }} />
+              {device.cutout === 'notch' && (
+                <div className="absolute left-1/2 -translate-x-1/2 top-0 bg-[#070707]" style={{ width: cq(0.07), height: cq(0.014), borderRadius: `0 0 ${cq(0.006)} ${cq(0.006)}` }} />
+              )}
             </div>
           </div>
           <div
