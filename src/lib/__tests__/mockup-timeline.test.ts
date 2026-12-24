@@ -20,9 +20,9 @@ import {
   markName,
   momentAt,
   playFrom,
-  rulerStep,
+  rulerRest,
+  rulerSteps,
   scaleFrom,
-  scaleToFit,
   scenesOf,
   secondsName,
   snapSpan,
@@ -45,16 +45,25 @@ describe('ruler', () => {
   })
 
   it('names the marks that have room for it', () => {
-    expect(rulerStep(125)).toBe(1000)
-    expect(rulerStep(SCALE.max)).toBe(100)
-    expect(rulerStep(12)).toBe(10_000)
-    for (const zoom of [0, 20, 40, 60, 80, 100]) expect((rulerStep(scaleFrom(zoom)) / 1000) * scaleFrom(zoom)).toBeGreaterThanOrEqual(64)
+    expect([60, SCALE.rest, 200].map((scale) => rulerSteps(scale).named)).toEqual([1000, 1000, 1000])
+    expect(rulerSteps(300)).toEqual({ named: 500, marked: 500 })
+    expect(rulerSteps(SCALE.max)).toEqual({ named: 100, marked: 100 })
+    for (const zoom of [0, 20, 40, 60, 80, 100]) expect((rulerSteps(scaleFrom(zoom)).named / 1000) * scaleFrom(zoom)).toBeGreaterThanOrEqual(60)
   })
 
-  it('fits a whole film', () => {
-    expect(scaleToFit(20_000, 1000)).toBe(50)
-    expect(scaleToFit(100, 1000)).toBe(SCALE.max)
-    expect(scaleToFit(1e7, 1000)).toBe(SCALE.min)
+  it('marks every second, also those without room for their name', () => {
+    expect(rulerSteps(59)).toEqual({ named: 2000, marked: 1000 })
+    expect(rulerSteps(SCALE.min)).toEqual({ named: 5000, marked: 1000 })
+    // Every name falls on a mark.
+    for (let zoom = 0; zoom <= 100; zoom++) {
+      const { named, marked } = rulerSteps(scaleFrom(zoom))
+      expect(named % marked).toBe(0)
+    }
+  })
+
+  it('goes on for a while after the film, by whole seconds', () => {
+    expect([SCALE.min, 50, SCALE.rest, 200].map(rulerRest)).toEqual([10_000, 10_000, 10_000, 10_000])
+    expect([1000, SCALE.max].map(rulerRest)).toEqual([2000, 2000])
   })
 
   it('says the time as it is written', () => {

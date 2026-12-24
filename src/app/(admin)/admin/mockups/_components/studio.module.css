@@ -415,6 +415,83 @@
   background: linear-gradient(#2c2c2c 1px, rgba(240, 240, 240, 0.06) 1px, transparent);
 }
 
+/* From where a slide is made longer or shorter. That of the last one is always
+   there; the others come with the pointer, over what follows them. */
+.end {
+  position: absolute;
+  inset-block: 0;
+  left: 100%;
+  z-index: 10;
+  width: 28px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.end::before,
+.end::after {
+  content: '';
+  position: absolute;
+  transition: opacity 200ms;
+}
+
+.end::before {
+  inset: 0 -40px 0 0;
+  background: linear-gradient(90deg, var(--panel), transparent);
+  pointer-events: none;
+}
+
+.end::after {
+  left: 8px;
+  top: 61px;
+  width: 3px;
+  height: 64px;
+  border-radius: 2px;
+  background: var(--ink);
+  opacity: 0.5;
+}
+
+.end:is(:hover, :focus-visible, :active)::after {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .scene:not(.lit) > .end:not([data-shown]) {
+    display: none;
+  }
+}
+
+@media (hover: hover) {
+  .scene:not(:hover) > .end:not([data-shown], :focus-visible, :active) {
+    pointer-events: none;
+  }
+
+  .scene:not(:hover) > .end:not([data-shown], :focus-visible, :active)::before,
+  .scene:not(:hover) > .end:not([data-shown], :focus-visible, :active)::after {
+    opacity: 0;
+  }
+
+  /* What there is not yet between two slides is offered by pointing at any. */
+  .timeline:not(:has(.scene:hover)) .offered:not(:hover, :focus-visible) {
+    opacity: 0;
+  }
+}
+
+/* The line between two slides, red while it is being moved. */
+.scene::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  right: -1px;
+  z-index: 11;
+  width: 1px;
+  background: linear-gradient(#0e0e0e 80%, transparent);
+  pointer-events: none;
+}
+
+.scene:has(> .end:active)::after {
+  background: linear-gradient(#ff342a 80%, transparent);
+}
+
 /* Focus mode hides both columns and the canvas takes their place. */
 .desk:not(:has(> [data-column])) .stage {
   grid-column: 1 / -1;

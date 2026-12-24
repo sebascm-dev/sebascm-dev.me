@@ -14,15 +14,19 @@ export const SCALE = { min: 12, max: 1_300, rest: 125 }
 export const scaleFrom = (zoom: number): number => SCALE.min * (SCALE.max / SCALE.min) ** (zoom / 100)
 export const zoomFrom = (scale: number): number => (100 * Math.log(scale / SCALE.min)) / Math.log(SCALE.max / SCALE.min)
 
-/** The scale in which all of a film fits in some px. */
-export const scaleToFit = (total: number, room: number): number => Math.min(SCALE.max, Math.max(SCALE.min, (room * 1_000) / total))
-
 /** Lengths of time a ruler can name. */
-const STEPS = [100, 250, 500, 1_000, 2_000, 5_000, 10_000, 15_000, 30_000, 60_000, 120_000, 300_000]
-/** Least room between two names, in px. */
-const APART = 64
+const STEPS = [100, 250, 500, 1_000, 2_000, 5_000]
+/** Least room between two names, in px. Those that are not of a whole second are longer. */
+const APART = { whole: 60, broken: 110 }
 
-export const rulerStep = (scale: number): number => STEPS.find((ms) => (ms / 1_000) * scale >= APART) ?? STEPS[STEPS.length - 1]
+/** Ms between two names of the ruler, and between two of its marks: seconds without room for their name are marked all the same. */
+export function rulerSteps(scale: number): { named: number; marked: number } {
+  const named = STEPS.find((ms) => (ms / 1_000) * scale >= (ms < 1_000 ? APART.broken : APART.whole)) ?? STEPS[STEPS.length - 1]
+  return { named, marked: Math.min(named, 1_000) }
+}
+
+/** Ms the ruler goes on once a film is over: ten seconds, or fewer when they would take too much room. */
+export const rulerRest = (scale: number): number => Math.min(10, Math.ceil(2_000 / scale)) * 1_000
 
 // ─── Names ──────────────────────────────────────────────────────────────────
 

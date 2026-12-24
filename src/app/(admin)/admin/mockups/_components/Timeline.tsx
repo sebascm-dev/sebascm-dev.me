@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { IconCopy, IconCopyPlus, IconKeyframes, IconMusicOff, IconScissors, IconTrash, IconVolumeOff } from '@tabler/icons-react'
-import { SCALE, TRANSITIONS, filmLength, getActiveSlide, isSound, markName, onTrack, pickedKey, removePicked, rulerStep, scenesOf, silence, soundsOn, timeOf, type Picked, type Scene as SceneTimes, type Slide, type SoundKind } from '@/lib/mockup'
+import { SCALE, TRANSITIONS, filmLength, getActiveSlide, isSound, markName, onTrack, pickedKey, removePicked, rulerRest, rulerSteps, scenesOf, silence, soundsOn, timeOf, type Picked, type Scene as SceneTimes, type Slide, type SoundKind } from '@/lib/mockup'
 import { toast } from '@/lib/toast'
 import css from './studio.module.css'
 import { BottomBar } from './BottomBar'
@@ -18,9 +18,8 @@ import { useClips } from './useClips'
 import { useStudio } from './useStudio'
 import { VideoSettings } from './VideoSettings'
 
-/** Room before the first instant, for the buttons of the tracks, and after the last one. */
+/** Room before the first instant, for the buttons of the tracks. */
 const HEAD = 64
-const TAIL = 220
 const RULER = 32
 /** Under the tracks: the bar of slides and the room around it. */
 const FOOT = 88
@@ -29,8 +28,11 @@ const FOOT = 88
 
 /** The ruler is drawn in stretches of this many px, and only those in sight. */
 const STRETCH = 500
+/** Least room between two marks for there to be a dot halfway. */
+const HALVED = 24
 
-function Ruler({ scroller, scale, total }: { scroller: RefObject<HTMLDivElement | null>; scale: number; total: number }) {
+/** @param until Where it ends, in ms. */
+function Ruler({ scroller, scale, until }: { scroller: RefObject<HTMLDivElement | null>; scale: number; until: number }) {
   const [sight, setSight] = useState({ from: 0, to: 0 })
   // Not any sooner: what it scrolls in is over it, and is told last.
   useEffect(() => {
@@ -51,19 +53,25 @@ function Ruler({ scroller, scale, total }: { scroller: RefObject<HTMLDivElement 
     }
   }, [scroller, scale])
 
-  const step = rulerStep(scale)
-  const apart = px(step, scale)
+  const { named, marked } = rulerSteps(scale)
+  const apart = px(marked, scale)
   const first = Math.max(0, Math.floor(sight.from / apart))
-  const last = Math.min(Math.floor(total / step), Math.ceil(sight.to / apart))
-  const marks = Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => (first + i) * step)
+  const last = Math.min(Math.ceil(until / marked) - 1, Math.ceil(sight.to / apart))
+  const marks = Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => (first + i) * marked)
   const dot = 'absolute top-[24.5px] size-[2.5px] -ml-[1.25px] rounded-full bg-[var(--ink-3)]'
   return (
     <div aria-hidden className="absolute inset-x-0 top-0 touch-none" style={{ height: RULER }}>
       {marks.map((ms) => (
         <span key={ms} className="absolute top-0" style={{ left: px(ms, scale) }}>
-          <span className="absolute top-0.5 -translate-x-1/2 text-[12.5px] leading-5 tabular-nums text-[var(--ink-3)]">{markName(ms)}</span>
-          <span className={dot} />
-          {ms + step / 2 <= total && <span className={dot} style={{ left: apart / 2 }} />}
+          {ms % named === 0 ? (
+            <>
+              <span className="absolute top-0.5 -translate-x-1/2 text-[12.5px] leading-5 tabular-nums text-[var(--ink-3)]">{markName(ms)}</span>
+              <span className={dot} />
+            </>
+          ) : (
+            <span className="absolute top-[19px] h-2 w-[1.5px] -ml-[0.75px] rounded-sm bg-[var(--ink-3)]" />
+          )}
+          {apart >= HALVED && <span className={dot} style={{ left: apart / 2 }} />}
         </span>
       ))}
     </div>
@@ -89,7 +97,7 @@ function Joint({ slide, end, scale }: { slide: Slide; end: number; scale: number
         seek({ slideId: slide.id, at: duration - (transition ? transition.duration / 2 : 1) })
         setTab('slide', 'animate')
       }}
-      className={cx('absolute top-1.5 z-10 h-7 min-w-7 -translate-x-1/2 flex items-center justify-center gap-[5px] rounded-full bg-[#0e0e0e] text-[12.5px] transition-colors hover:bg-[#222]', short && 'px-[9px]', on && 'shadow-[inset_0_0_0_1.5px_#f0f0f0]')}
+      className={cx('absolute top-1.5 z-10 h-7 min-w-7 -translate-x-1/2 flex items-center justify-center gap-[5px] rounded-full bg-[#0e0e0e] text-[12.5px] transition-[background-color,opacity] hover:bg-[#222]', short ? 'px-[9px]' : !on && css.offered, on && 'shadow-[inset_0_0_0_1.5px_#f0f0f0]')}
       style={{ left: px(end, scale) }}
     >
       <IconKeyframes size={14} />
@@ -343,6 +351,7 @@ export function Timeline({ onAdd }: { onAdd: () => void }) {
   const clock = useClockHandle()
   const scenes = useMemo(() => scenesOf(doc), [doc])
   const total = filmLength(doc)
+  const rest = rulerRest(scale)
   const scroller = useScroll(scenes, scale)
   const strip = useRef<HTMLDivElement>(null)
   const [hands] = useState(createGestures)
@@ -374,7 +383,7 @@ export function Timeline({ onAdd }: { onAdd: () => void }) {
       <div ref={scroller} className={cx(css.row, 'absolute inset-0 overflow-x-auto overflow-y-hidden rounded-[inherit]')}>
         <div
           className="relative h-full min-w-full [touch-action:pan-x]"
-          style={{ width: HEAD + px(total, scale) + TAIL }}
+          style={{ width: HEAD + px(total + rest, scale) }}
           onPointerDown={hands.scrub}
           onPointerMove={(e) => {
             // Words being written are not to be taken out of sight.
@@ -387,6 +396,7 @@ export function Timeline({ onAdd }: { onAdd: () => void }) {
               <Scene
                 key={slide.id}
                 left={px(start, scale)}
+                last={slide === doc.slides[doc.slides.length - 1]}
                 ruler={RULER}
                 slide={slide}
                 scale={scale}
@@ -399,7 +409,8 @@ export function Timeline({ onAdd }: { onAdd: () => void }) {
               />
             ))}
             <SoundTracks doc={doc} tracks={tracks} top={seen} scale={scale} sizes={sizes} chosen={picks.filter(isSound).map(pickedKey).join(' ')} careful={careful} gestures={hands.gestures} />
-            <Ruler scroller={scroller} scale={scale} total={total} />
+            <Ruler scroller={scroller} scale={scale} until={total + rest} />
+            <div aria-hidden className="absolute inset-y-0 left-full bg-[#0e0e0e]/50 pointer-events-none" style={{ width: px(rest, scale) }} />
             {scenes.slice(0, -1).map(({ slide, end }) => (
               <Joint key={slide.id} slide={slide} end={end} scale={scale} />
             ))}
