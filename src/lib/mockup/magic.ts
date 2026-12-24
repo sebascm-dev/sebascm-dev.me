@@ -8,6 +8,7 @@ import type { PortraitMode } from './portrait'
 import { buildMagicBackgrounds, type MagicFamilyId } from './magic-backgrounds'
 import { analysePalette, type PaletteAnalysis } from './palette'
 import { LAYOUTS } from './layouts'
+import { shapesFor } from './shapes'
 import type { Look } from './state'
 
 /**
@@ -80,6 +81,7 @@ export function buildMagicLooks(palette: string[]): Look[] {
         shadowMode: shadowFor(dark.tone, analysis, true),
         shadowOpacity: 60,
         sceneId: analysis.vivid ? 'shapes' : 'none',
+        ...shapesFor(analysis.brand[0]),
         rotateX: 8,
         rotateY: -14,
         rotateZ: 2,

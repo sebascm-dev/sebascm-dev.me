@@ -1,6 +1,6 @@
-// Effects & scenes: VFX overlays, watermark placement, shadow overlays and the
-// 3D-ish shapes scene. Everything resolves to plain CSS values, so the canvas
-// only paints layers and each effect can be tested without a browser.
+// Effects & scenes: VFX overlays, watermark placement and shadow overlays.
+// Everything resolves to plain CSS values, so the canvas only paints layers
+// and each effect can be tested without a browser.
 
 import type { MockupState } from './state'
 import { svgDataUrl } from './svg'
@@ -281,68 +281,4 @@ export function shadowLayer(id: string, blend: SceneBlend, opacity: number, mini
     mask: blend === 'glow' ? `${stencil} luminance` : `${stencil} exclude luminance, linear-gradient(#000 0 0)`,
     opacity: Math.min(1, opacity / 100),
   }
-}
-
-// ─── Shapes scene ───────────────────────────────────────────────────────────
-
-export type ShapeKind = 'cube' | 'torus' | 'sphere' | 'pill' | 'cone' | 'star' | 'diamond'
-
-export const SHAPE_KINDS: { id: ShapeKind; label: string }[] = [
-  { id: 'cube', label: 'Cubo' },
-  { id: 'torus', label: 'Aro' },
-  { id: 'sphere', label: 'Esfera' },
-  { id: 'pill', label: 'Cápsula' },
-  { id: 'cone', label: 'Cono' },
-  { id: 'star', label: 'Estrella' },
-  { id: 'diamond', label: 'Rombo' },
-]
-
-/** One shape of the scene; x, y and size are percentages of the canvas width/height. */
-export type ShapeItem = { kind: ShapeKind; x: number; y: number; size: number; rotate: number }
-
-const s = (kind: ShapeKind, x: number, y: number, size: number, rotate = 0): ShapeItem => ({ kind, x, y, size, rotate })
-
-// Hand-placed layouts that frame the mockup without covering its centre.
-export const SHAPE_COMPOSITIONS: ShapeItem[][] = [
-  [s('cube', 12, 78, 18, 20), s('torus', 86, 18, 16, -20), s('sphere', 88, 80, 12), s('pill', 18, 18, 14, 40), s('cone', 60, 90, 10, 15)],
-  [s('torus', 14, 20, 20, 30), s('sphere', 86, 70, 18), s('star', 82, 14, 12, 12), s('diamond', 16, 82, 12, 45)],
-  [s('sphere', 10, 14, 16), s('sphere', 90, 86, 22), s('pill', 88, 24, 12, -35), s('cube', 12, 84, 12, 10)],
-  [s('star', 14, 76, 18, -10), s('star', 88, 22, 14, 20), s('torus', 84, 82, 12, 60), s('sphere', 18, 16, 10)],
-  [s('cone', 12, 22, 16, -20), s('cube', 86, 78, 18, 35), s('diamond', 88, 16, 12, 45), s('pill', 16, 84, 14, -40), s('sphere', 50, 8, 8)],
-  [s('pill', 10, 50, 18, 90), s('pill', 90, 50, 18, 90), s('sphere', 50, 92, 10), s('torus', 50, 8, 10)],
-  [s('diamond', 16, 20, 18, 45), s('torus', 86, 84, 18, -30), s('cube', 86, 16, 12, 15), s('star', 14, 82, 12, 8), s('sphere', 52, 90, 8)],
-]
-
-/** Scatters shapes around the edges, keeping the centre free for the mockup. */
-function randomComposition(seed: number): ShapeItem[] {
-  const next = createRandom(seed)
-  const count = 4 + Math.floor(next() * 3)
-  return Array.from({ length: count }, () => {
-    // Pick an edge band so the shape frames the mockup rather than covering it.
-    const horizontalEdge = next() < 0.5
-    const band = () => (next() < 0.5 ? 6 + next() * 22 : 72 + next() * 22)
-    return {
-      kind: SHAPE_KINDS[Math.floor(next() * SHAPE_KINDS.length)].id,
-      x: round(horizontalEdge ? 6 + next() * 88 : band(), 1),
-      y: round(horizontalEdge ? band() : 6 + next() * 88, 1),
-      size: round(8 + next() * 14, 1),
-      rotate: Math.round(next() * 360),
-    }
-  })
-}
-
-export function buildShapes({
-  composition,
-  kind,
-  seed,
-}: {
-  composition: number
-  /** When set, every shape of the layout is drawn as this kind. */
-  kind: ShapeKind | null
-  /** When set, a randomised layout replaces the hand-placed composition. */
-  seed: number | null
-}): ShapeItem[] {
-  const count = SHAPE_COMPOSITIONS.length
-  const base = seed !== null ? randomComposition(seed) : SHAPE_COMPOSITIONS[((composition % count) + count) % count]
-  return kind ? base.map((item) => ({ ...item, kind })) : base
 }

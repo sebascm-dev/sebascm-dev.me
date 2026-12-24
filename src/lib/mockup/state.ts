@@ -1,6 +1,7 @@
 import { DEFAULT_WINDOW } from './browser'
 import { findDevice, type BorderId, type ExportFormat, type SceneId, type ShadowMode, type StyleId } from './catalog'
-import type { NoiseKind, SceneBlend, ShapeKind, VfxId, WatermarkKind, WatermarkPosition, WatermarkStyle } from './effects'
+import type { NoiseKind, SceneBlend, VfxId, WatermarkKind, WatermarkPosition, WatermarkStyle } from './effects'
+import type { ShapeSetId } from './shapes'
 import type { CustomGradient } from './gradient'
 import { arrangementsFor, canTurn, familyOf, layoutPatch, layoutsFor, type Arrangement, type DeviceCount, type Family, type Layout } from './layouts'
 import type { PortraitMode, PortraitTuning } from './portrait'
@@ -103,9 +104,12 @@ export type MockupState = {
   sceneBlend: SceneBlend
   /** Underlay darkens only the background; overlay falls over the mockup too. */
   sceneLayer: 'underlay' | 'overlay'
+  shapesSet: ShapeSetId
   shapesComposition: number
-  shapesKind: ShapeKind | null
-  shapesSeed: number | null
+  /** Pieces swapped by hand, as places in their set; the rest are those of the composition. */
+  shapesPieces: number[]
+  /** Degrees their colours are turned by. */
+  shapesHue: number
   // Right panel
   /** How many devices share the canvas. */
   count: DeviceCount
@@ -188,9 +192,10 @@ export const DEFAULT_MOCKUP_STATE: MockupState = {
   sceneOpacity: 50,
   sceneBlend: 'shade',
   sceneLayer: 'overlay',
+  shapesSet: 'glass',
   shapesComposition: 0,
-  shapesKind: null,
-  shapesSeed: null,
+  shapesPieces: [],
+  shapesHue: 0,
   count: 1,
   arrangementId: '',
   zoom: 100,
