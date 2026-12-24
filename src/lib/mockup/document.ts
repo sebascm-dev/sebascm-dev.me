@@ -4,7 +4,7 @@
 
 import { migrateMagicId } from './magic-backgrounds'
 import { DEFAULT_MOCKUP_STATE, type MockupState } from './state'
-import { createId, createText } from './text'
+import { createId, createText, reviveText } from './text'
 
 /** Most devices a slide can hold, and therefore media slots it needs. */
 export const MAX_SLOTS = 3
@@ -142,7 +142,12 @@ export function reviveDoc(doc: StudioDoc): StudioDoc {
     ...doc,
     slides: doc.slides.map((slide) => ({
       ...slide,
-      state: { ...DEFAULT_MOCKUP_STATE, ...slide.state, backgroundId: migrateMagicId(slide.state.backgroundId ?? DEFAULT_MOCKUP_STATE.backgroundId) },
+      state: {
+        ...DEFAULT_MOCKUP_STATE,
+        ...slide.state,
+        backgroundId: migrateMagicId(slide.state.backgroundId ?? DEFAULT_MOCKUP_STATE.backgroundId),
+        texts: (slide.state.texts ?? []).map(reviveText),
+      },
       media: Array.from({ length: MAX_SLOTS }, (_, i) => ({ ...EMPTY_MEDIA, ...slide.media[i] })),
       customPalette: slide.customPalette ?? null,
       paletteSlot: slide.paletteSlot ?? 0,

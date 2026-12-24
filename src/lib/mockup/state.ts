@@ -41,6 +41,8 @@ export type MockupState = {
   textWidth: number | null
   /** Space between text and mockup, 100 = the default gap. */
   textMockupGap: number
+  /** Shares the canvas out evenly instead of keeping text and mockup together. */
+  textSpread: boolean
   // Frame tab
   sizeId: string
   width: number
@@ -121,6 +123,7 @@ export const DEFAULT_MOCKUP_STATE: MockupState = {
   textVerticalAlign: 'center',
   textWidth: null,
   textMockupGap: 100,
+  textSpread: false,
   sizeId: '4:3',
   width: 1920,
   height: 1440,

@@ -3,10 +3,10 @@
 // Building blocks of the studio. They only know about looks and gestures;
 // what they change is the business of the panels.
 
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { IconAdjustmentsHorizontal, IconX } from '@tabler/icons-react'
+import { IconAdjustmentsHorizontal, IconArrowsShuffle, IconChevronDown, IconX } from '@tabler/icons-react'
 import css from './studio.module.css'
 import { EASE, SPRING, popover } from './motion'
 
@@ -127,6 +127,80 @@ export function EffectTile({ label, active, onClick, buttonRef, children }: { la
       <span className={cx('relative block h-10 overflow-hidden rounded-[13px] bg-[var(--control)] transition group-hover:brightness-125 group-active:scale-[0.97]', active && RING)}>{children}</span>
       <span className="mt-1.5 block text-[11px] leading-[14px] text-[var(--ink-2)]">{label}</span>
     </button>
+  )
+}
+
+type SwatchProps<T> = {
+  options: T[]
+  /** Id of the chosen option. */
+  value: string | null
+  /** CSS background that shows an option. */
+  picture: (option: T) => string
+  /** `again` tells that the option was already the chosen one. */
+  onPick: (option: T, again: boolean) => void
+}
+
+/**
+ * Three options and a tile that fans out the rest.
+ *
+ * @param lead Takes the first place, for whatever is not one of the options.
+ * @param versions Picking the chosen one again asks for another version of it.
+ */
+export function SwatchGrid<T extends { id: string; label: string }>({
+  label,
+  options,
+  value,
+  picture,
+  onPick,
+  open,
+  onToggle,
+  lead,
+  versions = false,
+}: SwatchProps<T> & { label: string; open: boolean; onToggle: () => void; lead?: ReactNode; versions?: boolean }) {
+  const seats = lead ? 2 : 3
+  const chosen = options.findIndex((o) => o.id === value)
+  // The chosen option is always in sight, even when it is not one of the first.
+  const folded = options.length <= seats + 1 ? options : chosen >= seats ? [...options.slice(0, seats - 1), options[chosen]] : options.slice(0, seats)
+  const hidden = options.filter((o) => !folded.includes(o))
+  return (
+    <div className="grid grid-cols-4 gap-2">
+      {lead}
+      {(open ? options : folded).map((option) => {
+        const active = option.id === value
+        const name = active && versions ? `${option.label}: otra versión` : option.label
+        return (
+          <button
+            key={option.id}
+            type="button"
+            title={name}
+            aria-label={name}
+            aria-pressed={active}
+            onClick={() => onPick(option, active)}
+            className={cx('relative h-9 rounded-[10px] transition-transform hover:scale-[1.06] active:scale-95', active ? RING : 'shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]')}
+            style={{ background: picture(option) }}
+          >
+            {active && versions && (
+              <span className="absolute inset-0 grid place-items-center text-white">
+                <IconArrowsShuffle size={15} className="drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]" />
+              </span>
+            )}
+          </button>
+        )
+      })}
+      {hidden.length > 0 && (
+        <button
+          type="button"
+          aria-expanded={open}
+          title={open ? 'Ver menos' : `Ver los ${options.length}`}
+          aria-label={open ? `${label}: ver menos` : `${label}: ver los ${options.length}`}
+          onClick={onToggle}
+          className={cx('relative h-9 grid place-items-center rounded-[10px]', open ? 'bg-[#222] hover:bg-[#2c2c2c]' : css.deck)}
+        >
+          {!open && [hidden[1] ?? hidden[0], hidden[0]].map((option, i) => <span key={i} style={{ background: picture(option) }} />)}
+          <IconChevronDown size={15} className={cx('relative transition-transform drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]', open && 'rotate-180')} />
+        </button>
+      )}
+    </div>
   )
 }
 
@@ -344,6 +418,11 @@ type Side = 'right' | 'left' | 'top' | 'bottom' | 'over'
 const GAP = 10
 const EDGE = 12
 
+/** Fields and sliders need the focus; any other press would only take it away. */
+const leaveFocus = (e: ReactMouseEvent) => {
+  if (!(e.target instanceof HTMLInputElement)) e.preventDefault()
+}
+
 /**
  * Floating panel anchored to its trigger and kept inside the window. Closes on
  * Escape or on a click elsewhere; the click still reaches what was clicked.
@@ -358,6 +437,8 @@ export function Popover({
   children,
   align = 'center',
   bare = false,
+  at,
+  keepFocus = false,
 }: {
   open: boolean
   onClose: () => void
@@ -369,13 +450,17 @@ export function Popover({
   align?: 'start' | 'center' | 'end'
   /** Without title bar or padding, for content that brings its own. */
   bare?: boolean
+  /** Changes when the anchor becomes another element, to follow it. */
+  at?: string | null
+  /** Pressing its buttons leaves the words selected on the canvas alone. */
+  keepFocus?: boolean
 }) {
   const portal = useContext(PortalContext)
   return portal
     ? createPortal(
         <AnimatePresence>
           {open && (
-            <PopoverPanel onClose={onClose} anchor={anchor} side={side} width={width} title={title} align={align} bare={bare}>
+            <PopoverPanel onClose={onClose} anchor={anchor} side={side} width={width} title={title} align={align} bare={bare} at={at} keepFocus={keepFocus}>
               {children}
             </PopoverPanel>
           )}
@@ -385,7 +470,7 @@ export function Popover({
     : null
 }
 
-function PopoverPanel({ onClose, anchor, side, width, title, children, align, bare }: Omit<Parameters<typeof Popover>[0], 'open'>) {
+function PopoverPanel({ onClose, anchor, side, width, title, children, align, bare, at, keepFocus }: Omit<Parameters<typeof Popover>[0], 'open'>) {
   const ref = useRef<HTMLDivElement>(null)
   const [position, setPosition] = useState<{ left: number; top: number; maxHeight: number } | null>(null)
 
@@ -398,7 +483,7 @@ function PopoverPanel({ onClose, anchor, side, width, title, children, align, ba
       const along = (start: number, size: number, own: number) => (align === 'start' ? start : align === 'end' ? start + size - own : start + size / 2 - own / 2)
       // Panels are 220 px columns: side popovers clear the whole column, so
       // they always line up whichever control opened them.
-      const column = anchor.current?.closest('[data-column]')?.getBoundingClientRect() ?? trigger
+      const column = anchor.current?.closest('[data-popover], [data-column]')?.getBoundingClientRect() ?? trigger
       const raw = {
         right: { left: column.right + GAP, top: along(trigger.top, trigger.height, height) },
         left: { left: column.left - GAP - width, top: along(trigger.top, trigger.height, height) },
@@ -421,7 +506,7 @@ function PopoverPanel({ onClose, anchor, side, width, title, children, align, ba
       observer.disconnect()
       window.removeEventListener('resize', place)
     }
-  }, [anchor, side, width, align])
+  }, [anchor, side, width, align, at])
 
   useEffect(() => {
     const onPointerDown = (e: PointerEvent) => {
@@ -456,6 +541,7 @@ function PopoverPanel({ onClose, anchor, side, width, title, children, align, ba
       data-popover
       role="dialog"
       aria-label={title}
+      onMouseDown={keepFocus ? leaveFocus : undefined}
       variants={popover}
       initial="hidden"
       animate={position ? 'visible' : 'hidden'}

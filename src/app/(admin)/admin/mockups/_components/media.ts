@@ -7,6 +7,8 @@ const PALETTE_SAMPLE = 128
 const PALETTE_SIZE = 7
 /** Longest side of the copy used by thumbnails. */
 const THUMB_SIZE = 560
+/** Height of the pictures written among the words, sharp in a 6K title. */
+const ICON_HEIGHT = 512
 
 function readAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -45,6 +47,14 @@ export async function readImage(file: File): Promise<string> {
   const image = await readAsDataUrl(file)
   await loadImage(image)
   return image
+}
+
+/** A picture to write among the words, no heavier than it needs to be. */
+export async function readIcon(file: File): Promise<string> {
+  const image = await readAsDataUrl(file)
+  const img = await loadImage(image)
+  if (img.naturalHeight <= ICON_HEIGHT) return image
+  return draw(img, Math.round((img.naturalWidth / img.naturalHeight) * ICON_HEIGHT), ICON_HEIGHT).canvas.toDataURL('image/png')
 }
 
 export async function readScreenshot(file: File): Promise<SlotMedia> {

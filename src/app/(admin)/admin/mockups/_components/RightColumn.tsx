@@ -3,7 +3,7 @@
 // Right column: how the mockup sits on the canvas, whole looks for the slide,
 // or typographic templates, depending on the tab on the left.
 
-import { memo, useDeferredValue, useMemo, useState, type ReactNode } from 'react'
+import { memo, useCallback, useDeferredValue, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { IconArrowsShuffle, IconRotate3d, IconZoomIn } from '@tabler/icons-react'
 import {
   LAYOUTS,
@@ -13,8 +13,6 @@ import {
   layoutPatch,
   arrangementsFor,
   buildMagicLooks,
-  fontFamily,
-  isGradient,
   offsetFromPad,
   padFromOffset,
   padFromTilt,
@@ -26,10 +24,12 @@ import {
   type Layout,
   type MockupState,
   type Slide,
+  type TextItem,
   type TextTemplate,
 } from '@/lib/mockup'
 import css from './studio.module.css'
 import { Preview, previewHeight } from './Preview'
+import { TextLine } from './TextView'
 import { MoreButton, Pad, RING, Segmented, Slider, WideButton, cx } from './ui'
 import { useStudio } from './useStudio'
 
@@ -151,7 +151,7 @@ function LooksColumn() {
 
   return (
     <>
-      <h2 className="shrink-0 mt-1 mb-1.5 text-[14px] text-[var(--ink-2)]">Looks de la diapositiva</h2>
+      <h2 className="sr-only">Looks de la diapositiva</h2>
       {hasMedia && looks.length > 0 ? (
         <>
           <List>
@@ -173,47 +173,43 @@ function LooksColumn() {
   )
 }
 
-function TemplateCard({ template, onPick }: { template: TextTemplate; onPick: () => void }) {
-  // Card text in the proportions of the canvas, large enough to be read.
-  const scale = 2.6
+/** Room for the lines of a card, in px. */
+const CARD_TEXT = { width: 172, height: 112 }
+
+/** The user's words dressed by a template, as large as the card allows. */
+const TemplateCard = memo(function TemplateCard({ template, texts, palette, onPick }: { template: TextTemplate; texts: TextItem[]; palette: string[]; onPick: (template: TextTemplate) => void }) {
+  const lines = useMemo(() => applyTextTemplate(texts, template), [texts, template])
+  const box = useRef<HTMLSpanElement>(null)
+  const [scale, setScale] = useState(1)
+  useLayoutEffect(() => {
+    const node = box.current
+    if (node) setScale(Math.min(1, CARD_TEXT.width / node.offsetWidth, CARD_TEXT.height / node.offsetHeight))
+  }, [lines])
   return (
-    <button type="button" title={template.label} aria-label={template.label} onClick={onPick} className="h-[150px] w-full px-3 grid content-center justify-items-center gap-1.5 overflow-hidden text-center rounded-[12px] bg-[var(--control)] transition-colors hover:bg-[#141414] active:scale-[0.98]">
-      {template.samples.map((sample, i) => {
-        const style = template.styles[i]
-        const gradient = isGradient(style.fill)
-        return (
-          <span
-            key={i}
-            style={{
-              fontFamily: fontFamily(style.fontId),
-              fontSize: Math.max(8, style.size * scale * (template.count === 1 ? 1.5 : 1.25)),
-              fontWeight: style.bold ? 700 : 400,
-              fontStyle: style.italic ? 'italic' : undefined,
-              textTransform: style.uppercase ? 'uppercase' : undefined,
-              lineHeight: 1.12,
-              letterSpacing: style.size >= 3.5 ? '-0.03em' : undefined,
-              opacity: style.opacity / 100,
-              ...(gradient ? { backgroundImage: style.fill, backgroundClip: 'text', color: 'transparent' } : { color: style.fill }),
-            }}
-          >
-            {sample}
-          </span>
-        )
-      })}
+    <button type="button" title={template.label} aria-label={template.label} onClick={() => onPick(template)} className="h-[150px] w-full grid grid-cols-1 place-items-center overflow-hidden rounded-[12px] bg-[var(--control)] transition-colors hover:bg-[#141414] active:scale-[0.98]">
+      <span ref={box} aria-hidden className="grid justify-items-center gap-1 w-max max-w-[260px] pointer-events-none" style={{ transform: scale < 1 ? `scale(${scale})` : undefined }}>
+        {lines.map((item) => (
+          <TextLine key={item.id} item={item} palette={palette} paintWidth={260} textAlign="center" fontSize={Math.max(7, item.size * CARD_SCALE[template.count])} />
+        ))}
+      </span>
     </button>
   )
-}
+})
+/** Size of the letters of a card: fewer lines, larger ones. */
+const CARD_SCALE = { 1: 4, 2: 3.4, 3: 3.2 }
 
 function TextColumn() {
-  const { state, setState } = useStudio()
+  const { state, palette, setState } = useStudio()
   const [chosen, setCount] = useState<1 | 2 | 3 | null>(null)
   const count = chosen ?? (Math.min(3, Math.max(1, state.texts.length)) as 1 | 2 | 3)
+  const texts = useDeferredValue(state.texts)
+  const pick = useCallback((template: TextTemplate) => setState((s) => ({ ...s, hideText: false, texts: applyTextTemplate(s.texts, template) })), [setState])
   return (
     <>
-      <h2 className="shrink-0 mt-1 mb-1.5 text-[14px] text-[var(--ink-2)]">Plantillas de texto</h2>
+      <h2 className="sr-only">Plantillas de texto</h2>
       <List>
         {textTemplatesFor(count).map((template) => (
-          <TemplateCard key={template.id} template={template} onPick={() => setState((s) => ({ ...s, hideText: false, texts: applyTextTemplate(s.texts, template), ...(template.align ? { textAlign: template.align } : null) }))} />
+          <TemplateCard key={template.id} template={template} texts={texts} palette={palette} onPick={pick} />
         ))}
       </List>
       <NumberPill label="Líneas de la plantilla" values={[1, 2, 3] as const} value={count} onChange={setCount} />

@@ -1,5 +1,26 @@
 import { describe, it, expect } from 'vitest'
-import { DEFAULT_MOCKUP_STATE, TEXT_FONTS, TEXT_TEMPLATES, applyTextTemplate, createText, fontFamily, resizePatch, textReferenceWidth, textTemplatesFor } from '../mockup'
+import {
+  DEFAULT_MOCKUP_STATE,
+  INK_GRADIENTS,
+  PAINT_LIMITS,
+  TEXT_FONTS,
+  TEXT_TEMPLATES,
+  applyTextTemplate,
+  buildMagicInks,
+  createText,
+  fontFamily,
+  fontWeight,
+  isInk,
+  lineHeightOf,
+  resizePatch,
+  reviveText,
+  styleRange,
+  textReferenceWidth,
+  textRuns,
+  textTemplatesFor,
+  toggledBold,
+  trackingOf,
+} from '../mockup'
 
 describe('text templates', () => {
   it('styles as many lines as it declares', () => {
@@ -22,12 +43,74 @@ describe('text templates', () => {
     expect(second.content).toBe(template.samples[1])
   })
 
+  it('dresses the accented word whatever the user wrote', () => {
+    const template = TEXT_TEMPLATES.find((t) => t.accents[0]?.word === 'last')!
+    const [item] = applyTextTemplate([createText('Mi propia frase')], template)
+    expect(textRuns(item).map((run) => [run.text, Boolean(run.style.highlight)])).toEqual([['Mi propia ', false], ['frase', true]])
+  })
+
+  it('drops the accent of the previous template', () => {
+    const plain = TEXT_TEMPLATES.find((t) => t.count === 1 && !t.accents[0])!
+    const item = styleRange(createText('Mi propia frase'), 3, 9, { highlight: { id: 'pill', color: null } })
+    expect(applyTextTemplate([item], plain)[0].marks).toEqual([])
+  })
+
   it('gives every new line its own id', () => {
     expect(createText().id).not.toBe(createText().id)
   })
 
   it('falls back to the interface font for an unknown one', () => {
     expect(fontFamily('nope' as never)).toBe(fontFamily('inter'))
+  })
+})
+
+describe('fonts', () => {
+  it('only asks a family for weights it has', () => {
+    expect(fontWeight('anton', 700)).toBe(400)
+    expect(fontWeight('playfair', 300)).toBe(400)
+    expect(fontWeight('inter', 300)).toBe(300)
+  })
+
+  it('offers bold only when there is one', () => {
+    expect(toggledBold('inter', 400)).toBe(700)
+    expect(toggledBold('inter', 700)).toBe(400)
+    expect(toggledBold('anton', 400)).toBeNull()
+  })
+
+  it('sets titles tight and small print loose unless told otherwise', () => {
+    const [title, note] = [createText('', { size: 6 }), createText('', { size: 2 })]
+    expect(lineHeightOf(title)).toBeLessThan(lineHeightOf(note))
+    expect(trackingOf(title)).toBeLessThan(trackingOf(note))
+    expect(lineHeightOf({ ...title, lineHeight: 1.5 })).toBe(1.5)
+  })
+})
+
+describe('Magic inks', () => {
+  it('paints with the screenshot, or with colours of its own without one', () => {
+    for (const palette of [[], ['#ff6432', '#1a1a1a', '#ffffff']]) {
+      const inks = buildMagicInks(palette)
+      expect(inks.length).toBeGreaterThan(INK_GRADIENTS)
+      expect(new Set(inks.map((ink) => ink.id)).size).toBe(inks.length)
+      for (const { id, painting } of inks) {
+        expect(isInk(id)).toBe(true)
+        expect(painting!.colors.length).toBeLessThanOrEqual(PAINT_LIMITS.colors)
+        expect(painting!.params.length).toBeLessThanOrEqual(PAINT_LIMITS.params)
+      }
+    }
+  })
+
+  it('only uses inks that exist in the templates', () => {
+    const ids = buildMagicInks([]).map((ink) => ink.id)
+    for (const style of TEXT_TEMPLATES.flatMap((t) => t.styles)) if (isInk(style.fill)) expect(ids).toContain(style.fill)
+  })
+})
+
+describe('lines saved by an earlier version', () => {
+  it('turns bold into a weight and completes what is missing', () => {
+    const old = { id: 'a', content: 'Hola', fontId: 'inter', size: 5, italic: false, uppercase: false, fill: '#ffffff', opacity: 100 }
+    expect(reviveText({ ...old, bold: true } as never)).toMatchObject({ weight: 700, marks: [], depth: 50, lineHeight: null })
+    expect(reviveText({ ...old, bold: false } as never)).toMatchObject({ weight: 400 })
+    expect(reviveText({ ...old, bold: true } as never)).not.toHaveProperty('bold')
   })
 })
 
