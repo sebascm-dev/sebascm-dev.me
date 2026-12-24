@@ -6,7 +6,7 @@ import { applyDrag, isTap, type MockupState } from '@/lib/mockup'
 import css from './studio.module.css'
 import { BottomBar } from './BottomBar'
 import { MockupCanvas, type CanvasHandlers } from './MockupCanvas'
-import { IconButton, Pill, Popover, cx, useFilePicker, usePopover } from './ui'
+import { IconButton, Pill, Popover, cx, useFilesPicker, usePopover } from './ui'
 import { useStudio } from './useStudio'
 
 // A 10×10 grid with a slightly stronger centre cross, drawn while dragging.
@@ -79,17 +79,17 @@ export function useFittedWidth(aspect: number) {
 }
 
 export function Stage({ onAddSlide }: { onAddSlide: () => void }) {
-  const { slide, state, update, dragMode, activeSlot, setActiveSlot, loadScreenshot, updateText, selectedTextId, selectText, setTextRange, textRangeRef, setTextOverflow, setTab, undo, redo, canUndo, canRedo } = useStudio()
+  const { slide, state, update, dragMode, activeSlot, setActiveSlot, loadScreenshots, captures, setLibraryOpen, updateText, selectedTextId, selectText, setTextRange, textRangeRef, setTextOverflow, setTab, undo, redo, canUndo, canRedo } = useStudio()
   const { ref: boxRef, width } = useFittedWidth(state.width / state.height)
   const [dragging, setDragging] = useState(false)
   const gesture = useRef<Gesture | null>(null)
   /** Device the file dialog will fill. */
   const target = useRef(0)
-  const picker = useFilePicker((file) => loadScreenshot(file, target.current))
+  const picker = useFilesPicker((files) => loadScreenshots(files, target.current))
 
   const handlers = useMemo<CanvasHandlers>(
     () => ({
-      onDropSlot: (slot, file) => loadScreenshot(file, slot),
+      onDropSlot: (slot, files) => loadScreenshots(files, slot),
       onTextChange: (id, change) => updateText(id, change),
       onTextSelect: (id) => {
         setTab('text')
@@ -100,12 +100,13 @@ export function Stage({ onAddSlide }: { onAddSlide: () => void }) {
       range: textRangeRef,
       selectedTextId,
     }),
-    [loadScreenshot, updateText, selectText, setTextRange, setTextOverflow, textRangeRef, setTab, selectedTextId],
+    [loadScreenshots, updateText, selectText, setTextRange, setTextOverflow, textRangeRef, setTab, selectedTextId],
   )
 
   /**
-   * A click (not a drag) on the canvas. An empty device opens the file dialog;
-   * a filled one is only selected, so a finished mockup never pops anything.
+   * A click (not a drag) on the canvas. It chooses a device, and the one that
+   * was already chosen, or is empty, gets another screenshot: from the library
+   * or, while there is nothing in it, from a file.
    */
   const handleTap = (x: number, y: number) => {
     // Pointer capture retargets the event to the wrapper, so the device under
@@ -115,9 +116,10 @@ export function Stage({ onAddSlide }: { onAddSlide: () => void }) {
     const slot = Number(device.dataset.slot)
     setActiveSlot(slot)
     setTab('mockup')
-    if (slide.media[slot].image) return
+    if (slide.media[slot].image && slot !== activeSlot) return
     target.current = slot
-    picker.open()
+    if (captures.length > 0) setLibraryOpen(true)
+    else picker.open()
   }
 
   const endGesture = () => {

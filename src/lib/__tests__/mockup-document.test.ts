@@ -7,8 +7,10 @@ import {
   createDoc,
   createSlide,
   duplicateSlide,
+  fillSlots,
   getActiveSlide,
   insertSlide,
+  nextEmptySlot,
   removeSlide,
   reorderSlides,
   reviveDoc,
@@ -17,6 +19,9 @@ import {
   slideOfKind,
   slidePalette,
   updateActiveSlide,
+  type DeviceCount,
+  type Slide,
+  type SlotMedia,
   type StudioDoc,
 } from '../mockup'
 
@@ -86,6 +91,48 @@ describe('slides', () => {
     expect(next.slides[0]).toBe(doc.slides[0])
     expect(getActiveSlide(next).backgroundImage).toBe('data:x')
     expect(updateActiveSlide(doc, (s) => s)).toBe(doc)
+  })
+})
+
+describe('screenshots', () => {
+  const shot = (image: string): SlotMedia => ({ ...EMPTY_MEDIA, image, palette: [image] })
+  const slideOf = (count: DeviceCount, ...images: string[]): Slide => {
+    const slide = createSlide()
+    return { ...slide, state: { ...slide.state, count }, media: slide.media.map((m, i) => (images[i] ? shot(images[i]) : m)) }
+  }
+  const imagesOf = (slide: Slide) => slide.media.map((m) => m.image ?? '-').join('')
+
+  it('puts one on the chosen device, over the one it had', () => {
+    const slide = slideOf(3, 'a', 'b')
+    expect(imagesOf(fillSlots(slide, [shot('z')], 1))).toBe('az--')
+  })
+
+  it('spreads several over the chosen device and the empty ones, and leaves the rest alone', () => {
+    const slide = slideOf(4, 'a', '', 'c')
+    expect(imagesOf(fillSlots(slide, [shot('x'), shot('y')], 2))).toBe('ayx-')
+    expect(imagesOf(fillSlots(slide, [shot('x'), shot('y'), shot('z')], 2))).toBe('ayxz')
+  })
+
+  it('never fills a device the arrangement does not show', () => {
+    expect(imagesOf(fillSlots(slideOf(2), [shot('x'), shot('y'), shot('z')], 0))).toBe('xy--')
+  })
+
+  it('drops the colours fixed by hand only when their screenshot changes', () => {
+    const slide = { ...slideOf(2, 'a', 'b'), customPalette: ['#fff'], paletteSlot: 0 }
+    expect(fillSlots(slide, [shot('z')], 1).customPalette).toEqual(['#fff'])
+    expect(fillSlots(slide, [shot('z')], 0).customPalette).toBeNull()
+  })
+
+  it('brings the device back when the slide had none', () => {
+    const slide = createSlide()
+    const bare = { ...slide, state: { ...slide.state, hasMockup: false } }
+    expect(fillSlots(bare, [shot('x')], 0).state.hasMockup).toBe(true)
+  })
+
+  it('moves on to the next empty device, and stays when there is none', () => {
+    expect(nextEmptySlot(slideOf(3, 'a'), 0)).toBe(1)
+    expect(nextEmptySlot(slideOf(3, 'a', 'b', 'c'), 1)).toBe(1)
+    expect(nextEmptySlot(slideOf(1, 'a'), 0)).toBe(0)
   })
 })
 

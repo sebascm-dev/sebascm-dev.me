@@ -43,6 +43,9 @@ function draw(img: HTMLImageElement, width: number, height: number, sampled = fa
   return { canvas, context }
 }
 
+/** Name of a file as a caption: without its extension. */
+export const captionOf = (file: File) => file.name.replace(/\.[a-z0-9]{2,5}$/i, '').trim() || 'Captura'
+
 export async function readImage(file: File): Promise<string> {
   const image = await readAsDataUrl(file)
   await loadImage(image)
@@ -57,8 +60,14 @@ export async function readIcon(file: File): Promise<string> {
   return draw(img, Math.round((img.naturalWidth / img.naturalHeight) * ICON_HEIGHT), ICON_HEIGHT).canvas.toDataURL('image/png')
 }
 
+/** The same picture always gets the same id, whatever its name. */
+async function contentId(file: File): Promise<string> {
+  const hash = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
+  return Array.from(new Uint8Array(hash).slice(0, 16), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
 export async function readScreenshot(file: File): Promise<SlotMedia> {
-  const image = await readAsDataUrl(file)
+  const [id, image] = await Promise.all([contentId(file), readAsDataUrl(file)])
   const img = await loadImage(image)
   // SVG files without a declared size report zero.
   const naturalWidth = img.naturalWidth || 1200
@@ -70,5 +79,5 @@ export async function readScreenshot(file: File): Promise<SlotMedia> {
   const scale = Math.min(1, THUMB_SIZE / Math.max(naturalWidth, naturalHeight))
   const thumb = scale === 1 ? image : draw(img, Math.round(naturalWidth * scale), Math.round(naturalHeight * scale)).canvas.toDataURL('image/webp', 0.85)
 
-  return { image, thumb, aspect: naturalWidth / naturalHeight, palette }
+  return { id, image, thumb, aspect: naturalWidth / naturalHeight, palette }
 }

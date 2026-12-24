@@ -220,6 +220,17 @@
   }
 }
 
+/* Over the left column, and wider than it. */
+.library {
+  position: fixed;
+  left: 6px;
+  top: 6px;
+  bottom: 6px;
+  z-index: 40;
+  width: 271px;
+  box-shadow: 0 0 0 6px #0d0d0d, 24px 0 60px -12px rgba(0, 0, 0, 0.7);
+}
+
 /* Focus mode hides both columns and the canvas takes their place. */
 .root:not(:has(> div > [data-column])) .stage {
   grid-column: 1 / -1;

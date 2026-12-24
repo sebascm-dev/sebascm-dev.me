@@ -55,8 +55,8 @@ const TEXT_MARGIN = 0.09
 const RESTING_SHARE = 0.88
 
 export type CanvasHandlers = TextHandlers & {
-  /** A file dropped straight onto one of the devices. */
-  onDropSlot: (slot: number, file: File) => void
+  /** Files dropped straight onto one of the devices. */
+  onDropSlot: (slot: number, files: File[]) => void
 }
 
 type Props = {
@@ -177,17 +177,17 @@ function DeviceView({ slide, index, place, width, preview, empty, background, of
         // device a click landed on.
         data-slot={index}
         className={handlers ? (media.image ? 'pointer-events-auto' : 'pointer-events-auto cursor-pointer') : undefined}
-        title={handlers && !media.image ? 'Haz clic para elegir una captura' : undefined}
+        title={handlers && (media.image ? 'Arrastra para mover · Haz clic para cambiar la captura' : 'Haz clic para elegir una captura')}
         style={{ width: deviceWidth, transform: `translate(-50%, ${resting ? 0 : -50}%)` }}
         onDragOver={handlers ? (e) => e.preventDefault() : undefined}
         onDrop={
           handlers
             ? (e) => {
-                const file = e.dataTransfer.files[0]
-                if (!file) return
+                const files = Array.from(e.dataTransfer.files)
+                if (files.length === 0) return
                 e.preventDefault()
                 e.stopPropagation()
-                handlers.onDropSlot(index, file)
+                handlers.onDropSlot(index, files)
               }
             : undefined
         }
