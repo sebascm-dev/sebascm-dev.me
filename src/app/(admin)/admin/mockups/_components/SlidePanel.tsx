@@ -1,11 +1,12 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { IconAdjustmentsHorizontal, IconArrowBackUp, IconCircleHalf2, IconPhoto, IconSparkles } from '@tabler/icons-react'
+import { IconAdjustmentsHorizontal, IconArrowBackUp, IconCircleHalf2, IconCirclePlusFilled, IconPhoto, IconPhotoSearch, IconSparkles } from '@tabler/icons-react'
 import { BACKGROUND_CATEGORIES, CUSTOM_GRADIENT_ID, MAGIC_FAMILIES, NOISE_KINDS, analysePalette, backgroundSort, currentBackground, gradientFrom, type BackgroundPreset } from '@/lib/mockup'
 import { ColorPicker } from './ColorPicker'
 import { GradientPicker } from './GradientPicker'
 import { magicBackgroundsFor } from './MockupCanvas'
+import { PhotoSearch } from './Photos'
 import { PortraitTile, SceneTile, VfxTile, WatermarkTile } from './effects'
 import { canPaint, swatch } from './painter'
 import { MoreButton, Popover, Section, Segmented, Slider, SwatchGrid, Tile, WideButton, cx, useFilePicker, usePopover } from './ui'
@@ -31,17 +32,25 @@ function Backgrounds({ label, presets, open, onToggle, versions }: { label: stri
 function ImageTile() {
   const { slide, state, update, updateSlide, loadBackground } = useStudio()
   const { ref, open, toggle, close } = usePopover<HTMLDivElement>()
+  const search = usePopover<HTMLDivElement>()
   const picker = useFilePicker((file) => loadBackground(file))
   const active = state.backgroundId === 'image'
   return (
     <div ref={ref}>
       {picker.input}
-      <Tile label="Imagen" active={backgroundSort(state.backgroundId) === 'image'} onClick={toggle}>
+      <Tile
+        label="Imagen"
+        active={backgroundSort(state.backgroundId) === 'image'}
+        onClick={() => {
+          toggle()
+          search.close()
+        }}
+      >
         <span className="absolute inset-0 grid place-items-center text-[var(--ink-2)]" style={slide.backgroundImage ? { background: `url("${slide.backgroundImage}") center / cover` } : undefined}>
           {!slide.backgroundImage && <IconPhoto size={18} />}
         </span>
       </Tile>
-      <Popover open={open} onClose={close} anchor={ref} side="under" width={260} title="Imagen de fondo">
+      <Popover open={open} onClose={close} anchor={ref} side="under" width={228} title="Imagen de fondo">
         <button
           type="button"
           onClick={picker.open}
@@ -52,18 +61,21 @@ function ImageTile() {
             const file = e.dataTransfer.files[0]
             if (file) loadBackground(file)
           }}
-          className="h-36 grid place-content-center justify-items-center gap-1 rounded-[14px] border border-dashed border-[#444] bg-[var(--control)] text-[13px] hover:border-[#777]"
+          className="h-[150px] grid place-content-center justify-items-center rounded-[10px] border border-dashed border-[#444] bg-[var(--control)] text-[14px] hover:border-[#777]"
           style={slide.backgroundImage ? { background: `url("${slide.backgroundImage}") center / cover` } : undefined}
         >
           {!slide.backgroundImage && (
             <>
-              <IconPhoto size={22} className="text-[var(--ink-3)]" />
-              Suelta una imagen
-              <span className="text-[11px] text-[var(--ink-3)]">o haz clic para elegirla</span>
+              <IconCirclePlusFilled size={24} className="mb-2" />
+              Elegir imagen
+              <span className="mt-1 text-[11px] text-[var(--ink-3)]">O suéltala aquí</span>
             </>
           )}
           <span className="sr-only">Elegir la imagen de fondo</span>
         </button>
+        <WideButton onClick={search.show} aria-haspopup="dialog" className="h-10">
+          <IconPhotoSearch size={17} /> Buscar una foto
+        </WideButton>
         {slide.backgroundImage && (
           <div className="grid grid-cols-2 gap-2">
             <WideButton active={active} onClick={() => update({ backgroundId: 'image' })}>
@@ -73,6 +85,7 @@ function ImageTile() {
           </div>
         )}
       </Popover>
+      <PhotoSearch open={open && search.open} onClose={search.close} anchor={ref} />
     </div>
   )
 }
