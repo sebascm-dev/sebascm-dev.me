@@ -4,17 +4,19 @@
 
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
-import { resolvePixelRatio, type Slide } from '@/lib/mockup'
+import { resolvePixelRatio, type Pose, type Slide } from '@/lib/mockup'
 import { embedFonts } from './embedFonts'
 import { MockupCanvas } from './MockupCanvas'
+import { ProjectorContext, type Projector } from './projector'
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
 
 /** The photo of the backdrop, which comes from another site, has not arrived. */
 export class PhotoUnavailable extends Error {}
+export const NO_PHOTO = 'No se ha podido traer la foto de fondo. Comprueba la conexión.'
 
 /** Backgrounds and masks are not <img> elements: they have to be fetched by hand. */
-async function waitForImages(node: HTMLElement) {
+export async function waitForImages(node: HTMLElement) {
   const urls = new Set<string>()
   for (const element of node.querySelectorAll<HTMLElement>('*')) {
     for (const css of [element.style.background, element.style.maskImage]) {
@@ -75,11 +77,15 @@ function freezeLines(node: HTMLElement) {
   }
 }
 
+/** A moment of an animated slide, in ms since it came, and whoever draws its videos. */
+export type Still = { moment: number; pose: Pose; reels: { projector: Projector; show: (slide: Slide, at: number) => Promise<void> } }
+
 /**
  * @param host Element inside the studio, so the copy inherits its fonts.
  * @param width Width of the resulting image, in px.
+ * @param still Without it, the slide as it was designed.
  */
-export async function renderSlide(slide: Slide, host: HTMLElement, width: number): Promise<HTMLCanvasElement> {
+export async function renderSlide(slide: Slide, host: HTMLElement, width: number, still?: Still): Promise<HTMLCanvasElement> {
   const { state } = slide
   const container = document.createElement('div')
   container.style.cssText = 'position:fixed;left:-20000px;top:0;pointer-events:none'
@@ -89,9 +95,16 @@ export async function renderSlide(slide: Slide, host: HTMLElement, width: number
   const root = createRoot(container)
 
   try {
-    flushSync(() => root.render(<MockupCanvas slide={slide} width={state.width} paintWidth={width} empty="blank" />))
+    flushSync(() =>
+      root.render(
+        <ProjectorContext.Provider value={still?.reels.projector ?? null}>
+          <MockupCanvas slide={slide} width={state.width} paintWidth={width} empty="blank" pose={still?.pose} />
+        </ProjectorContext.Provider>,
+      ),
+    )
     const node = container.firstElementChild as HTMLElement
     await waitForImages(node)
+    await still?.reels.show(slide, still.moment)
     const fontEmbedCSS = await embedFonts(node)
     await nextFrame()
     freezeLines(node)

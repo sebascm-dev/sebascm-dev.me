@@ -11,6 +11,7 @@ import {
 } from './catalog'
 import { deviceArt } from './art'
 import { DEFAULT_WINDOW, browserBar, windowRatio, type WindowOptions } from './browser'
+import type { FilmFormat } from './film-file'
 import { CUSTOM_GRADIENT_ID, gradientPainting } from './gradient'
 import { SAFE_BOX, arrange, type Group } from './layouts'
 import { paintingFallback } from './painting'
@@ -310,7 +311,7 @@ export function formatScreen({ screen }: DevicePreset, landscape = false): strin
   return formatResolution(landscape ? { width: screen.height, height: screen.width } : screen)
 }
 
-export function exportFileName(date: Date, format: ExportFormat, index?: number): string {
+export function exportFileName(date: Date, format: ExportFormat | FilmFormat, index?: number): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   const stamp =
     `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +

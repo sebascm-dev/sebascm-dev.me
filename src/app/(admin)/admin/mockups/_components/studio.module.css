@@ -394,6 +394,12 @@
   visibility: hidden;
 }
 
+/* While a film is made it is drawn on another canvas, where Chrome forgets the
+   place of one that has no transform of its own. */
+[drawable] .film {
+  transform: translate(0);
+}
+
 @media (max-width: 560px) {
   .root {
     grid-template-columns: minmax(0, 1fr);

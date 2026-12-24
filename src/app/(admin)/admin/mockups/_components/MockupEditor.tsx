@@ -10,6 +10,7 @@ import { IconDevices, IconMusic } from '@tabler/icons-react'
 import css from './studio.module.css'
 import { AnimatePanel, ModeSwitch, SeveralPicked } from './AnimatePanel'
 import { AddSlideDialog } from './BottomBar'
+import { FilmDialog } from './FilmDialog'
 import { studioFontVariables } from './fonts'
 import { LeftHeader, RightHeader } from './Header'
 import { IconSlideNumber } from './icons'
@@ -23,6 +24,7 @@ import { Stage } from './Stage'
 import { TextPanel } from './TextPanel'
 import { Timeline } from './Timeline'
 import { PortalContext, cx } from './ui'
+import { useFilmExport } from './useFilmExport'
 import { useKeyboard } from './useKeyboard'
 import type { SeenTab } from './usePanels'
 import { StudioProvider, useStudio } from './useStudio'
@@ -106,14 +108,17 @@ function Workspace() {
   const [dropping, setDropping] = useState(false)
   const openAdd = useCallback(() => setAdding(true), [])
   const closeAdd = useCallback(() => setAdding(false), [])
+  const film = useFilmExport()
+  const making = film.order !== null
 
   const toggleFocus = useCallback(() => setFocused((f) => !f), [])
-  useKeyboard({ asleep: adding, presenting, setPresenting, addSlide: openAdd, toggleFocus })
+  useKeyboard({ asleep: adding || making, presenting, setPresenting, addSlide: openAdd, exportFilm: film.start, toggleFocus })
 
   const column = 'min-h-0 flex flex-col gap-1.5'
   return (
     <div
       className="contents"
+      inert={making}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes('Files')) return
         e.preventDefault()
@@ -145,7 +150,7 @@ function Workspace() {
 
       {!focused && (
         <aside data-column className={cx(css.panel, css.edge, css.right, column)} aria-label="Composición y exportación">
-          <RightHeader onPreview={() => setPresenting(true)} />
+          <RightHeader film={film} onPreview={() => setPresenting(true)} />
           <div className="relative min-h-0 flex-1 px-[10px] flex flex-col">
             <RightColumn />
           </div>
@@ -156,6 +161,7 @@ function Workspace() {
 
       {dropping && <div className="fixed inset-0 z-[65] m-1.5 rounded-[20px] border-2 border-dashed border-white/70 bg-black/20 pointer-events-none" />}
       <AddSlideDialog open={adding} onClose={closeAdd} />
+      <FilmDialog order={film.order} onClose={film.close} />
       <AnimatePresence>{presenting && <Presentation onClose={() => setPresenting(false)} />}</AnimatePresence>
     </div>
   )

@@ -4,7 +4,7 @@
 import { envelopeOf, filmLength, heardSounds, levelAt, soundAt, soundSpan, type Sound, type StudioDoc } from '@/lib/mockup'
 
 /** Ms it takes to come in the middle of a sound, or to leave it, without a click. */
-const EDGE = 6
+export const EDGE = 6
 
 /** Keeps all of it from going past what can be heard, however many sounds there are at once. */
 export const createLimiter = (context: BaseAudioContext) => new DynamicsCompressorNode(context, { threshold: -4, knee: 2, ratio: 20, attack: 0.002, release: 0.12 })

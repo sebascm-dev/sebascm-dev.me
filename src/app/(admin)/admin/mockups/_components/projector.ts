@@ -17,12 +17,19 @@ export type Projector = {
 
 export const ProjectorContext = createContext<Projector | null>(null)
 
+/** Degrees something has to be turned, clockwise, to be seen upright. */
+export type Turn = 0 | 90 | 180 | 270
+
 /** Draws a frame all over a screen, which hides the picture that stood for it. */
-export function project(frame: CanvasImageSource, screen: HTMLCanvasElement) {
+export function project(frame: CanvasImageSource, screen: HTMLCanvasElement, turn: Turn = 0) {
   const context = screen.getContext('2d')
   if (!context) return
+  const { width, height } = screen
+  const [long, short] = turn % 180 === 0 ? [width, height] : [height, width]
   context.imageSmoothingQuality = 'high'
-  context.drawImage(frame, 0, 0, screen.width, screen.height)
+  context.setTransform(new DOMMatrix().translate(width / 2, height / 2).rotate(turn))
+  context.drawImage(frame, -long / 2, -short / 2, long, short)
+  context.resetTransform()
   screen.dataset.on = ''
 }
 
