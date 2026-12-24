@@ -5,7 +5,7 @@
 
 import { useLayoutEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { spacingGuides, strayOf, textOutline, textSide, type Box, type Guide, type GuideTone } from '@/lib/mockup'
+import { pickedKey, spacingGuides, strayOf, textOutline, textSide, type Box, type Guide, type GuideTone } from '@/lib/mockup'
 import { MARGIN } from './MockupCanvas'
 import { EASE } from './motion'
 import { cx } from './ui'
@@ -67,24 +67,26 @@ function GuideLine({ axis, tone, left, top, length }: Guide) {
 
 /** While the mockup is moved next to a text: how far it is from its place, and from the edge. */
 export function SpacingGuides({ width, height }: Props) {
-  const { slide, state, canvasRef } = useStudio()
+  const { slide, state, picks, canvasRef } = useStudio()
   const [guides, setGuides] = useState<Guide[]>([])
   const side = textSide(state)
   const paired = !state.hideText && state.texts.length > 0 && state.hasMockup && !state.hideMockup
-  /** What sets them off. Another slide, or another size of the window, does not. */
-  const placed = [slide.id, state.offsetX, state.offsetY, state.zoom, state.gapToMockup, side].join()
+  /** What is being placed: the mockup of the slide, or that of one of its moves. */
+  const subject = [slide.id, ...picks.map(pickedKey)].join('+')
+  /** What sets them off. Another subject, or another size of the window, does not. */
+  const placed = [subject, state.offsetX, state.offsetY, state.zoom, state.gapToMockup, side].join()
   const seen = useRef(placed)
   useLayoutEffect(() => {
     const [before, now] = [seen.current, placed]
     seen.current = placed
-    if (before === now || before.split(',')[0] !== slide.id || !paired) return
+    if (before === now || before.split(',')[0] !== subject || !paired) return
     const text = boxOf(canvasRef.current, '[data-text-block]')
     const mockup = boxOf(canvasRef.current, '[data-mockup]')
     if (!text || !mockup) return
     const { offsetX, offsetY } = strayOf(state)
     const away = { x: (offsetX / 100) * width, y: (offsetY / 100) * height }
     setGuides(spacingGuides({ side, canvas: { width, height }, margin: MARGIN * Math.min(width, height), text, mockup, away, even: state.gapToMockup === 100 }))
-  }, [placed, paired, side, slide.id, state, canvasRef, width, height])
+  }, [placed, paired, side, subject, state, canvasRef, width, height])
   useLayoutEffect(() => {
     if (guides.length === 0) return
     const timer = setTimeout(() => setGuides([]), LINGER)

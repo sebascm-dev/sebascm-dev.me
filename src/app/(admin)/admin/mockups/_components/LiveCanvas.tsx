@@ -1,0 +1,29 @@
+'use client'
+
+// The slide on the canvas: as it was designed or, in an animated document, as
+// it is at the moment the clock says.
+
+import { useMemo, type Ref } from 'react'
+import { poseAt } from '@/lib/mockup'
+import { MockupCanvas, type CanvasHandlers } from './MockupCanvas'
+import { shownMoment, useClock } from './player'
+import { useStudio } from './useStudio'
+
+/** The film at the moment that is on screen. Without anything to handle, it is only there to be seen. */
+export function FilmCanvas({ width, handlers, ref }: { width: number; handlers?: CanvasHandlers; ref?: Ref<HTMLDivElement> }) {
+  const { doc, selectedTextId } = useStudio()
+  const { slideId, at } = useClock(shownMoment)
+  const still = useClock(({ playing, peek }) => !playing && !peek)
+  // One that has just been taken away is on for as long as the clock takes to hear about it.
+  const index = Math.max(0, doc.slides.findIndex(({ id }) => id === slideId))
+  const pose = useMemo(() => poseAt(doc.slides, index, at), [doc.slides, index, at])
+  const writing = handlers !== undefined && still && selectedTextId !== null
+  // Words being written stand still, and whole.
+  const shown = useMemo(() => (writing ? { ...pose, text: null } : pose), [writing, pose])
+  return <MockupCanvas ref={ref} slide={doc.slides[index]} width={width} pose={shown} handlers={still ? handlers : undefined} empty={handlers ? undefined : 'blank'} />
+}
+
+export function LiveCanvas(props: { width: number; handlers: CanvasHandlers }) {
+  const { doc, slide, canvasRef } = useStudio()
+  return doc.animated ? <FilmCanvas ref={canvasRef} {...props} /> : <MockupCanvas ref={canvasRef} slide={slide} {...props} />
+}
