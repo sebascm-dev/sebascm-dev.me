@@ -186,6 +186,13 @@ export function mockupAspect(device: DevicePreset, imageAspect: number | null, {
   return 1 / (1 / (windowRatio(look.ratio) ?? media) + browserBar(look.variantId ?? device.variants[0].id, look.scale))
 }
 
+/** Width / height of the screen itself, or null when it takes the shape of its screenshot. */
+export function screenAspect(device: DevicePreset, { landscape = false, ratio = DEFAULT_WINDOW.ratio }: { landscape?: boolean; ratio?: string } = {}): number | null {
+  if (!device.screen) return device.kind === 'browser' ? windowRatio(ratio) : null
+  const { width, height } = device.screen
+  return landscape ? height / width : width / height
+}
+
 /** Whether a shadow suits a device: around a stand or a band it would give away that the device is flat. */
 export function castsShadow(device: DevicePreset, variantId: string): boolean {
   const art = deviceArt(device, variantId)

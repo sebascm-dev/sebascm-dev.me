@@ -4,6 +4,7 @@
 
 import { migrateWindowId } from './browser'
 import { findDevice, type DeviceKind } from './catalog'
+import type { Framing } from './framing'
 import { migrateMagicId } from './magic-backgrounds'
 import { DEFAULT_MOCKUP_STATE, applyCombo, deviceForSlot, removeSlotDevice, type DeviceCombo, type DeviceRef, type MockupState } from './state'
 import { createId, createText, reviveText } from './text'
@@ -21,6 +22,8 @@ export type SlotMedia = {
   aspect: number | null
   /** Dominant colours, most common first. */
   palette: string[]
+  /** Part of it to show; without one, it fills the screen from its top. */
+  framing?: Framing
 }
 
 export type Slide = {

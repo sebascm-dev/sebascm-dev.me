@@ -16,10 +16,12 @@ import {
   findDevice,
   mockupEm,
   perspectiveLength,
+  picturePlace,
   placeDevices,
   radiusLength,
   resolveBackground,
   restsOnEdge,
+  screenAspect,
   shadowLayer,
   shadowModeFor,
   slidePalette,
@@ -131,6 +133,7 @@ function DeviceView({ slide, index, place, width, preview, empty, background, of
   // On its side, the device turns its shadow with it: the light turns back.
   const light = ref.landscape ? { x: -state.lightY, y: state.lightX } : { x: state.lightX, y: state.lightY }
   const shadow = buildShadow(shadowModeFor(device.kind, state.shadowMode), state.shadowOpacity, slidePalette(slide)[0] ?? null, em, light)
+  const screen = screenAspect(device, { landscape: ref.landscape, ratio: state.windowRatio })
   const x = place.x * unit
   const y = place.y * unit
   // A lone device turns by itself; a group turns as one, in its container.
@@ -142,6 +145,8 @@ function DeviceView({ slide, index, place, width, preview, empty, background, of
       variant={variant}
       landscape={ref.landscape}
       image={preview ? (media.thumb ?? media.image) : media.image}
+      place={screen && media.framing && media.aspect ? picturePlace(media.framing, media.aspect, screen) : null}
+      matte={media.palette[0]}
       radius={resting ? `${radius}px ${radius}px 0 0` : radius}
       em={em}
       look={windowOptions(state)}
