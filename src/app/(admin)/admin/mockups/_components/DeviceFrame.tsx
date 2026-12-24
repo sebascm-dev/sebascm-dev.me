@@ -5,10 +5,20 @@
 // html-to-image needs the plain <img> it serialises, not Next's optimiser.
 
 import type { CSSProperties, ReactNode } from 'react'
+import { IconPhotoPlus } from '@tabler/icons-react'
 import { BARE_FINISH, DEFAULT_WINDOW, PLACEHOLDER_ASPECT, deviceArt, deviceArtUrl, mockupAspect, wallpaperUrl, windowRatio, type Area, type DevicePreset, type DeviceVariant, type WindowOptions } from '@/lib/mockup'
 import { BrowserFrame } from './devices/BrowserFrame'
+import css from './studio.module.css'
 
 export type EmptyScreen = 'prompt' | 'wallpaper' | 'blank'
+
+/** What a click on the device does. */
+export type ScreenHint = {
+  label: string
+  detail: string
+  /** Middle of the part of the screen in sight, in px; that of the whole screen by default. */
+  middle?: number
+}
 
 type Props = {
   device: DevicePreset
@@ -34,6 +44,8 @@ type Props = {
   /** Size of the controls and shape of a browser window, and its address. */
   look?: WindowOptions
   url?: string
+  /** Shown over the screen while the pointer is on the device. */
+  hint?: ScreenHint
 }
 
 // Lengths are fractions of the device width expressed in cqw, so the frame
@@ -70,6 +82,19 @@ function Prompt({ em }: { em: number }) {
   )
 }
 
+/** Opaque over an empty screen, which has a prompt of its own. */
+function Hint({ label, detail, middle, em, veil }: ScreenHint & { em: number; veil: string }) {
+  return (
+    <div className={`${css.hint} absolute inset-0 pointer-events-none leading-tight`} style={{ background: veil }}>
+      <div className="absolute inset-x-0 flex flex-col items-center text-center" style={{ top: middle ?? '50%', transform: 'translateY(-50%)', gap: em * 0.35 }}>
+        <IconPhotoPlus size={em * 2.4} color="#ffffff" />
+        <span style={{ fontSize: em * 1.75, fontWeight: 500, letterSpacing: '-0.02em', color: 'rgba(240, 240, 240, 0.8)' }}>{label}</span>
+        <span style={{ fontSize: em * 0.95, fontWeight: 500, color: 'rgba(240, 240, 240, 0.55)' }}>{detail}</span>
+      </div>
+    </div>
+  )
+}
+
 function Screen({
   image,
   place,
@@ -79,7 +104,8 @@ function Screen({
   em,
   empty,
   backdrop,
-}: Pick<Props, 'image' | 'place' | 'matte'> & {
+  hint,
+}: Pick<Props, 'image' | 'place' | 'matte' | 'hint'> & {
   /** True when the screen has a shape of its own: the image then fills it. */
   fixed: boolean
   light: string
@@ -88,8 +114,12 @@ function Screen({
   /** What shows behind the prompt. */
   backdrop: string
 }) {
-  const overlay =
-    light !== 'none' ? <div className="absolute inset-0 pointer-events-none" style={{ backgroundImage: light }} /> : null
+  const overlay = (
+    <>
+      {light !== 'none' && <div className="absolute inset-0 pointer-events-none" style={{ backgroundImage: light }} />}
+      {hint && <Hint {...hint} em={em} veil={image ? 'rgba(14, 14, 14, 0.88)' : '#0e0e0e'} />}
+    </>
+  )
 
   if (image) {
     return fixed ? (
@@ -189,9 +219,9 @@ function DrawnFrame({ device, variant, shadow, children }: Pick<Props, 'device' 
   )
 }
 
-function UprightFrame({ turned, device, variant, image, place, matte, radius, em, shadow, light, empty = 'prompt', look = DEFAULT_WINDOW, url = '' }: Omit<Props, 'landscape'> & { turned: boolean }) {
+function UprightFrame({ turned, device, variant, image, place, matte, radius, em, shadow, light, empty = 'prompt', look = DEFAULT_WINDOW, url = '', hint }: Omit<Props, 'landscape'> & { turned: boolean }) {
   const fixed = Boolean(device.screen) || (device.kind === 'browser' && windowRatio(look.ratio) !== null)
-  const picture = <Screen image={image} place={place} matte={matte} fixed={fixed} light={light} em={em} empty={empty} backdrop={empty === 'wallpaper' ? wallpaperFor(device, variant) : '#0e0e0e'} />
+  const picture = <Screen image={image} place={place} matte={matte} fixed={fixed} light={light} em={em} empty={empty} backdrop={empty === 'wallpaper' ? wallpaperFor(device, variant) : '#0e0e0e'} hint={hint} />
   const sides = device.screen ? device.screen.width / device.screen.height : 1
   const screen = turned ? (
     <div className="absolute left-1/2 top-1/2" style={{ width: `${100 / sides}%`, height: `${100 * sides}%`, transform: 'translate(-50%, -50%) rotate(90deg)' }}>

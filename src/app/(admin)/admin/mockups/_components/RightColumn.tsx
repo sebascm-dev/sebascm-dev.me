@@ -13,12 +13,13 @@ import {
   buildMagicLooks,
   currentArrangement,
   groupPatch,
-  isAtLayout,
+  isMoved,
   layoutsFor,
   lonePatch,
   offsetFromPad,
   padFromOffset,
   padFromTilt,
+  samePlacement,
   shuffleLooks,
   slideFamilies,
   textTemplatesFor,
@@ -53,6 +54,18 @@ const Card = memo(function Card({ slide, patch, label, active, onPick }: { slide
   )
 })
 
+/** The mockup as it is, when it is in none of the places of the list. */
+function OwnCard({ slide }: { slide: Slide }) {
+  return (
+    <div className={cx('relative overflow-hidden rounded-[12px] bg-[var(--control)]', RING)}>
+      <Preview slide={slide} width={WIDTH} height={previewHeight(slide.state, WIDTH)} />
+      <span className="absolute inset-x-0 bottom-2 flex justify-center">
+        <span className="rounded-[7px] bg-black/55 px-2 py-[3px] text-[11px] leading-none text-white">Composición propia</span>
+      </span>
+    </div>
+  )
+}
+
 /** Room that a list of cards scrolls in, up to the edges of the column. */
 const ROOM = 'min-h-0 flex-1 -mx-[10px] px-[10px] pb-14'
 const CARDS = 'grid gap-2 auto-rows-max'
@@ -66,9 +79,13 @@ const Mode = ({ icon, name }: { icon: ReactNode; name: string }) => (
   </span>
 )
 
+const percent = (value: number) => `${Math.round(value)} %`
+const degrees = (value: number) => `${Math.round(value)}°`
+
 /** Moves, zooms and tilts the mockup from the column. */
 function Handling() {
-  const { slide, state, update, dragMode, setDragMode } = useStudio()
+  const { slide, state, update, tidy, dragMode, setDragMode } = useStudio()
+  const { home } = state
   const shown = useDeferredValue(slide)
   const zooming = dragMode === 'zoom'
   const handle = zooming ? padFromOffset(state.offsetX, state.offsetY) : padFromTilt(state.rotateX, state.rotateY)
@@ -86,10 +103,10 @@ function Handling() {
           onChange={setDragMode}
         />
         <MoreButton title="Avanzado" side="left" width={220}>
-          <Slider label="Perspectiva" min={0} max={300} value={state.perspective} reset={100} format={(v) => `${v} %`} onChange={(perspective) => update({ perspective })} />
-          <Slider label="Eje X" min={-60} max={60} value={state.rotateX} reset={0} format={(v) => `${v}°`} onChange={(rotateX) => update({ rotateX })} />
-          <Slider label="Eje Y" min={-60} max={60} value={state.rotateY} reset={0} format={(v) => `${v}°`} onChange={(rotateY) => update({ rotateY })} />
-          <WideButton onClick={() => update({ rotateX: 0, rotateY: 0, rotateZ: 0, offsetX: 0, offsetY: 0, zoom: 100, perspective: 100 })}>Restablecer</WideButton>
+          <Slider label="Perspectiva" min={0} max={300} value={state.perspective} reset={100} format={percent} onChange={(perspective) => update({ perspective })} />
+          <Slider label="Eje X" min={-60} max={60} value={state.rotateX} reset={home.rotateX} format={degrees} onChange={(rotateX) => update({ rotateX })} />
+          <Slider label="Eje Y" min={-60} max={60} value={state.rotateY} reset={home.rotateY} format={degrees} onChange={(rotateY) => update({ rotateY })} />
+          <WideButton onClick={() => update({ ...home, perspective: 100 })}>Restablecer</WideButton>
         </MoreButton>
       </div>
       <Pad
@@ -97,17 +114,19 @@ function Handling() {
         x={handle.x}
         y={handle.y}
         onMove={(x, y) => update(zooming ? offsetFromPad(x, y) : tiltFromPad(x, y))}
-        onReset={() => update(zooming ? { offsetX: 0, offsetY: 0 } : { rotateX: 0, rotateY: 0 })}
+        onReset={tidy}
         resetIcon={<IconWand size={14} />}
+        resetLabel="Ordenar"
+        moved={isMoved(state)}
         className="h-[150px] rounded-[14px] grid place-items-center"
       >
         <Preview slide={shown} width={WIDTH} height={150} />
         <span aria-hidden className={cx(css.veil, 'absolute inset-0 bg-black')} />
       </Pad>
       {zooming ? (
-        <Slider label="Zoom" min={ZOOM_RANGE.min} max={ZOOM_RANGE.max} value={state.zoom} reset={100} format={(v) => `${v} %`} onChange={(zoom) => update({ zoom })} />
+        <Slider label="Zoom" min={ZOOM_RANGE.min} max={ZOOM_RANGE.max} value={state.zoom} reset={home.zoom} format={percent} onChange={(zoom) => update({ zoom })} />
       ) : (
-        <Slider label="Rotación" min={-180} max={180} value={state.rotateZ} reset={0} format={(v) => `${v}°`} onChange={(rotateZ) => update({ rotateZ })} />
+        <Slider label="Rotación" min={-180} max={180} value={state.rotateZ} reset={home.rotateZ} format={degrees} onChange={(rotateZ) => update({ rotateZ })} />
       )}
     </div>
   )
@@ -126,8 +145,8 @@ function MockupColumn() {
   const cards = useMemo(() => {
     const kinds = families.split(' ') as Family[]
     return kinds.length === 1
-      ? layoutsFor(kinds[0]).map((layout) => ({ id: layout.id, label: layout.label, patch: lonePatch(layout) as Partial<MockupState>, isOn: (s: MockupState) => s.count === 1 && isAtLayout(s, layout) }))
-      : arrangementsFor(kinds).map(({ id, label }) => ({ id, label, patch: groupPatch(kinds.length as DeviceCount, id) as Partial<MockupState>, isOn: (s: MockupState) => s.count === kinds.length && currentArrangement(s)?.id === id }))
+      ? layoutsFor(kinds[0]).map((layout) => ({ id: layout.id, label: layout.label, patch: lonePatch(layout) as Partial<MockupState>, isOn: (s: MockupState) => s.count === 1 && samePlacement(s, layout) }))
+      : arrangementsFor(kinds).map(({ id, label }) => ({ id, label, patch: groupPatch(kinds.length as DeviceCount, id) as Partial<MockupState>, isOn: (s: MockupState) => s.count === kinds.length && currentArrangement(s)?.id === id && !isMoved(s) }))
   }, [families])
 
   return (
@@ -136,6 +155,7 @@ function MockupColumn() {
         <Handling />
         <h2 className="mt-4 mb-2.5 text-[14px] text-[var(--ink-2)]">Composiciones</h2>
         <div className={cx(css.cards, CARDS)}>
+          {count === state.count && !cards.some(({ isOn }) => isOn(state)) && <OwnCard slide={shown} />}
           {cards.map(({ id, label, patch, isOn }) => (
             <Card
               key={`${count}-${id}`}

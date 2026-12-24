@@ -62,6 +62,8 @@ const RESTING_SHARE = 0.88
 export type CanvasHandlers = TextHandlers & {
   /** Files dropped straight onto one of the devices. */
   onDropSlot: (slot: number, files: File[]) => void
+  /** Where a click on a device takes its screenshot from. */
+  source: string
 }
 
 type Props = {
@@ -132,6 +134,8 @@ function DeviceView({ slide, index, place, width, density, preview, empty, backg
   const aspect = slotAspect(state, index, media.aspect)
   const deviceWidth = place.width * unit
   const deviceHeight = deviceWidth / aspect
+  /** Height of it that a page standing on the edge shows. */
+  const inSight = Math.min(deviceHeight, height * RESTING_SHARE)
   // Most of a long page standing on the edge is out of sight: it does not count.
   const em = mockupEm(deviceWidth, resting ? Math.max(1, aspect) : aspect)
   // Styles wrap the screenshot; every other device keeps its own body.
@@ -163,6 +167,7 @@ function DeviceView({ slide, index, place, width, density, preview, empty, backg
       shadow={shell ? 'none' : shadow}
       light={buildLightOverlay(state.lightAngle, state.lightIntensity)}
       empty={empty}
+      hint={handlers && { label: media.image ? 'Cambiar la captura' : 'Elegir una captura', detail: handlers.source, middle: resting ? inSight / 2 : undefined }}
     />
   )
 
@@ -195,7 +200,6 @@ function DeviceView({ slide, index, place, width, density, preview, empty, backg
         // device a click landed on.
         data-slot={index}
         className={handlers ? (media.image ? 'pointer-events-auto' : 'pointer-events-auto cursor-pointer') : undefined}
-        title={handlers && (media.image ? 'Arrastra para mover · Haz clic para cambiar la captura' : 'Haz clic para elegir una captura')}
         style={{ width: deviceWidth, transform: `translate(-50%, ${resting ? 0 : -50}%)` }}
         onDragOver={handlers ? (e) => e.preventDefault() : undefined}
         onDrop={
@@ -214,7 +218,7 @@ function DeviceView({ slide, index, place, width, density, preview, empty, backg
           style={{
             transform: buildTransform({ ...turn, perspective: perspectiveLength(state.perspective, em) }),
             // A long page turns around the part of it that is in sight.
-            transformOrigin: resting ? `50% ${Math.min(deviceHeight, height * RESTING_SHARE) / 2}px` : undefined,
+            transformOrigin: resting ? `50% ${inSight / 2}px` : undefined,
           }}
         >
           {shell ? (
