@@ -2,6 +2,7 @@
 // Pure functions over immutable data, so the undo history can hold whole
 // documents and share everything that did not change.
 
+import { DEFAULT_ANIMATION, renewed, reviveAnimation, type SlideAnimation } from './animation'
 import { migrateWindowId } from './browser'
 import { findDevice, type DeviceKind } from './catalog'
 import type { Framing } from './framing'
@@ -39,9 +40,17 @@ export type Slide = {
   customPalette: string[] | null
   /** Device whose screenshot lends its colours to Magic. */
   paletteSlot: number
+  /** What moves in it, once the document is animated. */
+  animation: SlideAnimation
 }
 
-export type StudioDoc = { id: string; slides: Slide[]; activeId: string }
+export type StudioDoc = {
+  id: string
+  slides: Slide[]
+  activeId: string
+  /** Whether it is a film rather than some pictures. */
+  animated: boolean
+}
 
 export const EMPTY_MEDIA: SlotMedia = { image: null, thumb: null, aspect: null, palette: [] }
 
@@ -55,11 +64,12 @@ export function createSlide(state: MockupState = DEFAULT_MOCKUP_STATE): Slide {
     backgroundImage: null,
     customPalette: null,
     paletteSlot: 0,
+    animation: DEFAULT_ANIMATION,
   }
 }
 
 export function createDoc(slide: Slide = createSlide()): StudioDoc {
-  return { id: createId('doc'), slides: [slide], activeId: slide.id }
+  return { id: createId('doc'), slides: [slide], activeId: slide.id, animated: false }
 }
 
 export function getActiveSlide(doc: StudioDoc): Slide {
@@ -93,7 +103,7 @@ export function insertSlide(doc: StudioDoc, slide: Slide): StudioDoc {
 export function duplicateSlide(doc: StudioDoc, id: string): StudioDoc {
   const source = doc.slides.find((s) => s.id === id)
   if (!source) return doc
-  return insertSlide({ ...doc, activeId: id }, { ...source, id: createId('slide') })
+  return insertSlide({ ...doc, activeId: id }, { ...source, id: createId('slide'), animation: renewed(source.animation) })
 }
 
 /** The last slide cannot be removed: it is replaced by an empty one. */
@@ -221,6 +231,7 @@ function reviveState({ textMockupGap, textSpread, ...state }: Partial<MockupStat
 export function reviveDoc(doc: StudioDoc): StudioDoc {
   return {
     ...doc,
+    animated: doc.animated ?? false,
     slides: doc.slides.map((slide) => ({
       ...slide,
       state: {
@@ -237,6 +248,7 @@ export function reviveDoc(doc: StudioDoc): StudioDoc {
       media: Array.from({ length: MAX_SLOTS }, (_, i) => ({ ...EMPTY_MEDIA, ...slide.media[i] })),
       customPalette: slide.customPalette ?? null,
       paletteSlot: slide.paletteSlot ?? 0,
+      animation: reviveAnimation(slide.animation),
     })),
   }
 }
