@@ -11,6 +11,7 @@ import {
   arrivalOf,
   canRedo,
   canUndo,
+  changeSlide,
   commit,
   createDoc,
   createHistory,
@@ -18,11 +19,16 @@ import {
   exportFileName,
   fillSlots,
   getActiveSlide,
+  glimpseOf,
+  heldClip,
+  holdTextClip,
   isMoved,
   isSettled,
   movesCamera,
+  nearestMove,
   nextEmptySlot,
   patchSlide,
+  pickedKey,
   redo,
   resolveOutputSize,
   restNear,
@@ -33,9 +39,11 @@ import {
   updateActiveSlide,
   type BackgroundPreset,
   type DragMode,
+  type Glimpse,
   type History,
   type MockupState,
   type Moment,
+  type Move,
   type Picked,
   type Slide,
   type SlotMedia,
@@ -68,13 +76,17 @@ type Studio = {
   hasMedia: boolean
 
   tab: Tab
-  setTab: (tab: Tab) => void
+  /** Opens a tab. The one that is open stays as it is, unless told how. */
+  setTab: (tab: Tab, mode?: Mode) => void
+  /** In an animated document, whether the settings are about how things look or about how they move. */
   mode: Mode
-  setMode: (mode: Mode) => void
   phase: Phase
-  setPhase: (phase: Phase) => void
-  /** What is chosen on the timeline. */
+  /** Opens the settings of how something moves, and takes the film to where it can be seen. */
+  openMotion: (tab: Tab, phase: Phase) => void
+  /** What is chosen on the timeline: what the settings in sight are about, or several things. */
   picks: Picked[]
+  /** The move of the camera in hand, if it is a move: what is done to the camera is done to it. */
+  move: Move | null
   /** Chooses something and opens its settings; with `more`, adds it to what is chosen or takes it out. */
   pick: (picked: Picked, more?: boolean) => void
   /** Chooses all of it, without opening anything. */
@@ -87,6 +99,10 @@ type Studio = {
   pause: () => void
   /** Takes the film to where the words in hand can be read, for them to be written. */
   showWords: () => void
+  /** Shows a stretch of the film once, and leaves it where it says. */
+  glance: (glimpse: Glimpse | null, wait?: number) => void
+  /** Changes how something of the slide moves and shows it, once there has been time for more changes. False when it cannot be done. */
+  animate: (change: (slide: Slide) => Slide, picked: Picked, options?: { phase?: Phase; kind?: string; wait?: number }) => boolean
 
   /** What dragging the canvas does. */
   dragMode: DragMode
@@ -215,7 +231,18 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
   )
 
   const doc = history.present
-  const { tab, openTab, mode, setMode, phase, setPhase, picks, setPicks, choose, release } = usePanels(doc)
+  const { tab, mode, phase, openTab, picks, setPicks, choose, release } = usePanels(doc)
+
+  /** Looks at something else of the document. It is navigation, not an edit: it leaves no undo step. */
+  const show = useCallback((change: (doc: StudioDoc) => StudioDoc) => {
+    lastChange.current.kind = ''
+    setHistory((h) => {
+      const present = change(h.present)
+      return present === h.present ? h : { ...h, present }
+    })
+  }, [])
+  const { clock, view: timeline, setView: setTimeline, seek, glance, pause, showWords } = useFilm(doc, show)
+  const goToSlide = useCallback((slideId: string) => seek({ slideId, at: 0 }), [seek])
 
   /** What goes with opening a tab. The settings of a line live in that of the text: leaving it lets go of them. */
   const turnTo = useCallback(
@@ -225,24 +252,27 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
     },
     [selectText],
   )
+  const several = picks.length > 1
   const setTab = useCallback(
-    (next: Tab) => {
-      openTab(next)
+    (next: Tab, how?: Mode) => {
+      if (how || next !== tab || several) openTab(next, how ?? (next === tab ? mode : 'style'))
       turnTo(next)
     },
-    [openTab, turnTo],
+    [openTab, turnTo, tab, mode, several],
   )
   const pick = useCallback(
     (picked: Picked, more = false) => {
-      choose(picked, more)
-      if (!more) turnTo(tabOf(picked))
+      const only = choose(picked, more)
+      if (!only) return
+      turnTo(tabOf(only))
+      // The settings of a text are those of the one in hand.
+      if (only.kind === 'text') show((d) => changeSlide(d, only.slideId, (slide) => holdTextClip(slide, only.id)))
     },
-    [choose, turnTo],
+    [choose, turnTo, show],
   )
 
   const designed = getActiveSlide(doc)
   const [only, another] = picks
-  /** The move in hand: what is done to the camera is done to it. */
   const move = only?.kind === 'move' && !another && only.slideId === designed.id ? (designed.animation.moves.find(({ id }) => id === only.id) ?? null) : null
   const slide = useMemo(() => (move ? { ...designed, state: duringMove(designed.state, move) } : designed), [designed, move])
   const { state } = slide
@@ -271,16 +301,34 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
     [updateSlide],
   )
 
-  /** Looks at something else of the document. It is navigation, not an edit: it leaves no undo step. */
-  const show = useCallback((change: (doc: StudioDoc) => StudioDoc) => {
-    lastChange.current.kind = ''
-    setHistory((h) => {
-      const present = change(h.present)
-      return present === h.present ? h : { ...h, present }
-    })
-  }, [])
-  const { clock, view: timeline, setView: setTimeline, seek, pause, showWords } = useFilm(doc, show)
-  const goToSlide = useCallback((slideId: string) => seek({ slideId, at: 0 }), [seek])
+  const animate = useCallback<Studio['animate']>(
+    (change, picked, { phase, kind, wait } = {}) => {
+      const next = change(designed)
+      if (next === designed) return false
+      updateSlide(change, kind && `${pickedKey(picked)}:${kind}`)
+      glance(glimpseOf(next, picked, phase), wait)
+      return true
+    },
+    [designed, updateSlide, glance],
+  )
+
+  const openMotion = useCallback(
+    (of: Tab, phase: Phase) => {
+      openTab(of, 'animate', phase)
+      turnTo(of)
+      pause()
+      const { id: slideId, animation } = designed
+      const nearest = nearestMove(animation, clock.get().moment.at)
+      const words = heldClip(designed)
+      const subject: Picked | null =
+        of === 'slide' ? animation.transition && { slideId, kind: 'transition' } : of === 'text' ? words && { slideId, kind: 'text', id: words.id } : phase !== 'middle' ? { slideId, kind: phase } : nearest && { slideId, kind: 'move', id: nearest.id }
+      if (!subject) return
+      if (subject.kind === 'move') setPicks([subject])
+      const glimpse = glimpseOf(designed, subject, phase)
+      if (glimpse) seek({ slideId, at: glimpse.rest })
+    },
+    [openTab, turnTo, pause, designed, clock, setPicks, seek],
+  )
 
   /** Stops the film where the camera can be seen in the place that is being changed. */
   const settle = useCallback(() => {
@@ -519,7 +567,7 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
 
   const newDoc = useCallback(() => {
     replaceDoc(createDoc(), 'empty')
-    setTab('mockup')
+    setTab('mockup', 'style')
   }, [replaceDoc, setTab])
   const openDoc = useCallback((next: StudioDoc) => replaceDoc(next, 'saved'), [replaceDoc])
 
@@ -534,10 +582,10 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       tab,
       setTab,
       mode,
-      setMode,
       phase,
-      setPhase,
+      openMotion,
       picks,
+      move,
       pick,
       setPicks,
       release,
@@ -546,6 +594,8 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       seek,
       pause,
       showWords,
+      glance,
+      animate,
       dragMode,
       setDragMode,
       wheel,
@@ -590,7 +640,7 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       copy,
     }),
     [
-      doc, slide, state, palette, magic, tab, setTab, mode, setMode, phase, setPhase, picks, pick, setPicks, release, timeline, setTimeline, seek, pause, showWords, dragMode, wheel, tidy, activeSlot, selectedTextId, selectText, textRange, setTextRange, textPointed, textOverflow, update, setState, updateSlide, updateText, changeText, changeDoc, goToSlide,
+      doc, slide, state, palette, magic, tab, setTab, mode, phase, openMotion, picks, move, pick, setPicks, release, timeline, setTimeline, seek, pause, showWords, glance, animate, dragMode, wheel, tidy, activeSlot, selectedTextId, selectText, textRange, setTextRange, textPointed, textOverflow, update, setState, updateSlide, updateText, changeText, changeDoc, goToSlide,
       history, handleUndo, handleRedo, loadScreenshots, clearScreenshot, loadBackground, captures, libraryOpen, pickCapture, removeCaptures, saveStatus, newDoc, openDoc, exporting, download, copy,
     ],
   )

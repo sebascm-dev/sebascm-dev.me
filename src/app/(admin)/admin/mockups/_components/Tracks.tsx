@@ -3,11 +3,12 @@
 // What there is on the timeline of each slide: its texts, what the camera does
 // and what its devices show, one track under the other.
 
-import { memo, useMemo, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
-import { IconChevronRight, IconDots, IconEyeOff, IconKeyframes, IconPhotoFilled, IconPhotoOff } from '@tabler/icons-react'
+import { memo, useMemo, useState, type ComponentType, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { IconAperture, IconArrowsMove, IconChevronRight, IconDots, IconEyeOff, IconKeyframes, IconLayoutGrid, IconPhotoFilled, IconPhotoOff, IconRotate3d, IconZoomIn } from '@tabler/icons-react'
 import {
   NEW_CLIP,
   TIMES,
+  changesOf,
   curvePath,
   deviceForSlot,
   duringMove,
@@ -15,13 +16,16 @@ import {
   labelOf,
   mockupTrack,
   pickedKey,
+  rampOf,
   roomAt,
   roomToPass,
   secondsName,
   textClips,
   wordsOfClip,
+  type CurveId,
   type MockupMotion,
   type Move,
+  type MoveChange,
   type Picked,
   type Slide,
   type Span,
@@ -55,7 +59,7 @@ export type Gestures = {
   press: (e: PointerEvent, slideId: string, kind: 'text' | 'move') => void
   pressMedia: (e: PointerEvent, slideId: string, slot: number) => void
   /** Opens the settings of how the mockup comes. */
-  askEntrance: (slideId: string) => void
+  askEntrance: () => void
   showMenu: (anchor: HTMLElement, target: MenuTarget) => void
   /** Shows a track for each device of a slide, or only one for all of them. */
   unfold: (slideId: string) => void
@@ -144,8 +148,14 @@ function Block({ picked, name, tone, span, scale, height, on, hidden = false, en
 
 // ─── Text and camera ────────────────────────────────────────────────────────
 
+/** What a press adds to each track. */
+const ADDS = {
+  text: { name: 'texto', icon: <span className="text-[14px]">Aa</span> },
+  move: { name: 'un movimiento', icon: <IconKeyframes size={16} /> },
+}
+
 /** Where a track is still free: a press adds something to it, which is told before it is pressed. */
-function Free({ slide, kind, spans, scale, height, careful, gestures }: { slide: Slide; kind: 'text' | 'move'; spans: Span[]; scale: number; height: number; careful: boolean; gestures: Gestures }) {
+function Free({ slide, kind, spans, scale, height, careful, gestures, empty }: { slide: Slide; kind: 'text' | 'move'; spans: Span[]; scale: number; height: number; careful: boolean; gestures: Gestures; /** Where to say what can be done with it, while there is nothing in it. */ empty: Span | null }) {
   const [ghost, setGhost] = useState<Span | null>(null)
   return (
     <div
@@ -160,12 +170,60 @@ function Free({ slide, kind, spans, scale, height, careful, gestures }: { slide:
         gestures.press(e, slide.id, kind)
       }}
     >
+      {empty && !ghost && (
+        <span aria-hidden className="absolute inset-y-0 flex items-center justify-center pointer-events-none" style={{ left: px(empty.start, scale), width: px(empty.end - empty.start, scale) }}>
+          <span className={cx(IN_SIGHT, 'flex items-center gap-2 text-[14px] text-[var(--ink-3)]')}>
+            <span className="shrink-0">{ADDS[kind].icon}</span>
+            <span className="truncate">{`${careful ? 'Alt + clic' : 'Pulsa aquí'} para añadir ${ADDS[kind].name}`}</span>
+          </span>
+        </span>
+      )}
       {ghost && (
         <span aria-hidden className="absolute top-1/2 -translate-y-1/2 grid place-items-center overflow-hidden rounded-[12px] text-[15px] text-white pointer-events-none" style={{ left: px(ghost.start, scale) + 0.5, width: px(ghost.end - ghost.start, scale) - 1, height, background: `rgb(${TONE[kind]})` }}>
           {kind === 'text' ? 'Aa' : <IconKeyframes size={18} />}
         </span>
       )}
     </div>
+  )
+}
+
+/** The way to somewhere, drawn as its speed: up to `ramp` px along a block, and there from then on. */
+const Way = ({ curve, ramp, width, height, from = 0 }: { curve: CurveId; ramp: number; width: number; height: number; from?: number }) => (
+  <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden className="absolute inset-0 size-full">
+    <path d={`M${from} ${height}L${curvePath(curve, { width: ramp, height: height * 0.82, from }).slice(1)}L${width - from} 0V${height * 0.82}Z`} transform={`translate(0 ${height * 0.18})`} fill="rgba(0,0,0,0.22)" />
+  </svg>
+)
+
+const CHANGES: Record<MoveChange, { label: string; icon: ComponentType<{ size?: number; className?: string }> }> = {
+  layout: { label: 'Composición', icon: IconLayoutGrid },
+  zoom: { label: 'Zoom', icon: IconZoomIn },
+  tilt: { label: 'Inclinación', icon: IconRotate3d },
+  place: { label: 'Posición', icon: IconArrowsMove },
+  portrait: { label: 'Retrato', icon: IconAperture },
+}
+/** As many as fit in the name of a block, and what they take of it, in px. */
+const TOLD = 2
+const NAME = 190
+
+/** What a move is for, in a word or two. */
+function MoveName({ slide, move }: { slide: Slide; move: Move }) {
+  const changes = changesOf(slide.state, move).slice(0, TOLD)
+  return (
+    <span className="min-w-0 text-[11px] leading-[14px]">
+      <span className="block font-normal text-[var(--ink-2)]">Movimiento</span>
+      <span className="mt-[3px] flex gap-2.5 whitespace-nowrap">
+        {changes.map((change) => {
+          const { label, icon: Icon } = CHANGES[change]
+          return (
+            <span key={change} className="flex items-center gap-1">
+              <Icon size={13} />
+              {label}
+            </span>
+          )
+        })}
+        {changes.length === 0 && 'Sin cambios'}
+      </span>
+    </span>
   )
 }
 
@@ -195,9 +253,7 @@ function PassingBlock({ motion: { duration, curve }, passing, slide, scale, heig
       ends={[coming ? 'end' : 'start']}
       gestures={gestures}
     >
-      <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden className="absolute inset-0 size-full">
-        <path d={`${curvePath(curve, { width: 86, height: 33, from: 5 }).replace(/^M\S+ \S+/, 'M5 40')}L91 40Z`} transform="translate(0 7)" fill="rgba(0,0,0,0.22)" />
-      </svg>
+      <Way curve={curve} ramp={86} from={5} width={100} height={40} />
     </Block>
   )
 }
@@ -207,21 +263,22 @@ const BESIDE = 26
 
 function Moves({ slide, scale, sizes, chosen, careful, gestures, active }: SceneParts) {
   const { state, animation } = slide
-  const { enter, exit, moves } = animation
+  const { enter, exit, moves, duration } = animation
   const height = sizes.block.move
   const picture = { width: Math.round(Math.min(72, ((height - 5) * state.width) / state.height)), height: height - 5 }
   const entrance = enter ? 0 : Math.min(NEW_CLIP, roomToPass(animation, 'enter'))
   const isOn = (picked: Picked) => chosen.split(' ').includes(pickedKey(picked))
+  const empty = active && state.hasMockup && moves.length === 0 ? { start: enter?.duration ?? entrance, end: duration - (exit?.duration ?? 0) } : null
   return (
     <div className={cx('relative', (state.hideMockup || !state.hasMockup) && 'opacity-40')} style={{ height: sizes.track.move }}>
-      <Free slide={slide} kind="move" spans={mockupTrack(animation)} scale={scale} height={height} careful={careful} gestures={gestures} />
+      <Free slide={slide} kind="move" spans={mockupTrack(animation)} scale={scale} height={height} careful={careful} gestures={gestures} empty={empty} />
       {active && entrance >= TIMES.motion.min && px(entrance, scale) > 24 && (
         <button
           type="button"
           title="Elegir cómo entra el mockup"
           aria-label="Elegir cómo entra el mockup"
           onPointerDown={(e) => e.stopPropagation()}
-          onClick={() => gestures.askEntrance(slide.id)}
+          onClick={gestures.askEntrance}
           className="absolute left-0 top-1/2 -translate-y-1/2 flex items-center justify-center gap-1.5 overflow-hidden rounded-[12px] border border-dashed border-white/[0.14] bg-white/[0.06] text-[14px] text-[var(--ink-3)] transition-colors hover:bg-white/[0.1] hover:text-[var(--ink-2)]"
           style={{ width: px(entrance, scale), height }}
         >
@@ -232,9 +289,15 @@ function Moves({ slide, scale, sizes, chosen, careful, gestures, active }: Scene
       {enter && <PassingBlock motion={enter} passing="enter" slide={slide} scale={scale} height={height} on={isOn({ slideId: slide.id, kind: 'enter' })} gestures={gestures} />}
       {moves.map((move, i) => {
         const picked: Picked = { slideId: slide.id, kind: 'move', id: move.id }
+        const width = px(move.end - move.start, scale)
+        const pictured = sizes.pictures && width > picture.width + BESIDE
         return (
           <Block key={move.id} picked={picked} name={`Movimiento ${i + 1}`} tone="move" span={move} scale={scale} height={height} on={isOn(picked)} hidden={move.hidden} gestures={gestures}>
-            {sizes.pictures && px(move.end - move.start, scale) > picture.width + BESIDE && <MovePicture slide={slide} move={move} {...picture} />}
+            <Way curve={move.curve} ramp={Math.min(width, px(rampOf(move), scale))} width={width} height={height} />
+            <span className={cx(IN_SIGHT, 'flex items-center gap-2.5')}>
+              {pictured && <MovePicture slide={slide} move={move} {...picture} />}
+              {width > (pictured ? picture.width + NAME : NAME) && <MoveName slide={slide} move={move} />}
+            </span>
           </Block>
         )
       })}
@@ -243,12 +306,12 @@ function Moves({ slide, scale, sizes, chosen, careful, gestures, active }: Scene
   )
 }
 
-function Texts({ slide, scale, sizes, chosen, careful, gestures }: SceneParts) {
+function Texts({ slide, scale, sizes, chosen, careful, gestures, active }: SceneParts) {
   const clips = textClips(slide)
   const height = sizes.block.text
   return (
     <div className={cx('relative', slide.state.hideText && 'opacity-40')} style={{ height: sizes.track.text }}>
-      <Free slide={slide} kind="text" spans={clips} scale={scale} height={height} careful={careful} gestures={gestures} />
+      <Free slide={slide} kind="text" spans={clips} scale={scale} height={height} careful={careful} gestures={gestures} empty={active && clips.length === 0 ? { start: 0, end: slide.animation.duration } : null} />
       {clips.map((clip) => {
         const picked: Picked = { slideId: slide.id, kind: 'text', id: clip.id }
         const words = wordsOfClip(slide.state, clip)

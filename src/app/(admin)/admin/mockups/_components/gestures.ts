@@ -29,6 +29,8 @@ import {
   withClip,
   type Picked,
   type Scene,
+  type Slide,
+  type Span,
 } from '@/lib/mockup'
 import type { Clock } from './player'
 import type { Gestures, MenuTarget } from './Tracks'
@@ -75,6 +77,15 @@ function follow({ currentTarget, pointerId, clientX }: PointerEvent, { onStart, 
   window.addEventListener('pointercancel', end, { signal: letGo.signal })
 }
 
+/** Gives a slide a new move, with the camera still where it was, and takes it in hand. */
+export function addMove({ changeDoc, seek, pick }: Pick<Showing['studio'], 'changeDoc' | 'seek' | 'pick'>, slide: Slide, room: Span) {
+  const slideId = slide.id
+  const move = createMove(slide.state, room)
+  changeDoc((d) => changeSlide(d, slideId, (s) => ({ ...s, animation: { ...s.animation, moves: withClip(s.animation.moves, move) } })))
+  seek({ slideId, at: arrivalOf(move) })
+  pick({ slideId, kind: 'move', id: move.id })
+}
+
 export type TimelineGestures = ReturnType<typeof createGestures>
 
 export function createGestures() {
@@ -102,12 +113,7 @@ export function createGestures() {
       changeDoc((d) => changeSlide(d, slideId, (s) => addTextClip({ ...s, state: { ...s.state, hideText: false } }, clip)))
       seek({ slideId, at: room.start })
       pick({ slideId, kind, id: clip.id })
-    } else {
-      const move = createMove(slide.state, room)
-      changeDoc((d) => changeSlide(d, slideId, (s) => ({ ...s, animation: { ...s.animation, moves: withClip(s.animation.moves, move) } })))
-      seek({ slideId, at: arrivalOf(move) })
-      pick({ slideId, kind, id: move.id })
-    }
+    } else addMove(now.studio, slide, room)
     return true
   }
 
@@ -201,23 +207,15 @@ export function createGestures() {
       follow(e, {
         onMove: seekTo,
         onTap() {
-          const { setTab, setMode, setActiveSlot, release } = now.studio
+          const { setTab, setActiveSlot } = now.studio
           seekTo(clientX)
-          setTab('mockup')
-          setMode('style')
+          setTab('mockup', 'style')
           setActiveSlot(slot)
-          release()
         },
       })
     },
 
-    askEntrance(slideId) {
-      const { seek, setTab, setMode, setPhase } = now.studio
-      seek({ slideId, at: 0 })
-      setTab('mockup')
-      setMode('animate')
-      setPhase('enter')
-    },
+    askEntrance: () => now.studio.openMotion('mockup', 'enter'),
 
     showMenu(anchor, target) {
       const { studio } = now
@@ -240,10 +238,7 @@ export function createGestures() {
     scrub(e: PointerEvent) {
       if (e.button !== 0) return
       const { clientX } = e
-      const go = () => {
-        now.studio.release()
-        seekTo(clientX)
-      }
+      const go = () => seekTo(clientX)
       if (e.pointerType !== 'touch') go()
       follow(e, { onMove: seekTo, onTap: e.pointerType === 'touch' ? go : undefined })
     },

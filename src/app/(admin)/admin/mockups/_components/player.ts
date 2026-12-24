@@ -4,7 +4,7 @@
 // lives out of React: only what has to follow it listens to it.
 
 import { createContext, useContext, useSyncExternalStore } from 'react'
-import { isOver, momentAt, playFrom, scenesOf, type Moment, type StudioDoc } from '@/lib/mockup'
+import { isOver, momentAt, playFrom, scenesOf, type Glimpse, type Moment, type StudioDoc } from '@/lib/mockup'
 
 export type ClockState = {
   moment: Moment
@@ -24,6 +24,10 @@ export function createClock(doc: StudioDoc) {
   /** Slide being edited, which is not always the one on screen while the film is on. */
   let edited = doc.activeId
   let speed = 1
+  /** The stretch being played on its own, if there is one, and how far it has got. */
+  let once: { glimpse: Glimpse; time: number } | null = null
+  /** What will play the next one, unless something else happens before. */
+  let timer = 0
   let frame = 0
   /** Time of the last frame. */
   let last = 0
@@ -37,9 +41,26 @@ export function createClock(doc: StudioDoc) {
     // The first frame may carry a time from before it was asked for.
     const passed = Math.min(LONGEST_FRAME, Math.max(0, now - last))
     last = Math.max(now, last)
-    set({ moment: playFrom(scenes, state.moment, passed * speed) })
+    if (!once) return set({ moment: playFrom(scenes, state.moment, passed * speed) })
+    const { glimpse } = once
+    once.time += passed
+    if (once.time < glimpse.to) return set({ moment: within(glimpse.slideId, once.time) })
+    pause()
+    set({ moment: { slideId: glimpse.slideId, at: glimpse.rest } })
+  }
+  /** What is on some time after a slide has come, be it still that one or the next. */
+  const within = (slideId: string, time: number) => momentAt(scenes, (scenes.find(({ slide }) => slide.id === slideId)?.start ?? 0) + time)
+  const start = (change: Partial<ClockState>) => {
+    last = performance.now()
+    if (!state.playing) frame = requestAnimationFrame(tick)
+    set({ ...change, playing: true, peek: null })
+  }
+  const forget = () => {
+    clearTimeout(timer)
+    once = null
   }
   const pause = () => {
+    forget()
     if (!state.playing) return
     cancelAnimationFrame(frame)
     set({ playing: false })
@@ -64,17 +85,35 @@ export function createClock(doc: StudioDoc) {
       if (!on || (!state.playing && slideId !== next.activeId)) set({ moment: { slideId: next.activeId, at: 0 }, peek: null })
       else if (at >= on.animation.duration) set({ moment: { slideId, at: on.animation.duration - 1 } })
     },
-    seek: (moment: Moment) => set({ moment, peek: null }),
+    seek(moment: Moment) {
+      // The film goes on from there; a stretch on its own is over.
+      if (once) pause()
+      else forget()
+      set({ moment, peek: null })
+    },
     peek(moment: Moment | null) {
       if (!state.playing && moment !== state.peek) set({ peek: moment })
     },
     /** @param rate Times as fast as it is. */
     play(rate = 1) {
+      forget()
       speed = rate
-      if (state.playing) return
-      last = performance.now()
-      frame = requestAnimationFrame(tick)
-      set({ playing: true, peek: null, moment: isOver(scenes, state.moment) ? momentAt(scenes, 0) : state.moment })
+      if (!state.playing) start({ moment: isOver(scenes, state.moment) ? momentAt(scenes, 0) : state.moment })
+    },
+    /**
+     * Plays a stretch once, and leaves the film where it says. Asked for
+     * another one meanwhile, it goes on to that.
+     *
+     * @param wait Ms before it starts, for what may still be changing.
+     */
+    glance(glimpse: Glimpse, wait = 0) {
+      forget()
+      const go = () => {
+        once = { glimpse, time: glimpse.from }
+        start({ moment: within(glimpse.slideId, glimpse.from) })
+      }
+      if (wait > 0) timer = window.setTimeout(go, wait)
+      else go()
     },
     pause,
   }

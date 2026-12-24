@@ -6,7 +6,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useIsPresent } from 'framer-motion'
-import { IconArrowsShuffle, IconChevronDown, IconEyeOff, IconTrash, IconX } from '@tabler/icons-react'
+import { IconArrowsShuffle, IconChevronDown, IconEye, IconEyeOff, IconTrash, IconX } from '@tabler/icons-react'
 import { IconSettings } from './icons'
 import css from './studio.module.css'
 import { EASE, SPRING, popover } from './motion'
@@ -63,13 +63,13 @@ export function MenuItem({ danger, className, ...props }: ButtonProps & { danger
 }
 
 /** Hide and delete, at the foot of the Mockup and Text tabs. */
-export function HideDelete({ onHide, onDelete }: { onHide: () => void; onDelete: () => void }) {
+export function HideDelete({ hidden = false, onHide, onDelete }: { /** It is out of sight, and the first button brings it back. */ hidden?: boolean; onHide: () => void; onDelete: () => void }) {
   const base = 'h-8 flex items-center justify-center gap-1.5 rounded-full bg-[var(--control)] text-[14px] transition-colors active:scale-[0.97]'
   return (
     <div className="grid grid-cols-2 gap-2">
       <button type="button" onClick={onHide} className={cx(base, 'hover:bg-[#222]')}>
-        <IconEyeOff size={16} />
-        Ocultar
+        {hidden ? <IconEye size={16} /> : <IconEyeOff size={16} />}
+        {hidden ? 'Mostrar' : 'Ocultar'}
       </button>
       <button type="button" onClick={onDelete} className={cx(base, 'text-[#ff4444] hover:bg-[#ff4444] hover:text-white')}>
         <IconTrash size={16} />

@@ -42,7 +42,7 @@ const worded = (content: string) => ({ ...DEFAULT_MOCKUP_STATE, texts: [createTe
 function film() {
   const first: Slide = {
     ...createSlide(),
-    animation: { ...DEFAULT_ANIMATION, exit: createMockupMotion('fade'), moves: [createMove(DEFAULT_MOCKUP_STATE, span(1000, 2000)), createMove(DEFAULT_MOCKUP_STATE, span(4000, 6000))] },
+    animation: { ...DEFAULT_ANIMATION, exit: { ...createMockupMotion('fade'), duration: 1000 }, moves: [createMove(DEFAULT_MOCKUP_STATE, span(1000, 2000)), createMove(DEFAULT_MOCKUP_STATE, span(4000, 6000))] },
   }
   const second = createSlide(worded('Hola'))
   const doc = { ...insertSlide(createDoc(first), second), animated: true }

@@ -1,7 +1,7 @@
 'use client'
 
 import { memo, useMemo, type Ref } from 'react'
-import type { MockupState, Slide } from '@/lib/mockup'
+import type { MockupState, Pose, Slide } from '@/lib/mockup'
 import { MockupCanvas } from './MockupCanvas'
 
 /**
@@ -11,6 +11,7 @@ import { MockupCanvas } from './MockupCanvas'
 export const Preview = memo(function Preview({
   slide,
   patch,
+  pose,
   width,
   height,
   cover = false,
@@ -19,6 +20,8 @@ export const Preview = memo(function Preview({
 }: {
   slide: Slide
   patch?: Partial<MockupState>
+  /** What everything in it is doing, for a slide of an animated document. */
+  pose?: Pose
   width: number
   height: number
   cover?: boolean
@@ -31,7 +34,7 @@ export const Preview = memo(function Preview({
   const canvasWidth = cover ? Math.max(width, height * aspect) : Math.min(width, height * aspect)
   return (
     <span aria-hidden className="grid place-items-center overflow-clip pointer-events-none" style={{ width, height }}>
-      <MockupCanvas ref={canvasRef} slide={shown} width={canvasWidth} preview optics={optics} />
+      <MockupCanvas ref={canvasRef} slide={shown} pose={pose} width={canvasWidth} preview optics={optics} />
     </span>
   )
 })

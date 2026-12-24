@@ -1,7 +1,7 @@
 // What there is to see at each moment of an animated document. Pure functions
 // of the time, so that the screen and the file show exactly the same.
 
-import { textClips, type MockupMotion, type Move, type SlideAnimation, type TextClip, type TextMotion, type TransitionId, type Turns } from './animation'
+import { rampOf, textClips, type MockupMotion, type Move, type SlideAnimation, type TextClip, type TextMotion, type TransitionId, type Turns } from './animation'
 import type { Slide, StudioDoc } from './document'
 import { placeAt, placementOf, type Offset, type Placed, type PlacedDevice, type Placement } from './layouts'
 import { PLAIN, STILL, TEXT_UNITS, blendLooks, clamp01, ease, emphasisLook, findEmphasis, inTurn, lerp, mockupLook, textLook, turnOf, type CurveId, type MockupLook, type TextLook, type TextUnit } from './motion'
@@ -100,10 +100,10 @@ function cuesOf(moves: Move[], base: Camera, duration: number, spotsOf: (arrange
   const shown = moves.filter((move) => !move.hidden)
   return shown.flatMap((move, i) => {
     const { ramp, curve, by, stagger } = move
-    const go: Cue = { at: move.start, ramp, curve, by, stagger, camera: cameraOf(move), portrait: move.portrait ? 1 : 0, spots: spotsOf(move.arrangementId) }
+    const go: Cue = { at: move.start, ramp: rampOf(move), curve, by, stagger, camera: cameraOf(move), portrait: move.portrait ? 1 : 0, spots: spotsOf(move.arrangementId) }
     const followed = shown[i + 1] && shown[i + 1].start - move.end < 1
     if (followed || move.end >= duration) return [go]
-    return [go, { ...go, at: move.end, camera: base, portrait: 0, spots: spotsOf(null) }]
+    return [go, { ...go, at: move.end, ramp, camera: base, portrait: 0, spots: spotsOf(null) }]
   })
 }
 

@@ -72,7 +72,7 @@ function Ruler({ scroller, scale, total }: { scroller: RefObject<HTMLDivElement 
 
 /** Between two slides: how one gives way to the other. */
 function Joint({ slide, end, scale }: { slide: Slide; end: number; scale: number }) {
-  const { picks, pick, release, seek, setTab, setMode } = useStudio()
+  const { picks, seek, setTab } = useStudio()
   const { transition, duration } = slide.animation
   const short = TRANSITIONS.find(({ id }) => id === transition?.id)?.short
   const picked = { slideId: slide.id, kind: 'transition' } as const
@@ -87,10 +87,7 @@ function Joint({ slide, end, scale }: { slide: Slide; end: number; scale: number
       onPointerDown={(e) => e.stopPropagation()}
       onClick={() => {
         seek({ slideId: slide.id, at: duration - (transition ? transition.duration / 2 : 1) })
-        if (transition) return pick(picked)
-        release()
-        setTab('slide')
-        setMode('animate')
+        setTab('slide', 'animate')
       }}
       className={cx('absolute top-1.5 z-10 h-7 min-w-7 -translate-x-1/2 flex items-center justify-center gap-[5px] rounded-full bg-[#0e0e0e] text-[12.5px] transition-colors hover:bg-[#222]', short && 'px-[9px]', on && 'shadow-[inset_0_0_0_1.5px_#f0f0f0]')}
       style={{ left: px(end, scale) }}
