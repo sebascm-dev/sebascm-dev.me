@@ -10,11 +10,13 @@ import { MockupCanvas } from './MockupCanvas'
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
 
-/** Background images are not <img> elements: they have to be fetched by hand. */
+/** Backgrounds and masks are not <img> elements: they have to be fetched by hand. */
 async function waitForImages(node: HTMLElement) {
   const urls = new Set<string>()
   for (const element of node.querySelectorAll<HTMLElement>('*')) {
-    for (const [, url] of element.style.background.matchAll(/url\("(\/[^"]+)"\)/g)) urls.add(url)
+    for (const css of [element.style.background, element.style.maskImage]) {
+      for (const [, url] of css.matchAll(/url\("(\/[^"]+)"\)/g)) urls.add(url)
+    }
   }
   await Promise.all([
     ...Array.from(node.querySelectorAll('img'), (img) => img.decode()),

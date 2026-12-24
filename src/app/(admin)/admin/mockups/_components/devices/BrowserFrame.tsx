@@ -157,7 +157,7 @@ export function BrowserFrame({ variantId, options, url, radius, shadow, children
   const height = browserBar(variantId, 100) * REFERENCE_WIDTH
   return (
     // The page colour also hides the hairlines that rounding opens between bars.
-    <div className="relative overflow-hidden leading-[0] text-left" style={{ borderRadius: radius, boxShadow: shadow, background: dark ? '#1c1c1e' : '#ffffff' }}>
+    <div className="relative overflow-clip leading-[0] text-left" style={{ borderRadius: radius, boxShadow: shadow, background: dark ? '#1c1c1e' : '#ffffff' }}>
       {browser === 'safari' && <SafariBar u={u} tones={TONES.safari[dark ? 'dark' : 'light']} height={height} url={url} />}
       {browser === 'chrome' && <ChromeBar u={u} tones={TONES.chrome[dark ? 'dark' : 'light']} height={height} url={url} />}
       <div className="relative" style={{ aspectRatio: windowRatio(options.ratio) ?? undefined }}>

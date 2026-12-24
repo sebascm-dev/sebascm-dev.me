@@ -1,15 +1,17 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, it, expect } from 'vitest'
 import {
   SHADOW_SCENES,
   SHAPE_COMPOSITIONS,
   SHAPE_KINDS,
-  PORTRAIT_MODES,
   VFX_OPTIONS,
-  WATERMARK_PRESETS,
-  buildPortrait,
+  WATERMARK_KINDS,
   buildShapes,
   buildVfxLayers,
-  findShadowScene,
+  shadowLayer,
+  shadowPicture,
+  watermarkParts,
   watermarkPlacement,
 } from '../mockup/effects'
 
@@ -33,28 +35,29 @@ describe('buildVfxLayers', () => {
     expect(strong).toBeLessThanOrEqual(1)
   })
 
+  // The same effect is drawn small on screen and at full size in the file.
+  it('keeps lines and grain to scale with the canvas', () => {
+    const [screen] = buildVfxLayers('tv', 60, 0.5)
+    const [file] = buildVfxLayers('tv', 60, 1)
+    expect(screen.background).toContain('2.6px')
+    expect(file.background).toContain('5.2px')
+    expect(buildVfxLayers('noise', 60, 0.5)[0].backgroundSize).toBe('130px')
+  })
+
+  // The exporter looks for addresses with this same expression. A loose quote
+  // makes it take a reference inside the picture for a file, and drop the picture.
+  it('embeds its pictures so that the exporter reads each one whole', () => {
+    for (const { id } of VFX_OPTIONS) {
+      for (const { background } of buildVfxLayers(id, 60)) {
+        for (const [, , address] of background.matchAll(/url\((['"]?)([^'"]+?)\1\)/g)) expect(address, id).toMatch(/^data:/)
+      }
+    }
+  })
+
   it('offers the shots.so effect list', () => {
     expect(VFX_OPTIONS.map((o) => o.id)).toEqual([
       'none', 'tv', 'vhs', 'vhs-glitch', 'noise', 'light-leak', 'tech-glitch', 'particles', 'glitter',
     ])
-  })
-})
-
-describe('buildPortrait', () => {
-  it('changes nothing when it is off', () => {
-    expect(buildPortrait('none', 80)).toEqual({ blur: 0, behind: [], above: [] })
-    expect(buildPortrait('cinema', 0)).toEqual({ blur: 0, behind: [], above: [] })
-  })
-
-  it('does something visible in every mode on offer', () => {
-    for (const { id } of PORTRAIT_MODES.filter((m) => m.id !== 'none')) {
-      const { blur, behind, above } = buildPortrait(id, 60)
-      expect(blur + behind.length + above.length, id).toBeGreaterThan(0)
-    }
-  })
-
-  it('blurs more the stronger the lens', () => {
-    expect(buildPortrait('lens', 100).blur).toBeGreaterThan(buildPortrait('lens', 20).blur)
   })
 })
 
@@ -70,10 +73,27 @@ describe('watermarkPlacement', () => {
     expect(watermarkPlacement('mc', 5)).toEqual({ left: '50%', top: '50%', transform: 'translate(-50%, -50%)' })
     expect(watermarkPlacement('ml', 4)).toEqual({ left: '4%', top: '50%', transform: 'translateY(-50%)' })
   })
+})
 
-  it('starts the preset carousel with the "no watermark" entry', () => {
-    expect(WATERMARK_PRESETS[0].patch.watermarkEnabled).toBe(false)
-    expect(WATERMARK_PRESETS.slice(1).every((p) => p.patch.watermarkEnabled)).toBe(true)
+describe('watermarkParts', () => {
+  const full = { watermarkEnabled: true, watermarkKind: 'both', watermarkImage: 'data:logo', watermarkText: ' sebascm.dev ' } as const
+
+  it('shows what each kind asks for', () => {
+    expect(watermarkParts(full)).toEqual({ logo: 'data:logo', text: 'sebascm.dev' })
+    expect(watermarkParts({ ...full, watermarkKind: 'logo' })).toEqual({ logo: 'data:logo', text: '' })
+    expect(watermarkParts({ ...full, watermarkKind: 'text' })).toEqual({ logo: null, text: 'sebascm.dev' })
+    expect(WATERMARK_KINDS.map((k) => k.id)).toEqual(['both', 'logo', 'text'])
+  })
+
+  // An empty badge would leave a stray pill on the canvas.
+  it('shows nothing when it is off or there is nothing to show', () => {
+    expect(watermarkParts({ ...full, watermarkEnabled: false })).toBeNull()
+    expect(watermarkParts({ ...full, watermarkImage: null, watermarkText: '  ' })).toBeNull()
+    expect(watermarkParts({ ...full, watermarkKind: 'logo', watermarkImage: null })).toBeNull()
+  })
+
+  it('makes do with the half it has', () => {
+    expect(watermarkParts({ ...full, watermarkImage: null })).toEqual({ logo: null, text: 'sebascm.dev' })
   })
 })
 
@@ -83,15 +103,25 @@ describe('shadow scenes', () => {
     expect(new Set(SHADOW_SCENES.map((s) => s.id)).size).toBe(SHADOW_SCENES.length)
   })
 
-  it('falls back to the first overlay for an unknown id', () => {
-    expect(findShadowScene('nope')).toBe(SHADOW_SCENES[0])
+  it('has a picture and a thumbnail for each one', () => {
+    for (const { id } of SHADOW_SCENES) {
+      for (const mini of [false, true]) expect(existsSync(join(process.cwd(), 'public', shadowPicture(id, mini))), `${id} ${mini}`).toBe(true)
+    }
   })
 
-  // Shadows darken whatever is under them; any hue would tint the mockup.
-  it('only uses neutral shadow colours', () => {
-    for (const scene of SHADOW_SCENES) {
-      expect(scene.css).not.toMatch(/#(?![0f]{3}\b|000000|ffffff)[0-9a-f]{3,6}\b/i)
-    }
+  it('falls back to the first overlay for an unknown id', () => {
+    expect(shadowPicture('nope')).toBe(shadowPicture(SHADOW_SCENES[0].id))
+  })
+
+  // A stencil over plain black or white: any hue would tint the mockup, and a
+  // blend mode would do nothing on a canvas without a background.
+  it('darkens with black where there is no light and brightens with white where there is', () => {
+    const shade = shadowLayer('palm', 'shade', 50)
+    const glow = shadowLayer('palm', 'glow', 50)
+    expect(shade).toMatchObject({ background: '#000000', opacity: 0.5 })
+    expect(shade.mask).toContain('exclude')
+    expect(glow).toMatchObject({ background: '#ffffff', opacity: 0.5 })
+    expect(glow.mask).not.toContain('exclude')
   })
 })
 

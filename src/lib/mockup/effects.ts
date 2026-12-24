@@ -3,18 +3,17 @@
 // only paints layers and each effect can be tested without a browser.
 
 import type { MockupState } from './state'
-import { branchSvg, foliageSvg, glitterSvg, largeLeavesSvg, leavesSvg, monsteraSvg, palmCornerSvg, palmSvg } from './foliage'
+import { svgDataUrl } from './svg'
 
 // ─── Shared helpers ─────────────────────────────────────────────────────────
 
 const T = 'rgba(0, 0, 0, 0)'
 
-/** Encodes an SVG for use inside a CSS url(); '#' must be escaped as %23. */
-const svgUrl = (markup: string) => `url("data:image/svg+xml;utf8,${markup.replace(/#/g, '%23')}")`
+const svgUrl = (markup: string) => `url("${svgDataUrl(markup)}")`
 
 const noiseTile = (frequency: number, octaves: number, colour = false) =>
   svgUrl(
-    `<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='${frequency}' numOctaves='${octaves}' stitchTiles='stitch'/>${colour ? '' : "<feColorMatrix type='saturate' values='0'/>"}</filter><rect width='100%' height='100%' filter='url(#n)'/></svg>`,
+    `<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n' color-interpolation-filters='sRGB'><feTurbulence type='fractalNoise' baseFrequency='${frequency}' numOctaves='${octaves}' stitchTiles='stitch'/>${colour ? '' : "<feColorMatrix type='saturate' values='0'/>"}</filter><rect width='100%' height='100%' filter='url(#n)'/></svg>`,
   )
 
 /** Fractal-noise tile used by the grain effects. */
@@ -31,87 +30,6 @@ export const NOISE_KINDS: { id: NoiseKind; label: string; background: string; ti
   { id: 'fine', label: 'Fine', background: noiseTile(1.4, 1), tile: 200 },
   { id: 'color', label: 'Color', background: noiseTile(0.8, 3, true), tile: 320 },
 ]
-
-export type PortraitMode = 'none' | 'lens' | 'prism' | 'cinema' | 'spotlight' | 'stage'
-
-export const PORTRAIT_MODES: { id: PortraitMode; label: string }[] = [
-  { id: 'none', label: 'None' },
-  { id: 'lens', label: 'Portrait' },
-  { id: 'prism', label: 'Prism' },
-  { id: 'cinema', label: 'Cinema' },
-  { id: 'spotlight', label: 'Spotlight' },
-  { id: 'stage', label: 'Stage' },
-]
-
-export type PortraitEffect = {
-  /** Blur of the background, in canvas pixels. */
-  blur: number
-  /** Painted between the background and the mockup. */
-  behind: VfxLayer[]
-  /** Painted over everything. */
-  above: VfxLayer[]
-}
-
-/** @param intensity 0-100. */
-export function buildPortrait(mode: PortraitMode, intensity: number): PortraitEffect {
-  const k = Math.min(1, Math.max(0, intensity / 100))
-  const none: PortraitEffect = { blur: 0, behind: [], above: [] }
-  if (k === 0) return none
-
-  switch (mode) {
-    case 'none':
-      return none
-    case 'lens':
-      return { ...none, blur: round(k * 56) }
-    case 'prism':
-      return {
-        ...none,
-        blur: round(k * 28),
-        behind: [
-          {
-            background: `conic-gradient(from 210deg at 50% 50%, rgba(255, 0, 90, 0.5), rgba(255, 190, 0, 0.35), rgba(0, 255, 170, 0.35), rgba(0, 140, 255, 0.5), rgba(170, 0, 255, 0.45), rgba(255, 0, 90, 0.5))`,
-            opacity: round(k * 0.9),
-            mixBlendMode: 'screen',
-          },
-        ],
-        above: [
-          { background: `linear-gradient(90deg, rgba(255, 0, 80, 0.32), ${T} 14%, ${T} 86%, rgba(0, 200, 255, 0.32))`, opacity: round(k), mixBlendMode: 'screen' },
-        ],
-      }
-    case 'cinema': {
-      // Letterbox bars plus the teal-and-orange grade of a film still.
-      const bar = round(5 + k * 6)
-      return {
-        ...none,
-        blur: round(k * 16),
-        behind: [{ background: 'linear-gradient(160deg, rgba(0, 70, 90, 0.75), rgba(255, 140, 60, 0.35))', opacity: round(k), mixBlendMode: 'soft-light' }],
-        above: [
-          { background: `radial-gradient(ellipse at center, ${T} 55%, rgba(0, 0, 0, 0.55) 100%)`, opacity: round(k) },
-          { background: `linear-gradient(180deg, #000000 ${bar}%, ${T} ${bar}%, ${T} ${100 - bar}%, #000000 ${100 - bar}%)`, opacity: 1 },
-        ],
-      }
-    }
-    case 'spotlight':
-      return {
-        ...none,
-        behind: [
-          { background: `radial-gradient(ellipse 58% 62% at 50% 46%, ${T} 25%, rgba(0, 0, 0, 0.88) 100%)`, opacity: round(0.3 + k * 0.7) },
-          { background: `radial-gradient(ellipse 45% 50% at 50% 38%, rgba(255, 255, 255, 0.5), ${T} 100%)`, opacity: round(k * 0.7), mixBlendMode: 'soft-light' },
-        ],
-      }
-    case 'stage':
-      // A floor under the mockup: horizon, falling light and a glossy band.
-      return {
-        ...none,
-        behind: [
-          { background: `linear-gradient(180deg, ${T} 0 70%, rgba(0, 0, 0, 0.55) 70.2%, rgba(0, 0, 0, 0.12) 100%)`, opacity: round(k) },
-          { background: `radial-gradient(ellipse 60% 14% at 50% 84%, rgba(255, 255, 255, 0.55), ${T} 100%)`, opacity: round(k * 0.8), mixBlendMode: 'soft-light' },
-          { background: `radial-gradient(ellipse 70% 80% at 50% 20%, rgba(255, 255, 255, 0.35), ${T} 100%)`, opacity: round(k * 0.7), mixBlendMode: 'soft-light' },
-        ],
-        above: [{ background: `radial-gradient(ellipse at 50% 45%, ${T} 60%, rgba(0, 0, 0, 0.4) 100%)`, opacity: round(k) }],
-      }
-  }
-}
 
 /** Small deterministic PRNG (mulberry32): the same seed always yields the same sequence. */
 export function createRandom(seed: number): () => number {
@@ -160,8 +78,6 @@ export type VfxLayer = {
   backgroundSize?: string
 }
 
-const SCANLINES = 'repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.35) 0 1px, rgba(0, 0, 0, 0) 1px 3px)'
-
 /** Soft bokeh dots, placed deterministically so every render matches. */
 const PARTICLES = (() => {
   const next = createRandom(7)
@@ -172,35 +88,60 @@ const PARTICLES = (() => {
   }).join(', ')
 })()
 
+/** Four-pointed sparkles and fine dust, scattered so no grid shows through. */
+function glitterSvg(next: () => number): string {
+  const colours = ['white', 'rgb(255,240,205)', 'rgb(210,235,255)']
+  let shapes = ''
+  for (let i = 0; i < 260; i++) {
+    const [x, y] = [round(next() * 400, 1), round(next() * 400, 1)]
+    const colour = colours[Math.floor(next() * colours.length)]
+    const alpha = round(0.3 + next() * 0.7, 1)
+    if (i % 9) {
+      shapes += `<circle cx='${x}' cy='${y}' r='${round(0.2 + next() * 0.45)}' fill='${colour}' opacity='${alpha}'/>`
+    } else {
+      const r = round(1.6 + next() * 3.4, 1)
+      const c = round(r * 0.09)
+      const at = (dx: number, dy: number) => `${round(x + dx, 1)} ${round(y + dy, 1)}`
+      shapes += `<path d='M${at(0, -r)}Q${at(c, -c)} ${at(r, 0)}Q${at(c, c)} ${at(0, r)}Q${at(-c, c)} ${at(-r, 0)}Q${at(-c, -c)} ${at(0, -r)}Z' fill='${colour}' opacity='${alpha}'/>`
+    }
+  }
+  return `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400' preserveAspectRatio='xMidYMid slice'>${shapes}</svg>`
+}
+
 const GLITTER = `${svgUrl(glitterSvg(createRandom(21)))} center / cover no-repeat`
 
 /**
  * @param intensity 0-100; scales every layer's opacity.
+ * @param unit On-screen px of one px of the canvas, so lines and grain keep
+ * their size relative to it.
  */
-export function buildVfxLayers(vfx: VfxId, intensity: number): VfxLayer[] {
+export function buildVfxLayers(vfx: VfxId, intensity: number, unit = 1): VfxLayer[] {
   if (vfx === 'none' || intensity <= 0) return []
   const k = Math.min(1, intensity / 100)
-  const grain = (strength: number): VfxLayer => ({ background: NOISE_TILE, backgroundSize: '200px', opacity: round(k * strength), mixBlendMode: 'overlay' })
+  const px = (value: number) => `${round(value * unit, 3)}px`
+  const grain = (strength: number): VfxLayer => ({ background: NOISE_TILE, backgroundSize: px(260), opacity: round(k * strength), mixBlendMode: 'overlay' })
+  /** Lines that fade into each other: sharp ones beat against the pixels. */
+  const scanlines = (period: number, alpha: number) => `repeating-linear-gradient(0deg, rgba(0, 0, 0, ${alpha}) 0, rgba(0, 0, 0, 0) ${px(period / 2)}, rgba(0, 0, 0, ${alpha}) ${px(period)})`
 
   switch (vfx) {
     case 'noise':
       return [grain(0.8)]
     case 'vhs':
       return [
-        { background: SCANLINES, opacity: round(k * 0.7), mixBlendMode: 'multiply' },
+        { background: scanlines(4, 0.4), opacity: round(k * 0.7), mixBlendMode: 'multiply' },
         // Chromatic fringing: red on the left edge, cyan on the right.
         { background: `linear-gradient(90deg, rgba(255, 0, 80, 0.28), ${T} 18%, ${T} 82%, rgba(0, 200, 255, 0.28))`, opacity: round(k), mixBlendMode: 'screen' },
         grain(0.35),
       ]
     case 'tv':
       return [
-        { background: 'repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.5) 0 2px, rgba(0, 0, 0, 0) 2px 4px)', opacity: round(k * 0.75), mixBlendMode: 'multiply' },
+        { background: scanlines(5.2, 0.6), opacity: round(k * 0.75), mixBlendMode: 'multiply' },
         { background: `radial-gradient(ellipse at center, ${T} 55%, rgba(0, 0, 0, 0.75) 100%)`, opacity: round(k), mixBlendMode: 'normal' },
         { background: 'rgba(80, 255, 140, 0.12)', opacity: round(k), mixBlendMode: 'overlay' },
       ]
     case 'vhs-glitch':
       return [
-        { background: SCANLINES, opacity: round(k * 0.6), mixBlendMode: 'multiply' },
+        { background: scanlines(4, 0.4), opacity: round(k * 0.6), mixBlendMode: 'multiply' },
         {
           background: `linear-gradient(180deg, ${T} 17%, rgba(255, 0, 120, 0.4) 17% 19.5%, ${T} 19.5% 45%, rgba(0, 255, 255, 0.35) 45% 46.5%, ${T} 46.5% 70%, rgba(255, 255, 255, 0.3) 70% 71.2%, ${T} 71.2% 86%, rgba(255, 0, 120, 0.3) 86% 87%, ${T} 87%)`,
           opacity: round(k),
@@ -221,7 +162,7 @@ export function buildVfxLayers(vfx: VfxId, intensity: number): VfxLayer[] {
           opacity: round(k),
           mixBlendMode: 'screen',
         },
-        { background: 'repeating-linear-gradient(90deg, rgba(0, 255, 255, 0.07) 0 1px, rgba(0, 0, 0, 0) 1px 6px)', opacity: round(k), mixBlendMode: 'screen' },
+        { background: `repeating-linear-gradient(90deg, rgba(0, 255, 255, 0.1) 0, rgba(0, 0, 0, 0) ${px(2.4)} ${px(6)}, rgba(0, 255, 255, 0.1) ${px(8)})`, opacity: round(k), mixBlendMode: 'screen' },
       ]
     case 'light-leak':
       return [
@@ -275,58 +216,71 @@ export function watermarkPlacement(position: WatermarkPosition, inset: number): 
   return placement
 }
 
-type WatermarkPatch = Partial<
-  Pick<MockupState, 'watermarkEnabled' | 'watermarkStyle' | 'watermarkTheme' | 'watermarkPosition' | 'watermarkSize' | 'watermarkInset'>
->
+export type WatermarkKind = 'both' | 'logo' | 'text'
 
-/** The carousel at the top of the watermark panel. */
-export const WATERMARK_PRESETS: { id: string; label: string; patch: WatermarkPatch }[] = [
-  { id: 'none', label: 'Sin marca de agua', patch: { watermarkEnabled: false } },
-  { id: 'signature', label: 'Firma', patch: { watermarkEnabled: true, watermarkStyle: 'default', watermarkTheme: 'light', watermarkPosition: 'br', watermarkSize: 80, watermarkInset: 4 } },
-  { id: 'badge', label: 'Badge', patch: { watermarkEnabled: true, watermarkStyle: 'badge', watermarkTheme: 'light', watermarkPosition: 'bc', watermarkSize: 80, watermarkInset: 5 } },
-  { id: 'glass', label: 'Glass', patch: { watermarkEnabled: true, watermarkStyle: 'glass', watermarkTheme: 'dark', watermarkPosition: 'tl', watermarkSize: 70, watermarkInset: 4 } },
+export const WATERMARK_KINDS: { id: WatermarkKind; label: string }[] = [
+  { id: 'both', label: 'Logotipo y texto' },
+  { id: 'logo', label: 'Solo el logotipo' },
+  { id: 'text', label: 'Solo el texto' },
 ]
+
+/** What the watermark shows, or null while there is nothing to show. */
+export function watermarkParts(state: Pick<MockupState, 'watermarkEnabled' | 'watermarkKind' | 'watermarkImage' | 'watermarkText'>): { logo: string | null; text: string } | null {
+  const logo = state.watermarkKind === 'text' ? null : state.watermarkImage
+  const text = state.watermarkKind === 'logo' ? '' : state.watermarkText.trim()
+  return state.watermarkEnabled && (logo || text) ? { logo, text } : null
+}
 
 // ─── Shadow scene ───────────────────────────────────────────────────────────
 
-export type ShadowScene = {
-  id: string
-  label: string
-  /** Neutral (black) shapes only: shadows darken, they never tint. */
-  css: string
-  /** Softness in canvas pixels. */
-  blur: number
-  /** Extra transform, e.g. to skew a window frame into perspective. */
-  transform?: string
-}
-
-const plant = (markup: string) => `${svgUrl(markup)} center / cover no-repeat`
-const stripes = (angle: number, gap: number, bar: number, alpha: number) =>
-  `repeating-linear-gradient(${angle}deg, ${T} 0 ${gap}%, rgba(0, 0, 0, ${alpha}) ${gap}% ${gap + bar}%)`
-const cross = (alpha: number) =>
-  `linear-gradient(90deg, ${T} 47%, rgba(0, 0, 0, ${alpha}) 47% 53%, ${T} 53%), linear-gradient(0deg, ${T} 47%, rgba(0, 0, 0, ${alpha}) 47% 53%, ${T} 53%)`
-
-export const SHADOW_SCENES: ShadowScene[] = [
-  { id: 'blinds', label: 'Persianas', css: stripes(115, 7, 5, 0.34), blur: 16 },
-  { id: 'blinds-steep', label: 'Persianas verticales', css: stripes(80, 8, 4, 0.3), blur: 14 },
-  { id: 'blinds-wide', label: 'Persianas anchas', css: stripes(135, 12, 9, 0.28), blur: 22 },
-  { id: 'window', label: 'Ventana', css: cross(0.45), blur: 12 },
-  { id: 'window-skewed', label: 'Ventana en ángulo', css: cross(0.4), blur: 16, transform: 'skewX(-18deg) scale(1.4)' },
-  { id: 'window-panes', label: 'Cristalera', css: `${stripes(90, 22, 3, 0.4)}, ${stripes(0, 30, 3, 0.4)}`, blur: 10 },
-  { id: 'leaves', label: 'Hojas', css: plant(leavesSvg(createRandom(3))), blur: 4 },
-  { id: 'leaves-large', label: 'Hojas grandes', css: plant(largeLeavesSvg(createRandom(5))), blur: 7 },
-  { id: 'palm', label: 'Palmera', css: plant(palmSvg(createRandom(9))), blur: 4 },
-  { id: 'palm-corner', label: 'Palmera en esquina', css: plant(palmCornerSvg(createRandom(13))), blur: 5 },
-  { id: 'monstera', label: 'Monstera', css: plant(monsteraSvg()), blur: 5 },
-  { id: 'foliage', label: 'Follaje', css: plant(foliageSvg(createRandom(29))), blur: 9 },
-  { id: 'branch', label: 'Rama', css: plant(branchSvg(createRandom(17))), blur: 4 },
-  { id: 'dappled', label: 'Luz moteada', css: `radial-gradient(20% 16% at 20% 30%, rgba(0, 0, 0, 0.35) 0%, ${T} 70%), radial-gradient(18% 14% at 70% 20%, rgba(0, 0, 0, 0.3) 0%, ${T} 70%), radial-gradient(24% 18% at 55% 75%, rgba(0, 0, 0, 0.32) 0%, ${T} 70%), radial-gradient(16% 12% at 88% 65%, rgba(0, 0, 0, 0.28) 0%, ${T} 70%)`, blur: 18 },
-  { id: 'corner', label: 'Sombra de esquina', css: `radial-gradient(90% 90% at 0% 0%, rgba(0, 0, 0, 0.5) 0%, ${T} 65%)`, blur: 20 },
-  { id: 'diagonal', label: 'Diagonal', css: `linear-gradient(125deg, rgba(0, 0, 0, 0.45) 0%, ${T} 55%)`, blur: 10 },
+/** Sunlight through plants and windows, drawn by scripts/mockup-shadows.mjs. */
+export const SHADOW_SCENES: { id: string; label: string }[] = [
+  { id: 'blinds', label: 'Persianas' },
+  { id: 'diagonal', label: 'Rayos en diagonal' },
+  { id: 'foliage', label: 'Follaje' },
+  { id: 'dappled', label: 'Luz moteada' },
+  { id: 'leaves-large', label: 'Hojas grandes' },
+  { id: 'monstera', label: 'Monstera' },
+  { id: 'window-skewed', label: 'Ventana en ángulo' },
+  { id: 'palm', label: 'Palmera' },
+  { id: 'window', label: 'Ventana' },
+  { id: 'window-leaves', label: 'Ventana con ramas' },
+  { id: 'window-blinds', label: 'Ventana con persiana' },
+  { id: 'window-panes', label: 'Cristalera' },
+  { id: 'arch', label: 'Arco' },
+  { id: 'leaves', label: 'Hojas' },
+  { id: 'leaves-soft', label: 'Hojas lejanas' },
+  { id: 'branch', label: 'Rama' },
+  { id: 'olive', label: 'Olivo' },
+  { id: 'fern', label: 'Helecho' },
+  { id: 'palm-corner', label: 'Palmera en la esquina' },
+  { id: 'palm-fan', label: 'Palmito' },
+  { id: 'blinds-steep', label: 'Persianas verticales' },
+  { id: 'curtain', label: 'Cortina' },
+  { id: 'corner', label: 'Esquina en sombra' },
 ]
 
-export function findShadowScene(id: string): ShadowScene {
-  return SHADOW_SCENES.find((s) => s.id === id) ?? SHADOW_SCENES[0]
+/** Address of a shadow: white where the light falls and dark where it does not. */
+export function shadowPicture(id: string, mini = false): string {
+  const scene = SHADOW_SCENES.find((s) => s.id === id) ?? SHADOW_SCENES[0]
+  return `/images/mockups/sombras/${scene.id}${mini ? '-mini' : ''}.webp`
+}
+
+/** `shade` darkens where the light does not reach; `glow` brightens where it does. */
+export type SceneBlend = 'shade' | 'glow'
+
+/**
+ * CSS of the layer that casts a shadow. The picture is a stencil over plain
+ * black or white: the same result as multiplying or screening it, and it also
+ * holds on a canvas without a background.
+ */
+export function shadowLayer(id: string, blend: SceneBlend, opacity: number, mini = false): { background: string; mask: string; opacity: number } {
+  const stencil = `url("${shadowPicture(id, mini)}") center / cover no-repeat`
+  return {
+    background: blend === 'glow' ? '#ffffff' : '#000000',
+    mask: blend === 'glow' ? `${stencil} luminance` : `${stencil} exclude luminance, linear-gradient(#000 0 0)`,
+    opacity: Math.min(1, opacity / 100),
+  }
 }
 
 // ─── Shapes scene ───────────────────────────────────────────────────────────

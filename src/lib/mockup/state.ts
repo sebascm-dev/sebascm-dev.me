@@ -1,7 +1,8 @@
 import { DEFAULT_WINDOW } from './browser'
 import { findDevice, type BorderId, type ExportFormat, type SceneId, type ShadowMode, type StyleId } from './catalog'
-import type { NoiseKind, PortraitMode, ShapeKind, VfxId, WatermarkPosition, WatermarkStyle } from './effects'
+import type { NoiseKind, SceneBlend, ShapeKind, VfxId, WatermarkKind, WatermarkPosition, WatermarkStyle } from './effects'
 import { arrangementsFor, canTurn, familyOf, layoutPatch, layoutsFor, type Arrangement, type DeviceCount, type Family, type Layout } from './layouts'
+import type { PortraitMode, PortraitTuning } from './portrait'
 import type { TextAlign, TextItem, TextPosition, TextVerticalAlign } from './text'
 
 export type DeviceRef = {
@@ -63,11 +64,21 @@ export type MockupState = {
   magicSeed: number
   customColor: string
   portraitMode: PortraitMode
-  /** Strength of the portrait effect, 0-100. */
-  portraitIntensity: number
+  /** Dose of the whole mode in %, 100 = as it was designed. */
+  portraitAmount: number
+  /** Settings of the mode changed by hand. */
+  portraitTuning: Partial<PortraitTuning>
+  /** Middle of the area in focus, in % of the canvas. */
+  portraitX: number
+  portraitY: number
+  /** Size of that area; shape goes from a circle (0) to a band (100). */
+  portraitSize: number
+  portraitShape: number
+  portraitAngle: number
   watermarkEnabled: boolean
+  watermarkKind: WatermarkKind
   watermarkText: string
-  /** Data URL of a logo used instead of the text, if any. */
+  /** Data URL of the logo, if there is one. */
   watermarkImage: string | null
   watermarkStyle: WatermarkStyle
   watermarkTheme: 'light' | 'dark'
@@ -87,6 +98,7 @@ export type MockupState = {
   sceneId: SceneId
   sceneShadowId: string
   sceneOpacity: number
+  sceneBlend: SceneBlend
   /** Underlay darkens only the background; overlay falls over the mockup too. */
   sceneLayer: 'underlay' | 'overlay'
   shapesComposition: number
@@ -145,15 +157,22 @@ export const DEFAULT_MOCKUP_STATE: MockupState = {
   magicSeed: 0,
   customColor: '#22d3ee',
   portraitMode: 'none',
-  portraitIntensity: 50,
+  portraitAmount: 100,
+  portraitTuning: {},
+  portraitX: 50,
+  portraitY: 50,
+  portraitSize: 30,
+  portraitShape: 0,
+  portraitAngle: 0,
   watermarkEnabled: false,
+  watermarkKind: 'both',
   watermarkText: 'sebascm.dev',
   watermarkImage: null,
   watermarkStyle: 'default',
   watermarkTheme: 'light',
-  watermarkPosition: 'br',
+  watermarkPosition: 'bl',
   watermarkSize: 80,
-  watermarkInset: 4,
+  watermarkInset: 5,
   noiseKind: 'noise',
   noise: 0,
   bgBlur: 0,
@@ -162,7 +181,8 @@ export const DEFAULT_MOCKUP_STATE: MockupState = {
   vfxIntensity: 50,
   sceneId: 'none',
   sceneShadowId: 'blinds',
-  sceneOpacity: 40,
+  sceneOpacity: 50,
+  sceneBlend: 'shade',
   sceneLayer: 'overlay',
   shapesComposition: 0,
   shapesKind: null,
@@ -196,6 +216,7 @@ type LookPatch = Partial<
     | 'sceneId'
     | 'sceneShadowId'
     | 'sceneOpacity'
+    | 'sceneBlend'
     | 'noise'
     | 'vignette'
     | 'rotateX'
@@ -203,7 +224,8 @@ type LookPatch = Partial<
     | 'rotateZ'
     | 'zoom'
     | 'portraitMode'
-    | 'portraitIntensity'
+    | 'portraitAmount'
+    | 'portraitTuning'
     | 'noiseKind'
     | 'vfx'
     | 'vfxIntensity'

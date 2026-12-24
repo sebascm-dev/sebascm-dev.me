@@ -254,6 +254,7 @@ export function SlidePanel() {
             </Section>
             <Section title="Filtro">
               <Slider label="Desenfoque" min={0} max={80} value={state.bgBlur} reset={0} onChange={(bgBlur) => update({ bgBlur })} />
+              <Slider label="Viñeta" min={0} max={100} value={state.vignette} reset={0} onChange={(vignette) => update({ vignette })} />
             </Section>
           </MoreButton>
         }

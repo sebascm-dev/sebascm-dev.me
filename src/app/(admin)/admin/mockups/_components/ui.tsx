@@ -125,11 +125,25 @@ export function Tile({
   )
 }
 
-/** Large option of the Slide tab: 96 × 40 with a hint of its current value. */
-export function EffectTile({ label, active, onClick, buttonRef, children }: { label: string; active: boolean; onClick: () => void; buttonRef?: RefObject<HTMLButtonElement | null>; children: ReactNode }) {
+/**
+ * Large option of the Slide tab, 96 × 40: its icon while it is off, and a
+ * picture of what it does with its name once it is on.
+ */
+export function EffectTile({ label, icon, current, onClick, buttonRef, children }: { label: string; icon: ReactNode; /** Name of what is on, or null. */ current: string | null; onClick: () => void; buttonRef?: RefObject<HTMLButtonElement | null>; children: ReactNode }) {
   return (
-    <button ref={buttonRef} type="button" onClick={onClick} aria-haspopup="dialog" className="group text-center rounded-[13px]">
-      <span className={cx('relative block h-10 overflow-hidden rounded-[13px] bg-[var(--control)] transition group-hover:brightness-125 group-active:scale-[0.97]', active && RING)}>{children}</span>
+    <button ref={buttonRef} type="button" onClick={onClick} aria-haspopup="dialog" aria-label={current ? `${label}: ${current}` : label} className="group text-center rounded-[13px]">
+      <span className="relative block h-10 overflow-hidden rounded-[13px] bg-[var(--control)] transition group-hover:brightness-125 group-active:scale-[0.97]">
+        {current === null ? (
+          <span className="absolute inset-0 grid place-items-center text-[var(--ink-2)]">{icon}</span>
+        ) : (
+          <>
+            {children}
+            <span className="absolute inset-0 px-2 flex items-center justify-center bg-black/30 text-[12px] font-bold text-white [text-shadow:0_1px_4px_rgba(0,0,0,0.75)]">
+              <span className="truncate">{current}</span>
+            </span>
+          </>
+        )}
+      </span>
       <span className="mt-1.5 block text-[11px] leading-[14px] text-[var(--ink-2)]">{label}</span>
     </button>
   )
@@ -146,7 +160,7 @@ type SwatchProps<T> = {
 }
 
 /**
- * Three options and a tile that fans out the rest.
+ * A few options and a tile that fans out the rest.
  *
  * @param lead Takes the first place, for whatever is not one of the options.
  * @param versions Picking the chosen one again asks for another version of it.
@@ -161,14 +175,17 @@ export function SwatchGrid<T extends { id: string; label: string }>({
   onToggle,
   lead,
   versions = false,
-}: SwatchProps<T> & { label: string; open: boolean; onToggle: () => void; lead?: ReactNode; versions?: boolean }) {
-  const seats = lead ? 2 : 3
+  columns = 4,
+  rows = 1,
+  height = 36,
+}: SwatchProps<T> & { label: string; open: boolean; onToggle: () => void; lead?: ReactNode; versions?: boolean; columns?: number; /** Rows in sight while folded. */ rows?: number; height?: number }) {
+  const seats = columns * rows - (lead ? 2 : 1)
   const chosen = options.findIndex((o) => o.id === value)
   // The chosen option is always in sight, even when it is not one of the first.
   const folded = options.length <= seats + 1 ? options : chosen >= seats ? [...options.slice(0, seats - 1), options[chosen]] : options.slice(0, seats)
   const hidden = options.filter((o) => !folded.includes(o))
   return (
-    <div className="grid grid-cols-4 gap-2">
+    <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridAutoRows: height }}>
       {lead}
       {(open ? options : folded).map((option) => {
         const active = option.id === value
@@ -181,7 +198,7 @@ export function SwatchGrid<T extends { id: string; label: string }>({
             aria-label={name}
             aria-pressed={active}
             onClick={() => onPick(option, active)}
-            className={cx('relative h-9 rounded-[10px] transition-transform hover:scale-[1.06] active:scale-95', active ? RING : 'shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]')}
+            className={cx('relative rounded-[10px] transition-transform hover:scale-[1.06] active:scale-95', active ? RING : 'shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]')}
             style={{ background: picture(option) }}
           >
             {active && versions && (
@@ -199,7 +216,7 @@ export function SwatchGrid<T extends { id: string; label: string }>({
           title={open ? 'Ver menos' : `Ver los ${options.length}`}
           aria-label={open ? `${label}: ver menos` : `${label}: ver los ${options.length}`}
           onClick={onToggle}
-          className={cx('relative h-9 grid place-items-center rounded-[10px]', open ? 'bg-[#222] hover:bg-[#2c2c2c]' : css.deck)}
+          className={cx('relative grid place-items-center rounded-[10px]', open ? 'bg-[#222] hover:bg-[#2c2c2c]' : css.deck)}
         >
           {!open && [hidden[1] ?? hidden[0], hidden[0]].map((option, i) => <span key={i} style={{ background: picture(option) }} />)}
           <IconChevronDown size={15} className={cx('relative transition-transform drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]', open && 'rotate-180')} />
@@ -225,6 +242,7 @@ export function Slider({
   format = (v) => String(Math.round(v)),
   reset,
   variant = 'fill',
+  disabled = false,
 }: {
   label: string
   value: number
@@ -235,10 +253,11 @@ export function Slider({
   format?: (value: number) => string
   reset?: number
   variant?: 'fill' | 'knob'
+  disabled?: boolean
 }) {
   const ratio = Math.min(1, Math.max(0, (value - min) / (max - min)))
   return (
-    <div className={cx(css.slider, 'relative h-[34px] rounded-[12px] bg-[var(--control)] p-[3px] overflow-hidden')} onDoubleClick={reset === undefined ? undefined : () => onChange(reset)}>
+    <div className={cx(css.slider, 'relative h-[34px] rounded-[12px] bg-[var(--control)] p-[3px] overflow-hidden transition-opacity', disabled && 'opacity-35 pointer-events-none')} onDoubleClick={reset === undefined ? undefined : () => onChange(reset)}>
       <div className="relative h-7 rounded-[9px] overflow-hidden">
         {variant === 'fill' && <div className="absolute inset-y-0 left-0 rounded-[9px] bg-[var(--active)]" style={{ width: `calc(8px + ${ratio} * (100% - 8px))` }} />}
         <div
@@ -250,7 +269,7 @@ export function Slider({
           <span className="tabular-nums">{format(value)}</span>
         </div>
       </div>
-      <input type="range" className={css.range} min={min} max={max} step={step} value={value} aria-label={label} aria-valuetext={format(value)} onChange={(e) => onChange(Number(e.target.value))} />
+      <input type="range" className={css.range} min={min} max={max} step={step} value={value} disabled={disabled} aria-label={label} aria-valuetext={format(value)} onChange={(e) => onChange(Number(e.target.value))} />
     </div>
   )
 }
@@ -299,11 +318,12 @@ export function Segmented<T extends string | number | null>({
   )
 }
 
-export function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+/** @param bare Only the switch itself, for a title bar. */
+export function Toggle({ label, checked, onChange, bare = false }: { label: string; checked: boolean; onChange: (checked: boolean) => void; bare?: boolean }) {
   return (
-    <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className="w-full h-[34px] px-3 flex items-center justify-between rounded-[12px] bg-[var(--control)] text-[12px] text-[var(--ink-2)]">
-      {label}
-      <span className={cx('relative w-8 h-[18px] rounded-full transition-colors', checked ? 'bg-[#f0f0f0]' : 'bg-[#333]')}>
+    <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)} className={cx('rounded-[12px]', !bare && 'w-full h-[34px] px-3 flex items-center justify-between bg-[var(--control)] text-[12px] text-[var(--ink-2)]')}>
+      {!bare && label}
+      <span className={cx('relative block w-8 h-[18px] rounded-full transition-colors', checked ? 'bg-[#f0f0f0]' : 'bg-[#333]')}>
         <span className={cx('absolute top-0.5 size-3.5 rounded-full transition-[left,background-color]', checked ? 'left-4 bg-[#0e0e0e]' : 'left-0.5 bg-[#999]')} />
       </span>
     </button>
@@ -413,11 +433,20 @@ export function Pad({
     >
       {children}
       <span
-        className="absolute size-[22px] -ml-[11px] -mt-[11px] rounded-full border-2 border-white/85 bg-white/25 shadow-[0_1px_6px_rgba(0,0,0,0.5)] pointer-events-none"
-        style={{ left: `calc(14px + ${clamp(x)} * (100% - 28px))`, top: `calc(14px + ${clamp(y)} * (100% - 28px))` }}
+        className="absolute size-[22px] -ml-[11px] -mt-[11px] rounded-full border-2 border-white/90 bg-white/25 shadow-[0_0_0_1px_rgba(0,0,0,0.25),0_1px_6px_rgba(0,0,0,0.5)] pointer-events-none"
+        // Exactly where it points at, and never cut by the edge.
+        style={{ left: `clamp(13px, ${clamp(x) * 100}%, 100% - 13px)`, top: `clamp(13px, ${clamp(y) * 100}%, 100% - 13px)` }}
       />
       {resetIcon && (Math.abs(x - 0.5) > 0.001 || Math.abs(y - 0.5) > 0.001) && (
-        <button type="button" title="Centrar (Intro)" aria-label="Centrar" onPointerDown={(e) => e.stopPropagation()} onClick={onReset} className="absolute left-1.5 bottom-1.5 size-6 grid place-items-center rounded-full bg-black/55 text-white hover:bg-black/80">
+        <button
+          type="button"
+          title="Centrar (Intro)"
+          aria-label="Centrar"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={onReset}
+          // On the side that the handle leaves free.
+          className={cx('absolute bottom-1.5 size-6 grid place-items-center rounded-full bg-black/55 text-white hover:bg-black/80', x < 0.5 ? 'right-1.5' : 'left-1.5')}
+        >
           {resetIcon}
         </button>
       )}
@@ -427,7 +456,7 @@ export function Pad({
 
 // ─── Popover ────────────────────────────────────────────────────────────────
 
-/** `over` covers the column from below its tabs; `under`, from below its trigger. Both scroll rather than move. */
+/** `over` covers the column from below its tabs; `under` hangs from its trigger. Both scroll rather than move. */
 type Side = 'right' | 'left' | 'top' | 'bottom' | 'over' | 'under'
 
 const GAP = 10
@@ -449,6 +478,8 @@ export function Popover({
   side,
   width,
   title,
+  icon,
+  action,
   children,
   align = 'center',
   bare = false,
@@ -461,6 +492,10 @@ export function Popover({
   side: Side
   width: number
   title: string
+  /** Takes the place of the close button: pressing elsewhere closes it. */
+  icon?: ReactNode
+  /** Control at the end of the title bar, next to an icon. */
+  action?: ReactNode
   children: ReactNode
   align?: 'start' | 'center' | 'end'
   /** Without title bar or padding, for content that brings its own. */
@@ -475,7 +510,7 @@ export function Popover({
     ? createPortal(
         <AnimatePresence>
           {open && (
-            <PopoverPanel onClose={onClose} anchor={anchor} side={side} width={width} title={title} align={align} bare={bare} at={at} keepFocus={keepFocus}>
+            <PopoverPanel onClose={onClose} anchor={anchor} side={side} width={width} title={title} icon={icon} action={action} align={align} bare={bare} at={at} keepFocus={keepFocus}>
               {children}
             </PopoverPanel>
           )}
@@ -485,7 +520,7 @@ export function Popover({
     : null
 }
 
-function PopoverPanel({ onClose, anchor, side, width, title, children, align, bare, at, keepFocus }: Omit<Parameters<typeof Popover>[0], 'open'>) {
+function PopoverPanel({ onClose, anchor, side, width, title, icon, action, children, align, bare, at, keepFocus }: Omit<Parameters<typeof Popover>[0], 'open'>) {
   const ref = useRef<HTMLDivElement>(null)
   const [position, setPosition] = useState<{ left: number; top: number; maxHeight: number } | null>(null)
 
@@ -505,7 +540,7 @@ function PopoverPanel({ onClose, anchor, side, width, title, children, align, ba
         top: { left: along(trigger.left, trigger.width, width), top: trigger.top - GAP - height },
         bottom: { left: along(trigger.left, trigger.width, width), top: trigger.bottom + GAP },
         over: { left: column.left + 10, top: column.top + 104 },
-        under: { left: column.left + 10, top: trigger.bottom + GAP },
+        under: { left: trigger.left, top: trigger.bottom + GAP },
       }[side]
       const pinned = side === 'over' || side === 'under'
       const top = pinned ? raw.top : Math.max(EDGE, Math.min(raw.top, window.innerHeight - EDGE - height))
@@ -571,11 +606,18 @@ function PopoverPanel({ onClose, anchor, side, width, title, children, align, ba
           children
         ) : (
           <>
-            <header className="h-11 pl-4 pr-2 flex items-center justify-between">
-              <h2 className="text-[14px] font-medium">{title}</h2>
-              <button type="button" onClick={onClose} aria-label="Cerrar" className="size-7 grid place-items-center rounded-full text-[var(--ink-3)] hover:bg-[#2c2c2c] hover:text-[var(--ink)]">
-                <IconX size={15} />
-              </button>
+            <header className={cx('h-11 flex items-center justify-between', icon ? 'px-3' : 'pl-4 pr-2')}>
+              <h2 className="flex items-center gap-2 text-[14px] font-medium">
+                {icon}
+                {title}
+              </h2>
+              {icon ? (
+                action
+              ) : (
+                <button type="button" onClick={onClose} aria-label="Cerrar" className="size-7 grid place-items-center rounded-full text-[var(--ink-3)] hover:bg-[#2c2c2c] hover:text-[var(--ink)]">
+                  <IconX size={15} />
+                </button>
+              )}
             </header>
             <div className="px-3 pb-3 grid grid-cols-1 gap-3">{children}</div>
           </>

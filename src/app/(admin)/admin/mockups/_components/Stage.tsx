@@ -144,7 +144,7 @@ export function Stage({ onAddSlide }: { onAddSlide: () => void }) {
         <div ref={boxRef} className="w-full h-full grid place-items-center">
           {width > 0 && (
             <div
-              className={cx('relative rounded-[14px] overflow-hidden shadow-[0_0_0_1px_rgba(240,240,240,0.06)] touch-none cursor-grab active:cursor-grabbing', state.backgroundId === 'transparent' && css.checker)}
+              className={cx('relative rounded-[14px] overflow-clip shadow-[0_0_0_1px_rgba(240,240,240,0.06)] touch-none cursor-grab active:cursor-grabbing', state.backgroundId === 'transparent' && css.checker)}
               onPointerDown={(e) => {
                 if (e.button !== 0) return
                 // Lets go of a text being edited, which a captured pointer would not.
