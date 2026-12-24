@@ -405,7 +405,7 @@ export function SceneTile() {
           }
         />
         {state.sceneId === 'shadow' && <ShadowOptions />}
-        {state.sceneId === 'shapes' && <ShapeOptions width={INSIDE} />}
+        {state.sceneId === 'shapes' && <ShapeOptions />}
       </Popover>
     </>
   )

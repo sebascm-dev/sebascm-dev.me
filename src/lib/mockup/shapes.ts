@@ -91,19 +91,32 @@ export const shapeReach = (width: number, height: number): number => Math.sqrt(w
 /** Blur of a piece as a share of the reach: they are sharp next to the mockup. */
 export const shapeBlur = (depth: number): number => Math.max(0, Math.abs(depth) - 0.15) * 0.012
 
-/** Puts the next piece of the set in the place of one of them. */
-export function swapShape(state: ShapesState, slot: number): Pick<MockupState, 'shapesPieces'> {
-  const { length } = findShapeSet(state.shapesSet).pieces
-  return { shapesPieces: piecesOf(state).map((piece, i) => (i === slot ? wrap(piece + 1, length) : piece)) }
+/** Puts a piece of the set, given by its place in it, where another one was. */
+export const putShape = (state: ShapesState, slot: number, piece: number): Pick<MockupState, 'shapesPieces'> => ({
+  shapesPieces: piecesOf(state).map((current, i) => (i === slot ? piece : current)),
+})
+
+/** Another composition. The pieces that were chosen stay, and new ones fill the places they do not reach. */
+export function composeShapes(state: ShapesState, index: number): Pick<MockupState, 'shapesComposition' | 'shapesPieces'> {
+  const shapesComposition = wrap(index, SHAPE_COMPOSITIONS.length)
+  if (state.shapesPieces.length === 0) return { shapesComposition, shapesPieces: [] }
+  const shapesPieces = [...state.shapesPieces]
+  const free = findShapeSet(state.shapesSet).pieces.flatMap((_, i) => (shapesPieces.includes(i) ? [] : [i]))
+  while (shapesPieces.length < SHAPE_COMPOSITIONS[shapesComposition].length) shapesPieces.push(free.shift() ?? 0)
+  return { shapesComposition, shapesPieces }
 }
 
-/** Another composition with the pieces dealt again, none of them twice. */
-export function shuffleShapes(state: ShapesState, random: () => number = Math.random): Pick<MockupState, 'shapesComposition' | 'shapesPieces'> {
-  const count = SHAPE_COMPOSITIONS.length
-  const shapesComposition = wrap(state.shapesComposition + 1 + Math.floor(random() * (count - 1)), count)
+/** Another piece in every place of the composition, none of them twice. */
+export function shuffleShapes(state: ShapesState, random: () => number = Math.random): Pick<MockupState, 'shapesPieces'> {
   const deck = findShapeSet(state.shapesSet).pieces.map((_, i) => i)
-  const shapesPieces = SHAPE_COMPOSITIONS[shapesComposition].map(() => deck.splice(Math.floor(random() * deck.length), 1)[0])
-  return { shapesComposition, shapesPieces }
+  return {
+    shapesPieces: piecesOf(state).map((current) => {
+      const others = deck.filter((piece) => piece !== current)
+      const dealt = others[Math.floor(random() * others.length)]
+      deck.splice(deck.indexOf(dealt), 1)
+      return dealt
+    }),
+  }
 }
 
 /** Main hue of the sets of a single colour. */

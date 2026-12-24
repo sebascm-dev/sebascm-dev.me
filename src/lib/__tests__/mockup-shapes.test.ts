@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_MOCKUP_STATE, SHAPE_COMPOSITIONS, SHAPE_SETS, createRandom, placeShapes, shapeBlur, shapePicture, shapeReach, shapesFor, shuffleShapes, swapShape, type MockupState } from '../mockup'
+import { DEFAULT_MOCKUP_STATE, SHAPE_COMPOSITIONS, SHAPE_SETS, composeShapes, createRandom, placeShapes, putShape, shapeBlur, shapePicture, shapeReach, shapesFor, shuffleShapes, type MockupState } from '../mockup'
 
 const state = (patch: Partial<MockupState> = {}): MockupState => ({ ...DEFAULT_MOCKUP_STATE, sceneId: 'shapes', ...patch })
 const names = (s: MockupState) => [...placeShapes(s)].sort((a, b) => a.slot - b.slot).map((p) => p.piece.id)
@@ -47,44 +47,59 @@ describe('compositions', () => {
   })
 })
 
-describe('swapping pieces', () => {
-  it('changes only the one that was tapped', () => {
-    const before = state()
-    const after = state(swapShape(before, 2))
-    const [old, now] = [names(before), names(after)]
-    expect(now[2]).not.toBe(old[2])
-    expect(now.filter((_, i) => i !== 2)).toEqual(old.filter((_, i) => i !== 2))
-  })
-
-  it('goes through the whole set and back to the first', () => {
-    let current = state()
-    const seen = new Set<string>()
-    SHAPE_SETS[0].pieces.forEach(() => {
-      seen.add(names(current)[0])
-      current = state(swapShape(current, 0))
+describe('choosing a piece', () => {
+  it('changes only the one that was tapped, for any of the set', () => {
+    const old = names(state())
+    SHAPE_SETS[0].pieces.forEach((piece, i) => {
+      const now = names(state(putShape(state(), 2, i)))
+      expect(now[2]).toBe(piece.id)
+      expect(now.filter((_, slot) => slot !== 2)).toEqual(old.filter((_, slot) => slot !== 2))
     })
-    expect(seen.size).toBe(SHAPE_SETS[0].pieces.length)
-    expect(names(current)).toEqual(names(state()))
   })
 
   it('keeps the same places when the set changes', () => {
-    const swapped = state(swapShape(state(), 1))
+    const swapped = state(putShape(state(), 1, 4))
     const index = (s: MockupState) => names(s).map((id) => SHAPE_SETS.find((set) => set.id === s.shapesSet)!.pieces.findIndex((p) => p.id === id))
     expect(index({ ...swapped, shapesSet: 'chrome' })).toEqual(index(swapped))
   })
 })
 
+describe('composeShapes', () => {
+  it('shows every composition with its own pieces until one is chosen', () => {
+    SHAPE_COMPOSITIONS.forEach((composition, i) => {
+      expect(names(state(composeShapes(state(), i)))).toEqual(composition.map((p) => SHAPE_SETS[0].pieces[p.piece].id))
+    })
+  })
+
+  it('keeps the chosen pieces and fills the new places without repeating any', () => {
+    const chosen = state({ shapesPieces: [5, 0, 4, 2] })
+    const larger = state(composeShapes(chosen, 1))
+    expect(names(larger)).toHaveLength(5)
+    expect(names(larger).slice(0, 4)).toEqual(names(chosen))
+    expect(new Set(names(larger)).size).toBe(5)
+    expect(names(state(composeShapes(larger, 0)))).toEqual(names(chosen))
+  })
+
+  it('wraps around past the last one', () => {
+    expect(composeShapes(state(), SHAPE_COMPOSITIONS.length).shapesComposition).toBe(0)
+    expect(composeShapes(state(), -1).shapesComposition).toBe(SHAPE_COMPOSITIONS.length - 1)
+  })
+})
+
 describe('shuffleShapes', () => {
-  it('always changes the composition and never repeats a piece', () => {
+  it('changes every piece, never repeats one and leaves the composition alone', () => {
     const random = createRandom(3)
-    let current = state()
-    for (let i = 0; i < 60; i++) {
-      const patch = shuffleShapes(current, random)
-      expect(patch.shapesComposition).not.toBe(current.shapesComposition)
-      expect(SHAPE_COMPOSITIONS[patch.shapesComposition]).toBeDefined()
-      current = state(patch)
-      expect(new Set(names(current)).size).toBe(names(current).length)
-    }
+    SHAPE_COMPOSITIONS.forEach((_, shapesComposition) => {
+      let current = state({ shapesComposition })
+      for (let i = 0; i < 60; i++) {
+        const next = { ...current, ...shuffleShapes(current, random) }
+        expect(next.shapesComposition).toBe(shapesComposition)
+        const [old, now] = [names(current), names(next)]
+        expect(new Set(now).size).toBe(now.length)
+        now.forEach((piece, slot) => expect(piece).not.toBe(old[slot]))
+        current = next
+      }
+    })
   })
 })
 

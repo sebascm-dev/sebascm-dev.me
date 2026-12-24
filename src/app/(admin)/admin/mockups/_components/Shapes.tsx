@@ -4,11 +4,11 @@
 // The 3D pieces of the Shapes scene: on the canvas and in its window.
 // html-to-image needs the plain <img> it serialises, not Next's optimiser.
 
-import { useDeferredValue } from 'react'
-import { IconChevronLeft, IconChevronRight, IconDice5 } from '@tabler/icons-react'
-import { SHAPE_COMPOSITIONS, SHAPE_SETS, findShapeSet, placeDevices, placeShapes, shapeBlur, shapePicture, shapeReach, shapeSpread, shuffleShapes, swapShape, type MockupState } from '@/lib/mockup'
-import { Preview, previewHeight } from './Preview'
-import { Divider, Slider, Tile, WideButton, cx } from './ui'
+import { useCallback, useRef, useState } from 'react'
+import { IconChevronLeft, IconChevronRight } from '@tabler/icons-react'
+import { SHAPE_COMPOSITIONS, SHAPE_SETS, composeShapes, findShapeSet, placeShapes, putShape, shapeBlur, shapePicture, shapeReach, shuffleShapes, type MockupState, type ShapePiece, type ShapeSetId } from '@/lib/mockup'
+import { IconDice } from './icons'
+import { Divider, Popover, Slider, Tile, WideButton, cx } from './ui'
 import { useStudio } from './useStudio'
 
 /** The pieces on one side of the mockup, `front` being the camera's. */
@@ -41,73 +41,112 @@ export function ShapesLayer({ state, width, spread, side, mini = false }: { stat
   )
 }
 
-const SCENE_ONLY: Partial<MockupState> = { hideText: true, watermarkEnabled: false, vfx: 'none', portraitMode: 'none' }
+/** The composition in small: the mockup is a card, and every piece a button. */
+const MINI = { width: 200, height: 108, card: { width: 69, height: 55 }, x: 1.24, y: 0.84, reach: 104 }
 
-/** The scene in small. Each piece is a button that puts another one in its place. */
-function Composer({ width }: { width: number }) {
-  const { slide, state, update } = useStudio()
-  const shown = useDeferredValue(slide)
-  const height = previewHeight(state, width)
-  // The miniature fits inside: a tall one leaves room at its sides.
-  const canvasWidth = Math.min(width, (height * state.width) / state.height)
-  const reach = shapeReach(canvasWidth, (canvasWidth * state.height) / state.width)
-  const scene = { ...state, ...SCENE_ONLY }
-  const spread = shapeSpread(scene, (placeDevices(scene, slide.media.map((m) => m.aspect)).width * state.zoom) / 100)
+function Miniature({ state, chosen, current, onPick }: { state: MockupState; /** Place whose piece is being changed. */ chosen: number | null; current: boolean; onPick: (slot: number, button: HTMLElement) => void }) {
+  const [x, y] = [MINI.width / 2, 48]
   return (
-    <div className="grid place-items-center rounded-[12px] bg-[var(--control)]" style={{ width, height }}>
-      <div role="group" aria-label="Formas de la composición" className="relative overflow-hidden rounded-[10px]" style={{ width: canvasWidth, aspectRatio: `${state.width} / ${state.height}` }}>
-        <Preview slide={shown} patch={SCENE_ONLY} width={canvasWidth} height={(canvasWidth * state.height) / state.width} />
-        {placeShapes(state, spread).map(({ slot, piece, x, y, size }) => (
-          <button
-            key={slot}
-            type="button"
-            title={`${piece.label}: cambiar por otra`}
-            aria-label={`${piece.label}: cambiar por otra`}
-            onClick={() => update(swapShape(state, slot))}
-            className="absolute aspect-square rounded-full -translate-x-1/2 -translate-y-1/2 transition-[background-color,box-shadow] hover:bg-white/15 hover:shadow-[inset_0_0_0_1.5px_rgba(255,255,255,0.75)] active:bg-white/30"
-            style={{ left: `${x}%`, top: `${y}%`, width: (size / 100) * reach }}
-          />
-        ))}
-      </div>
+    <div inert={!current} className="relative shrink-0" style={{ width: MINI.width, height: MINI.height }}>
+      <span aria-hidden className="absolute z-[1] rounded-[9px] bg-[linear-gradient(#262626,#141414)] shadow-[0_0_0_0.5px_rgba(240,240,240,0.16)]" style={{ width: MINI.card.width, height: MINI.card.height, left: x - MINI.card.width / 2, top: y - MINI.card.height / 2 }} />
+      {placeShapes(state).map(({ slot, piece, x: dx, y: dy, size, rotate, depth }) => (
+        <button
+          key={slot}
+          type="button"
+          title={`${piece.label}: cambiar por otra`}
+          aria-label={`${piece.label}: cambiar por otra`}
+          aria-haspopup="dialog"
+          aria-expanded={chosen === slot}
+          onClick={(e) => onPick(slot, e.currentTarget)}
+          className={cx('absolute aspect-square rounded-full transition-[opacity,scale] hover:scale-110 active:scale-95', chosen !== null && chosen !== slot && 'opacity-40')}
+          style={{ left: x + (dx - 50) * MINI.x, top: y + (dy - 50) * MINI.y, width: (size / 100) * MINI.reach, translate: '-50% -50%', zIndex: depth > 0 ? 2 : 0 }}
+        >
+          <img src={shapePicture(findShapeSet(state.shapesSet).id, piece.id, true)} alt="" draggable={false} className="w-full" style={{ rotate: `${rotate}deg`, filter: state.shapesHue ? `hue-rotate(${state.shapesHue}deg)` : undefined }} />
+        </button>
+      ))}
     </div>
   )
 }
 
-export function ShapeOptions({ width }: { width: number }) {
+/** All the compositions in a row, one of them in sight. */
+function Carousel() {
   const { state, update } = useStudio()
+  const anchor = useRef<HTMLElement>(null)
+  const [chosen, setChosen] = useState<number | null>(null)
+  const close = useCallback(() => setChosen(null), [])
   const count = SHAPE_COMPOSITIONS.length
   const current = ((state.shapesComposition % count) + count) % count
-  const show = (index: number) => update({ shapesComposition: (index + count) % count, shapesPieces: [] })
-  const arrow = 'grid place-items-center w-7 h-7 rounded-full bg-[#222] transition-colors hover:bg-[#2c2c2c] active:scale-95'
+  const show = (index: number) => {
+    close()
+    update(composeShapes(state, index))
+  }
+  const set = findShapeSet(state.shapesSet)
+  const placed = placeShapes(state).find(({ slot }) => slot === chosen)
+  const arrow = 'absolute top-6 z-10 grid place-items-center w-8 h-12 rounded-full bg-[#222] transition-colors hover:bg-[#2c2c2c] active:scale-95'
+  return (
+    <div role="group" aria-label="Composiciones" className="relative overflow-hidden" style={{ height: MINI.height }}>
+      <div className="flex transition-transform duration-300 ease-out" style={{ transform: `translateX(${-current * MINI.width}px)` }}>
+        {SHAPE_COMPOSITIONS.map((_, i) => (
+          <Miniature
+            key={i}
+            state={{ ...state, ...composeShapes(state, i) }}
+            current={i === current}
+            chosen={i === current ? chosen : null}
+            onPick={(slot, button) => {
+              anchor.current = button
+              setChosen((open) => (open === slot ? null : slot))
+            }}
+          />
+        ))}
+      </div>
+      {current > 0 && (
+        <button type="button" aria-label="Composición anterior" title="Composición anterior" onClick={() => show(current - 1)} className={cx(arrow, 'left-0')}>
+          <IconChevronLeft size={18} />
+        </button>
+      )}
+      {current < count - 1 && (
+        <button type="button" aria-label="Composición siguiente" title="Composición siguiente" onClick={() => show(current + 1)} className={cx(arrow, 'right-0')}>
+          <IconChevronRight size={18} />
+        </button>
+      )}
+      <div className="absolute inset-x-0 bottom-0 z-10 flex justify-center pointer-events-none">
+        {SHAPE_COMPOSITIONS.map((_, i) => (
+          <button key={i} type="button" aria-label={`Composición ${i + 1}`} title={`Composición ${i + 1}`} aria-pressed={i === current} onClick={() => show(i)} className="group p-[3px] pointer-events-auto">
+            <span className={cx('block size-1.5 rounded-full transition-colors', i === current ? 'bg-[var(--ink)]' : 'bg-[#4a4a4a] group-hover:bg-[#808080]')} />
+          </button>
+        ))}
+      </div>
+      <Popover open={placed !== undefined} onClose={close} anchor={anchor} at={`${current}-${chosen}`} side="bottom" width={220} title="Piezas del juego" bare>
+        <div role="group" aria-label={`Piezas de ${set.label}`} className="p-[10px] grid grid-cols-4 gap-[7px]">
+          {set.pieces.map((piece, i) => (
+            <PieceTile key={piece.id} set={set.id} piece={piece} hue={state.shapesHue} active={piece.id === placed?.piece.id} onClick={() => chosen !== null && update(putShape(state, chosen, i))} />
+          ))}
+        </div>
+      </Popover>
+    </div>
+  )
+}
+
+const PieceTile = ({ set, piece, label = piece.label, hue = 0, active, onClick }: { set: ShapeSetId; piece: ShapePiece; label?: string; hue?: number; active: boolean; onClick: () => void }) => (
+  <Tile title={label} active={active} onClick={onClick} height={45}>
+    <img src={shapePicture(set, piece.id, true)} alt="" draggable={false} className="absolute inset-0 m-auto h-9" style={hue ? { filter: `hue-rotate(${hue}deg)` } : undefined} />
+  </Tile>
+)
+
+export function ShapeOptions() {
+  const { state, update } = useStudio()
   return (
     <>
-      <div role="group" aria-label="Juegos de formas" className="grid grid-cols-4 gap-2">
+      <div role="group" aria-label="Juegos de formas" className="grid grid-cols-4 gap-[7px]">
         {SHAPE_SETS.map(({ id, label, pieces }) => (
-          <Tile key={id} title={label} active={state.shapesSet === id} onClick={() => update({ shapesSet: id, shapesHue: 0 })} height={42}>
-            <img src={shapePicture(id, pieces[0].id, true)} alt="" draggable={false} className="absolute inset-0 m-auto h-[36px]" />
-          </Tile>
+          <PieceTile key={id} set={id} piece={pieces[0]} label={label} active={state.shapesSet === id} onClick={() => update({ shapesSet: id, shapesHue: 0 })} />
         ))}
       </div>
       <Divider />
-      <p className="text-center text-[11px] leading-4 text-[var(--ink-3)]">Toca una forma para cambiarla</p>
-      <Composer width={width} />
-      <div className="flex items-center justify-between">
-        <button type="button" aria-label="Composición anterior" title="Composición anterior" onClick={() => show(current - 1)} className={arrow}>
-          <IconChevronLeft size={15} />
-        </button>
-        <div role="group" aria-label="Composiciones" className="flex">
-          {SHAPE_COMPOSITIONS.map((_, i) => (
-            <button key={i} type="button" aria-label={`Composición ${i + 1}`} title={`Composición ${i + 1}`} aria-pressed={i === current} onClick={() => show(i)} className="group p-1.5">
-              <span className={cx('block w-1.5 h-1.5 rounded-full transition-colors', i === current ? 'bg-[var(--ink)]' : 'bg-[#4a4a4a] group-hover:bg-[#808080]')} />
-            </button>
-          ))}
-        </div>
-        <button type="button" aria-label="Composición siguiente" title="Composición siguiente" onClick={() => show(current + 1)} className={arrow}>
-          <IconChevronRight size={15} />
-        </button>
-      </div>
-      <WideButton onClick={() => update(shuffleShapes(state))}>
-        <IconDice5 size={15} />
+      <p className="-mb-1 text-center text-[11px] leading-[14px] font-normal text-[var(--ink-2)]">Toca una forma para cambiarla</p>
+      <Carousel />
+      <WideButton onClick={() => update(shuffleShapes(state))} className="rounded-full">
+        <IconDice size={17} />
         Al azar
       </WideButton>
       <Slider label="Tono" min={-180} max={180} value={state.shapesHue} reset={0} format={(v) => `${v}°`} disabled={state.shapesSet === 'chrome'} onChange={(shapesHue) => update({ shapesHue })} />
