@@ -20,10 +20,12 @@ type ShapesLayerProps = {
   /** Whether a text takes the mockup off the middle of the canvas, and the pieces with it. */
   paired: boolean
   mini?: boolean
+  /** What a transition does to them. */
+  transform?: string
 }
 
 /** The pieces on one side of the mockup, `front` being the camera's. */
-export function ShapesLayer({ state, width, spread, side, paired, mini = false }: ShapesLayerProps) {
+export function ShapesLayer({ state, width, spread, side, paired, mini = false, transform }: ShapesLayerProps) {
   const height = (width * state.height) / state.width
   const reach = shapeReach(width, height)
   const closer = state.zoom / state.home.zoom
@@ -43,7 +45,7 @@ export function ShapesLayer({ state, width, spread, side, paired, mini = false }
   }
 
   return (
-    <div className="absolute inset-0 pointer-events-none">
+    <div className="absolute inset-0 pointer-events-none" style={{ transform }}>
       {placeShapes(state)
         .filter(({ depth }) => depth > 0 === (side === 'front'))
         .map(({ slot, piece, x, y, size, rotate, depth }) => {

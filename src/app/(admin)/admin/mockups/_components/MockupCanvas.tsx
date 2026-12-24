@@ -1,9 +1,10 @@
 'use client'
 
-import { forwardRef, memo, useId, useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react'
+import { forwardRef, memo, useId, useLayoutEffect, useMemo, useRef, type CSSProperties, type RefObject } from 'react'
 import {
   LAPTOP_LID,
   NOISE_KINDS,
+  STILL,
   buildLightOverlay,
   buildMagicBackgrounds,
   bodyCorner,
@@ -21,6 +22,8 @@ import {
   picturePlace,
   placeAt,
   placeDevices,
+  placementOf,
+  portraitDuring,
   radiusLength,
   resolveBackground,
   restsOnEdge,
@@ -32,6 +35,7 @@ import {
   slidePalette,
   slotAspect,
   splitShadow,
+  stateWith,
   strayOf,
   textSide,
   watermarkParts,
@@ -39,10 +43,14 @@ import {
   windowOptions,
   windowRadius,
   type BackgroundPreset,
+  type MockupLook,
+  type MockupState,
   type PlacedDevice,
+  type Placement,
   type Point,
+  type Pose,
+  type Shift,
   type Slide,
-  type TextPosition,
   type VfxLayer,
 } from '@/lib/mockup'
 import { DeviceFrame, type EmptyScreen } from './DeviceFrame'
@@ -82,6 +90,8 @@ type Props = {
   paintWidth?: number
   /** What devices without a screenshot show. */
   empty?: EmptyScreen
+  /** What there is to see at a moment of an animated slide; without it, the slide as it was designed. */
+  pose?: Pose
   /** Present only on the canvas being edited. */
   handlers?: CanvasHandlers
 }
@@ -109,6 +119,12 @@ function Layers({ layers }: { layers: VfxLayer[] }) {
   ))
 }
 
+type Turned = Pick<Placement, 'rotateX' | 'rotateY' | 'rotateZ'>
+/** How the composition is seen: moved from its place, in px, and so many times as large. */
+type View = Point & { scale: number }
+
+const UNMOVED: Shift = { scale: 1, x: 0 }
+
 type DeviceViewProps = {
   slide: Slide
   index: number
@@ -119,13 +135,46 @@ type DeviceViewProps = {
   preview: boolean
   empty: EmptyScreen
   background: string
-  /** How far the composition has been dragged from its place, in px. */
-  offset: { x: number; y: number }
+  /** Where it is in the group for the moment, if not in its place. */
+  spot?: PlacedDevice
+  turn: Turned
+  view: View
+  /** How the background is seen behind it. */
+  backdrop: Shift
   handlers?: CanvasHandlers
 }
 
+/**
+ * The background as it is seen through the glass of a frame, in line with the
+ * one behind it.
+ *
+ * @param middle Middle of the cell of the mockup, from the corner of the frame.
+ * @param scale Size of a px of the canvas inside the frame.
+ */
+function Frost({ middle, scale, size: { width, height }, background, backdrop, blur }: { middle: Point; scale: number; size: { width: number; height: number }; background: string; backdrop: Shift; blur: number }) {
+  const seen = backdrop.scale
+  const still = scale === 1 && backdrop === UNMOVED
+  const from = (axis: 'x' | 'y', length: number) => (still ? `var(--cell-${axis}, ${length / 2}px)` : `(var(--cell-${axis}, ${length / 2}px) + var(--glide-${axis}, 0px)) * ${scale}`)
+  return (
+    <div
+      className="absolute"
+      style={{
+        width,
+        height,
+        left: `calc(${middle.x}px - ${from('x', width)})`,
+        top: `calc(${middle.y}px - ${from('y', height)})`,
+        background,
+        filter: `blur(${blur / seen}px)`,
+        ...(still
+          ? null
+          : { transformOrigin: '0 0', transform: `scale(${scale}) translate(${(width / 2) * (1 - seen) + (backdrop.x / 100) * width}px, ${(height / 2) * (1 - seen)}px) scale(${seen})` }),
+      }}
+    />
+  )
+}
+
 /** One device of the composition: placement, 3D, frame style and shadow. */
-function DeviceView({ slide, index, place, width, density, preview, empty, background, offset, handlers }: DeviceViewProps) {
+function DeviceView({ slide, index, place, width, density, preview, empty, background, spot = place, turn, view, backdrop, handlers }: DeviceViewProps) {
   const { state } = slide
   const media = slide.media[index]
   const ref = deviceForSlot(state, index)
@@ -150,10 +199,10 @@ function DeviceView({ slide, index, place, width, density, preview, empty, backg
   const shadow = boxShadow(cast(ref.landscape ? { x: -state.lightY, y: state.lightX } : { x: state.lightX, y: state.lightY }).boxed)
   const { wide } = cast({ x: state.lightX, y: state.lightY })
   const screen = screenAspect(device, { landscape: ref.landscape, ratio: state.windowRatio })
-  const x = place.x * unit
-  const y = place.y * unit
-  // A lone device turns by itself; a group turns as one, in its container.
-  const turn = state.count === 1 ? state : place
+  const x = spot.x * unit
+  const y = spot.y * unit
+  /** Times it is as large as the box it is laid out in. */
+  const grown = spot.width / place.width
 
   const frame = (
     <DeviceFrame
@@ -195,7 +244,7 @@ function DeviceView({ slide, index, place, width, density, preview, empty, backg
         // Standing on the lower edge, or from the top of its room when it is taller.
         top: resting ? `max(0px, calc(50% + ${height - deviceHeight}px - var(--cell-y, ${height / 2}px)))` : '50%',
         transform: `translate(${x}px, ${y}px)`,
-        zIndex: place.z,
+        zIndex: spot.z,
       }}
     >
       <div
@@ -204,7 +253,7 @@ function DeviceView({ slide, index, place, width, density, preview, empty, backg
         // device a click landed on.
         data-slot={index}
         className={handlers ? (media.image ? 'pointer-events-auto' : 'pointer-events-auto cursor-pointer') : undefined}
-        style={{ width: deviceWidth, transform: `translate(-50%, ${resting ? 0 : -50}%)` }}
+        style={{ width: deviceWidth, transform: `translate(-50%, ${resting ? 0 : -50}%)${grown === 1 ? '' : ` scale(${grown})`}` }}
         onDragOver={handlers ? (e) => e.preventDefault() : undefined}
         onDrop={
           handlers
@@ -231,16 +280,13 @@ function DeviceView({ slide, index, place, width, density, preview, empty, backg
               {outerShadow && <div className="absolute inset-0" style={{ borderRadius: outerRadius, boxShadow: outerShadow }} />}
               <div className="absolute inset-0 overflow-clip" style={{ borderRadius: outerRadius }}>
                 {shell.frost && background !== 'transparent' ? (
-                  <div
-                    className="absolute"
-                    style={{
-                      width,
-                      height,
-                      left: `calc(${deviceWidth / 2 + shell.padding - offset.x - x}px - var(--cell-x, ${width / 2}px))`,
-                      top: `calc(${deviceHeight / 2 + shell.padding - offset.y - y}px - var(--cell-y, ${height / 2}px))`,
-                      background,
-                      filter: `blur(${shell.frost * em}px)`,
-                    }}
+                  <Frost
+                    middle={{ x: deviceWidth / 2 + shell.padding - (view.x / view.scale + x) / grown, y: deviceHeight / 2 + shell.padding - (view.y / view.scale + y) / grown }}
+                    scale={1 / (view.scale * grown)}
+                    size={{ width, height }}
+                    background={background}
+                    backdrop={backdrop}
+                    blur={shell.frost * em * view.scale}
                   />
                 ) : null}
                 <div className="absolute inset-0" style={{ background: shell.background, boxShadow: shell.inset, borderRadius: outerRadius }} />
@@ -259,19 +305,93 @@ function DeviceView({ slide, index, place, width, density, preview, empty, backg
   )
 }
 
+// ─── The mockup coming and going ────────────────────────────────────────────
+
+/** Where something is seen, from the middle of its cell, and half of its size, in px. */
+type Body = Point & { halfWidth: number; halfHeight: number }
+
+/** Part of its width over which a mockup that is being uncovered fades out. */
+const WIPE_EDGE = 0.25
+
+/** CSS of an entrance, or of an exit, on the cell of the mockup. */
+function passingStyle(look: MockupLook, body: Body, width: number, height: number): CSSProperties | undefined {
+  if (look === STILL) return undefined
+  const { x, y, halfWidth, halfHeight } = body
+  // Turned in 3D it reaches further than it measures.
+  const reach = { x: halfWidth * 1.15 + halfHeight * 0.1, y: halfHeight * 1.15 + halfWidth * 0.1 }
+  /** Shift that takes it out through one of the sides of the canvas. */
+  const out = (axis: 'x' | 'y', away: number, at: number, length: number) => {
+    if (away === 0) return '0px'
+    const middle = `var(--cell-${axis}, ${length / 2}px) + var(--glide-${axis}, 0px)`
+    return away < 0 ? `(${middle} + ${at + reach[axis]}px) * ${away}` : `(${length - at + reach[axis]}px - ${middle}) * ${away}`
+  }
+  const style: CSSProperties = {
+    opacity: look.opacity,
+    transform: `translate(calc(${out('x', look.awayX, x, width)}), calc(${out('y', look.awayY, y, height)} + ${look.y * height}px)) scale(${look.scale})`,
+    transformOrigin: `calc(50% + ${x}px) calc(50% + ${y}px)`,
+    filter: look.blur > 0 ? `blur(${(look.blur * (width + height)) / 150}px)` : undefined,
+  }
+  if (look.wipe === 1) return style
+  const far = 2 * (width + height)
+  const soft = 2 * reach.x * WIPE_EDGE
+  const edge = (from: number) => `calc(50% + ${x - reach.x - soft + look.wipe * (2 * reach.x + soft) + from}px)`
+  return { ...style, ...maskAround(`linear-gradient(90deg, #000 ${edge(0)}, transparent ${edge(soft)})`, far) }
+}
+
+/** A mask that goes as far as `reach` px out of the box, so that shadows and tilted corners are not cut. */
+const maskAround = (image: string, reach: number): CSSProperties => ({
+  maskImage: image,
+  maskSize: `calc(100% + ${2 * reach}px) calc(100% + ${2 * reach}px)`,
+  maskPosition: `${-reach}px ${-reach}px`,
+  maskRepeat: 'no-repeat',
+  maskClip: 'no-clip',
+})
+
+// ─── The line that text and mockup share ────────────────────────────────────
+
+/** How a text and the mockup share the canvas. */
+function shareLine(state: MockupState, width: number, height: number) {
+  const showMockup = state.hasMockup && !state.hideMockup
+  const showText = !state.hideText && state.texts.length > 0
+  const side = textSide(state)
+  const beside = side === 'left' || side === 'right'
+  const paired = showText && showMockup
+  const resting = restsOnEdge(state)
+  /** The text goes over a resting mockup, in the middle of the room it leaves. */
+  const crowned = paired && resting && !beside
+  return {
+    state,
+    showMockup,
+    showText,
+    /** Side of the canvas with the text. */
+    side,
+    beside,
+    paired,
+    /** Fills the canvas from the text down to the lower edge, at its real size. */
+    resting,
+    crowned,
+    gap: crowned ? 1 : state.gapToMockup / 100,
+    // The layout says how far off the middle the mockup is, but not along the
+    // line it shares with the text: there it goes right after it.
+    drop: ({ offsetX, offsetY }: Pick<Placement, 'offsetX' | 'offsetY'>): Point => ({ x: paired && beside ? (offsetX / 100) * width : 0, y: paired && !beside ? (offsetY / 100) * height : 0 }),
+  }
+}
+type SharedLine = ReturnType<typeof shareLine>
+
 type Line = {
   width: number
   height: number
-  /** Side of the canvas with the text, when there is a mockup next to it. */
-  side: TextPosition | null
+  line: SharedLine
   margin: number
   /** How far the mockup has been moved from the text, in px, and what the text follows it. */
   away: number
   share: number
-  /** What is left out of the offset of the mockup, in px. */
-  dropped: Point
-  /** Height of the mockup when it stands on the lower edge of the canvas. */
-  standing: number | null
+  /** Where the layout puts the mockup, in % of the canvas. */
+  place: Pick<Placement, 'offsetX' | 'offsetY'>
+  /** Height of the mockup. */
+  tall: number
+  /** Lines the mockup is on its way from, and what is left of the way from each. */
+  ghosts: { line: SharedLine; weight: number }[]
 }
 
 /**
@@ -281,43 +401,76 @@ type Line = {
  * --cell      middle of the mockup, for the glass of the frames to line up its backdrop
  * --anchor    where the mockup is before its offset is added; it grows from there
  * --scene     middle of what is seen of a mockup with a text, which the shapes go around
+ * --glide     how far the mockup still is from its place, once the text has changed
  * --text-shift  what the text moves to stay in the middle of the room the mockup leaves
  *
  * Straight to the DOM: it is layout, and needs no second render.
  */
-function usePublishedLine({ width, height, side, margin, away, share, dropped, standing }: Line) {
+function usePublishedLine({ width, height, line, margin, away, share, place, tall, ghosts }: Line) {
   const cell = useRef<HTMLDivElement>(null)
   /** The room before the text. */
   const start = useRef<HTMLDivElement>(null)
+  const others = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    const node = cell.current
-    const canvas = node?.closest<HTMLElement>('[data-canvas]')
-    const frame = canvas?.getBoundingClientRect()
-    if (!node || !canvas || !frame?.width) return
-    // A window that is opening is seen smaller than it is.
-    const scale = width / frame.width
-    const box = node.getBoundingClientRect()
-    const left = (box.left - frame.left) * scale
-    const top = (box.top - frame.top) * scale
-    const middle = { x: left + (box.width * scale) / 2, y: top + (box.height * scale) / 2 }
+    const canvas = cell.current?.closest<HTMLElement>('[data-canvas]')
+    if (!cell.current || !canvas) return
+
+    /** Measured from its own line, which a transition may be taking away. */
+    const measure = (node: HTMLElement, { beside, paired, resting, drop }: SharedLine) => {
+      const frame = node.parentElement!.getBoundingClientRect()
+      if (!frame.width) return null
+      // A window that is opening is seen smaller than it is.
+      const scale = width / frame.width
+      const box = node.getBoundingClientRect()
+      const left = (box.left - frame.left) * scale
+      const top = (box.top - frame.top) * scale
+      const middle = { x: left + (box.width * scale) / 2, y: top + (box.height * scale) / 2 }
+      const dropped = drop(place)
+      const inSight = (from: number, size: number, length: number) => (Math.max(0, from) + Math.min(length, from + size)) / 2
+      return {
+        scale,
+        middle,
+        anchor: { x: middle.x - dropped.x, y: (resting ? Math.max(top, height - tall) : middle.y) - dropped.y },
+        scene: { x: paired && beside ? inSight(left, box.width * scale, width) : width / 2, y: paired && !beside ? inSight(top, box.height * scale, height) : height / 2 },
+      }
+    }
+    const now = measure(cell.current, line)
+    if (!now) return
+
+    const glide = { x: 0, y: 0 }
+    const scene = { ...now.scene }
+    ghosts.forEach((ghost, i) => {
+      const node = others.current?.children[i]?.querySelector<HTMLElement>('[data-cell]')
+      const before = node && measure(node, ghost.line)
+      if (!before) return
+      for (const axis of ['x', 'y'] as const) {
+        glide[axis] += ghost.weight * (before.anchor[axis] - now.anchor[axis])
+        scene[axis] += ghost.weight * (before.scene[axis] - now.scene[axis])
+      }
+    })
 
     const publish = (name: string, value: number) => canvas.style.setProperty(name, `${Math.round(value * 100) / 100}px`)
-    publish('--cell-x', middle.x)
-    publish('--cell-y', middle.y)
-    publish('--anchor-x', middle.x - dropped.x)
-    publish('--anchor-y', (standing === null ? middle.y : Math.max(top, height - standing)) - dropped.y)
+    publish('--cell-x', now.middle.x)
+    publish('--cell-y', now.middle.y)
+    publish('--anchor-x', now.anchor.x)
+    publish('--anchor-y', now.anchor.y)
+    publish('--scene-x', scene.x)
+    publish('--scene-y', scene.y)
+    if (ghosts.length > 0) {
+      publish('--glide-x', glide.x)
+      publish('--glide-y', glide.y)
+    } else {
+      canvas.style.removeProperty('--glide-x')
+      canvas.style.removeProperty('--glide-y')
+    }
 
-    const beside = side === 'left' || side === 'right'
-    const inSight = (from: number, size: number, length: number) => (Math.max(0, from) + Math.min(length, from + size)) / 2
-    publish('--scene-x', side && beside ? inSight(left, box.width * scale, width) : width / 2)
-    publish('--scene-y', side && !beside ? inSight(top, box.height * scale, height) : height / 2)
-
+    const { side, beside, paired } = line
     const room = start.current?.getBoundingClientRect()
-    const taken = room ? (beside ? room.width : room.height) * scale : margin
+    const taken = room ? (beside ? room.width : room.height) * now.scale : margin
     const shift = away === 0 ? 0 : Math.max(margin - taken, away * share)
-    publish('--text-shift', side === 'left' || side === 'top' ? shift : -shift)
+    publish('--text-shift', paired && (side === 'left' || side === 'top') ? shift : -shift)
   })
-  return { cell, start }
+  return { cell, start, others }
 }
 
 /** Where a canvas has its mockup, from its middle, before the offset is added. */
@@ -329,8 +482,12 @@ export function anchorOf(canvas: HTMLElement | null): Point {
 
 const DIRECTION = { left: 'row', right: 'row-reverse', top: 'column', bottom: 'column-reverse' } as const
 
-const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, width, preview = false, optics = !preview, paintWidth, empty = 'prompt', handlers }, ref) {
-  const { state } = slide
+const shifted = ({ x, scale }: Shift) => (x === 0 && scale === 1 ? undefined : `translateX(${x}%) scale(${scale})`)
+
+const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide: designed, width, preview = false, optics = !preview, paintWidth, empty = 'prompt', pose, handlers }, ref) {
+  // At each moment, laid out with the text there is.
+  const state = pose ? stateWith(designed.state, pose.clip) : designed.state
+  const slide = useMemo(() => (state === designed.state ? designed : { ...designed, state }), [designed, state])
   const unit = width / state.width
   const height = state.height * unit
 
@@ -344,27 +501,19 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
     (preset?.photo && photoBackdrop(preset.photo, { width: pixels, height: (pixels * state.height) / state.width }, preset.css)) ??
     preset?.css ??
     resolveBackground(state.backgroundId, { customColor: state.customColor, imageUrl: slide.backgroundImage, magic })
-  const portrait = buildPortrait(state, state, preview ? 3 : 5)
+  const portrait = buildPortrait(pose ? { ...state, ...portraitDuring(state, pose.portrait) } : state, state, preview ? 3 : 5)
   // useId output contains characters like ':' that break inside url(#…).
   const lensId = `lens${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const backgroundBlur = (portrait?.backdropBlur ?? 0) + state.bgBlur
   const grain = state.noise > 0 ? NOISE_KINDS.find((n) => n.id === state.noiseKind) : undefined
 
   const mark = watermarkParts(state)
-
-  const showMockup = state.hasMockup && !state.hideMockup
-  const showText = !state.hideText && state.texts.length > 0
   const hasShapes = state.sceneId === 'shapes'
 
-  const group = placeDevices(state, slide.media.map((m) => m.aspect))
-  /** Fills the canvas from the text down to the lower edge, at its real size. */
-  const resting = restsOnEdge(state)
+  const group = useMemo(() => placeDevices(state, slide.media.map((m) => m.aspect)), [state, slide.media])
+  const shared = shareLine(state, width, height)
+  const { showText, side, beside, paired, resting } = shared
   const margin = MARGIN * Math.min(width, height)
-  const side = textSide(state)
-  const beside = side === 'left' || side === 'right'
-  const paired = showText && showMockup
-  /** The text goes over a resting mockup, in the middle of the room it leaves. */
-  const crowned = paired && resting && !beside
 
   // The devices take their own space next to the text.
   const groupWidth = group.width * (width / 100) * (state.zoom / 100)
@@ -372,27 +521,96 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
   // The lid of a laptop is as close to the text as anything else would be: its base reaches further, below.
   const hug = beside && state.count === 1 && findDevice(state.deviceId).kind === 'laptop' ? LAPTOP_LID : 1
 
-  // The layout says how far off the middle the mockup is, but not along the
-  // line it shares with the text: there it goes right after it.
   const place = placeAt(state.home, state.zoom)
-  const dropped = { x: paired && beside ? (place.offsetX / 100) * width : 0, y: paired && !beside ? (place.offsetY / 100) * height : 0 }
-  const offset = { x: (state.offsetX / 100) * width - dropped.x, y: (state.offsetY / 100) * height - dropped.y }
+  /** How the mockup is seen from a camera, which leaves the text where it is. */
+  const viewFrom = (camera: Placement, at: Pick<Placement, 'offsetX' | 'offsetY'>): View => {
+    const dropped = shared.drop(at)
+    return { x: (camera.offsetX / 100) * width - dropped.x, y: (camera.offsetY / 100) * height - dropped.y, scale: camera.zoom / state.zoom }
+  }
   const moved = strayOf(state)
   /** Rounding aside, how far it has been moved from the text. */
   const away = !paired ? 0 : side === 'left' ? moved.offsetX * (width / 100) : side === 'right' ? -moved.offsetX * (width / 100) : (side === 'top' ? moved.offsetY : -moved.offsetY) * (height / 100)
-  const gap = crowned ? 1 : state.gapToMockup / 100
-  const { cell: cellRef, start: startRef } = usePublishedLine({ width, height, side: paired ? side : null, margin, away, share: 1 / (1 + gap), dropped, standing: resting ? groupHeight : null })
+  const ghosts = pose ? pose.glide.map(({ clip, weight }) => ({ weight, line: shareLine(stateWith(designed.state, clip), width, height) })) : NO_GHOSTS
+  const { cell: cellRef, start: startRef, others: ghostsRef } = usePublishedLine({ width, height, line: shared, margin, away, share: 1 / (1 + shared.gap), place: pose?.seats[0].camera.place ?? place, tall: groupHeight, ghosts })
 
-  const groupTransform = [
-    offset.x || offset.y ? `translate(${offset.x}px, ${offset.y}px)` : null,
-    state.count > 1 ? buildTransform({ ...state, perspective: perspectiveLength(state.perspective, mockupEm(groupWidth, group.width / group.height)) }) : null,
-  ].filter((t) => t && t !== 'none')
+  const backdrop = pose?.backdrop ?? UNMOVED
+  /** Everything in front of the background, which a transition may be taking away. */
+  const scene = pose && shifted(pose.content)
 
-  const shapes = { state, width, spread: shapeSpread(state, (group.width * state.home.zoom) / 100), paired, mini: preview }
+  /** The devices of the group, or some of them, seen from a camera. */
+  const devicesFrom = (camera: Placement, at: Pick<Placement, 'offsetX' | 'offsetY'>, seats: number[]) => {
+    const view = viewFrom(camera, at)
+    const transform = [
+      ghosts.length > 0 ? `translate(calc(${view.x}px + var(--glide-x, 0px)), calc(${view.y}px + var(--glide-y, 0px)))` : view.x || view.y ? `translate(${view.x}px, ${view.y}px)` : null,
+      view.scale === 1 ? null : `scale(${view.scale})`,
+      state.count > 1 ? buildTransform({ ...camera, perspective: perspectiveLength(state.perspective, mockupEm(groupWidth, group.width / group.height)) }) : null,
+    ].filter((t) => t && t !== 'none')
+    return (
+      // A page that stands on the lower edge grows from it.
+      <div data-mockup className="absolute inset-0" style={{ transform: transform.join(' ') || undefined, transformOrigin: resting && view.scale !== 1 ? '50% 100%' : undefined }}>
+        {seats.map((index) => (
+          <DeviceView
+            key={index}
+            slide={slide}
+            index={index}
+            place={group.devices[index]}
+            spot={pose?.spots?.[index]}
+            // A lone device turns by itself; a group turns as one, in its container.
+            turn={state.count === 1 ? camera : (pose?.spots?.[index] ?? group.devices[index])}
+            view={view}
+            backdrop={backdrop}
+            width={width}
+            density={density}
+            preview={preview}
+            empty={empty}
+            background={background}
+            handlers={handlers}
+          />
+        ))}
+      </div>
+    )
+  }
+
+  const everyDevice = group.devices.map((_, index) => index)
+  /** The mockup in its cell. In an animated slide it can come and go, whole or one device after another. */
+  const mockup = () => {
+    if (!pose) return devicesFrom(state, place, everyDevice)
+    const [lead] = pose.seats
+    const bodyOf = ({ camera }: Pose['seats'][number], index?: number): Body => {
+      const view = viewFrom(camera, camera.place)
+      const spot = index === undefined ? null : (pose.spots?.[index] ?? group.devices[index])
+      const px = ((width / 100) * camera.zoom) / 100
+      const aspect = spot && slotAspect(state, index!, slide.media[index!].aspect)
+      return {
+        x: view.x + (spot?.x ?? 0) * px,
+        y: view.y + (spot?.y ?? 0) * px,
+        halfWidth: ((spot?.width ?? group.width) * px) / 2,
+        halfHeight: ((spot ? spot.width / aspect! : group.height) * px) / 2,
+      }
+    }
+    return (
+      <div className="absolute inset-0" style={passingStyle(pose.look, bodyOf(lead), width, height)}>
+        {pose.seats.map((seat, i) => {
+          const alone = pose.seats.length > 1
+          return (
+            <div key={i} className="absolute inset-0" style={{ zIndex: alone ? (pose.spots?.[i] ?? group.devices[i]).z : undefined, ...passingStyle(seat.look, bodyOf(seat, alone ? i : undefined), width, height) }}>
+              {devicesFrom(seat.camera, seat.camera.place, alone ? [i] : everyDevice)}
+            </div>
+          )
+        })}
+      </div>
+    )
+  }
+
+  const shapes = {
+    state: pose ? { ...state, ...cameraOver(state, pose) } : state,
+    width,
+    spread: shapeSpread(state, (group.width * state.home.zoom) / 100),
+    paired: paired || ghosts.some(({ line }) => line.paired),
+    mini: preview,
+    transform: scene,
+  }
   const shadow = state.sceneId === 'shadow' && <div className="absolute inset-0 pointer-events-none" style={shadowLayer(state.sceneShadowId, state.sceneBlend, state.sceneOpacity, preview && width < 160)} />
-
-  /** Room that grows with what is left of the line. */
-  const room = (grow: number, least = 0, ref?: RefObject<HTMLDivElement | null>) => <div ref={ref} style={{ flex: `${grow} 0 0px`, [beside ? 'minWidth' : 'minHeight']: least }} />
 
   /**
    * Text and mockup share a line, and what they leave of it is dealt out in
@@ -403,68 +621,61 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
    * Under a portrait there are two of them, alike to the pixel: the scene keeps
    * the mockup and the other one the text, which the lens must not touch. The
    * same goes for the shapes that stand in front of the mockup.
+   *
+   * A ghost has neither: it only says where the mockup would be.
    */
-  const line = (part: 'both' | 'mockup' | 'text') => (
-    <div
-      className="absolute inset-0 flex pointer-events-none"
-      style={{
-        // The text always comes first, whichever edge the line starts from.
-        flexDirection: showText ? DIRECTION[side] : 'column',
-        alignItems: 'center',
-        justifyContent: showText ? undefined : resting ? 'flex-end' : 'center',
-        padding: !showText ? 0 : beside ? `${margin}px 0` : `0 ${margin}px`,
-      }}
-    >
-      {showText && (
-        <>
-          {room(1, margin, part === 'text' ? undefined : startRef)}
-          <TextBlock
-            state={state}
-            width={width}
-            palette={palette}
-            paintWidth={pixels * INK_SHARE}
-            ghost={part === 'mockup'}
-            follows={away !== 0}
-            handlers={part === 'mockup' ? undefined : handlers}
-          />
-          {room(showMockup ? gap : 1, margin * (showMockup ? state.gapToMockup / 100 : 1))}
-        </>
-      )}
-      {showMockup && (
-        <div
-          ref={part === 'text' ? undefined : cellRef}
-          className="relative shrink-0"
-          style={{
-            width: groupWidth * hug,
-            height: groupHeight,
-            // Reaches the edge through the padding, and gives way to the text.
-            ...(resting ? { flexShrink: 1, minHeight: 0, maxHeight: height - margin, ...(paired && beside ? { flexShrink: 0, alignSelf: 'flex-end', marginBottom: -margin } : null) } : null),
-          }}
-        >
-          {part !== 'text' && (
-            <div data-mockup className="absolute inset-0" style={{ transform: groupTransform.join(' ') || undefined }}>
-              {group.devices.map((place, index) => (
-                <DeviceView
-                  key={index}
-                  slide={slide}
-                  index={index}
-                  place={place}
-                  width={width}
-                  density={density}
-                  preview={preview}
-                  empty={empty}
-                  background={background}
-                  offset={offset}
-                  handlers={handlers}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-      {paired && !crowned && room(1)}
-    </div>
-  )
+  const line = (part: 'both' | 'mockup' | 'text' | 'ghost', own: SharedLine = shared, key?: number) => {
+    /** Room that grows with what is left of the line. */
+    const room = (grow: number, least = 0, ref?: RefObject<HTMLDivElement | null>) => <div ref={ref} style={{ flex: `${grow} 0 0px`, [own.beside ? 'minWidth' : 'minHeight']: least }} />
+    const measured = part !== 'text' && part !== 'ghost'
+    return (
+      <div
+        key={key}
+        className="absolute inset-0 flex pointer-events-none"
+        style={{
+          // The text always comes first, whichever edge the line starts from.
+          flexDirection: own.showText ? DIRECTION[own.side] : 'column',
+          alignItems: 'center',
+          justifyContent: own.showText ? undefined : own.resting ? 'flex-end' : 'center',
+          padding: !own.showText ? 0 : own.beside ? `${margin}px 0` : `0 ${margin}px`,
+          transform: part === 'ghost' ? undefined : scene,
+        }}
+      >
+        {own.showText && (
+          <>
+            {room(1, margin, measured ? startRef : undefined)}
+            <TextBlock
+              state={own.state}
+              width={width}
+              palette={palette}
+              paintWidth={pixels * INK_SHARE}
+              ghost={part === 'mockup' || part === 'ghost'}
+              follows={away !== 0}
+              pose={part === 'mockup' || part === 'ghost' ? null : (pose?.text ?? null)}
+              handlers={part === 'mockup' || part === 'ghost' ? undefined : handlers}
+            />
+            {room(own.showMockup ? own.gap : 1, margin * (own.showMockup ? own.state.gapToMockup / 100 : 1))}
+          </>
+        )}
+        {own.showMockup && (
+          <div
+            ref={measured ? cellRef : undefined}
+            data-cell={part === 'ghost' || undefined}
+            className="relative shrink-0"
+            style={{
+              width: groupWidth * (own.beside ? hug : 1),
+              height: groupHeight,
+              // Reaches the edge through the padding, and gives way to the text.
+              ...(own.resting ? { flexShrink: 1, minHeight: 0, maxHeight: height - margin, ...(own.paired && own.beside ? { flexShrink: 0, alignSelf: 'flex-end', marginBottom: -margin } : null) } : null),
+            }}
+          >
+            {measured && mockup()}
+          </div>
+        )}
+        {own.paired && !own.crowned && room(1)}
+      </div>
+    )
+  }
 
   return (
     // Clipped rather than hidden, which would make it a scroller: the browser
@@ -481,7 +692,7 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
           style={{
             background,
             filter: backgroundBlur > 0 ? `blur(${backgroundBlur * unit}px)` : undefined,
-            transform: backgroundBlur > 0 ? 'scale(1.1)' : undefined,
+            transform: shifted({ x: backdrop.x, scale: backdrop.scale * (backgroundBlur > 0 ? 1.1 : 1) }),
           }}
         />
 
@@ -499,6 +710,11 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
         {state.sceneLayer === 'underlay' && shadow}
 
         {line(portrait || hasShapes ? 'mockup' : 'both')}
+        {ghosts.length > 0 && (
+          <div ref={ghostsRef} aria-hidden className="absolute inset-0 invisible pointer-events-none">
+            {ghosts.map((ghost, i) => line('ghost', ghost.line, i))}
+          </div>
+        )}
         {hasShapes && <ShapesLayer {...shapes} side="front" />}
         {hasShapes && !portrait && showText && line('text')}
 
@@ -524,8 +740,16 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
           <Watermark {...mark} size={34 * unit * (state.watermarkSize / 80)} watermarkStyle={state.watermarkStyle} watermarkTheme={state.watermarkTheme} />
         </div>
       )}
+
+      {/* Over the text too, which stands above everything else */}
+      {pose?.veil && <div className="absolute inset-0 z-20 pointer-events-none" style={{ background: pose.veil.color, opacity: pose.veil.opacity }} />}
     </div>
   )
 })
+
+const NO_GHOSTS: Line['ghosts'] = []
+
+/** Placement the shapes follow: that of the camera, or the first of them when each device has its own. */
+const cameraOver = (state: MockupState, { seats: [{ camera }] }: Pose): Placement => ({ ...placementOf(camera), zoom: Math.max(1, camera.zoom) })
 
 export const MockupCanvas = memo(Canvas)

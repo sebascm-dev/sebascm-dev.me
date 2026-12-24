@@ -33,10 +33,12 @@ import {
   type RunStyle,
   type TextAlign,
   type TextItem,
+  type TextPose,
   type TextRun,
   type TextWeight,
 } from '@/lib/mockup'
 import { paintImage } from './painter'
+import { Pieces, countPieces, pieceStyle, useCuts, type Cut, type Fragment } from './TextPieces'
 import { textIcon } from './textIcons'
 
 /** Widest an automatic text block grows, in % of the canvas. */
@@ -113,7 +115,7 @@ const ICON_STROKE: Record<TextWeight, number> = { 300: 1.5, 400: 1.75, 500: 2, 7
 function RunView({ run: { text, style }, index, line }: { run: TextRun; index: number; line: LineContext }) {
   if (!style.icon) {
     return (
-      <span data-run={index} style={runLook(style, line)}>
+      <span data-run={index} data-whole={style.highlight && ''} style={runLook(style, line)}>
         {text}
       </span>
     )
@@ -321,12 +323,58 @@ function solidOf(fill: string, palette: string[]): string {
   return /#[0-9a-f]{6}/i.exec(fill)?.[0] ?? '#ffffff'
 }
 
+type Moving = { pose: TextPose; /** Null until it is measured. */ cut: Cut | null; before: ReturnType<typeof countPieces>[number]; total: ReturnType<typeof countPieces>[number] }
+
+const NO_PICTURE: CSSProperties = { backgroundImage: undefined, WebkitBackgroundClip: undefined, backgroundClip: undefined }
+
+/** Room around the letters of a piece for the ends that stick out of their box, in px of their height. */
+const OVERHANG = 0.35
+
+/** Some characters of a line, drawn over where they are. */
+function PieceView({ fragment: { run: index, text, x, y, height }, run, line, picture, ratio, cut }: { fragment: Fragment; run: TextRun; line: LineContext; picture: string | null; /** Width / height of the picture; null when it stretches. */ ratio: number | null; cut: Cut }) {
+  if (!run) return null
+  if (run.style.icon) {
+    return (
+      <span className="absolute left-0 top-0 flex items-start">
+        <RunView run={run} index={index} line={line} />
+      </span>
+    )
+  }
+  const letters = <RunView run={{ ...run, text }} index={index} line={line} />
+  // As tall as the letters themselves, and in their font, a line has them exactly where they were.
+  const { fontId } = run.style
+  const place: CSSProperties = { position: 'absolute', left: 0, top: 0, lineHeight: `${height}px`, fontFamily: fontId && fontFamily(fontId) }
+  if (!picture) return <span style={place}>{letters}</span>
+
+  // Each piece shows its own part of the picture behind the whole line.
+  const pad = height * OVERHANG
+  const width = ratio === null ? cut.width : Math.max(cut.width, cut.height * ratio)
+  const tall = ratio === null ? cut.height : width / ratio
+  return (
+    <span
+      style={{
+        ...place,
+        padding: pad,
+        margin: -pad,
+        backgroundImage: picture,
+        backgroundSize: `${width}px ${tall}px`,
+        backgroundPosition: `${(cut.width - width) / 2 - x + pad}px ${(cut.height - tall) / 2 - y + pad}px`,
+        WebkitBackgroundClip: 'text',
+        backgroundClip: 'text',
+      }}
+    >
+      {letters}
+    </span>
+  )
+}
+
 export function TextLine({
   item,
   fontSize,
   textAlign,
   palette,
   paintWidth,
+  moving,
   handlers,
 }: {
   item: TextItem
@@ -335,6 +383,8 @@ export function TextLine({
   palette: string[]
   /** Pixels an ink is painted with. */
   paintWidth: number
+  /** What its pieces are doing, once they have been measured. */
+  moving?: Moving
   handlers?: TextHandlers
 }) {
   const filterId = `relief${useId().replace(/\W/g, '')}`
@@ -378,14 +428,35 @@ export function TextLine({
     ...(relief ? { filter: `url(#${filterId})` } : null),
   }
 
+  const runs = textRuns(item)
   return (
     <>
       {relief && <ReliefFilter id={filterId} em={fontSize} depth={item.depth} />}
-      {handlers ? (
+      {moving ? (
+        // The line keeps its place, unseen, and its pieces are drawn over it.
+        <div data-text-line style={{ ...style, ...(picture ? NO_PICTURE : null), position: 'relative' }} className={handlers && 'pointer-events-auto cursor-text'} onPointerDown={handlers && ((e) => e.stopPropagation())} onClick={handlers && (() => handlers.onTextSelect(item.id))}>
+          <span className="invisible">
+            {runs.map((run, i) => (
+              <RunView key={i} run={run} index={i} line={line} />
+            ))}
+          </span>
+          {moving.cut && (
+            <span aria-hidden className="absolute inset-0 whitespace-pre">
+              <Pieces
+                cut={moving.cut}
+                pose={moving.pose}
+                before={moving.before}
+                total={moving.total}
+                draw={(fragment) => <PieceView fragment={fragment} run={runs[fragment.run]} line={line} picture={picture} ratio={ink ? INK_SIZE.width / INK_SIZE.height : null} cut={moving.cut!} />}
+              />
+            </span>
+          )}
+        </div>
+      ) : handlers ? (
         <EditableLine item={item} line={line} style={style} handlers={handlers} />
       ) : (
         <div data-text-line style={style}>
-          {textRuns(item).map((run, i) => (
+          {runs.map((run, i) => (
             <RunView key={i} run={run} index={i} line={line} />
           ))}
         </div>
@@ -393,6 +464,8 @@ export function TextLine({
     </>
   )
 }
+
+const NO_PIECES = { block: 1, line: 0, word: 0, letter: 0 }
 
 export const TextBlock = memo(function TextBlock({
   state,
@@ -402,6 +475,7 @@ export const TextBlock = memo(function TextBlock({
   handlers,
   ghost = false,
   follows = false,
+  pose = null,
 }: {
   state: MockupState
   width: number
@@ -412,14 +486,20 @@ export const TextBlock = memo(function TextBlock({
   ghost?: boolean
   /** Goes after a mockup that has been moved, as far as the canvas says. */
   follows?: boolean
+  /** What its pieces are doing; null while it is still. */
+  pose?: TextPose | null
 }) {
-  const ref = useRef<HTMLDivElement>(null)
+  const { block: ref, cuts } = useCuts(pose !== null, state, width)
   const position = textSide(state)
   const side = position === 'left' || position === 'right'
   const alignment = { left: 'flex-start', center: 'center', right: 'flex-end' }[state.textAlign]
   const maxWidth = side ? TEXT_MAX_WIDTH.side : TEXT_MAX_WIDTH.stacked
   const height = (width * state.height) / state.width
   const reference = textReferenceWidth(width, height)
+
+  const counts = cuts && countPieces(cuts)
+  const sizeOf = (item: TextItem) => (item.size / 100) * reference * (state.textSize / 50)
+  const whole = pose?.units.includes('block') ? pieceStyle(pose.look('block', 0, 1), 'px', Math.max(...state.texts.map(sizeOf))) : undefined
 
   const onOverflow = handlers?.onTextOverflow
   useEffect(() => {
@@ -438,7 +518,8 @@ export const TextBlock = memo(function TextBlock({
       className="relative flex flex-col shrink-0"
       style={{
         visibility: ghost ? 'hidden' : undefined,
-        transform: follows ? `translate${side ? 'X' : 'Y'}(var(--text-shift, 0px))` : undefined,
+        ...whole,
+        transform: [follows ? `translate${side ? 'X' : 'Y'}(var(--text-shift, 0px))` : null, whole?.transform].filter(Boolean).join(' ') || undefined,
         zIndex: 10,
         gap: (state.textGap / 1000) * width,
         width: state.textWidth === null ? 'max-content' : (state.textWidth / 100) * width,
@@ -448,8 +529,17 @@ export const TextBlock = memo(function TextBlock({
         alignSelf: side ? { start: 'flex-start', center: 'center', end: 'flex-end' }[state.textVerticalAlign] : alignment,
       }}
     >
-      {state.texts.map((item) => (
-        <TextLine key={item.id} item={item} palette={palette} paintWidth={paintWidth} textAlign={state.textAlign} fontSize={(item.size / 100) * reference * (state.textSize / 50)} handlers={handlers} />
+      {state.texts.map((item, i) => (
+        <TextLine
+          key={item.id}
+          item={item}
+          palette={palette}
+          paintWidth={paintWidth}
+          textAlign={state.textAlign}
+          fontSize={sizeOf(item)}
+          moving={pose ? { pose, cut: cuts?.[i] ?? null, before: counts?.[i] ?? NO_PIECES, total: counts?.at(-1) ?? NO_PIECES } : undefined}
+          handlers={handlers}
+        />
       ))}
     </div>
   )
