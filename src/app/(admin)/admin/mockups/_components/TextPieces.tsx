@@ -28,7 +28,7 @@ const bounds = (boxes: Box[]): Box => {
 /** Characters as they are read: an accent or a skin tone stays with its letter. */
 const graphemes = (text: string) => Array.from(new Intl.Segmenter('es', { granularity: 'grapheme' }).segment(text), ({ segment, index }) => ({ text: segment, index }))
 
-/** Measures the pieces of a line that is on the page. */
+/** Measures the pieces of a line that is on the page: of the words themselves, and not of the pieces already drawn over them. */
 function cutLine(node: HTMLElement): Cut {
   const frame = node.getBoundingClientRect()
   // The page may show it larger or smaller than it is laid out. `offsetWidth`
@@ -58,7 +58,7 @@ function cutLine(node: HTMLElement): Cut {
   }
 
   const range = document.createRange()
-  for (const span of node.querySelectorAll<HTMLElement>('[data-run]')) {
+  for (const span of node.querySelectorAll<HTMLElement>(':scope > [data-words] > [data-run]')) {
     const run = Number(span.dataset.run)
     if (span.dataset.icon !== undefined) {
       place(boxOf(span.getBoundingClientRect()), run, '', true)

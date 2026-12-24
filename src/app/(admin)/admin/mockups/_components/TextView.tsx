@@ -436,7 +436,7 @@ export function TextLine({
       {moving ? (
         // The line keeps its place, unseen, and its pieces are drawn over it.
         <div data-text-line style={{ ...style, ...(picture ? NO_PICTURE : null), position: 'relative' }} className={handlers && 'pointer-events-auto cursor-text'} onPointerDown={handlers && ((e) => e.stopPropagation())} onClick={handlers && (() => handlers.onTextSelect(item.id, true))}>
-          <span className="invisible">
+          <span data-words className="invisible">
             {runs.map((run, i) => (
               <RunView key={i} run={run} index={i} line={line} />
             ))}
