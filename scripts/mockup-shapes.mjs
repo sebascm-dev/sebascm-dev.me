@@ -1,7 +1,7 @@
 // Genera las formas 3D del estudio de mockups (/admin/mockups) y los fondos
 // abstractos que se hacen con ellas.
 //
-//   node scripts/mockup-shapes.mjs                    las 42 formas
+//   node scripts/mockup-shapes.mjs                    las 84 formas
 //   node scripts/mockup-shapes.mjs glass chrome       solo esos juegos
 //   node scripts/mockup-shapes.mjs --backdrops        los fondos abstractos
 //   node scripts/mockup-shapes.mjs --backdrops 13 14  solo esos fondos
