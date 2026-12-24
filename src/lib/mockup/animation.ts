@@ -20,21 +20,27 @@ export type MockupMotion = Turns & { id: MockupMotionId; duration: number; curve
 
 export type Span = { start: number; end: number }
 
+/** Where the camera is, and what it has in front. */
+export type Stand = Placed & {
+  /** Composition of a group meanwhile, when it is not that of the slide. */
+  arrangementId: string | null
+  /** Blurs what is around the mockup meanwhile. */
+  portrait: boolean
+}
+
 /** A stretch in which the camera is somewhere else. */
-export type Move = Placed &
+export type Move = Stand &
   Span &
   Turns & {
     id: string
     hidden: boolean
-    /** Composition of a group meanwhile, when it is not that of the slide. */
-    arrangementId: string | null
+    /** Where the camera is when the slide opens with this move; null for where the slide has it. */
+    from: Stand | null
     /** What the camera takes to get there, and to come back. */
     ramp: number
     /** Getting there takes as long as the block, however long it is. */
     fitted: boolean
     curve: CurveId
-    /** Blurs what is around the mockup meanwhile. */
-    portrait: boolean
   }
 
 export type TextMotion = {
@@ -76,7 +82,7 @@ export type TextClip = Span & {
   enter: TextMotion | null
   emphasis: TextEmphasis | null
   exit: TextMotion | null
-  /** Changing the entrance changes the exit too: it goes as it came, played backwards. */
+  /** It goes as it came, played backwards. */
   mirror: boolean
   drift: TextDrift
   /** Its words; those of the clip in hand are the ones of the slide, and it has null. */
@@ -114,7 +120,7 @@ export const TIMES = {
   /** Of a block of the timeline. */
   clip: { min: 200, max: 600_000 },
   /** Of an entrance, an exit, a transition or the way of the camera. */
-  motion: { min: 100, max: 4_000 },
+  motion: { min: 100, max: 5_000 },
   period: { min: 300, max: 6_000 },
 } as const
 
@@ -137,20 +143,21 @@ export function createTextMotion(id: TextMotionId, { from, leaving = false }: { 
 }
 
 /** An emphasis as it was designed, keeping the strength and the pace of the one it replaces. */
-export const createTextEmphasis = (id: EmphasisId, from?: TextEmphasis | null): TextEmphasis => ({ amount: 25, period: 1_200, ...from, id, unit: findEmphasis(id).unit })
+export const createTextEmphasis = (id: EmphasisId, from?: TextEmphasis | null): TextEmphasis => ({ amount: 25, period: 1_000, ...from, id, unit: findEmphasis(id).unit })
+
+/** The camera as something else has it. */
+const standOf = (at: Placed): Stand => ({ ...placementOf(at), home: at.home, arrangementId: null, portrait: false })
 
 export const createMove = (at: Placed, span: Span): Move => ({
   id: createId('move'),
   ...span,
-  ...placementOf(at),
-  home: at.home,
+  ...standOf(at),
   hidden: false,
-  arrangementId: null,
+  from: null,
   ramp: 1_000,
   fitted: false,
   curve: 'spring',
   ...TOGETHER,
-  portrait: false,
 })
 
 const NO_DRIFT: TextDrift = { scale: 0, x: 0, y: 0, amount: 25 }
@@ -162,7 +169,7 @@ export const createTextClip = (span: Span, block: TextBlockState | null = null):
   enter: null,
   emphasis: null,
   exit: null,
-  mirror: true,
+  mirror: false,
   drift: NO_DRIFT,
   block,
 })
@@ -174,17 +181,16 @@ const backwards = (motion: TextMotion | null) => motion && { ...motion, order: r
 /** What the panels change of a clip, with its exit after its entrance when they go together. */
 export function patchTextClip(clip: TextClip, patch: Partial<TextClip>): TextClip {
   const next = { ...clip, ...patch }
-  if (!next.mirror) return next
-  if ('exit' in patch) return { ...next, enter: backwards(next.exit) }
-  return 'enter' in patch || patch.mirror ? { ...next, exit: backwards(next.enter) } : next
+  return next.mirror ? { ...next, exit: backwards(next.enter) } : next
 }
 
-/** The most that a text can take to come, or to go, without running into the other. */
-export function roomInClip({ start, end, enter, exit, mirror }: TextClip, passing: Passing): number {
-  const length = end - start
-  const other = passing === 'enter' ? exit : enter
-  return Math.min(TIMES.motion.max, mirror ? length / 2 : Math.max(TIMES.motion.min, length - (other?.duration ?? 0)))
-}
+export type Passing = 'enter' | 'exit'
+
+/** What an entrance or an exit takes: half of the stay at the most, for both of them to fit in it. */
+export const passingTime = (motion: { duration: number } | null, stay: number): number => Math.min(motion?.duration ?? 0, stay / 2)
+
+/** The longest that either of them can be made. */
+export const roomToPass = (stay: number): number => Math.min(TIMES.motion.max, stay / 2)
 
 // ─── Blocks on a track ──────────────────────────────────────────────────────
 
@@ -211,6 +217,12 @@ export function roomAt(spans: Span[], at: number, length: number, total: number)
   const size = Math.min(length, gap.end - gap.start)
   const start = clamp(toCentiseconds(at), gap.start, gap.end - size)
   return { start, end: start + size }
+}
+
+/** Where a new block goes when all that is known is where it would be best: there, or else in the first room of its track. */
+export function roomNear(spans: Span[], at: number, total: number): Span | null {
+  const rooms = [at, ...gapsBetween(spans, total).map(({ start }) => start)].map((start) => roomAt(spans, start, NEW_CLIP, total))
+  return rooms.find((room) => room !== null) ?? null
 }
 
 /** Where a block being dragged ends up: the nearest place in which it fits. */
@@ -277,88 +289,19 @@ export function lasting(animation: SlideAnimation, duration: number): SlideAnima
   // The words of the clip in hand are those of the slide: it stays, however short.
   const held = animation.texts.find((clip) => clip.id === animation.held)
   if (held && !texts.some((clip) => clip.id === held.id)) texts.push({ ...held, start: after - TIMES.clip.min, end: after })
-  const next = { ...animation, duration: after, texts: byStart(texts) }
-  // An entrance and an exit that no longer fit together share out what there is.
-  const { enter, exit } = animation
-  const fit = Math.min(1, after / ((enter?.duration ?? 0) + (exit?.duration ?? 0) || 1))
-  if (fit < 1) Object.assign(next, { enter: enter && { ...enter, duration: Math.floor(enter.duration * fit) }, exit: exit && { ...exit, duration: Math.floor(exit.duration * fit) } })
-  const [from, to] = roomForMoves(next)
-  // What reached the end of the slide, or its exit, still does.
-  return { ...next, moves: within(refit(animation.moves, roomForMoves(animation)[1], to), from, to) }
+  return { ...animation, duration: after, texts: byStart(texts), moves: refit(animation.moves, animation.duration, after) }
 }
 
-// ─── The track of the mockup ────────────────────────────────────────────────
+// ─── Moves of the camera ────────────────────────────────────────────────────
 
-/** Its entrance and its exit are at both ends of it, and everything else goes in between. */
-const roomForMoves = ({ enter, exit, duration }: Pick<SlideAnimation, 'enter' | 'exit' | 'duration'>): [from: number, to: number] => [enter?.duration ?? 0, duration - (exit?.duration ?? 0)]
+/** Where a new move goes when it is not said: where the film is, once there has been time to see how the slide starts. */
+export const roomForMove = ({ moves, duration }: SlideAnimation, at: number): Span | null => roomNear(moves, Math.max(at, Math.min(NEW_PASSING, duration / 4)), duration)
 
-/** Blocks cut to a stretch; those of which nothing would be left are gone. */
-const within = <T extends Span>(list: T[], from: number, to: number): T[] =>
-  list.flatMap((clip) => {
-    const start = Math.max(clip.start, from)
-    const end = Math.min(clip.end, to)
-    if (end - start < TIMES.clip.min) return []
-    return start === clip.start && end === clip.end ? [clip] : [{ ...clip, start, end }]
-  })
+/** Whether a slide opens with a move, which then says where the camera sets off from. */
+export const isOpening = ({ start }: Span): boolean => start === 0
 
-/** Everything there is on the track of the mockup but the blocks that ask, for them to find their room. */
-export function mockupTrack({ enter, exit, moves, duration }: SlideAnimation, except: string[] = []): Span[] {
-  const others: Span[] = moves.filter((move) => !except.includes(move.id))
-  return [...(enter ? [{ start: 0, end: enter.duration }] : []), ...others, ...(exit ? [{ start: duration - exit.duration, end: duration }] : [])]
-}
-
-export type Passing = 'enter' | 'exit'
-
-/** The most an entrance or an exit can last, as things are. */
-export function roomToPass(animation: SlideAnimation, passing: Passing): number {
-  const others = mockupTrack({ ...animation, [passing]: null })
-  const free = passing === 'enter' ? Math.min(animation.duration, ...others.map((o) => o.start)) : animation.duration - Math.max(0, ...others.map((o) => o.end))
-  return Math.min(TIMES.motion.max, free)
-}
-
-/** Shortest that an entrance is made to fit before moving anything out of its way. */
-const TIGHT = 500
-
-/** Blocks moved so that none is before `from`. Each keeps its end while it can. */
-function pushed(moves: Move[], from: number): Move[] {
-  let at = from
-  return moves.map((move) => {
-    const next = move.start >= at ? move : { ...move, start: at, end: Math.max(move.end, at + TIMES.clip.min) }
-    at = next.end
-    return next
-  })
-}
-
-/** The same moves seen from the other end of the slide. */
-const flipped = (moves: Move[], duration: number): Move[] => moves.map((move) => ({ ...move, start: duration - move.end, end: duration - move.start })).reverse()
-
-/**
- * Gives the mockup an entrance or an exit, takes it away with null, or changes
- * the one it has. It takes the room there is; without any, the blocks next to
- * it give way. The same animation when there is no way to make room.
- */
-export function withPassing(animation: SlideAnimation, passing: Passing, motion: MockupMotion | null): SlideAnimation {
-  if (!motion) return animation[passing] ? { ...animation, [passing]: null } : animation
-  const room = roomToPass(animation, passing)
-  const wanted = Math.min(motion.duration, TIMES.motion.max)
-  if (room >= Math.min(wanted, TIGHT)) return { ...animation, [passing]: { ...motion, duration: Math.min(wanted, room) } }
-
-  const { duration } = animation
-  const leaving = passing === 'exit'
-  const [near, far] = leaving ? (['exit', 'enter'] as const) : (['enter', 'exit'] as const)
-  const least = Math.min(wanted, TIGHT)
-  const moves = pushed(leaving ? flipped(animation.moves, duration) : animation.moves, least)
-  if ((moves.at(-1)?.end ?? least) > duration - (animation[far]?.duration ?? 0)) return animation
-  return { ...animation, [near]: { ...motion, duration: least }, moves: leaving ? flipped(moves, duration) : moves }
-}
-
-/** Where a new move goes when it is not said: where the film is, once there has been time for an entrance, or else in the first room there is. */
-export function roomForMove(animation: SlideAnimation, at: number): Span | null {
-  const track = mockupTrack(animation)
-  const { duration } = animation
-  const rooms = [Math.max(at, Math.min(NEW_PASSING, duration / 4)), ...gapsBetween(track, duration).map(({ start }) => start)].map((start) => roomAt(track, start, NEW_CLIP, duration))
-  return rooms.find((room) => room !== null) ?? null
-}
+/** Room for a slide to open with a new move, or null when there already is one there. */
+export const roomToOpen = ({ moves, duration }: SlideAnimation): Span | null => roomAt(moves, 0, NEW_CLIP, duration)
 
 type Timed = Pick<Move, 'start' | 'end' | 'ramp' | 'fitted'>
 
@@ -368,8 +311,9 @@ export const rampOf = ({ start, end, ramp, fitted }: Timed): number => (fitted ?
 /** The moment in which a move has the camera where it wants it. */
 export const arrivalOf = (move: Timed): number => Math.min(move.start + rampOf(move), move.end - 1)
 
-/** Whether a move has the camera in its place at a time. */
-export const isSettled = (move: Timed, time: number): boolean => time >= arrivalOf(move) && time <= move.end
+/** Whether a move has the camera in its place at a time, and the mockup is neither coming nor going. */
+export const isSettled = ({ enter, exit, duration }: SlideAnimation, move: Timed, time: number): boolean =>
+  time >= Math.max(arrivalOf(move), passingTime(enter, duration)) && time <= Math.min(move.end, duration - passingTime(exit, duration))
 
 /** The move that is on at a time or, failing that, the closest one. */
 export function nearestMove({ moves }: Pick<SlideAnimation, 'moves'>, time: number): Move | null {
@@ -382,9 +326,9 @@ export function nearestMove({ moves }: Pick<SlideAnimation, 'moves'>, time: numb
  * nor going, and with no move at work. The same time when there is none.
  */
 export function restNear(animation: SlideAnimation, time: number): number {
-  const [from, to] = roomForMoves(animation)
-  const busy = animation.moves.filter((move) => !move.hidden).map((move) => ({ start: move.start, end: Math.min(animation.duration, move.end + move.ramp) }))
-  const rests = gapsBetween([{ start: 0, end: from }, ...busy, { start: to, end: animation.duration }], animation.duration)
+  const { enter, exit, moves, duration } = animation
+  const busy = moves.filter((move) => !move.hidden).map((move) => ({ start: move.start, end: Math.min(duration, move.end + move.ramp) }))
+  const rests = gapsBetween([{ start: 0, end: passingTime(enter, duration) }, ...busy, { start: duration - passingTime(exit, duration), end: duration }], duration)
   const nearest = rests.map((rest) => clamp(time, rest.start, rest.end - 1)).sort((a, b) => Math.abs(a - time) - Math.abs(b - time))
   return nearest[0] ?? time
 }
@@ -399,32 +343,47 @@ const isCameraKey = (key: string) => key === 'arrangementId' || (CAMERA_KEYS as 
 /** Whether a change of the settings moves the camera. */
 export const movesCamera = (patch: Partial<MockupState>): boolean => Object.keys(patch).some(isCameraKey)
 
-/** The settings of a slide as they are during one of its moves: the camera is where the move has it. */
-export const duringMove = (state: MockupState, move: Move): MockupState => ({ ...state, ...placementOf(move), home: move.home, arrangementId: move.arrangementId ?? state.arrangementId })
+/** Where a move takes the camera or, when the slide opens with it, where it takes it from. */
+export type MoveEnd = 'start' | 'end'
+
+/** When the camera is at one of the ends of a move. */
+export const stopOf = (move: Move, end: MoveEnd): number => (end === 'end' ? arrivalOf(move) : move.start)
+
+/** The camera at one of the ends of a move. */
+export const standAt = (state: MockupState, move: Move, end: MoveEnd): Stand => (end === 'end' ? move : (move.from ?? standOf(state)))
+
+/** A move with the camera somewhere else at one of its ends. */
+export const withStand = (state: MockupState, move: Move, end: MoveEnd, patch: Partial<Stand>): Move => (end === 'end' ? { ...move, ...patch } : { ...move, from: { ...standAt(state, move, end), ...patch } })
+
+/** The settings of a slide while the camera is somewhere else. */
+export const seenFrom = (state: MockupState, stand: Stand): MockupState => ({ ...state, ...placementOf(stand), home: stand.home, arrangementId: stand.arrangementId ?? state.arrangementId })
+
+/** Every place the moves of a slide have the camera in, in order. */
+export const stopsOf = ({ moves }: Pick<SlideAnimation, 'moves'>): { move: Move; end: MoveEnd }[] => moves.flatMap((move) => [...(isOpening(move) ? [{ move, end: 'start' as const }] : []), { move, end: 'end' as const }])
 
 export type MoveChange = 'layout' | 'zoom' | 'tilt' | 'place' | 'portrait'
 
-/** What is not as in the rest of the slide during a move, from what tells most about it to what tells least. */
-export function changesOf(state: MockupState, move: Move): MoveChange[] {
-  const layout = move.arrangementId !== null || !samePlacement(move.home, state.home)
+/** What is not as in the rest of the slide while the camera is somewhere, from what tells most about it to what tells least. */
+export function changesOf(state: MockupState, stand: Stand): MoveChange[] {
+  const layout = stand.arrangementId !== null || !samePlacement(stand.home, state.home)
   // A layout brings a zoom, an angle and a place of its own.
-  const usual: Placed = layout ? { ...move.home, home: move.home } : state
-  const [own, base] = [strayOf(move), strayOf(usual)]
+  const usual: Placed = layout ? { ...stand.home, home: stand.home } : state
+  const [own, base] = [strayOf(stand), strayOf(usual)]
   const changes: Record<MoveChange, boolean> = {
     layout,
-    zoom: move.zoom !== usual.zoom,
-    tilt: move.rotateX !== usual.rotateX || move.rotateY !== usual.rotateY || move.rotateZ !== usual.rotateZ,
+    zoom: stand.zoom !== usual.zoom,
+    tilt: stand.rotateX !== usual.rotateX || stand.rotateY !== usual.rotateY || stand.rotateZ !== usual.rotateZ,
     place: own.offsetX !== base.offsetX || own.offsetY !== base.offsetY,
-    portrait: move.portrait,
+    portrait: stand.portrait,
   }
   return (Object.keys(changes) as MoveChange[]).filter((key) => changes[key])
 }
 
 /**
  * Changes the settings of a slide. While one of its moves is in hand, where the
- * camera is belongs to the move, and the rest to the slide as always.
+ * camera is belongs to that end of the move, and the rest to the slide as always.
  */
-export function patchSlide<T extends Written>(slide: T, patch: Partial<MockupState>, moveId: string | null = null): T {
+export function patchSlide<T extends Written>(slide: T, patch: Partial<MockupState>, moveId: string | null = null, end: MoveEnd = 'end'): T {
   const { state, animation } = slide
   const move = animation.moves.find(({ id }) => id === moveId)
   const entries = Object.entries(patch) as [keyof MockupState, unknown][]
@@ -432,12 +391,13 @@ export function patchSlide<T extends Written>(slide: T, patch: Partial<MockupSta
   const next = own.length > 0 ? { ...slide, state: { ...state, ...Object.fromEntries(own) } } : slide
   if (!move) return next
 
-  const camera: Partial<Move> = {}
+  const camera: Partial<Stand> = {}
   for (const [key, value] of entries) if (isCameraKey(key)) Object.assign(camera, { [key]: value })
   // The composition of the slide needs no telling.
   if (camera.arrangementId === (state.arrangementId || null)) camera.arrangementId = null
-  const moves = changeClip(animation.moves, move.id, (own) => (Object.entries(camera).every(([key, value]) => Object.is(own[key as keyof Move], value)) ? own : { ...own, ...camera }))
-  return moves === animation.moves ? next : { ...next, animation: { ...animation, moves } }
+  const stand = standAt(state, move, end)
+  if (Object.entries(camera).every(([key, value]) => Object.is(stand[key as keyof Stand], value))) return next
+  return { ...next, animation: { ...animation, moves: changeClip(animation.moves, move.id, (own) => withStand(state, own, end, camera)) } }
 }
 
 // ─── Texts ──────────────────────────────────────────────────────────────────

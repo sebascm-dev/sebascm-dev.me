@@ -8,14 +8,12 @@ import { toast } from '@/lib/toast'
 import {
   EMPTY_MEDIA,
   EXPORT_FORMATS,
-  arrivalOf,
   canRedo,
   canUndo,
   changeSlide,
   commit,
   createDoc,
   createHistory,
-  duringMove,
   exportFileName,
   fillDoc,
   fillSlots,
@@ -24,6 +22,7 @@ import {
   heldClip,
   holdTextClip,
   isMoved,
+  isOpening,
   isSameShot,
   isSettled,
   movesCamera,
@@ -37,12 +36,16 @@ import {
   replaceShot,
   resolveOutputSize,
   restNear,
+  seenFrom,
   settledAt,
   slideHasContent,
   slidePalette,
+  standAt,
+  stopOf,
   tidyPatch,
   undo,
   updateActiveSlide,
+  wholeAt,
   type BackgroundPreset,
   type DragMode,
   type Glimpse,
@@ -50,6 +53,8 @@ import {
   type MockupState,
   type Moment,
   type Move,
+  type MoveEnd,
+  type Part,
   type Picked,
   type Slide,
   type SlidePicked,
@@ -90,6 +95,8 @@ type Studio = {
   hasMedia: boolean
 
   tab: Tab
+  /** The one to go back to from what is heard. */
+  seenTab: SeenTab
   /** Opens a tab. The one that is open stays as it is, unless told how. */
   setTab: (tab: Tab, mode?: Mode) => void
   /** In an animated document, whether the settings are about how things look or about how they move. */
@@ -101,8 +108,12 @@ type Studio = {
   picks: Picked[]
   /** The move of the camera in hand, if it is a move: what is done to the camera is done to it. */
   move: Move | null
+  /** The end of that move that is being set: where it takes the camera or, if the slide opens with it, where from. */
+  end: MoveEnd
+  /** When what is in hand is in its place, if it is a move or a text. The mockup is then seen whole, though it may be coming or going. */
+  stop: number | null
   /** Chooses something and opens its settings; with `more`, adds it to what is chosen or takes it out. */
-  pick: (picked: Picked, more?: boolean) => void
+  pick: (picked: Picked, more?: boolean, end?: MoveEnd) => void
   /** Chooses all of it, without opening anything. */
   setPicks: (picks: Picked[]) => void
   release: () => void
@@ -118,7 +129,7 @@ type Studio = {
   /** Whoever draws the videos of the film. */
   projector: Projector
   /** Changes how something of the slide moves and shows it, once there has been time for more changes. False when it cannot be done. */
-  animate: (change: (slide: Slide) => Slide, picked: SlidePicked, options?: { phase?: Phase; kind?: string; wait?: number }) => boolean
+  animate: (change: (slide: Slide) => Slide, picked: SlidePicked, options?: { part?: Part; kind?: string; wait?: number }) => boolean
 
   /** Which sounds the settings are about, in their tab. */
   track: SoundKind
@@ -234,8 +245,8 @@ const nextTask = () => new Promise((resolve) => setTimeout(resolve))
 const toBlob = (canvas: HTMLCanvasElement, mime: string) =>
   new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('empty blob'))), mime, 0.95))
 
-/** A slide to be made into a picture: as it was designed or, in a film, as it is some ms after it comes. */
-type Shot = { slide: Slide; at: number | null }
+/** A slide to be made into a picture: as it was designed or, in a film, as the canvas shows it some ms after it comes. */
+type Shot = { slide: Slide; at: number | null; whole?: boolean }
 
 /** @param host Element where exports are rendered; null until mounted. */
 export function StudioProvider({ host, children }: { host: HTMLElement | null; children: ReactNode }) {
@@ -270,7 +281,7 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
   )
 
   const doc = history.present
-  const { tab, mode, phase, track, openTab, openTrack, picks, setPicks, choose, release } = usePanels(doc)
+  const { tab, seenTab, mode, phase, track, end: asked, openTab, openTrack, picks, setPicks, choose, release } = usePanels(doc)
 
   /** Looks at something else of the document. It is navigation, not an edit: it leaves no undo step. */
   const show = useCallback((change: (doc: StudioDoc) => StudioDoc) => {
@@ -319,8 +330,8 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
     [openSounds, openTab, turnTo, tab, mode, several],
   )
   const pick = useCallback(
-    (picked: Picked, more = false) => {
-      const only = choose(picked, more)
+    (picked: Picked, more = false, end?: MoveEnd) => {
+      const only = choose(picked, more, end)
       if (!only) return
       turnTo(tabOf(only))
       // The settings of a text are those of the one in hand.
@@ -332,7 +343,11 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
   const designed = getActiveSlide(doc)
   const [only, another] = picks
   const move = only?.kind === 'move' && !another && only.slideId === designed.id ? (designed.animation.moves.find(({ id }) => id === only.id) ?? null) : null
-  const slide = useMemo(() => (move ? { ...designed, state: duringMove(designed.state, move) } : designed), [designed, move])
+  // Taken away from the start of its slide, a move has only one end.
+  const end: MoveEnd = move && isOpening(move) ? asked : 'end'
+  const clip = doc.animated && tab === 'text' ? heldClip(designed) : null
+  const stop = move ? stopOf(move, end) : clip && wholeAt(clip)
+  const slide = useMemo(() => (move ? { ...designed, state: seenFrom(designed.state, standAt(designed.state, move, end)) } : designed), [designed, move, end])
   const { state } = slide
   const palette = slidePalette(slide)
   const magic = magicBackgroundsFor(palette, state.magicSeed)
@@ -352,11 +367,11 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
   )
 
   const animate = useCallback<Studio['animate']>(
-    (change, picked, { phase, kind, wait } = {}) => {
+    (change, picked, { part, kind, wait } = {}) => {
       const next = change(designed)
       if (next === designed) return false
       updateSlide(change, kind && `${pickedKey(picked)}:${kind}`)
-      glance(glimpseOf(next, picked, phase), wait)
+      glance(glimpseOf(next, picked, part), wait)
       return true
     },
     [designed, updateSlide, glance],
@@ -368,35 +383,37 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       turnTo(of)
       pause()
       const { id: slideId, animation } = designed
-      const nearest = nearestMove(animation, clock.get().moment.at)
+      const { at } = clock.get().moment
+      const nearest = nearestMove(animation, at)
       const words = heldClip(designed)
       const subject: SlidePicked | null =
         of === 'slide' ? animation.transition && { slideId, kind: 'transition' } : of === 'text' ? words && { slideId, kind: 'text', id: words.id } : phase !== 'middle' ? { slideId, kind: phase } : nearest && { slideId, kind: 'move', id: nearest.id }
       if (!subject) return
-      if (subject.kind === 'move') setPicks([subject])
-      const glimpse = glimpseOf(designed, subject, phase)
+      const end = nearest && isOpening(nearest) && at < stopOf(nearest, 'end') / 2 ? 'start' : 'end'
+      if (subject.kind === 'move') choose(subject, false, end)
+      const glimpse = glimpseOf(designed, subject, subject.kind === 'move' ? end : phase)
       if (glimpse) seek({ slideId, at: glimpse.rest })
     },
-    [openTab, turnTo, pause, designed, clock, setPicks, seek],
+    [openTab, turnTo, pause, designed, clock, choose, seek],
   )
 
   /** Stops the film where the camera can be seen in the place that is being changed. */
   const settle = useCallback(() => {
     const { moment, playing } = clock.get()
     const at = moment.slideId === designed.id ? moment.at : 0
-    const rest = !move ? restNear(designed.animation, at) : isSettled(move, at) ? at : arrivalOf(move)
+    const rest = !move ? restNear(designed.animation, at) : end === 'end' && isSettled(designed.animation, move, at) ? at : stopOf(move, end)
     if (playing) clock.pause()
     if (playing || rest !== at) seek({ slideId: designed.id, at: rest })
-  }, [clock, designed, move, seek])
+  }, [clock, designed, move, end, seek])
 
   // A patch that changes nothing returns the same slide, which the history
   // ignores — so a click or a still pointer never leaves an empty undo step.
   const update = useCallback(
     (patch: Partial<MockupState>) => {
-      updateSlide((s) => patchSlide(s, patch, move?.id), [...Object.keys(patch), move?.id].join())
+      updateSlide((s) => patchSlide(s, patch, move?.id, end), [...Object.keys(patch), move?.id, end].join())
       if (doc.animated && movesCamera(patch)) settle()
     },
-    [updateSlide, move?.id, doc.animated, settle],
+    [updateSlide, move?.id, end, doc.animated, settle],
   )
 
   const tidy = useCallback(() => {
@@ -580,14 +597,14 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
   // ── Export ───────────────────────────────────────────────────────────────
 
   const render = useCallback(
-    async ({ slide: target, at }: Shot) => {
+    async ({ slide: target, at, whole }: Shot) => {
       if (!host) throw new Error('studio not mounted')
       const { width, height, exportScale } = target.state
       const size = resolveOutputSize(width, height, exportScale).width
       if (at === null) return renderSlide(target, host, size)
       const reels = createReels()
       try {
-        return await renderSlide(target, host, size, { moment: at, pose: poseAt(doc.slides, doc.slides.indexOf(target), at), reels })
+        return await renderSlide(target, host, size, { moment: at, pose: poseAt(doc.slides, doc.slides.indexOf(target), at, { whole, placed: true }), reels })
       } finally {
         reels.close()
       }
@@ -598,8 +615,8 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
   const onCanvas = useCallback((): Shot => {
     if (!doc.animated) return { slide, at: null }
     const { slideId, at } = clock.get().moment
-    return { slide: doc.slides.find(({ id }) => id === slideId) ?? getActiveSlide(doc), at }
-  }, [clock, doc, slide])
+    return { slide: doc.slides.find(({ id }) => id === slideId) ?? getActiveSlide(doc), at, whole: at === stop }
+  }, [clock, doc, slide, stop])
 
   const download = useCallback(
     async (all = false): Promise<boolean> => {
@@ -684,12 +701,15 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       magic,
       hasMedia: slide.media.slice(0, state.count).some((m) => m.image),
       tab,
+      seenTab,
       setTab,
       mode,
       phase,
       openMotion,
       picks,
       move,
+      end,
+      stop,
       pick,
       setPicks,
       release,
@@ -756,7 +776,7 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       copy,
     }),
     [
-      doc, slide, state, palette, magic, tab, setTab, mode, phase, openMotion, picks, move, pick, setPicks, release, timeline, setTimeline, seek, pause, showWords, glance, projector, animate, track, openSounds, speaker, listen, putSound, arriving, ownSounds, loadSounds, removeSound, dragMode, wheel, tidy, activeSlot, selectedTextId, selectText, textRange, setTextRange, textPointed, textOverflow, update, setState, updateSlide, updateText, changeText, changeDoc, goToSlide,
+      doc, slide, state, palette, magic, tab, seenTab, setTab, mode, phase, openMotion, picks, move, end, stop, pick, setPicks, release, timeline, setTimeline, seek, pause, showWords, glance, projector, animate, track, openSounds, speaker, listen, putSound, arriving, ownSounds, loadSounds, removeSound, dragMode, wheel, tidy, activeSlot, selectedTextId, selectText, textRange, setTextRange, textPointed, textOverflow, update, setState, updateSlide, updateText, changeText, changeDoc, goToSlide,
       history, handleUndo, handleRedo, loadScreenshots, readShots, loadFiles, clearScreenshot, loadBackground, captures, libraryOpen, pickCapture, removeCaptures, saveStatus, newDoc, openDoc, exporting, download, copy,
     ],
   )

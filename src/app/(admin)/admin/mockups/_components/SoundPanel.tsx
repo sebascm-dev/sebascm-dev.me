@@ -4,17 +4,17 @@
 // is, how it comes and how it goes.
 
 import { useMemo } from 'react'
-import { IconArrowAutofitWidth, IconPlus } from '@tabler/icons-react'
+import { IconArrowAutofitWidth } from '@tabler/icons-react'
 import { MUSIC, SOUND_TIMES, clockTime, filmLength, isSound, lengthName, momentAt, patchSound, scenesOf, secondsName, soundSpan, soundsOn, type SoundClip, type SoundKind } from '@/lib/mockup'
 import css from './studio.module.css'
 import { Heard, ListenButton } from './Listen'
 import { SOUND_KINDS } from './SoundTracks'
-import { Divider, HideDelete, SOUND_FILES, Section, Slider, WideButton, cx, useFilesPicker } from './ui'
+import { Divider, HideDelete, SOUND_FILES, Section, Slider, Vacant, WideButton, cx, useFilesPicker } from './ui'
 import { useClips } from './useClips'
 import { useStudio } from './useStudio'
 import { Wave } from './Wave'
 
-const ABOUT: Record<SoundKind, string> = { music: 'Banda sonora para todo el vídeo', effect: 'Barridos, clics y pops' }
+const ABOUT: Record<SoundKind, string> = { music: 'Banda sonora del vídeo', effect: 'Barridos, clics y pops' }
 
 /** There is nothing on the track yet: the column on the right has what to put on it, besides one's own. */
 function Nothing({ kind }: { kind: SoundKind }) {
@@ -22,16 +22,10 @@ function Nothing({ kind }: { kind: SoundKind }) {
   const { input, open } = useFilesPicker(loadSounds, { accept: SOUND_FILES })
   const { name, icon: Icon } = SOUND_KINDS[kind]
   return (
-    <div className="h-full min-h-72 grid place-content-center justify-items-center text-center">
+    <>
       {input}
-      <Icon size={27} className="text-[var(--sound)]" />
-      <h2 className="mt-2 text-[17px] leading-6">{name}</h2>
-      <p className="max-w-40 text-[12.5px] leading-[18px] font-normal text-[var(--ink-2)]">{ABOUT[kind]}</p>
-      <button type="button" onClick={open} className="mt-4 h-8 pl-2.5 pr-3.5 flex items-center gap-1 rounded-full bg-[var(--sound)] text-[14px] text-white transition hover:brightness-110 active:scale-[0.97]">
-        <IconPlus size={16} />
-        Subir
-      </button>
-    </div>
+      <Vacant icon={<Icon size={32} />} color="var(--sound)" title={name} hint={ABOUT[kind]} action="Subir" onAdd={open} />
+    </>
   )
 }
 

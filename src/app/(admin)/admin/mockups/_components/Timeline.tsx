@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { IconCopy, IconCopyPlus, IconKeyframes, IconMusicOff, IconScissors, IconTrash, IconVolumeOff } from '@tabler/icons-react'
-import { SCALE, TRANSITIONS, filmLength, getActiveSlide, isSound, markName, onTrack, pickedKey, removePicked, rulerRest, rulerSteps, scenesOf, silence, soundsOn, timeOf, type Picked, type Scene as SceneTimes, type Slide, type SoundKind } from '@/lib/mockup'
+import { SCALE, TRANSITIONS, clockTime, filmLength, getActiveSlide, isSound, markName, onTrack, pickedKey, removePicked, rulerRest, rulerSteps, scenesOf, silence, soundsOn, timeOf, type Picked, type Scene as SceneTimes, type Slide, type SoundKind } from '@/lib/mockup'
 import { toast } from '@/lib/toast'
 import css from './studio.module.css'
 import { BottomBar } from './BottomBar'
@@ -110,11 +110,14 @@ function Joint({ slide, end, scale }: { slide: Slide; end: number; scale: number
 function Needles({ scenes, scale }: { scenes: SceneTimes[]; scale: number }) {
   const clock = useClockHandle()
   const playhead = useRef<HTMLDivElement>(null)
+  const time = useRef<HTMLSpanElement>(null)
   const ghost = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const draw = () => {
       const { moment, peek } = clock.get()
-      if (playhead.current) playhead.current.style.transform = `translateX(${px(timeOf(scenes, moment), scale)}px)`
+      const at = timeOf(scenes, moment)
+      if (playhead.current) playhead.current.style.transform = `translateX(${px(at, scale)}px)`
+      if (time.current) time.current.textContent = clockTime(at)
       if (!ghost.current) return
       ghost.current.style.opacity = peek ? '0.5' : '0'
       if (peek) ghost.current.style.transform = `translateX(${px(timeOf(scenes, peek), scale)}px)`
@@ -126,7 +129,9 @@ function Needles({ scenes, scale }: { scenes: SceneTimes[]; scale: number }) {
     <>
       <div ref={ghost} aria-hidden className="absolute top-1.5 bottom-0 left-0 z-20 w-[1.5px] bg-[#ff342a] pointer-events-none" />
       <div ref={playhead} aria-hidden className="absolute top-1.5 bottom-0 left-0 z-20 w-[1.5px] pointer-events-none">
-        <span className="absolute left-[-5.25px] top-0 h-[26px] w-3 rounded-full bg-black shadow-[inset_0_0_0_1.5px_#f0f0f0] cursor-ew-resize touch-none pointer-events-auto" />
+        <span className={css.head}>
+          <span ref={time} />
+        </span>
         <span className="absolute inset-x-0 top-[26px] bottom-0 bg-[#f0f0f0] opacity-80" />
       </div>
     </>
@@ -259,11 +264,11 @@ function SoundTrackButton({ kind }: { kind: SoundKind }) {
   )
 }
 
-function Rail({ sounds }: { /** The tracks of sounds in sight. */ sounds: SoundKind[] }) {
+function Rail({ sounds }: { /** Those of which there is something. */ sounds: SoundKind[] }) {
   return (
     <div className="absolute left-[14px] top-1/2 z-20 -translate-y-1/2 p-0.5 grid gap-0 rounded-full bg-[#0e0e0e] [&>button]:my-0">
-      <SlideTrackButton kind="text" name="Pista de texto" icon={<span className="text-[15px] font-normal text-[#ff00e1]">Aa</span>} />
-      <SlideTrackButton kind="move" name="Pista de animación" icon={<IconKeyframes size={19} className="text-[#2f6bff]" />} />
+      <SlideTrackButton kind="text" name="Pista de texto" icon={<span className="text-[15px] font-normal text-[var(--text)]">Aa</span>} />
+      <SlideTrackButton kind="move" name="Pista de animación" icon={<IconKeyframes size={19} className="text-[var(--mockup)]" />} />
       {sounds.map((kind) => (
         <SoundTrackButton key={kind} kind={kind} />
       ))}
@@ -346,7 +351,7 @@ function useScroll(scenes: SceneTimes[], scale: number) {
 
 export function Timeline({ onAdd }: { onAdd: () => void }) {
   const studio = useStudio()
-  const { doc, picks, timeline, selectedTextId, tab, track } = studio
+  const { doc, picks, timeline, selectedTextId, tab, mode, track, activeSlot } = studio
   const { scale, compact, careful } = timeline
   const clock = useClockHandle()
   const scenes = useMemo(() => scenesOf(doc), [doc])
@@ -378,6 +383,8 @@ export function Timeline({ onAdd }: { onAdd: () => void }) {
   const seen = RULER + sizes.track.text + sizes.track.move + rows * sizes.track.media
   const tracks = useMemo(() => soundTracks(doc, tab === 'sound' ? track : null), [doc, tab, track])
   const height = seen + tracks.length * sizes.track.sound + FOOT
+  const turn = tab === 'text' ? 'text' : tab === 'mockup' && mode === 'animate' ? 'move' : null
+  const held = tab === 'mockup' && picks.length === 0 ? activeSlot : null
   return (
     <section aria-label="Línea de tiempo" className={cx(css.panel, css.edge, css.timeline)} style={{ height }}>
       <div ref={scroller} className={cx(css.row, 'absolute inset-0 overflow-x-auto overflow-y-hidden rounded-[inherit]')}>
@@ -402,6 +409,8 @@ export function Timeline({ onAdd }: { onAdd: () => void }) {
                 scale={scale}
                 sizes={sizes}
                 active={slide.id === doc.activeId}
+                turn={slide.id === doc.activeId ? turn : null}
+                held={slide.id === doc.activeId ? held : null}
                 unfolded={unfolded.includes(slide.id)}
                 chosen={picks.filter(({ slideId }) => slideId === slide.id).map(pickedKey).join(' ')}
                 careful={careful}
@@ -418,7 +427,7 @@ export function Timeline({ onAdd }: { onAdd: () => void }) {
           </div>
         </div>
       </div>
-      <Rail sounds={tracks.map(({ kind }) => kind)} />
+      <Rail sounds={tracks.filter(({ clips }) => clips.length > 0).map(({ kind }) => kind)} />
       <div className="absolute inset-x-3 bottom-3 z-20 flex justify-center pointer-events-none [&>*]:pointer-events-auto">
         <BottomBar onAdd={onAdd} />
       </div>

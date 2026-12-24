@@ -9,7 +9,6 @@ import {
   EMPTY_MEDIA,
   NEW_CLIP,
   addTextClip,
-  arrivalOf,
   changeFootage,
   changeSlide,
   createMove,
@@ -18,8 +17,8 @@ import {
   filmMarks,
   filmSpan,
   freshWords,
+  isOpening,
   marksOf,
-  mockupTrack,
   momentAt,
   moveFootage,
   pickedKey,
@@ -27,8 +26,10 @@ import {
   resizePicked,
   resizeSlide,
   roomAt,
+  roomToOpen,
   snapSpan,
   snapTime,
+  stopOf,
   textClips,
   timeOf,
   trimFootage,
@@ -87,13 +88,27 @@ function pursue({ currentTarget, pointerId, clientX }: PointerEvent, { onStart, 
   window.addEventListener('pointercancel', end, { signal: letGo.signal })
 }
 
-/** Gives a slide a new move, with the camera still where it was, and takes it in hand. */
-export function addMove({ changeDoc, seek, pick }: Pick<Showing['studio'], 'changeDoc' | 'seek' | 'pick'>, slide: Slide, room: Span) {
+type Adding = Pick<Showing['studio'], 'changeDoc' | 'seek' | 'pick'>
+
+/** Gives a slide a new move, with the camera still where it was, and takes it in hand: from its start, if it is the one that opens it. */
+export function addMove({ changeDoc, seek, pick }: Adding, slide: Slide, room: Span) {
   const slideId = slide.id
   const move = createMove(slide.state, room)
+  const end = isOpening(move) ? 'start' : 'end'
   changeDoc((d) => changeSlide(d, slideId, (s) => ({ ...s, animation: { ...s.animation, moves: withClip(s.animation.moves, move) } })))
-  seek({ slideId, at: arrivalOf(move) })
-  pick({ slideId, kind: 'move', id: move.id })
+  seek({ slideId, at: stopOf(move, end) })
+  pick({ slideId, kind: 'move', id: move.id }, false, end)
+}
+
+/** Gives a slide a new text, and takes it in hand. What comes back are its words. */
+export function addText({ changeDoc, seek, pick }: Adding, slide: Slide, room: Span) {
+  const slideId = slide.id
+  const block = freshWords(slide.state)
+  const clip = { ...createTextClip(room), block }
+  changeDoc((d) => changeSlide(d, slideId, (s) => addTextClip({ ...s, state: { ...s.state, hideText: false } }, clip)))
+  seek({ slideId, at: room.start })
+  pick({ slideId, kind: 'text', id: clip.id })
+  return block.texts
 }
 
 export type TimelineGestures = ReturnType<typeof createGestures>
@@ -128,17 +143,12 @@ export function createGestures() {
 
   /** Adds a block where it was offered; false when there is no room for it. */
   const add = (slideId: string, kind: 'text' | 'move', at: number): boolean => {
-    const { changeDoc, seek, pick } = now.studio
     const { slide } = sceneOf(slideId)
-    const { duration } = slide.animation
-    const room = roomAt(kind === 'text' ? textClips(slide) : mockupTrack(slide.animation), at, NEW_CLIP, duration)
+    const { duration, moves } = slide.animation
+    const room = roomAt(kind === 'text' ? textClips(slide) : moves, at, NEW_CLIP, duration)
     if (!room) return false
-    if (kind === 'text') {
-      const clip = { ...createTextClip(room), block: freshWords(slide.state) }
-      changeDoc((d) => changeSlide(d, slideId, (s) => addTextClip({ ...s, state: { ...s.state, hideText: false } }, clip)))
-      seek({ slideId, at: room.start })
-      pick({ slideId, kind, id: clip.id })
-    } else addMove(now.studio, slide, room)
+    if (kind === 'text') addText(now.studio, slide, room)
+    else addMove(now.studio, slide, room)
     return true
   }
 
@@ -157,6 +167,8 @@ export function createGestures() {
       const gesture = `drag:${e.timeStamp}`
       let start: { doc: Showing['studio']['doc']; picks: Picked[]; marks: number[] } | null = null
       const block = filmSpan(now.studio.doc, picked)!
+      // The picture of where the camera sets off from takes to there.
+      const outset = e.target instanceof Element && e.target.closest('[data-outset]') !== null
       // What is in a slide counts its time from there.
       const since = slideId === undefined ? 0 : sceneOf(slideId).start
       follow(e, {
@@ -183,8 +195,8 @@ export function createGestures() {
           }
         },
         onTap() {
-          now.studio.pick(picked)
-          now.studio.seek(momentAt(now.scenes, Math.min(block.end - 1, Math.max(block.start, from))))
+          now.studio.pick(picked, false, outset ? 'start' : 'end')
+          now.studio.seek(momentAt(now.scenes, outset ? block.start : Math.min(block.end - 1, Math.max(block.start, from))))
         },
       })
     },
@@ -276,7 +288,11 @@ export function createGestures() {
       })
     },
 
-    askEntrance: () => now.studio.openMotion('mockup', 'enter'),
+    open(slideId) {
+      const { slide } = sceneOf(slideId)
+      const room = roomToOpen(slide.animation)
+      if (room) addMove(now.studio, slide, room)
+    },
 
     showMenu(anchor, target) {
       const { studio } = now

@@ -119,7 +119,7 @@ function Handling() {
 
 /** Where the mockup is on the canvas or, with a move in hand, where the camera has it meanwhile. */
 function MockupColumn() {
-  const { doc, slide, state, update, move, glance } = useStudio()
+  const { doc, slide, state, update, move, end, glance } = useStudio()
   const shown = useDeferredValue(slide)
 
   // The number only shows what there is for that many devices: the canvas
@@ -139,7 +139,7 @@ function MockupColumn() {
     <>
       <div className={cx(css.scroll, ROOM, 'overflow-x-hidden pt-2.5')}>
         <Handling />
-        <h2 className="my-2.5 h-[18px] leading-[18px] text-[14px] text-[var(--ink-2)]">{move ? 'Durante el movimiento' : doc.animated ? 'Composición base' : 'Composiciones'}</h2>
+        <h2 className="my-2.5 h-[18px] leading-[18px] text-[14px] text-[var(--ink-2)]">{!move ? (doc.animated ? 'Composición base' : 'Composiciones') : end === 'start' ? 'Al empezar' : 'Durante el movimiento'}</h2>
         <div className={cx(css.cards, CARDS, 'gap-2')}>
           {count === state.count && !cards.some(({ isOn }) => isOn(state)) && <OwnCard slide={shown} />}
           {cards.map(({ id, label, patch, isOn }) => (
@@ -153,7 +153,7 @@ function MockupColumn() {
                 setAsked(null)
                 update(patch)
                 // The way there is part of what has been chosen.
-                if (move) glance(glimpseOf(slide, { slideId: slide.id, kind: 'move', id: move.id }))
+                if (move) glance(glimpseOf(slide, { slideId: slide.id, kind: 'move', id: move.id }, end))
               }}
             />
           ))}

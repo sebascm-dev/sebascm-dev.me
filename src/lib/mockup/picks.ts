@@ -8,14 +8,13 @@ import {
   duplicateClip,
   gapsBetween,
   lasting,
-  mockupTrack,
+  passingTime,
   removeTextClip,
   resizeSpan,
   roomToPass,
   slideSpan,
   textClips,
   withClip,
-  withPassing,
   withTextClips,
   wordsOfClip,
   TIMES,
@@ -54,7 +53,7 @@ export function togglePicked(picks: Picked[], picked: Picked): Picked[] {
 }
 
 const blocksOf = (slide: Slide, kind: BlockKind): (Move | TextClip)[] => (kind === 'text' ? textClips(slide) : slide.animation.moves)
-const trackOf = (slide: Slide, kind: BlockKind, except: string[] = []): Span[] => (kind === 'text' ? textClips(slide).filter(({ id }) => !except.includes(id)) : mockupTrack(slide.animation, except))
+const trackOf = (slide: Slide, kind: BlockKind, except: string[] = []): Span[] => blocksOf(slide, kind).filter(({ id }) => !except.includes(id))
 const slideOf = ({ slides }: StudioDoc, id: string) => slides.find((slide) => slide.id === id)
 const soundsOf = ({ sounds }: StudioDoc, picks: Picked[]) => picks.filter(isSound).flatMap(({ id }) => sounds.find((clip) => clip.id === id) ?? [])
 
@@ -62,13 +61,13 @@ const soundsOf = ({ sounds }: StudioDoc, picks: Picked[]) => picks.filter(isSoun
 export function spanOf(slide: Slide, picked: SlidePicked): Span | null {
   if (isBlock(picked)) return blocksOf(slide, picked.kind).find(({ id }) => id === picked.id) ?? null
   const { duration, enter, exit, transition } = slide.animation
-  if (picked.kind === 'enter') return enter && { start: 0, end: enter.duration }
-  if (picked.kind === 'exit') return exit && { start: duration - exit.duration, end: duration }
+  if (picked.kind === 'enter') return enter && { start: 0, end: passingTime(enter, duration) }
+  if (picked.kind === 'exit') return exit && { start: duration - passingTime(exit, duration), end: duration }
   // Half of it is for the slide that comes.
   return transition && { start: duration - transition.duration / 2, end: duration }
 }
 
-/** Everything on one of the tracks of a slide, in order. */
+/** Everything on one of the tracks of a slide. How the mockup comes and goes is with its moves. */
 export function onTrack(slide: Slide, kind: BlockKind): Picked[] {
   const slideId = slide.id
   const blocks = blocksOf(slide, kind).map(({ id }): Picked => ({ slideId, kind, id }))
@@ -198,8 +197,8 @@ export function resizePicked(doc: StudioDoc, picked: Picked, edge: 'start' | 'en
     const motion = picked.kind === 'transition' ? null : animation[picked.kind]
     if (picked.kind === 'transition' || !motion) return slide
     const wanted = Math.round((picked.kind === 'enter' ? to : animation.duration - to) / 10) * 10
-    const duration = Math.max(TIMES.motion.min, Math.min(wanted, roomToPass(animation, picked.kind)))
-    return duration === motion.duration ? slide : { ...slide, animation: withPassing(animation, picked.kind, { ...motion, duration }) }
+    const duration = Math.max(TIMES.motion.min, Math.min(wanted, roomToPass(animation.duration)))
+    return duration === motion.duration ? slide : { ...slide, animation: { ...animation, [picked.kind]: { ...motion, duration } } }
   })
 }
 
@@ -213,8 +212,10 @@ export const resizeSlide = (doc: StudioDoc, id: string, duration: number): Studi
 /** Times of a slide where something begins or ends, for what is dragged to stick to. */
 export function marksOf(slide: Slide, except: Picked[] = []): number[] {
   const ids = except.filter(isBlock).map(({ id }) => id)
+  const slideId = slide.id
+  const passings = (['enter', 'exit'] as const).flatMap((kind) => spanOf(slide, { slideId, kind }) ?? [])
   const videos = slide.media.slice(0, slide.state.count).flatMap(({ video }) => (video ? [playedSpan(video)] : []))
-  return [0, slide.animation.duration, ...[...mockupTrack(slide.animation, ids), ...trackOf(slide, 'text', ids), ...videos].flatMap(({ start, end }) => [start, end])]
+  return [0, slide.animation.duration, ...[...passings, ...trackOf(slide, 'move', ids), ...trackOf(slide, 'text', ids), ...videos].flatMap(({ start, end }) => [start, end])]
 }
 
 /** The same for all of the film, with what is heard in it. */

@@ -6,14 +6,14 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, MotionConfig } from 'framer-motion'
-import { IconDevices, IconMusic } from '@tabler/icons-react'
+import { IconDevices } from '@tabler/icons-react'
 import css from './studio.module.css'
 import { AnimatePanel, ModeSwitch, SeveralPicked } from './AnimatePanel'
 import { AddSlideDialog } from './BottomBar'
 import { FilmDialog } from './FilmDialog'
 import { studioFontVariables } from './fonts'
 import { LeftHeader, RightHeader } from './Header'
-import { IconSlideNumber } from './icons'
+import { IconNote, IconSlideNumber } from './icons'
 import { MockupPanel } from './MockupPanel'
 import { NewSheet } from './NewSheet'
 import { Library } from './Library'
@@ -37,9 +37,9 @@ const TABS: { id: SeenTab; label: string; color: string }[] = [
 ]
 
 function TabIcon({ id, slide }: { id: SeenTab; slide: number }) {
-  if (id === 'slide') return <IconSlideNumber value={slide} size={21} />
-  if (id === 'mockup') return <IconDevices size={21} />
-  return <span className="h-[21px] grid place-items-center text-[17px] leading-none font-normal">Aa</span>
+  if (id === 'slide') return <IconSlideNumber value={slide} size={22} />
+  if (id === 'mockup') return <IconDevices size={22} />
+  return <span className="h-[22px] grid place-items-center text-[17px] leading-none font-normal">Aa</span>
 }
 
 const BAR = 'h-[52px] rounded-[26px] bg-[var(--control)]'
@@ -52,23 +52,27 @@ const Across = ({ name, onClick, children }: { name: string; onClick: () => void
 )
 
 function Tabs() {
-  const { doc, slide, tab, setTab } = useStudio()
+  const { doc, slide, tab, seenTab, setTab } = useStudio()
   const number = doc.slides.findIndex((s) => s.id === slide.id) + 1
-  if (tab === 'sound')
+  if (tab === 'sound') {
+    const { label, color } = TABS.find(({ id }) => id === seenTab)!
     return (
       <div className="shrink-0 mx-1.5 flex gap-1.5">
-        <Across name="Volver a la imagen (M)" onClick={() => setTab('mockup')}>
-          <IconDevices size={21} className="text-[var(--mockup)]" />
+        <Across name={`Volver a ${label}`} onClick={() => setTab(seenTab)}>
+          <span style={{ color }}>
+            <TabIcon id={seenTab} slide={number} />
+          </span>
         </Across>
-        <h2 className={cx(css.edge, BAR, 'flex-1 flex items-center justify-center gap-2.5')}>
-          <IconMusic size={21} className="text-[var(--sound)]" />
+        <h2 className={cx(css.edge, BAR, 'flex-1 pl-2.5 flex items-center gap-2')}>
+          <IconNote size={22} className="text-[var(--sound)]" />
           <span className="text-[14px] leading-[17px]">
-            <span className="block text-[11px] leading-[13px] text-[var(--ink-3)]">Vídeo</span>
+            <span className="block text-[11px] leading-[15px] text-[var(--ink-2)]">Vídeo</span>
             Audio
           </span>
         </h2>
       </div>
     )
+  }
   return (
     <div className="shrink-0 mx-1.5 flex gap-1.5">
       <div role="tablist" aria-label="Qué editas" className={cx(css.edge, BAR, 'flex-1 min-w-0 p-0.5 flex')}>
@@ -94,7 +98,7 @@ function Tabs() {
       </div>
       {doc.animated && (
         <Across name="Música y efectos (A)" onClick={() => setTab('sound')}>
-          <IconMusic size={21} className="text-[var(--sound)]" />
+          <IconNote size={22} className="text-[var(--sound)]" />
         </Across>
       )}
     </div>

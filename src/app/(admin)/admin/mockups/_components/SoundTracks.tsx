@@ -4,15 +4,15 @@
 // what is seen. They do not belong to any slide, and go by over all of them.
 
 import { memo, useMemo, useState, type ComponentType, type CSSProperties } from 'react'
-import { IconMusic, IconWaveSine } from '@tabler/icons-react'
 import { envelopeOf, filmLength, pickedKey, soundSpan, soundsOn, type PickedSound, type SoundClip, type SoundKind, type Span, type StudioDoc } from '@/lib/mockup'
-import { Block, IN_SIGHT, TONE, px, type Gestures, type Sizes } from './Tracks'
+import { IconEffect, IconNote } from './icons'
+import { Block, IN_SIGHT, Invitation, TONE, px, type Gestures, type Sizes } from './Tracks'
 import { cx } from './ui'
 import { Wave } from './Wave'
 
 export const SOUND_KINDS: Record<SoundKind, { /** What it is called, and what is added to it. */ name: string; adds: string; icon: ComponentType<{ size?: number; className?: string }> }> = {
-  music: { name: 'Música', adds: 'música', icon: IconMusic },
-  effect: { name: 'Efectos', adds: 'efectos', icon: IconWaveSine },
+  music: { name: 'Música', adds: 'música', icon: IconNote },
+  effect: { name: 'Efectos', adds: 'efectos', icon: IconEffect },
 }
 const KINDS = ['music', 'effect'] as const
 
@@ -85,7 +85,7 @@ export const SoundTrack = memo(function SoundTrack({
   const picks = chosen.split(' ')
   const empty = clips.length === 0
   return (
-    <div role="group" aria-label={name} className={cx('relative', empty && 'border-y border-dashed border-[rgb(255_50_60/0.35)]')} style={{ height: sizes.track.sound }}>
+    <div role="group" aria-label={name} className="relative" style={{ height: sizes.track.sound }}>
       <div
         className="absolute inset-0 cursor-pointer"
         onPointerMove={(e) => setGhost(e.pointerType === 'mouse' && e.buttons === 0 && (!careful || e.altKey) ? offered(clips, kind, gestures.timeAt(e.clientX), total) : null)}
@@ -95,14 +95,7 @@ export const SoundTrack = memo(function SoundTrack({
           gestures.pressSound(e, kind)
         }}
       >
-        {empty && !ghost && (
-          <span aria-hidden className="absolute inset-0 flex items-center justify-center pointer-events-none">
-            <span className={cx(IN_SIGHT, 'flex items-center gap-2 text-[14px] text-[rgb(255_50_60/0.75)]')}>
-              <Icon size={16} className="shrink-0" />
-              <span className="truncate">{`${careful ? 'Alt + clic' : 'Pulsa aquí'} para añadir ${adds}`}</span>
-            </span>
-          </span>
-        )}
+        {empty && !ghost && <Invitation tone="sound" icon={<Icon size={19} />} adds={adds} careful={careful} height={height} lit />}
         {ghost && (
           <span aria-hidden className="absolute top-1/2 -translate-y-1/2 flex items-center justify-center rounded-[12px] text-white pointer-events-none" style={{ left: px(ghost.start, scale) + 0.5, width: px(ghost.end - ghost.start, scale) - 1, height, background: `rgb(${TONE.sound})` }}>
             <span className={IN_SIGHT}>

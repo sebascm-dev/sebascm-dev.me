@@ -8,9 +8,9 @@
   --ink: #f0f0f0;
   --ink-2: rgba(240, 240, 240, 0.6);
   --ink-3: rgba(240, 240, 240, 0.36);
-  --slide: #ff9f1c;
-  --mockup: #3b7bff;
-  --text: #ff35dc;
+  --slide: #ffa724;
+  --mockup: #005aff;
+  --text: #ff00e1;
   --sound: #ff323c;
 
   position: fixed;
@@ -473,6 +473,98 @@
   /* What there is not yet between two slides is offered by pointing at any. */
   .timeline:not(:has(.scene:hover)) .offered:not(:hover, :focus-visible) {
     opacity: 0;
+  }
+}
+
+/* What the playhead is taken by. While it is, or is about to be, it tells the time. */
+.head {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 26px;
+  overflow: hidden;
+  translate: -50%;
+  border-radius: 99px;
+  background: #000;
+  box-shadow: inset 0 0 0 1.5px #f0f0f0;
+  font-size: 12.5px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: ew-resize;
+  touch-action: none;
+  pointer-events: auto;
+  transition:
+    width 0.18s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.18s;
+}
+
+.head > span {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.head:hover,
+.head:active {
+  width: 50px;
+  box-shadow: none;
+}
+
+.head:hover > span,
+.head:active > span {
+  opacity: 1;
+}
+
+/* The places of the camera: only its dots, until they are pointed at. */
+.stops {
+  display: flex;
+  align-items: center;
+  justify-self: center;
+  width: max(42px, calc(var(--dots) * 10px + 12px));
+  height: 18px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--control);
+  transition:
+    width 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
+    height 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
+    padding 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.stops > button {
+  width: 0;
+  opacity: 0;
+  transition:
+    width 0.22s,
+    opacity 0.22s;
+}
+
+.stops:hover,
+.stops:has(:focus-visible) {
+  width: 196px;
+  height: 36px;
+  padding-inline: 4px;
+}
+
+.stops:hover > button,
+.stops:has(:focus-visible) > button {
+  width: 28px;
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .stops {
+    width: 196px;
+    height: 36px;
+    padding-inline: 4px;
+  }
+
+  .stops > button {
+    width: 28px;
+    opacity: 1;
   }
 }
 

@@ -129,6 +129,20 @@ describe('the camera', () => {
     expect(zoomAt(slideWith({ moves: [moveTo(1000, 5000, { hidden: true })] }), 3000)).toBe(100)
   })
 
+  it('sets off from where the block that opens the slide says', () => {
+    const from = { ...createMove({ ...DEFAULT_MOCKUP_STATE, zoom: 40 }, span(0, 1)), portrait: true }
+    const slide = slideWith({ moves: [moveTo(0, 3000, { from })] })
+    expect(zoomAt(slide, 0)).toBe(40)
+    expect(poseOf(slide, 0).portrait).toBe(1)
+    expect(zoomAt(slide, 500)).toBeGreaterThan(40)
+    expect(zoomAt(slide, 1000)).toBe(200)
+    expect(poseOf(slide, 1000).portrait).toBe(0)
+    // It comes back to where the slide has it, and not to where it set off from.
+    expect(zoomAt(slide, 4000)).toBeCloseTo(DEFAULT_MOCKUP_STATE.zoom)
+    // Anywhere else, where it set off from does not count.
+    expect(zoomAt(slideWith({ moves: [moveTo(1000, 3000, { from })] }), 0)).toBe(DEFAULT_MOCKUP_STATE.zoom)
+  })
+
   it('takes the background and the portrait along', () => {
     const slide = slideWith({ moves: [moveTo(1000, 5000, { portrait: true })] })
     expect(poseOf(slide, 0).portrait).toBe(0)
@@ -154,6 +168,15 @@ describe('groups', () => {
     expect(poseOf(slide, 1000).seats.every((seat) => seat.look === STILL)).toBe(true)
   })
 
+  it('opens with another composition', () => {
+    const [, other] = arrangementsFor(slideFamilies({ ...DEFAULT_MOCKUP_STATE, ...group }))
+    const at = createMove({ ...DEFAULT_MOCKUP_STATE, ...group }, span(0, 1000))
+    const slide = slideWith({ moves: [{ ...at, from: { ...at, arrangementId: other.id } }] }, group)
+    const during = poseOf(slideWith({ moves: [moveTo(0, 5000, { arrangementId: other.id })] }, group), 4000).spots
+    expect(poseOf(slide, 0).spots).toEqual(during)
+    expect(poseOf(slide, 5000).spots).not.toEqual(during)
+  })
+
   it('takes another composition for a while', () => {
     const [, other] = arrangementsFor(slideFamilies({ ...DEFAULT_MOCKUP_STATE, ...group }))
     const slide = slideWith({ moves: [moveTo(2000, 5000, { arrangementId: other.id })] }, group)
@@ -174,6 +197,19 @@ describe('coming and going', () => {
     expect(poseOf(slide, 1000).look).toBe(STILL)
     expect(poseOf(slide, 9000).look).toBe(STILL)
     expect(poseOf(slide, 9999).look.scale).toBeCloseTo(0.65, 1)
+  })
+
+  it('is there whatever it does while its camera is being set', () => {
+    const slide = slideWith({ enter: inASecond('fade'), exit: { ...inASecond('fade'), by: 'device' } }, { count: 2 })
+    expect(poseAt([slide], 0, 0, { whole: true }).look).toBe(STILL)
+    expect(poseAt([slide], 0, 9900, { whole: true }).seats.every((seat) => seat.look === STILL)).toBe(true)
+  })
+
+  it('goes on while the camera moves', () => {
+    const slide = slideWith({ enter: inASecond('fade'), moves: [moveTo(0, 3000)] })
+    const { look, seats } = poseOf(slide, 500)
+    expect(look.opacity).toBeCloseTo(0.5)
+    expect(seats[0].camera.zoom).toBeGreaterThan(DEFAULT_MOCKUP_STATE.zoom)
   })
 
   it('squeezes both into a slide that is too short', () => {
@@ -210,7 +246,7 @@ describe('text', () => {
     expect(textPose(coming, wholeAt(coming))).toBeNull()
     // Without time for all of it, it goes as soon as it has come.
     const hurried = { ...coming, end: 2000, exit: { ...createTextMotion('fade'), duration: 3000 } }
-    expect(wholeAt(hurried)).toBe(1250)
+    expect(wholeAt(hurried)).toBe(1500)
   })
 
   it('takes the time asked for, whatever the pieces', () => {
@@ -263,6 +299,8 @@ describe('text', () => {
     const [gone] = poseOf(slide, 3000).glide
     expect(gone.clip).toBe(texts[0])
     expect(gone.weight).toBeCloseTo(1)
+    // Seen where it ends up, it has already done so.
+    expect(poseAt([slide], 0, 3000, { placed: true }).glide).toEqual([])
     // Whatever is not left of the way belongs to the text in sight.
     const weightOf = (at: number, clip: unknown) => {
       const { glide, clip: now } = poseOf(slide, at)

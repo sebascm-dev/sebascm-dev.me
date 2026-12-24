@@ -12,13 +12,17 @@ import { useStudio } from './useStudio'
 
 /** The film at the moment that is on screen. Without anything to handle, it is only there to be seen. */
 export function FilmCanvas({ width, handlers, ref }: { width: number; handlers?: CanvasHandlers; ref?: Ref<HTMLDivElement> }) {
-  const { doc, selectedTextId, projector } = useStudio()
+  const { doc, selectedTextId, projector, stop } = useStudio()
   const { slideId, at } = useClock(shownMoment)
-  const still = useClock(({ playing, peek }) => !playing && !peek)
+  const playing = useClock((state) => state.playing)
+  const still = useClock(({ peek }) => !peek) && !playing
   // One that has just been taken away is on for as long as the clock takes to hear about it.
   const index = Math.max(0, doc.slides.findIndex(({ id }) => id === slideId))
-  const pose = useMemo(() => poseAt(doc.slides, index, at), [doc.slides, index, at])
-  const writing = handlers !== undefined && still && selectedTextId !== null
+  // While it is being edited, what counts is where things end up. How they get there is seen when it plays.
+  const editing = handlers !== undefined && !playing
+  const whole = editing && still && at === stop
+  const pose = useMemo(() => poseAt(doc.slides, index, at, { whole, placed: editing }), [doc.slides, index, at, whole, editing])
+  const writing = editing && still && selectedTextId !== null
   // Words being written stand still, and whole.
   const shown = useMemo(() => (writing ? { ...pose, text: null } : pose), [writing, pose])
   return (

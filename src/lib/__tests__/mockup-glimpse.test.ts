@@ -60,6 +60,13 @@ describe('what the canvas plays once', () => {
     expect(glimpseOf(slide, { slideId: slide.id, kind: 'move', id: 'gone' })).toBeNull()
   })
 
+  it('goes back to where the camera sets off from, when that is what is being set', () => {
+    const move = createMove(DEFAULT_MOCKUP_STATE, { start: 0, end: 3000 })
+    const slide = slideWith({ moves: [move] })
+    expect(glimpseOf(slide, { slideId: slide.id, kind: 'move', id: move.id }, 'start')).toMatchObject({ from: 0, to: 1000, rest: 0 })
+    expect(glimpseOf(slide, { slideId: slide.id, kind: 'move', id: move.id }, 'end')).toMatchObject({ from: 0, to: 1000, rest: 1000 })
+  })
+
   it('has no length when there is nothing to see', () => {
     const slide = slideWith({})
     for (const kind of ['enter', 'exit', 'transition'] as const) {
