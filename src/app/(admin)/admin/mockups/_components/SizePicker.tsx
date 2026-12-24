@@ -1,171 +1,85 @@
 'use client'
 
-import { useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
-import { SPRING, popover, stagger, staggerItem } from './motion'
-import {
-  IconBrandAppstore,
-  IconBrandDribbble,
-  IconBrandInstagram,
-  IconBrandLinkedin,
-  IconBrandPinterest,
-  IconBrandX,
-  IconBrandYoutube,
-  IconChevronDown,
-} from '@tabler/icons-react'
-import { SIZE_GROUPS, clampNumber, findSize, type SizePreset } from '@/lib/mockup'
-import { useAnchoredPanel, useOutsideClick } from './ui'
+import { useState } from 'react'
+import { SIZE_GROUPS, clampNumber, findSize, resizePatch, type SizePreset } from '@/lib/mockup'
+import css from './studio.module.css'
+import { Popover, RING, cx, usePopover } from './ui'
+import { useStudio } from './useStudio'
 
-const GROUP_ICONS: Record<string, typeof IconBrandX> = {
-  instagram: IconBrandInstagram,
-  twitter: IconBrandX,
-  youtube: IconBrandYoutube,
-  pinterest: IconBrandPinterest,
-  dribbble: IconBrandDribbble,
-  appstore: IconBrandAppstore,
-  linkedin: IconBrandLinkedin,
+const LIMITS = { min: 200, max: 6000 }
+
+/** Outline with the proportions of a size, inside a square box. */
+function Shape({ size, box }: { size: Pick<SizePreset, 'width' | 'height'>; box: number }) {
+  const scale = box / Math.max(size.width, size.height)
+  return <span aria-hidden className="block rounded-[3px] border-[1.5px] border-current" style={{ width: Math.max(5, size.width * scale), height: Math.max(5, size.height * scale) }} />
 }
 
-const MIN_SIDE = 100
-const MAX_SIDE = 8000
-
-/** A rectangle drawn at the preset's proportions, inside a fixed box. */
-function RatioShape({ size, box, children }: { size: SizePreset; box: number; children?: React.ReactNode }) {
-  const scale = box / Math.max(size.width, size.height)
+function Dimension({ label, value, onCommit }: { label: string; value: number; onCommit: (value: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const apply = () => {
+    if (draft !== null && draft.trim()) onCommit(Math.round(clampNumber(Number(draft), LIMITS.min, LIMITS.max)))
+    setDraft(null)
+  }
   return (
-    <span
-      className="rounded-md bg-[#1a1a1a] border border-[#2a2a2a] flex items-center justify-center"
-      style={{ width: size.width * scale, height: size.height * scale }}
-    >
-      {children}
-    </span>
+    <label className="h-9 px-3 flex items-center gap-2 rounded-[12px] bg-[var(--control)] text-[12px] text-[var(--ink-3)]">
+      {label}
+      <input
+        inputMode="numeric"
+        value={draft ?? value}
+        onChange={(e) => setDraft(e.target.value.replace(/\D/g, ''))}
+        onBlur={apply}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') apply()
+        }}
+        className="w-full min-w-0 bg-transparent text-right text-[13px] tabular-nums text-[var(--ink)] outline-none select-text"
+      />
+    </label>
   )
 }
 
-export function SizePicker({
-  sizeId,
-  width,
-  height,
-  onChange,
-}: {
-  sizeId: string
-  width: number
-  height: number
-  onChange: (next: { sizeId: string; width: number; height: number }) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const containerRef = useRef<HTMLDivElement>(null)
-  useOutsideClick(containerRef, open, () => setOpen(false))
-  const panelStyle = useAnchoredPanel(containerRef, open)
-
-  const preset = findSize(sizeId)
-  const title = preset ? (preset.hint ? `${preset.label} ${preset.hint}` : `Default ${preset.label}`) : 'Personalizado'
-
-  const setSide = (side: 'width' | 'height', raw: string) => {
-    const value = clampNumber(Math.round(Number(raw)), MIN_SIDE, MAX_SIDE)
-    onChange({ sizeId: 'custom', width: side === 'width' ? value : width, height: side === 'height' ? value : height })
-  }
+export function SizePicker() {
+  const { state, update } = useStudio()
+  const { ref, open, toggle, close } = usePopover()
+  const current = findSize(state.sizeId)
+  const pick = (size: SizePreset) => update(resizePatch(state, { sizeId: size.id, width: size.width, height: size.height }))
 
   return (
-    <div ref={containerRef} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center gap-3 p-2 rounded-xl bg-[#111] border border-[#1a1a1a] hover:border-[#2a2a2a] transition-colors cursor-pointer"
-      >
-        <span className="w-10 h-10 shrink-0 rounded-lg bg-[#0a0a0a] border border-[#1a1a1a] flex items-center justify-center">
-          <RatioShape size={{ id: 'current', label: '', width, height }} box={26} />
-        </span>
-        <span className="flex-1 min-w-0 text-left">
-          <span className="block text-sm text-white font-medium truncate">{title}</span>
-          <span className="block text-[10px] text-gray-500 font-[var(--font-fira-code)]">
-            {width} × {height}
-          </span>
-        </span>
-        <motion.span animate={{ rotate: open ? 180 : 0 }} transition={SPRING} className={open ? 'text-gray-400' : 'text-gray-500'}>
-          <IconChevronDown size={15} />
-        </motion.span>
+    <>
+      <button ref={ref} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} title="Tamaño del lienzo" className={cx('h-11 px-3.5 flex items-center gap-2 rounded-[14px] text-[13px] whitespace-nowrap transition-colors hover:bg-[#222]', open && 'bg-[#222]')}>
+        <Shape size={state} box={16} />
+        {current ? (current.hint ? `${current.label} ${current.hint}` : current.label) : `${state.width} × ${state.height}`}
       </button>
-
-      <AnimatePresence>
-      {open && (
-        <motion.div
-          variants={popover}
-          initial="hidden"
-          animate="visible"
-          exit="exit"
-          style={{ ...panelStyle, transformOrigin: 'top left' }}
-          className="z-50 w-[320px] overflow-y-auto scrollbar-neon rounded-2xl bg-[#0d0d0d] border border-[#1f1f1f] shadow-2xl shadow-black/60 p-3 space-y-4"
-        >
-          <div className="grid grid-cols-2 gap-2">
-            {(['width', 'height'] as const).map((side) => (
-              <label key={side} className="flex items-center gap-2 h-10 px-3 rounded-lg bg-[#111] border border-[#1a1a1a] focus-within:border-[#22d3ee]">
-                <span className="text-[11px] text-gray-500 font-semibold">{side === 'width' ? 'W' : 'H'}</span>
-                <input
-                  // Keyed by the value so a preset click resets what is typed.
-                  key={`${side}-${side === 'width' ? width : height}`}
-                  type="number"
-                  min={MIN_SIDE}
-                  max={MAX_SIDE}
-                  defaultValue={side === 'width' ? width : height}
-                  onBlur={(e) => setSide(side, e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') setSide(side, e.currentTarget.value)
-                  }}
-                  className="w-full bg-transparent text-right text-sm text-white font-[var(--font-fira-code)] outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
-                />
-              </label>
-            ))}
-          </div>
-
-          {SIZE_GROUPS.map((group) => {
-            const Icon = GROUP_ICONS[group.id]
-            return (
-              <div key={group.id} className="border-t border-[#1a1a1a] pt-3">
-                {Icon && (
-                  <p className="flex items-center gap-2 text-sm text-white font-semibold mb-3">
-                    <Icon size={16} className="text-gray-400" />
-                    {group.label}
-                  </p>
-                )}
-                <motion.div className="grid grid-cols-3 gap-x-2 gap-y-3" variants={stagger} initial="hidden" animate="visible">
-                  {group.sizes.map((size) => (
-                    <motion.button
-                      key={size.id}
-                      variants={staggerItem}
-                      whileHover={{ y: -2 }}
-                      whileTap={{ scale: 0.94 }}
-                      type="button"
-                      onClick={() => {
-                        onChange({ sizeId: size.id, width: size.width, height: size.height })
-                        setOpen(false)
-                      }}
-                      className="flex flex-col items-center gap-1.5 cursor-pointer group"
-                    >
-                      <span
-                        className={
-                          size.id === sizeId
-                            ? 'h-[76px] w-full flex items-center justify-center rounded-lg ring-2 ring-[#22d3ee]'
-                            : 'h-[76px] w-full flex items-center justify-center rounded-lg group-hover:bg-[#141414] transition-colors'
-                        }
-                      >
-                        <RatioShape size={size} box={62}>
-                          {Icon && <Icon size={14} className="text-gray-500" />}
-                        </RatioShape>
-                      </span>
-                      <span className="text-[10px] text-gray-300 leading-tight text-center">
-                        {size.label}
-                        {size.hint && <span className="block text-gray-500">{size.hint}</span>}
-                      </span>
-                    </motion.button>
-                  ))}
-                </motion.div>
+      <Popover open={open} onClose={close} anchor={ref} side="top" width={328} title="Tamaño" align="start">
+        <div className="grid grid-cols-2 gap-2">
+          <Dimension label="Ancho" value={state.width} onCommit={(width) => update(resizePatch(state, { sizeId: 'custom', width, height: state.height }))} />
+          <Dimension label="Alto" value={state.height} onCommit={(height) => update(resizePatch(state, { sizeId: 'custom', width: state.width, height }))} />
+        </div>
+        <div className={cx(css.thinScroll, 'grid gap-4 max-h-[min(460px,calc(100vh-260px))] -mx-3 px-3 pt-1 pb-1')}>
+          {SIZE_GROUPS.map((group) => (
+            <section key={group.id}>
+              <h3 className="mb-2 text-[13px] text-[var(--ink-2)]">{group.label}</h3>
+              <div className={cx('grid gap-2', group.id === 'ratios' ? 'grid-cols-5' : 'grid-cols-3')}>
+                {group.sizes.map((size) => (
+                  <button
+                    key={size.id}
+                    type="button"
+                    aria-pressed={state.sizeId === size.id}
+                    title={`${size.width} × ${size.height}`}
+                    onClick={() => pick(size)}
+                    className={cx('py-2.5 px-1 grid justify-items-center gap-1.5 rounded-[12px] bg-[var(--control)] text-[11px] hover:bg-[#141414]', state.sizeId === size.id ? `${RING} text-[var(--ink)]` : 'text-[var(--ink-2)]')}
+                  >
+                    <span className="h-7 grid place-items-center">
+                      <Shape size={size} box={26} />
+                    </span>
+                    <span className="max-w-full truncate">{size.label}</span>
+                    {size.hint && <span className="-mt-1 max-w-full truncate text-[10px] text-[var(--ink-3)]">{size.hint}</span>}
+                  </button>
+                ))}
               </div>
-            )
-          })}
-        </motion.div>
-      )}
-      </AnimatePresence>
-    </div>
+            </section>
+          ))}
+        </div>
+      </Popover>
+    </>
   )
 }

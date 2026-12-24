@@ -1,0 +1,403 @@
+'use client'
+
+// State of the studio: the document with its undo history, what is selected,
+// autosave and export. Panels read it through `useStudio()`.
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type SetStateAction } from 'react'
+import { toast } from '@/lib/toast'
+import {
+  EMPTY_MEDIA,
+  EXPORT_FORMATS,
+  canRedo,
+  canUndo,
+  commit,
+  createDoc,
+  createHistory,
+  exportFileName,
+  getActiveSlide,
+  redo,
+  resolveOutputSize,
+  selectSlide,
+  slideHasContent,
+  slidePalette,
+  undo,
+  updateActiveSlide,
+  type BackgroundPreset,
+  type DragMode,
+  type History,
+  type MockupState,
+  type Slide,
+  type StudioDoc,
+  type TextItem,
+} from '@/lib/mockup'
+import { magicBackgroundsFor } from './MockupCanvas'
+import { readImage, readScreenshot } from './media'
+import { renderSlide } from './renderSlide'
+import { listDocs, saveDoc } from './storage'
+
+export type Tab = 'slide' | 'mockup' | 'text'
+export type SaveStatus = 'empty' | 'pending' | 'saved' | 'error'
+
+/** Changes of the same kind closer together than this are one undo step. */
+const COALESCE_MS = 700
+const AUTOSAVE_MS = 600
+
+type Studio = {
+  doc: StudioDoc
+  slide: Slide
+  state: MockupState
+  palette: string[]
+  magic: BackgroundPreset[]
+  hasMedia: boolean
+
+  tab: Tab
+  setTab: (tab: Tab) => void
+  /** What dragging the canvas does. */
+  dragMode: DragMode
+  setDragMode: (mode: DragMode) => void
+  activeSlot: number
+  setActiveSlot: (slot: number) => void
+  selectedTextId: string | null
+  selectText: (id: string | null) => void
+
+  /** Merges a patch into the active slide. */
+  update: (patch: Partial<MockupState>) => void
+  /** Replaces the state of the active slide. */
+  setState: (action: SetStateAction<MockupState>, kind?: string) => void
+  updateSlide: (change: (slide: Slide) => Slide, kind?: string) => void
+  updateText: (id: string, patch: Partial<TextItem>) => void
+  changeDoc: (change: (doc: StudioDoc) => StudioDoc, kind?: string) => void
+  goToSlide: (id: string) => void
+
+  canUndo: boolean
+  canRedo: boolean
+  undo: () => void
+  redo: () => void
+
+  loadScreenshot: (file: File, slot?: number) => Promise<void>
+  clearScreenshot: (slot: number) => void
+  loadBackground: (file: File) => Promise<void>
+
+  saveStatus: SaveStatus
+  newDoc: () => void
+  openDoc: (doc: StudioDoc) => void
+
+  exporting: boolean
+  download: (slides: Slide[]) => Promise<boolean>
+  copy: () => Promise<boolean>
+}
+
+const StudioContext = createContext<Studio | null>(null)
+
+export function useStudio(): Studio {
+  const studio = useContext(StudioContext)
+  if (!studio) throw new Error('useStudio must be used inside StudioProvider')
+  return studio
+}
+
+const isImage = (file: File) => {
+  if (file.type.startsWith('image/')) return true
+  toast.error('Ese archivo no es una imagen.')
+  return false
+}
+
+function saveBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  link.click()
+  // The download reads the blob after the click returns.
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
+
+const toBlob = (canvas: HTMLCanvasElement, mime: string) =>
+  new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('empty blob'))), mime, 0.95))
+
+/** @param host Element where exports are rendered; null until mounted. */
+export function StudioProvider({ host, children }: { host: HTMLElement | null; children: ReactNode }) {
+  const [history, setHistory] = useState<History<StudioDoc>>(() => createHistory(createDoc()))
+  const lastChange = useRef({ at: 0, kind: '' })
+  const [tab, showTab] = useState<Tab>('mockup')
+  const [dragMode, setDragMode] = useState<DragMode>('zoom')
+  const [chosenSlot, setActiveSlot] = useState(0)
+  const [chosenText, selectText] = useState<string | null>(null)
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('empty')
+  const [restored, setRestored] = useState(false)
+  const [exporting, setExporting] = useState(false)
+
+  const setTab = useCallback((next: Tab) => {
+    showTab(next)
+    // The settings of a line live in the Text tab: leaving it lets go of them.
+    if (next !== 'text') selectText(null)
+  }, [])
+
+  const doc = history.present
+  const slide = getActiveSlide(doc)
+  const { state } = slide
+  const palette = slidePalette(slide)
+  const magic = magicBackgroundsFor(palette)
+  // Selections survive undo and slide changes only while they still exist.
+  const activeSlot = Math.min(chosenSlot, state.count - 1)
+  const selectedTextId = state.texts.some((t) => t.id === chosenText) ? chosenText : null
+
+  const changeDoc = useCallback((change: (doc: StudioDoc) => StudioDoc, kind = '') => {
+    const now = performance.now()
+    // Decided out here so the updater itself stays pure.
+    const coalesce = kind !== '' && lastChange.current.kind === kind && now - lastChange.current.at < COALESCE_MS
+    lastChange.current = { at: now, kind }
+    setHistory((h) => commit(h, change(h.present), { coalesce }))
+  }, [])
+
+  const updateSlide = useCallback((change: (slide: Slide) => Slide, kind?: string) => changeDoc((d) => updateActiveSlide(d, change), kind), [changeDoc])
+
+  const setState = useCallback(
+    (action: SetStateAction<MockupState>, kind?: string) =>
+      updateSlide((s) => {
+        const next = typeof action === 'function' ? action(s.state) : action
+        return next === s.state ? s : { ...s, state: next }
+      }, kind),
+    [updateSlide],
+  )
+
+  // A patch that changes nothing returns the same object, which the history
+  // ignores — so a click or a still pointer never leaves an empty undo step.
+  const update = useCallback(
+    (patch: Partial<MockupState>) => {
+      const keys = Object.keys(patch) as (keyof MockupState)[]
+      setState((s) => (keys.every((key) => Object.is(s[key], patch[key])) ? s : { ...s, ...patch }), keys.join())
+    },
+    [setState],
+  )
+
+  const updateText = useCallback(
+    (id: string, patch: Partial<TextItem>) =>
+      setState((s) => ({ ...s, texts: s.texts.map((t) => (t.id === id ? { ...t, ...patch } : t)) }), `text:${id}:${Object.keys(patch).join()}`),
+    [setState],
+  )
+
+  // Looking at another slide is navigation, not an edit: it leaves no undo step.
+  const goToSlide = useCallback((id: string) => {
+    lastChange.current.kind = ''
+    setHistory((h) => ({ ...h, present: selectSlide(h.present, id) }))
+  }, [])
+
+  const handleUndo = useCallback(() => {
+    lastChange.current.kind = ''
+    setHistory(undo)
+  }, [])
+  const handleRedo = useCallback(() => {
+    lastChange.current.kind = ''
+    setHistory(redo)
+  }, [])
+
+  // ── Media ────────────────────────────────────────────────────────────────
+
+  const loadScreenshot = useCallback(
+    async (file: File, slot?: number) => {
+      if (!isImage(file)) return
+      const target = slot ?? activeSlot
+      try {
+        const media = await readScreenshot(file)
+        updateSlide((s) => ({
+          ...s,
+          media: s.media.map((m, i) => (i === target ? media : m)),
+          // Colours fixed by hand belonged to the previous screenshot.
+          customPalette: null,
+          state: s.state.hasMockup ? s.state : { ...s.state, hasMockup: true, hideMockup: false },
+        }))
+        // The next paste goes to the following empty device, so filling a
+        // composition is just paste, paste, paste.
+        const empty = slide.media.findIndex((m, i) => i < state.count && i !== target && !m.image)
+        setActiveSlot(empty === -1 ? target : empty)
+      } catch {
+        toast.error('No se ha podido leer la imagen.')
+      }
+    },
+    [activeSlot, slide.media, state.count, updateSlide],
+  )
+
+  const clearScreenshot = useCallback((slot: number) => updateSlide((s) => ({ ...s, customPalette: null, media: s.media.map((m, i) => (i === slot ? EMPTY_MEDIA : m)) })), [updateSlide])
+
+  const loadBackground = useCallback(
+    async (file: File) => {
+      if (!isImage(file)) return
+      try {
+        const backgroundImage = await readImage(file)
+        updateSlide((s) => ({ ...s, backgroundImage, state: { ...s.state, backgroundId: 'image' } }))
+      } catch {
+        toast.error('No se ha podido leer la imagen de fondo.')
+      }
+    },
+    [updateSlide],
+  )
+
+  // ── Saving ───────────────────────────────────────────────────────────────
+
+  const replaceDoc = useCallback((next: StudioDoc, status: SaveStatus) => {
+    lastChange.current.kind = ''
+    setHistory(createHistory(next))
+    setActiveSlot(0)
+    selectText(null)
+    setSaveStatus(status)
+  }, [])
+
+  // Picks up where the last visit left off.
+  useEffect(() => {
+    let cancelled = false
+    listDocs()
+      .then(([last]) => {
+        if (!cancelled && last) replaceDoc(last.doc, 'saved')
+      })
+      .catch(() => {
+        // Private windows may refuse IndexedDB: the editor works all the same.
+      })
+      .finally(() => {
+        if (!cancelled) setRestored(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [replaceDoc])
+
+  const savedDoc = useRef<StudioDoc | null>(null)
+  useEffect(() => {
+    if (!restored || savedDoc.current === doc) return
+    if (savedDoc.current === null && saveStatus === 'saved') {
+      savedDoc.current = doc
+      return
+    }
+    if (savedDoc.current?.id !== doc.id && !doc.slides.some(slideHasContent)) return
+    const timer = setTimeout(() => {
+      setSaveStatus('pending')
+      saveDoc(doc)
+        .then(() => {
+          savedDoc.current = doc
+          setSaveStatus('saved')
+        })
+        .catch(() => setSaveStatus('error'))
+    }, AUTOSAVE_MS)
+    return () => clearTimeout(timer)
+  }, [doc, restored, saveStatus])
+
+  // ── Export ───────────────────────────────────────────────────────────────
+
+  const render = useCallback(
+    (target: Slide) => {
+      if (!host) throw new Error('studio not mounted')
+      const { width, height, exportScale } = target.state
+      return renderSlide(target, host, resolveOutputSize(width, height, exportScale).width)
+    },
+    [host],
+  )
+
+  const download = useCallback(
+    async (slides: Slide[]): Promise<boolean> => {
+      const ready = slides.filter(slideHasContent)
+      if (ready.length === 0) {
+        toast.error('Añade una captura o un texto antes de exportar.')
+        return false
+      }
+      if (ready.some((s) => s.state.exportFormat === 'jpeg' && s.state.backgroundId === 'transparent')) {
+        toast.error('JPEG no admite transparencia. Elige PNG o WebP.')
+        return false
+      }
+      setExporting(true)
+      try {
+        const now = new Date()
+        // One at a time: several 6K canvases at once can exhaust the memory.
+        for (const [i, target] of ready.entries()) {
+          const canvas = await render(target)
+          const format = EXPORT_FORMATS.find((f) => f.id === target.state.exportFormat)!
+          saveBlob(await toBlob(canvas, format.mime), exportFileName(now, format.id, ready.length > 1 ? i : undefined))
+        }
+        toast.success(ready.length > 1 ? `${ready.length} imágenes descargadas.` : 'Mockup descargado.')
+        return true
+      } catch (error) {
+        console.error('Mockup export failed', error)
+        toast.error('No se ha podido generar la imagen.')
+        return false
+      } finally {
+        setExporting(false)
+      }
+    },
+    [render],
+  )
+
+  const copy = useCallback(async (): Promise<boolean> => {
+    if (!slideHasContent(slide)) {
+      toast.error('Añade una captura o un texto antes de copiar.')
+      return false
+    }
+    if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) {
+      toast.error('Tu navegador no permite copiar imágenes.')
+      return false
+    }
+    setExporting(true)
+    try {
+      // The item receives the *promise* of the PNG: writing starts inside the
+      // click, as the browser requires. Rendering first would let the gesture
+      // expire and the write be refused.
+      const blob = render(slide).then((canvas) => toBlob(canvas, 'image/png'))
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+      toast.success('Imagen copiada al portapapeles (PNG).')
+      return true
+    } catch (error) {
+      console.error('Mockup copy failed', error)
+      toast.error('No se ha podido copiar la imagen.')
+      return false
+    } finally {
+      setExporting(false)
+    }
+  }, [render, slide])
+
+  const newDoc = useCallback(() => {
+    replaceDoc(createDoc(), 'empty')
+    setTab('mockup')
+  }, [replaceDoc, setTab])
+  const openDoc = useCallback((next: StudioDoc) => replaceDoc(next, 'saved'), [replaceDoc])
+
+  const studio = useMemo<Studio>(
+    () => ({
+      doc,
+      slide,
+      state,
+      palette,
+      magic,
+      hasMedia: slide.media.slice(0, state.count).some((m) => m.image),
+      tab,
+      setTab,
+      dragMode,
+      setDragMode,
+      activeSlot,
+      setActiveSlot,
+      selectedTextId,
+      selectText,
+      update,
+      setState,
+      updateSlide,
+      updateText,
+      changeDoc,
+      goToSlide,
+      canUndo: canUndo(history),
+      canRedo: canRedo(history),
+      undo: handleUndo,
+      redo: handleRedo,
+      loadScreenshot,
+      clearScreenshot,
+      loadBackground,
+      saveStatus,
+      newDoc,
+      openDoc,
+      exporting,
+      download,
+      copy,
+    }),
+    [
+      doc, slide, state, palette, magic, tab, setTab, dragMode, activeSlot, selectedTextId, update, setState, updateSlide, updateText, changeDoc, goToSlide,
+      history, handleUndo, handleRedo, loadScreenshot, clearScreenshot, loadBackground, saveStatus, newDoc, openDoc, exporting, download, copy,
+    ],
+  )
+
+  return <StudioContext.Provider value={studio}>{children}</StudioContext.Provider>
+}

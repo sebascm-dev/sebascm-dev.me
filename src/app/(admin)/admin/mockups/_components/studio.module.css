@@ -1,0 +1,205 @@
+/* Look of the mockup studio. Measurements follow shots.so: a near-black frame,
+   20 px panels lit from their top and bottom edges, and recessed controls. */
+
+.root {
+  --panel: #181818;
+  --control: #0e0e0e;
+  --active: #2c2c2c;
+  --ink: #f0f0f0;
+  --ink-2: rgba(240, 240, 240, 0.6);
+  --ink-3: rgba(240, 240, 240, 0.4);
+  --slide: #ff9f1c;
+  --mockup: #3b7bff;
+  --text: #ff35dc;
+
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) 220px;
+  gap: 6px;
+  padding: 6px;
+  background: #0d0d0d;
+  color: var(--ink);
+  font-family: var(--font-studio), system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.2px;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+.root button {
+  cursor: pointer;
+}
+
+.root button:disabled {
+  cursor: default;
+}
+
+.root :focus-visible {
+  outline: 2px solid rgba(240, 240, 240, 0.75);
+  outline-offset: 2px;
+}
+
+/* A hairline of light along the top and bottom of every raised surface. */
+.edge {
+  position: relative;
+}
+
+.edge::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 0.5px;
+  border-radius: inherit;
+  background: linear-gradient(
+    rgba(240, 240, 240, 0.14),
+    rgba(0, 0, 0, 0.9) 10px,
+    rgba(0, 0, 0, 0.9) calc(100% - 10px),
+    rgba(240, 240, 240, 0.14)
+  );
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.edge::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(to right, transparent, rgba(240, 240, 240, 0.06) 30%, rgba(240, 240, 240, 0.06) 70%, transparent);
+  pointer-events: none;
+}
+
+.panel {
+  background: var(--panel);
+  border-radius: 20px;
+}
+
+.stage {
+  background: radial-gradient(circle at 50% -30%, #0d0d0d 60%, #181818 100%);
+  border-radius: 20px;
+}
+
+/* Panels scroll without a visible bar; the fade tells there is more below. */
+.scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  mask-image: linear-gradient(#000 calc(100% - 28px), transparent);
+}
+
+.scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.thinScroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #333 transparent;
+}
+
+/* The native range does the work (keyboard, touch, screen readers) and stays
+   invisible on top of the drawn track. */
+.range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+}
+
+.slider:focus-within {
+  outline: 2px solid rgba(240, 240, 240, 0.75);
+  outline-offset: 2px;
+}
+
+.checker {
+  background: repeating-conic-gradient(#2a2a2a 0% 25%, #1a1a1a 0% 50%) 0 0 / 12px 12px;
+}
+
+/* Focus mode hides both columns and the canvas takes their place. */
+.root:not(:has(> div > [data-column])) .stage {
+  grid-column: 1 / -1;
+}
+
+/* No room for three columns: the canvas stays on top, the settings scroll
+   under it and the export button never leaves the screen. */
+@media (max-width: 980px) {
+  .root {
+    grid-template-columns: minmax(0, 1fr) 220px;
+    grid-auto-rows: max-content;
+    align-content: start;
+    overflow-y: auto;
+  }
+
+  .stage {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    height: 58dvh;
+    box-shadow: 0 0 0 6px #0d0d0d;
+  }
+
+  .root:not(:has(> div > [data-column])) .stage {
+    height: calc(100dvh - 12px);
+  }
+
+  /* Everything scrolls together, so the columns take the height they need. */
+  .root [data-column],
+  .root [data-column] .scroll {
+    min-height: max-content;
+  }
+
+  .root [data-column] .scroll {
+    overflow: visible;
+    mask-image: none;
+  }
+
+  .exportBar {
+    position: fixed;
+    top: 14px;
+    left: 14px;
+    z-index: 30;
+    padding: 0;
+  }
+
+  .right {
+    padding-top: 8px;
+  }
+}
+
+@media (max-width: 560px) {
+  .root {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cards {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+
+  /* The miniatures are wider than these cards: crop both sides alike. */
+  .cards > button {
+    display: flex;
+    justify-content: center;
+  }
+
+  .cards > button > span {
+    flex-shrink: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root * {
+    transition-duration: 0.01ms !important;
+  }
+}
