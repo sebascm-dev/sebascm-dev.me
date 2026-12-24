@@ -14,6 +14,8 @@ export const MAX_SLOTS = 4
 export const MAX_SLIDES = 20
 
 export type SlotMedia = {
+  /** The one it has in the library of screenshots, if it is there. */
+  id?: string
   /** Data URL of the screenshot at full size. */
   image: string | null
   /** Reduced copy for thumbnails and previews. */
@@ -161,6 +163,29 @@ export function isCombo(state: MockupState, combo: DeviceCombo): boolean {
 export function removeDevice(slide: Slide, slot: number): Slide {
   const media = [...slide.media.filter((_, i) => i !== slot), EMPTY_MEDIA]
   return { ...slide, state: removeSlotDevice(slide.state, slot), media, paletteSlot: Math.max(0, media.indexOf(slide.media[slide.paletteSlot])) }
+}
+
+/**
+ * Puts screenshots on the devices: the first one where asked, and the rest on
+ * the ones that are still empty.
+ */
+export function fillSlots(slide: Slide, shots: SlotMedia[], slot: number): Slide {
+  const free = Array.from({ length: slide.state.count }, (_, i) => i).filter((i) => i !== slot && !slide.media[i].image)
+  const seats = [slot, ...free].slice(0, shots.length)
+  const media = slide.media.map((m, i) => (seats.includes(i) ? shots[seats.indexOf(i)] : m))
+  return {
+    ...slide,
+    media,
+    // Colours fixed by hand belonged to the previous screenshot.
+    customPalette: seats.includes(slide.paletteSlot) ? null : slide.customPalette,
+    state: slide.state.hasMockup ? slide.state : { ...slide.state, hasMockup: true, hideMockup: false },
+  }
+}
+
+/** The next device to fill, or the same one when none is empty. */
+export function nextEmptySlot({ state, media }: Slide, slot: number): number {
+  const empty = media.findIndex((m, i) => i < state.count && i !== slot && !m.image)
+  return empty === -1 ? slot : empty
 }
 
 /** Palette of the slide: the hand-made one, or that of the chosen screenshot. */

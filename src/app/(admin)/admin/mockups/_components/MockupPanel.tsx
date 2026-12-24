@@ -29,7 +29,7 @@ import { DeviceThumb, FinishPicture } from './DeviceThumb'
 import { FramingButton } from './Framing'
 import { MockupCanvas } from './MockupCanvas'
 import { Corner, StylePicture } from './pictures'
-import { Divider, HideDelete, MenuItem, MoreButton, Pad, Popover, RING, Section, Segmented, Slider, Tile, Veiled, WideButton, cx, useFilePicker, usePopover } from './ui'
+import { Divider, HideDelete, MenuItem, MoreButton, Pad, Popover, RING, Section, Segmented, Slider, Tile, Veiled, WideButton, cx, useFilesPicker, usePopover } from './ui'
 import { useStudio } from './useStudio'
 import { WindowSettings } from './WindowSettings'
 
@@ -166,13 +166,13 @@ function DeviceButton() {
 }
 
 function MediaField() {
-  const { slide, activeSlot, loadScreenshot, clearScreenshot } = useStudio()
-  const { input, open } = useFilePicker((file) => loadScreenshot(file))
+  const { slide, activeSlot, loadScreenshots, clearScreenshot, captures, setLibraryOpen } = useStudio()
+  const { input, open } = useFilesPicker((files) => loadScreenshots(files))
   const media = slide.media[activeSlot]
   return (
     <div className="relative group">
       {input}
-      <button type="button" onClick={open} className="w-full h-[100px] grid place-items-center rounded-[13px] bg-[var(--control)] transition-colors hover:bg-[#141414]">
+      <button type="button" onClick={captures.length > 0 ? () => setLibraryOpen(true) : open} className="w-full h-[100px] grid place-items-center rounded-[13px] bg-[var(--control)] transition-colors hover:bg-[#141414]">
         {media.thumb ? (
           // eslint-disable-next-line @next/next/no-img-element -- in-memory data URL
           <img src={media.thumb} alt="Captura elegida" className="max-w-[130px] max-h-[80px] rounded-[5px] shadow-[0_4px_14px_rgba(0,0,0,0.5)]" />

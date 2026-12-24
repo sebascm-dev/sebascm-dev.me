@@ -14,7 +14,9 @@ import {
   createDoc,
   createHistory,
   exportFileName,
+  fillSlots,
   getActiveSlide,
+  nextEmptySlot,
   redo,
   resolveOutputSize,
   selectSlide,
@@ -27,13 +29,14 @@ import {
   type History,
   type MockupState,
   type Slide,
+  type SlotMedia,
   type StudioDoc,
   type TextItem,
 } from '@/lib/mockup'
 import { magicBackgroundsFor } from './MockupCanvas'
-import { readImage, readScreenshot } from './media'
+import { captionOf, readImage, readScreenshot } from './media'
 import { renderSlide } from './renderSlide'
-import { listDocs, saveDoc } from './storage'
+import { deleteCaptures, listCaptures, listDocs, readCapture, saveCapture, saveDoc, type Capture } from './storage'
 import type { TextRange } from './TextView'
 
 export type Tab = 'slide' | 'mockup' | 'text'
@@ -84,9 +87,17 @@ type Studio = {
   undo: () => void
   redo: () => void
 
-  loadScreenshot: (file: File, slot?: number) => Promise<void>
+  /** Puts files on the devices, from the active one on, and keeps them in the library. */
+  loadScreenshots: (files: File[], slot?: number) => Promise<void>
   clearScreenshot: (slot: number) => void
   loadBackground: (file: File) => Promise<void>
+
+  /** Screenshots used before, most recent first. */
+  captures: Capture[]
+  libraryOpen: boolean
+  setLibraryOpen: (open: boolean) => void
+  pickCapture: (capture: Capture) => Promise<void>
+  removeCaptures: (ids: string[]) => Promise<void>
 
   saveStatus: SaveStatus
   newDoc: () => void
@@ -110,6 +121,8 @@ const isImage = (file: File) => {
   toast.error('Ese archivo no es una imagen.')
   return false
 }
+
+const pause = () => new Promise((resolve) => setTimeout(resolve))
 
 function saveBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
@@ -138,6 +151,8 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('empty')
   const [restored, setRestored] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const [captures, setCaptures] = useState<Capture[]>([])
+  const [libraryOpen, setLibraryOpen] = useState(false)
 
   const setTextRange = useCallback((range: TextRange | null) => {
     textRangeRef.current = range
@@ -154,6 +169,7 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
 
   const setTab = useCallback((next: Tab) => {
     showTab(next)
+    setLibraryOpen(false)
     // The settings of a line live in the Text tab: leaving it lets go of them.
     if (next !== 'text') selectText(null)
   }, [selectText])
@@ -219,29 +235,56 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
 
   // ── Media ────────────────────────────────────────────────────────────────
 
-  const loadScreenshot = useCallback(
-    async (file: File, slot?: number) => {
-      if (!isImage(file)) return
-      const target = slot ?? activeSlot
+  const placeShots = useCallback(
+    (shots: SlotMedia[], slot: number) => {
+      updateSlide((s) => fillSlots(s, shots, slot))
+      // The next paste goes to the following empty device, so filling a
+      // composition is just paste, paste, paste.
+      setActiveSlot(nextEmptySlot(fillSlots(slide, shots, slot), slot))
+    },
+    [slide, updateSlide],
+  )
+
+  const loadScreenshots = useCallback(
+    async (files: File[], slot = activeSlot) => {
+      const pictures = files.filter(isImage)
+      if (pictures.length === 0) return
       try {
-        const media = await readScreenshot(file)
-        updateSlide((s) => ({
-          ...s,
-          media: s.media.map((m, i) => (i === target ? media : m)),
-          // Colours fixed by hand belonged to the previous screenshot.
-          customPalette: target === s.paletteSlot ? null : s.customPalette,
-          state: s.state.hasMockup ? s.state : { ...s.state, hasMockup: true, hideMockup: false },
-        }))
-        // The next paste goes to the following empty device, so filling a
-        // composition is just paste, paste, paste.
-        const empty = slide.media.findIndex((m, i) => i < state.count && i !== target && !m.image)
-        setActiveSlot(empty === -1 ? target : empty)
+        const shots = await Promise.all(pictures.map(readScreenshot))
+        placeShots(shots, slot)
+        // The canvas goes first: keeping them can wait, and may well fail.
+        await pause()
+        const kept = await Promise.all(shots.map((shot, i) => saveCapture(captionOf(pictures[i]), shot).catch(() => null)))
+        const fresh = kept.filter((c) => c !== null)
+        setCaptures((all) => [...fresh, ...all.filter((c) => fresh.every((f) => f.id !== c.id))])
       } catch {
-        toast.error('No se ha podido leer la imagen.')
+        toast.error(pictures.length > 1 ? 'No se han podido leer las imágenes.' : 'No se ha podido leer la imagen.')
       }
     },
-    [activeSlot, slide.media, state.count, updateSlide],
+    [activeSlot, placeShots],
   )
+
+  const pickCapture = useCallback(
+    async (capture: Capture) => {
+      // Choosing the one already there would only leave an empty undo step.
+      if (slide.media[activeSlot].id === capture.id) return
+      try {
+        placeShots([await readCapture(capture)], activeSlot)
+      } catch {
+        toast.error('No se ha podido abrir la captura.')
+      }
+    },
+    [activeSlot, placeShots, slide],
+  )
+
+  const removeCaptures = useCallback(async (ids: string[]) => {
+    try {
+      await deleteCaptures(ids)
+      setCaptures((all) => all.filter((c) => !ids.includes(c.id)))
+    } catch {
+      toast.error('No se ha podido eliminar.')
+    }
+  }, [])
 
   const clearScreenshot = useCallback((slot: number) => updateSlide((s) => ({ ...s, customPalette: null, media: s.media.map((m, i) => (i === slot ? EMPTY_MEDIA : m)) })), [updateSlide])
 
@@ -281,6 +324,11 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       .finally(() => {
         if (!cancelled) setRestored(true)
       })
+    listCaptures()
+      .then((all) => {
+        if (!cancelled) setCaptures(all)
+      })
+      .catch(() => {})
     return () => {
       cancelled = true
     }
@@ -415,9 +463,14 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       canRedo: canRedo(history),
       undo: handleUndo,
       redo: handleRedo,
-      loadScreenshot,
+      loadScreenshots,
       clearScreenshot,
       loadBackground,
+      captures,
+      libraryOpen,
+      setLibraryOpen,
+      pickCapture,
+      removeCaptures,
       saveStatus,
       newDoc,
       openDoc,
@@ -427,7 +480,7 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
     }),
     [
       doc, slide, state, palette, magic, tab, setTab, dragMode, activeSlot, selectedTextId, selectText, textRange, setTextRange, textOverflow, update, setState, updateSlide, updateText, changeText, changeDoc, goToSlide,
-      history, handleUndo, handleRedo, loadScreenshot, clearScreenshot, loadBackground, saveStatus, newDoc, openDoc, exporting, download, copy,
+      history, handleUndo, handleRedo, loadScreenshots, clearScreenshot, loadBackground, captures, libraryOpen, pickCapture, removeCaptures, saveStatus, newDoc, openDoc, exporting, download, copy,
     ],
   )
 

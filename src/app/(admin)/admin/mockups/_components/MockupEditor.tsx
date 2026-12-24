@@ -14,6 +14,7 @@ import { studioFontVariables } from './fonts'
 import { LeftHeader, RightHeader } from './Header'
 import { MockupCanvas } from './MockupCanvas'
 import { MockupPanel } from './MockupPanel'
+import { Library } from './Library'
 import { EASE } from './motion'
 import { RightColumn } from './RightColumn'
 import { SlidePanel } from './SlidePanel'
@@ -96,7 +97,7 @@ const step = (doc: StudioDoc, by: number) => doc.slides[doc.slides.findIndex((s)
 
 function Workspace() {
   const studio = useStudio()
-  const { tab, loadScreenshot } = studio
+  const { tab, loadScreenshots } = studio
   const [adding, setAdding] = useState(false)
   const [presenting, setPresenting] = useState(false)
   const [focused, setFocused] = useState(false)
@@ -107,14 +108,14 @@ function Workspace() {
   // Pasting straight from the clipboard is how a screenshot usually arrives.
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {
-      const file = Array.from(event.clipboardData?.files ?? []).find((f) => f.type.startsWith('image/'))
-      if (!file) return
+      const files = Array.from(event.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'))
+      if (files.length === 0) return
       event.preventDefault()
-      loadScreenshot(file)
+      loadScreenshots(files)
     }
     window.addEventListener('paste', onPaste)
     return () => window.removeEventListener('paste', onPaste)
-  }, [loadScreenshot])
+  }, [loadScreenshots])
 
   // Keyboard shortcuts — the same list the ⌘ button shows.
   useEffect(() => {
@@ -183,8 +184,7 @@ function Workspace() {
       onDropCapture={() => setDropping(false)}
       onDrop={(e) => {
         e.preventDefault()
-        const file = e.dataTransfer.files[0]
-        if (file) loadScreenshot(file)
+        loadScreenshots(Array.from(e.dataTransfer.files))
       }}
     >
       {!focused && (
@@ -198,6 +198,7 @@ function Workspace() {
       )}
 
       <Stage onAddSlide={openAdd} />
+      {!focused && <Library />}
 
       {!focused && (
         <aside data-column className={cx(css.panel, css.edge, css.right, column)} aria-label="Composición y exportación">

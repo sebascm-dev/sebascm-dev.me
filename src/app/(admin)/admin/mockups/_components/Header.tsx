@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { IconCheck, IconChevronLeft, IconCopy, IconDownload, IconHistory, IconLoader2, IconMaximize, IconPlus, IconTrash, IconUpload } from '@tabler/icons-react'
 import { EXPORT_FORMATS, EXPORT_SCALES, formatResolution, getActiveSlide, qualityLabel, resolveOutputSize, slideHasContent } from '@/lib/mockup'
 import { toast } from '@/lib/toast'
+import { ago } from './ago'
 import css from './studio.module.css'
 import { Preview } from './Preview'
 import { deleteDoc, listDocs, type SavedDoc } from './storage'
@@ -39,15 +40,6 @@ export function LeftHeader() {
       </button>
     </header>
   )
-}
-
-const relative = new Intl.RelativeTimeFormat('es', { numeric: 'auto' })
-function ago(time: number): string {
-  const minutes = Math.round((time - Date.now()) / 60_000)
-  if (minutes > -1) return 'ahora mismo'
-  if (minutes > -60) return relative.format(minutes, 'minute')
-  if (minutes > -60 * 24) return relative.format(Math.round(minutes / 60), 'hour')
-  return relative.format(Math.round(minutes / 60 / 24), 'day')
 }
 
 function Recents() {

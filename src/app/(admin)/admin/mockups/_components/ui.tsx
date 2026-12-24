@@ -380,25 +380,29 @@ export function ColorField({ label, value, onChange }: { label: string; value: s
 }
 
 /** File input behind any element; `open` shows the system dialog. */
-export function useFilePicker(onPick: (file: File) => void) {
+export function useFilesPicker(onPick: (files: File[]) => void, multiple = true) {
   const ref = useRef<HTMLInputElement>(null)
   const input = (
     <input
       ref={ref}
       type="file"
       accept="image/*"
+      multiple={multiple}
       className="hidden"
       onChange={(e) => {
-        const file = e.target.files?.[0]
+        const files = Array.from(e.target.files ?? [])
         // Cleared so picking the same file twice in a row still fires.
         e.target.value = ''
-        if (file) onPick(file)
+        if (files.length > 0) onPick(files)
       }}
     />
   )
   const open = useCallback(() => ref.current?.click(), [])
   return { input, open }
 }
+
+/** The same, for a single file. */
+export const useFilePicker = (onPick: (file: File) => void) => useFilesPicker(([file]) => onPick(file), false)
 
 // ─── Pads ───────────────────────────────────────────────────────────────────
 
