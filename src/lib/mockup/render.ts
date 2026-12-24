@@ -33,7 +33,32 @@ export const GEOMETRY = {
 } as const
 
 /** Used by adaptive devices before an image has been dropped in. */
-const PLACEHOLDER_ASPECT = 16 / 10
+export const PLACEHOLDER_ASPECT = 4 / 3
+
+/** Share of the canvas a mockup may fill at zoom 100, in %. */
+export const SAFE_BOX = { width: 82, height: 76 } as const
+
+/**
+ * Lengths on the mockup (radius, shadow, frame) are measured in `em`s tied to
+ * its width, so they keep their proportions at any zoom.
+ */
+const EMS_PER_WIDTH = 34.28
+/** Distance to the viewer at 100 % perspective, in mockup widths. */
+const PERSPECTIVE_WIDTHS = 2.92
+
+/** @param width Width of the device. @param aspect Its width / height. */
+export function mockupEm(width: number, aspect: number): number {
+  // A phone's width says little about how big it looks; its height does.
+  return Math.max(width, (width / aspect) * 0.75) / EMS_PER_WIDTH
+}
+
+/** Radius setting (0-60) as a length, given the mockup's em. */
+export const radiusLength = (radius: number, em: number) => radius * 0.06 * em
+
+export function perspectiveLength(percent: number, em: number): number | null {
+  if (percent <= 0) return null
+  return Math.round((PERSPECTIVE_WIDTHS * EMS_PER_WIDTH * em * 100) / percent)
+}
 
 export function clampNumber(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min
@@ -57,38 +82,59 @@ export function buildTransform({
   rotateY,
   rotateZ,
   perspective,
-}: Pick<MockupState, 'rotateX' | 'rotateY' | 'rotateZ' | 'perspective'>): string {
+}: Pick<MockupState, 'rotateX' | 'rotateY' | 'rotateZ'> & {
+  /** Distance in px, or null for a flat projection. */
+  perspective: number | null
+}): string {
   if (rotateX === 0 && rotateY === 0 && rotateZ === 0) return 'none'
-  return `perspective(${perspective}px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) rotateZ(${rotateZ}deg)`
+  return `${perspective ? `perspective(${perspective}px) ` : ''}rotateX(${rotateX}deg) rotateY(${rotateY}deg) rotateZ(${rotateZ}deg)`
 }
+
+/** Layers of each shadow as [offset, blur, spread], in ems of the mockup. */
+const SHADOW_LAYERS: Record<Exclude<ShadowMode, 'none'>, [number, number, number][]> = {
+  spread: [
+    [0.553, 0.66, -1],
+    [1.66, 1.98, -1],
+    [3.32, 3.96, -1],
+    [5.53, 6.6, -1],
+  ],
+  hug: [
+    [0.1, 0.2, 0],
+    [0.35, 0.9, -0.1],
+  ],
+  adaptive: [
+    [0.8, 1.6, -0.4],
+    [2.2, 5, -0.6],
+  ],
+}
+
+/** Vertical position of the light for which the layers above are measured. */
+const REFERENCE_LIGHT = 0.4
 
 /**
  * @param adaptiveColor Dominant colour of the screenshot, used by the adaptive
  *   mode; null until an image has been analysed.
- * @param scale Multiplier for every length, so a preview drawn smaller than the
- *   final canvas keeps the same proportions as the exported file.
+ * @param em Size of one mockup em in on-screen px.
+ * @param light Where the light comes from; the shadow falls the opposite way.
  */
 export function buildShadow(
   mode: ShadowMode,
   opacity: number,
   adaptiveColor: string | null,
-  scale = 1,
+  em = 1,
+  light: { x: number; y: number } = { x: 0, y: -REFERENCE_LIGHT },
 ): string {
   if (mode === 'none' || opacity <= 0) return 'none'
-  const alpha = Number(Math.min(0.75, opacity / 100).toFixed(2))
-  const px = (factor: number) => Math.round(opacity * factor * scale * 10) / 10
+  const alpha = Number(Math.min(1, opacity / 100).toFixed(2))
+  const px = (value: number) => `${Math.round(value * em * 100) / 100 || 0}px`
+  const directionX = -light.x / REFERENCE_LIGHT
+  const directionY = -light.y / REFERENCE_LIGHT
+  const color =
+    mode === 'adaptive' && adaptiveColor ? hexToRgba(adaptiveColor, Math.min(0.95, Number((alpha * 1.4).toFixed(2)))) : `rgba(0, 0, 0, ${alpha})`
 
-  switch (mode) {
-    case 'hug':
-      return `0px ${px(0.16)}px ${px(0.34)}px rgba(0, 0, 0, ${alpha})`
-    case 'adaptive':
-      if (adaptiveColor) {
-        return `0px ${px(0.4)}px ${px(1.4)}px ${px(0.05)}px ${hexToRgba(adaptiveColor, Math.min(0.9, alpha * 1.4))}`
-      }
-      return `0px ${px(0.5)}px ${px(1.2)}px 0px rgba(0, 0, 0, ${alpha})`
-    default:
-      return `0px ${px(0.5)}px ${px(1.2)}px -${px(0.12)}px rgba(0, 0, 0, ${alpha})`
-  }
+  return SHADOW_LAYERS[mode]
+    .map(([offset, blur, spread]) => `${px(offset * directionX)} ${px(offset * directionY)} ${px(blur)} ${px(spread)} ${color}`)
+    .join(', ')
 }
 
 /** A glossy highlight laid over the screen, like light catching the glass. */
@@ -140,6 +186,7 @@ export function mockupAspect(device: DevicePreset, imageAspect: number | null): 
       return 1 / ((1 - 2 * g.monitorBezel) / media + 2 * g.monitorBezel + g.monitorNeck + g.monitorFoot)
     case 'phone':
       return 1 / ((1 - 2 * g.phoneBezel) / screen + 2 * g.phoneBezel)
+    case 'fold':
     case 'tablet':
       return 1 / ((1 - 2 * g.tabletBezel) / screen + 2 * g.tabletBezel)
     case 'watch':
@@ -158,20 +205,25 @@ export function mockupAspect(device: DevicePreset, imageAspect: number | null): 
 }
 
 /**
- * Width of the mockup as a percentage of the canvas width, such that the whole
- * mockup fits inside the canvas at zoom 100 and scales linearly from there.
+ * Width of the mockup as a percentage of the canvas width, such that it fits
+ * the safe box at zoom 100 and scales linearly from there.
+ *
+ * @param box Share of the safe box a device may take, for shared canvases.
  */
 export function fitMockupWidth({
   canvasAspect,
   mockupAspect,
   zoom,
+  box = { width: 1, height: 1 },
 }: {
   canvasAspect: number
   mockupAspect: number
   zoom: number
+  box?: { width: number; height: number }
 }): number {
-  const fraction = mockupAspect >= canvasAspect ? 1 : mockupAspect / canvasAspect
-  return Math.round(fraction * zoom * 100) / 100
+  const byWidth = SAFE_BOX.width * box.width
+  const byHeight = (SAFE_BOX.height * box.height * mockupAspect) / canvasAspect
+  return Math.round(Math.min(byWidth, byHeight) * zoom) / 100
 }
 
 export function resolveOutputSize(width: number, height: number, scale: number) {
@@ -202,10 +254,11 @@ export function formatScreen(device: DevicePreset): string {
   return device.screen ? formatResolution(device.screen) : 'Se adapta a la imagen'
 }
 
-export function exportFileName(date: Date, format: ExportFormat): string {
+export function exportFileName(date: Date, format: ExportFormat, index?: number): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   const stamp =
     `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
     `-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`
-  return `mockup-${stamp}.${format === 'jpeg' ? 'jpg' : format}`
+  const order = index === undefined ? '' : `-${index + 1}`
+  return `mockup-${stamp}${order}.${format === 'jpeg' ? 'jpg' : format}`
 }

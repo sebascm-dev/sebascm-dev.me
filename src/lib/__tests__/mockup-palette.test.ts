@@ -8,6 +8,8 @@ import {
   pickBrandColors,
   rgbToHex,
   saturation,
+  hexToHsv,
+  hsvToHex,
 } from '../mockup/palette'
 
 /** Builds an RGBA pixel buffer from [r, g, b, a, count] runs. */
@@ -176,5 +178,19 @@ describe('buildMagicBackgrounds', () => {
 
   it('returns nothing without a palette', () => {
     expect(buildMagicBackgrounds([])).toEqual([])
+  })
+})
+
+describe('colour picker conversions', () => {
+  it('goes from hex to HSV and back without losing the colour', () => {
+    for (const hex of ['#000000', '#ffffff', '#ff0000', '#22d3ee', '#7b2eff', '#facc15', '#18181b', '#7f7f7f']) {
+      expect(hsvToHex(hexToHsv(hex))).toBe(hex)
+    }
+  })
+
+  it('places the primary hues where they belong', () => {
+    expect(hexToHsv('#ff0000')).toEqual({ h: 0, s: 1, v: 1 })
+    expect(hexToHsv('#00ff00').h).toBe(120)
+    expect(hexToHsv('#0000ff').h).toBe(240)
   })
 })

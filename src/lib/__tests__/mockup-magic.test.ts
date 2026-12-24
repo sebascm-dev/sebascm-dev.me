@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { buildMagicBackgrounds } from '../mockup/palette'
-import { buildMagicLooks } from '../mockup/magic'
-import { DEFAULT_MOCKUP_STATE, applyLook } from '../mockup'
+import { buildMagicLooks, shuffleLooks } from '../mockup/magic'
+import { BACKGROUNDS, DEFAULT_MOCKUP_STATE, applyLook } from '../mockup'
 
 const DARK_UI = ['#0f0f10', '#1c1c1f', '#22d3ee', '#a855f7']
 const LIGHT_UI = ['#fafafa', '#e5e7eb', '#6d28d9']
@@ -59,5 +59,19 @@ describe('buildMagicLooks', () => {
 
   it('still builds looks for a greyscale screenshot', () => {
     expect(buildMagicLooks(GREY_UI).length).toBeGreaterThan(0)
+  })
+})
+
+describe('shuffleLooks', () => {
+  it('returns the same batch for the same seed and another for the next one', () => {
+    expect(shuffleLooks(DARK_UI, 1)).toEqual(shuffleLooks(DARK_UI, 1))
+    expect(shuffleLooks(DARK_UI, 1)).not.toEqual(shuffleLooks(DARK_UI, 2))
+  })
+
+  it('only uses backgrounds that can be resolved', () => {
+    const known = [...BACKGROUNDS, ...buildMagicBackgrounds(LIGHT_UI)].map((b) => b.id)
+    for (let seed = 1; seed < 30; seed++) {
+      expect(shuffleLooks(LIGHT_UI, seed).every((l) => known.includes(l.patch.backgroundId!))).toBe(true)
+    }
   })
 })

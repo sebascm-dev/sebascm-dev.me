@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { TEMPLATES, TEMPLATE_CATEGORIES, applyTemplate } from '../mockup/templates'
-import { BACKGROUNDS, DEFAULT_MOCKUP_STATE, DEVICES, SHADOW_SCENES, arrangementsFor } from '../mockup'
+import { BACKGROUNDS, DEFAULT_MOCKUP_STATE, DEVICES, ARRANGEMENTS, SHADOW_SCENES } from '../mockup'
 
 describe('templates', () => {
   it('fills every shots.so category with unique templates', () => {
@@ -22,7 +22,7 @@ describe('templates', () => {
       if (patch.backgroundId) expect(BACKGROUNDS.map((b) => b.id), patch.backgroundId).toContain(patch.backgroundId)
       if (patch.sceneShadowId) expect(SHADOW_SCENES.map((s) => s.id)).toContain(patch.sceneShadowId)
       if (patch.count && patch.count > 1) {
-        expect(arrangementsFor(patch.count).map((a) => a.id)).toContain(patch.arrangementId)
+        expect(ARRANGEMENTS.find((a) => a.id === patch.arrangementId)?.count, patch.arrangementId).toBe(patch.count)
       }
     }
   })

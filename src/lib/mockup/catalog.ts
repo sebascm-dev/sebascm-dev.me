@@ -6,6 +6,7 @@ export type DeviceKind =
   | 'browser'
   | 'monitor'
   | 'phone'
+  | 'fold'
   | 'tablet'
   | 'laptop'
   | 'desktop'
@@ -15,11 +16,14 @@ export type StyleId =
   | 'default'
   | 'glass-light'
   | 'glass-dark'
+  | 'border'
   | 'liquid'
+  | 'clear'
+  | 'outline'
+  | 'bezel'
+  | 'metal'
   | 'inset-light'
   | 'inset-dark'
-  | 'outline'
-  | 'border'
   | 'retro'
   | 'card'
   | 'stack'
@@ -47,8 +51,10 @@ export type DevicePreset = {
   screen: { width: number; height: number } | null
   variants: DeviceVariant[]
   isNew?: boolean
-  /** Front camera cut-out on phones. */
+  /** Front camera cut-out on phones; laptops only use the notch. */
   cutout?: 'island' | 'notch' | 'punch'
+  /** Watches with a circular case. */
+  round?: boolean
   /** Desktop chin height as a fraction of the width; defaults to the iMac chin. */
   chin?: number
   /** Desktop front bezel colour; the iMac 24 is light, pro displays are dark. */
@@ -63,6 +69,8 @@ export type BackgroundPreset = {
   label: string
   /** Any value valid for the CSS `background` shorthand. */
   css: string
+  /** Lighter version for swatches; only the image backgrounds need one. */
+  thumb?: string
   tone?: BackgroundTone
   /** Magic backgrounds only: the row they are listed under in the panel. */
   group?: string
@@ -123,9 +131,18 @@ const phone = (
   extra: Partial<DevicePreset> = {},
 ): DevicePreset => ({ id, label, category: 'phone', series, kind: 'phone', screen: { width, height }, cutout: 'island', variants, ...extra })
 
-const IPHONE_17 = 'iPhone 17'
-const IPHONE_OLDER = 'iPhone 16 y anteriores'
+const tablet = (id: string, label: string, width: number, height: number, variants: DeviceVariant[], extra: Partial<DevicePreset> = {}): DevicePreset =>
+  ({ id, label, category: 'tablet', kind: 'tablet', screen: { width, height }, variants, ...extra })
+const laptop = (id: string, label: string, width: number, height: number, variants: DeviceVariant[], extra: Partial<DevicePreset> = {}): DevicePreset =>
+  ({ id, label, category: 'laptop', kind: 'laptop', screen: { width, height }, cutout: 'notch', variants, ...extra })
+
+const IPAD_AIR = [v('gray', 'Space Gray', '#4a4a4c'), v('starlight', 'Starlight', '#e9e2d5'), v('blue', 'Blue', '#9db4cf'), v('purple', 'Purple', '#c9b6e4')]
+const MACBOOK_AIR = [v('sky', 'Sky Blue', '#b7cbe0'), v('midnight', 'Midnight', '#2e3642'), v('starlight', 'Starlight', '#e3dccf'), SILVER]
+
+const IPHONE_LATEST = 'Últimos iPhone'
+const IPHONE_OLDER = 'iPhone anteriores'
 const ANDROID = 'Android'
+const PRO_18 = [v('burgundy', 'Burdeos', '#5b2333'), v('silver', 'Silver', '#dcdcde'), v('black', 'Black', '#29292b')]
 
 export const DEVICES: DevicePreset[] = [
   // Essentials
@@ -133,13 +150,25 @@ export const DEVICES: DevicePreset[] = [
   { id: 'browser', label: 'Navegador', category: 'essentials', kind: 'browser', screen: null, variants: [v('dark', 'Oscuro', '#1e1e1e'), v('light', 'Claro', '#f1f5f9')] },
   { id: 'minimal-desktop', label: 'Minimal Desktop', category: 'essentials', kind: 'monitor', screen: null, variants: [v('black', 'Negro', '#161616'), v('white', 'Blanco', '#f4f4f5')] },
 
-  // iPhone 17 lineup
-  phone('iphone-17', 'iPhone 17', IPHONE_17, 402, 874, [v('black', 'Black', '#1c1c1e'), v('white', 'White', '#e8e8ea'), v('lavender', 'Lavender', '#c8b8e8'), v('sage', 'Sage', '#b7c9b1'), v('mist', 'Mist Blue', '#9fb7d3')], { isNew: true }),
-  phone('iphone-17-air', 'iPhone 17 Air', IPHONE_17, 420, 912, [v('black', 'Space Black', '#222224'), v('white', 'Cloud White', '#f0f0f0'), v('gold', 'Light Gold', '#e8d9b8'), v('sky', 'Sky Blue', '#bcd6ec')], { isNew: true }),
-  phone('iphone-17-pro', 'iPhone 17 Pro', IPHONE_17, 402, 874, PRO_17, { isNew: true }),
-  phone('iphone-17-pro-max', 'iPhone 17 Pro Max', IPHONE_17, 440, 956, PRO_17, { isNew: true }),
+  // Latest iPhones
+  { id: 'iphone-duo', label: 'iPhone Duo', category: 'phone', series: IPHONE_LATEST, kind: 'fold', screen: { width: 890, height: 626 }, variants: [v('silver', 'Silver', '#d8d8da'), v('black', 'Black', '#2a2a2c')], isNew: true },
+  phone('iphone-18-pro', 'iPhone 18 Pro', IPHONE_LATEST, 402, 874, PRO_18, { isNew: true }),
+  phone('iphone-18-pro-max', 'iPhone 18 Pro Max', IPHONE_LATEST, 440, 956, PRO_18, { isNew: true }),
 
-  // iPhone 16 & earlier
+  // Android
+  phone('galaxy-s26-ultra', 'Galaxy S26 Ultra', ANDROID, 720, 1560, [v('black', 'Titanium Black', '#2d2d30'), v('gray', 'Titanium Gray', '#9a9996'), v('blue', 'Titanium Blue', '#55657d'), v('white', 'Titanium White', '#e7e6e3')], { cutout: 'punch', isNew: true }),
+  phone('pixel-11-pro', 'Pixel 11 Pro', ANDROID, 640, 1428, [v('obsidian', 'Obsidian', '#202124'), v('porcelain', 'Porcelain', '#e8e1d6'), v('jade', 'Jade', '#b9c7a8')], { cutout: 'punch', isNew: true }),
+  phone('nothing-4a-pro', 'Nothing Phone 4a Pro', ANDROID, 630, 1400, [v('white', 'White', '#f2f2f2'), v('black', 'Black', '#2a2a2a'), v('pink', 'Pink', '#e9b9c0')], { cutout: 'punch', isNew: true }),
+  { id: 'galaxy-z-fold-8', label: 'Galaxy Z Fold8', category: 'phone', series: ANDROID, kind: 'fold', screen: { width: 2448, height: 1848 }, variants: [v('black', 'Black', '#252527'), v('silver', 'Silver', '#cfd0d3'), v('blue', 'Navy', '#2c3a55')], cutout: 'punch', isNew: true },
+  phone('nothing-phone', 'Nothing Phone', ANDROID, 540, 1200, [v('white', 'White', '#f2f2f2'), v('black', 'Black', '#2a2a2a'), v('gray', 'Gray', '#8a8a8a')], { cutout: 'punch' }),
+  phone('pixel-7-pro', 'Pixel 7 Pro', ANDROID, 720, 1560, [v('obsidian', 'Obsidian', '#202124'), v('snow', 'Snow', '#ece9e2'), v('hazel', 'Hazel', '#9aa38a'), v('porcelain', 'Porcelain', '#e8e1d6')], { cutout: 'punch' }),
+
+  // Earlier iPhones
+  phone('iphone-17', 'iPhone 17', IPHONE_OLDER, 402, 874, [v('black', 'Black', '#1c1c1e'), v('white', 'White', '#e8e8ea'), v('lavender', 'Lavender', '#c8b8e8'), v('sage', 'Sage', '#b7c9b1'), v('mist', 'Mist Blue', '#9fb7d3')]),
+  phone('iphone-17-air', 'iPhone 17 Air', IPHONE_OLDER, 420, 912, [v('black', 'Space Black', '#222224'), v('white', 'Cloud White', '#f0f0f0'), v('gold', 'Light Gold', '#e8d9b8'), v('sky', 'Sky Blue', '#bcd6ec')]),
+  phone('iphone-17-pro', 'iPhone 17 Pro', IPHONE_OLDER, 402, 874, PRO_17),
+  phone('iphone-17-pro-max', 'iPhone 17 Pro Max', IPHONE_OLDER, 440, 956, PRO_17),
+
   phone('iphone-16', 'iPhone 16', IPHONE_OLDER, 393, 852, BASE_16),
   phone('iphone-16-plus', 'iPhone 16 Plus', IPHONE_OLDER, 430, 932, BASE_16),
   phone('iphone-16-pro', 'iPhone 16 Pro', IPHONE_OLDER, 402, 874, PRO_16),
@@ -153,41 +182,53 @@ export const DEVICES: DevicePreset[] = [
   phone('iphone-14-pro', 'iPhone 14 Pro', IPHONE_OLDER, 393, 852, PRO_14),
   phone('iphone-14-pro-max', 'iPhone 14 Pro Max', IPHONE_OLDER, 430, 932, PRO_14),
 
-  // Android
-  phone('nothing-phone', 'Nothing Phone', ANDROID, 540, 1200, [v('white', 'White', '#f2f2f2'), v('black', 'Black', '#2a2a2a'), v('gray', 'Gray', '#8a8a8a')], { cutout: 'punch' }),
-  phone('pixel-7-pro', 'Pixel 7 Pro', ANDROID, 720, 1560, [v('obsidian', 'Obsidian', '#202124'), v('snow', 'Snow', '#ece9e2'), v('hazel', 'Hazel', '#9aa38a'), v('porcelain', 'Porcelain', '#e8e1d6')], { cutout: 'punch' }),
-
   // Tablets
-  { id: 'ipad-pro-13', label: 'iPad Pro 13', category: 'tablet', kind: 'tablet', screen: { width: 2048, height: 2732 }, variants: [SPACE_BLACK, SILVER, v('gray', 'Space Gray', '#5a5a5c')] },
-  { id: 'ipad-pro-11', label: 'iPad Pro 11', category: 'tablet', kind: 'tablet', screen: { width: 1668, height: 2388 }, variants: [SPACE_BLACK, SILVER, v('gray', 'Space Gray', '#5a5a5c')] },
-  { id: 'ipad-air', label: 'iPad Air', category: 'tablet', kind: 'tablet', screen: { width: 1640, height: 2360 }, variants: [v('gray', 'Space Gray', '#4a4a4c'), v('starlight', 'Starlight', '#e9e2d5'), v('blue', 'Blue', '#9db4cf'), v('purple', 'Purple', '#c9b6e4'), v('pink', 'Pink', '#e8c4cc')] },
-  { id: 'ipad-mini', label: 'iPad Mini', category: 'tablet', kind: 'tablet', screen: { width: 1488, height: 2266 }, variants: [v('gray', 'Space Gray', '#4a4a4c'), v('starlight', 'Starlight', '#e9e2d5'), v('purple', 'Purple', '#c9b6e4'), v('pink', 'Pink', '#e8c4cc'), v('blue', 'Blue', '#9db4cf')] },
+  tablet('ipad-pro-11', 'iPad Pro 11 M5', 1668, 2420, [SPACE_BLACK, SILVER], { isNew: true }),
+  tablet('ipad-pro-13', 'iPad Pro 13 M5', 2064, 2752, [SPACE_BLACK, SILVER], { isNew: true }),
+  tablet('ipad-air', 'iPad Air 11 M4', 1640, 2360, IPAD_AIR),
+  tablet('ipad-air-13', 'iPad Air 13 M4', 2048, 2732, IPAD_AIR),
+  tablet('ipad-mini', 'iPad mini', 1488, 2266, [v('gray', 'Space Gray', '#4a4a4c'), v('starlight', 'Starlight', '#e9e2d5'), v('purple', 'Purple', '#c9b6e4'), v('blue', 'Blue', '#9db4cf')]),
+  tablet('galaxy-tab-s12', 'Galaxy Tab S12+', 1752, 2800, [v('gray', 'Gray', '#55565a'), v('silver', 'Silver', '#d3d4d7')], { isNew: true }),
+  tablet('surface-pro-13', 'Surface Pro 13', 1920, 2880, [v('platinum', 'Platinum', '#c9cacc'), v('black', 'Black', '#262628')]),
 
   // Laptops
-  { id: 'macbook-pro-16', label: 'MacBook Pro 16', category: 'laptop', kind: 'laptop', screen: { width: 3456, height: 2234 }, variants: [SILVER, SPACE_BLACK] },
-  { id: 'macbook-air-m2', label: 'MacBook Air M2', category: 'laptop', kind: 'laptop', screen: { width: 2560, height: 1664 }, variants: [v('midnight', 'Midnight', '#2e3642'), v('starlight', 'Starlight', '#e3dccf'), v('gray', 'Space Gray', '#7d7e80'), SILVER, v('sky', 'Sky Blue', '#b7cbe0')] },
-  { id: 'macbook-air-13', label: 'MacBook Air 13', category: 'laptop', kind: 'laptop', screen: { width: 2560, height: 1600 }, variants: [SILVER, v('gray', 'Space Gray', '#7d7e80'), v('gold', 'Gold', '#e5cfb4'), v('rose', 'Rose Gold', '#e8c3b6')] },
+  laptop('macbook-pro-14', 'MacBook Pro 14', 3024, 1964, [SPACE_BLACK, SILVER], { isNew: true }),
+  laptop('macbook-pro-16', 'MacBook Pro 16', 3456, 2234, [SILVER, SPACE_BLACK], { isNew: true }),
+  laptop('macbook-air-m2', 'MacBook Air 13 M5', 2560, 1664, MACBOOK_AIR),
+  laptop('macbook-air-15', 'MacBook Air 15 M5', 2880, 1864, MACBOOK_AIR),
+  laptop('macbook-neo', 'MacBook Neo', 2408, 1506, [v('silver', 'Silver', '#d6d6d8'), v('citrus', 'Citrus', '#dfe07a'), v('blush', 'Blush', '#eec3c8'), v('indigo', 'Indigo', '#4d5a86')], { cutout: undefined, isNew: true }),
+  laptop('macbook-air-13', 'MacBook Air 13 (2020)', 2560, 1600, [SILVER, v('gray', 'Space Gray', '#7d7e80'), v('gold', 'Gold', '#e5cfb4'), v('rose', 'Rose Gold', '#e8c3b6')], { cutout: undefined }),
+  laptop('dell-xps-14', 'Dell XPS 14', 2880, 1800, [v('platinum', 'Platinum', '#d0d1d3'), v('graphite', 'Graphite', '#3b3c3f')], { cutout: undefined }),
+  laptop('surface-laptop', 'Surface Laptop', 2304, 1536, [v('platinum', 'Platinum', '#c9cacc'), v('black', 'Black', '#262628'), v('sapphire', 'Sapphire', '#93a5bf')], { cutout: undefined }),
 
   // Desktop
   { id: 'imac-24', label: 'iMac 24', category: 'desktop', kind: 'desktop', screen: { width: 4480, height: 2520 }, bezel: 'light', variants: [v('blue', 'Blue', '#4a78c2'), v('green', 'Green', '#5f9c6b'), v('pink', 'Pink', '#e38aa0'), v('purple', 'Purple', '#8e6bc4'), v('orange', 'Orange', '#e98b4a'), v('yellow', 'Yellow', '#f0c64a'), SILVER, v('red', 'Red', '#d9534f')] },
   { id: 'pro-display-xdr', label: 'Pro Display XDR', category: 'desktop', kind: 'desktop', screen: { width: 6016, height: 3384 }, chin: 0.03, bezel: 'dark', variants: [SILVER, v('gray', 'Space Gray', '#5a5a5c')] },
+  { id: 'studio-display', label: 'Studio Display XDR', category: 'desktop', kind: 'desktop', screen: { width: 5120, height: 2880 }, chin: 0.03, bezel: 'dark', variants: [SILVER], isNew: true },
   { id: 'imac-pro', label: 'iMac Pro', category: 'desktop', kind: 'desktop', screen: { width: 5120, height: 2880 }, bezel: 'dark', variants: [v('gray', 'Space Gray', '#4a4a4d'), SILVER] },
 
   // Wearables
   { id: 'watch-ultra', label: 'Apple Watch Ultra', category: 'watch', kind: 'watch', screen: { width: 410, height: 502 }, variants: [v('natural', 'Natural', '#c9c3b8'), v('black', 'Black', '#2a2a2a'), v('orange', 'Orange Loop', '#e8692e'), v('green', 'Green Alpine', '#4c6b52'), v('blue', 'Blue Ocean', '#2f4f7f')] },
   { id: 'watch-10-46', label: 'Apple Watch 10 46mm', category: 'watch', kind: 'watch', screen: { width: 416, height: 496 }, variants: [v('black', 'Jet Black', '#1f1f1f'), v('rose', 'Rose Gold', '#e3b9a8'), SILVER] },
   { id: 'watch-10-42', label: 'Apple Watch 10 42mm', category: 'watch', kind: 'watch', screen: { width: 374, height: 446 }, variants: [v('rose', 'Rose Gold', '#e3b9a8'), v('black', 'Jet Black', '#1f1f1f'), SILVER] },
+  { id: 'pixel-watch-5', label: 'Pixel Watch 5', category: 'watch', kind: 'watch', screen: { width: 456, height: 456 }, round: true, variants: [v('black', 'Matte Black', '#232325'), v('silver', 'Silver', '#d3d4d7'), v('gold', 'Champagne Gold', '#dcc9a6')], isNew: true },
+  { id: 'galaxy-watch-9', label: 'Galaxy Watch9', category: 'watch', kind: 'watch', screen: { width: 480, height: 480 }, round: true, variants: [v('graphite', 'Graphite', '#3a3b3e'), v('silver', 'Silver', '#d3d4d7')], isNew: true },
 ]
 
+// Same order as shots.so. Names are kept in English on purpose: they are the
+// vocabulary of the tool this editor mirrors.
 export const STYLES: { id: StyleId; label: string }[] = [
   { id: 'default', label: 'Default' },
-  { id: 'glass-light', label: 'Glass Light' },
-  { id: 'glass-dark', label: 'Glass Dark' },
-  { id: 'liquid', label: 'Liquid' },
-  { id: 'inset-light', label: 'Inset Light' },
-  { id: 'inset-dark', label: 'Inset Dark' },
-  { id: 'outline', label: 'Outline' },
+  { id: 'glass-light', label: 'Light Glass' },
+  { id: 'glass-dark', label: 'Dark Glass' },
   { id: 'border', label: 'Border' },
+  { id: 'liquid', label: 'Liquid Glass' },
+  { id: 'clear', label: 'Clear Glass' },
+  { id: 'outline', label: 'Outline' },
+  { id: 'bezel', label: 'Bezel' },
+  { id: 'metal', label: 'Liq. Metal' },
+  { id: 'inset-light', label: 'Light Inset' },
+  { id: 'inset-dark', label: 'Dark Inset' },
   { id: 'retro', label: 'Retro' },
   { id: 'card', label: 'Card' },
   { id: 'stack', label: 'Stack' },
@@ -303,9 +344,9 @@ export const SIZE_GROUPS: SizeGroup[] = [
 ]
 
 // ─── Backgrounds ────────────────────────────────────────────────────────────
-// Photographic categories in shots.so (Desktop, Earth, Texture…) are
-// approximated with layered CSS gradients and inline SVG noise: no image
-// assets to license, host or load, and nothing html-to-image has to fetch.
+// Glass, Desktop, Abstract and Earth are images of our own, rendered by
+// scripts/mockup-backgrounds.mjs; everything else is layered CSS gradients and
+// inline SVG noise. Nothing here comes from shots.so.
 
 const T = 'rgba(0, 0, 0, 0)'
 let seq = 0
@@ -357,21 +398,6 @@ const GRADIENTS: [string, string[], number?][] = [
   ['Mint', ['#34d399', '#22d3ee', '#3b82f6']],
 ]
 
-const GLASS: [string, string][] = [
-  ['Waves', 'repeating-radial-gradient(circle at 30% 120%, #1e3a8a 0 6px, #60a5fa 9px 14px, #e0f2fe 17px 20px)'],
-  ['Amber', 'repeating-linear-gradient(100deg, #fde047 0 10px, #f59e0b 14px 22px, #fff7ae 26px 30px)'],
-  ['Flare', 'repeating-conic-gradient(from 20deg at 50% 50%, #ef4444 0deg 8deg, #fbbf24 12deg 18deg, #7c2d12 22deg 28deg)'],
-  ['Ocean', 'repeating-linear-gradient(60deg, #0f172a 0 8px, #2563eb 12px 18px, #a5f3fc 22px 26px)'],
-  ['Neon', 'repeating-linear-gradient(120deg, #1e1b4b 0 10px, #6366f1 14px 20px, #c7d2fe 24px 28px)'],
-  ['Chrome', 'repeating-linear-gradient(90deg, #0a0a0a 0 6px, #525252 9px 13px, #f5f5f5 16px 18px)'],
-  ['Copper', 'repeating-radial-gradient(circle at 80% 100%, #431407 0 7px, #ea580c 10px 15px, #fed7aa 18px 21px)'],
-  ['Lava', 'repeating-linear-gradient(135deg, #450a0a 0 9px, #dc2626 13px 19px, #fb923c 23px 27px)'],
-  ['Prism', 'repeating-conic-gradient(from 0deg at 20% 80%, #1d4ed8 0deg 6deg, #f0abfc 10deg 14deg, #ffffff 17deg 20deg)'],
-  ['Cobalt', 'repeating-radial-gradient(circle at 0% 0%, #172554 0 6px, #3b82f6 9px 14px, #dbeafe 17px 19px)'],
-  ['Ember', 'repeating-linear-gradient(75deg, #1c1917 0 8px, #f97316 12px 17px, #fde68a 21px 24px)'],
-  ['Aurora', 'repeating-linear-gradient(160deg, #022c22 0 9px, #10b981 13px 19px, #a7f3d0 23px 26px)'],
-]
-
 const cosmicBottom = (g1: string, g2: string, base: string) =>
   `radial-gradient(130% 70% at 50% 115%, ${g1} 0%, ${g2} 35%, ${T} 70%), ${base}`
 const cosmicCorner = (g1: string, g2: string, base: string) =>
@@ -419,77 +445,26 @@ const MYSTIC: [string, string][] = [
   ['Gold', ring('#fde68a', '#f59e0b')],
 ]
 
-const hills = (s1: string, s2: string, h1: string, h2: string) =>
-  `radial-gradient(120% 60% at 20% 100%, ${h1} 0 40%, ${T} 41%), radial-gradient(120% 70% at 80% 110%, ${h2} 0 45%, ${T} 46%), linear-gradient(180deg, ${s1} 0%, ${s2} 100%)`
-const flow = (c1: string, c2: string, c3: string, base: string) =>
-  `radial-gradient(90% 60% at 10% 90%, ${c1} 0%, ${T} 60%), radial-gradient(80% 70% at 90% 20%, ${c2} 0%, ${T} 60%), radial-gradient(60% 50% at 50% 60%, ${c3} 0%, ${T} 70%), ${base}`
+/** Names of the image backgrounds, in the order the generator numbers them. */
+const IMAGE_FAMILIES = {
+  glass: ['Cobalt', 'Amber', 'Flare', 'Ocean', 'Neon', 'Chrome', 'Copper', 'Lava', 'Prism', 'Lagoon', 'Ember', 'Aurora'],
+  desktop: ['Sonoma', 'Ventura', 'Glacier', 'Dune', 'Big Sur', 'Monterey', 'Catalina', 'Sequoia', 'Meadow', 'Flux', 'Aqua', 'Orchard'],
+  abstract: ['Plum', 'Tide', 'Lava', 'Amber', 'Frost', 'Jade', 'Candy', 'Berry', 'Cobalt', 'Smoke', 'Peach', 'Citrus'],
+  earth: ['Alps', 'Forest', 'Sunset', 'Sea', 'Desert', 'Dunes', 'Fjord', 'Canyon', 'Tundra', 'Night', 'Highlands', 'Dusk'],
+}
 
-const DESKTOP: [string, string][] = [
-  ['Sonoma', hills('#bae6fd', '#e0f2fe', '#1d4ed8', '#38bdf8')],
-  ['Ventura', hills('#fde68a', '#fbcfe8', '#7c3aed', '#f97316')],
-  ['Glacier', 'linear-gradient(180deg, #7dd3fc 0%, #e0f2fe 45%, #f8fafc 46%, #cbd5e1 100%)'],
-  ['Dune', hills('#fde68a', '#fef3c7', '#f59e0b', '#b45309')],
-  ['Big Sur', hills('#fecaca', '#fef3c7', '#be123c', '#7c2d12')],
-  ['Monterey', flow('#ec4899', '#6366f1', '#f97316', '#1e1b4b')],
-  ['Catalina', hills('#c7d2fe', '#fae8ff', '#312e81', '#6d28d9')],
-  ['Sequoia', flow('#22d3ee', '#a855f7', '#3b82f6', '#0f172a')],
-  ['Meadow', hills('#bbf7d0', '#f0fdf4', '#16a34a', '#65a30d')],
-  ['Flux', flow('#f472b6', '#facc15', '#fb923c', '#7c2d12')],
-  ['Aqua', flow('#67e8f9', '#3b82f6', '#a5f3fc', '#0c4a6e')],
-  ['Orchard', hills('#fed7aa', '#fff7ed', '#ea580c', '#9a3412')],
-  ['Midnight', flow('#312e81', '#1e40af', '#6d28d9', '#020617')],
-  ['Lilac', flow('#e9d5ff', '#c4b5fd', '#f5d0fe', '#faf5ff')],
-  ['Coast', hills('#bfdbfe', '#eff6ff', '#0369a1', '#0284c7')],
-  ['Ember', flow('#f97316', '#dc2626', '#fbbf24', '#1c1917')],
-]
+const imageBackground = (file: string) => `url("/images/mockups/fondos/${file}.webp") center / cover no-repeat`
 
-const blobs = (c1: string, c2: string, base: string, a = '25% 30%', b = '80% 70%') =>
-  `radial-gradient(60% 60% at ${a}, ${c1} 0%, ${T} 70%), radial-gradient(60% 60% at ${b}, ${c2} 0%, ${T} 70%), ${base}`
-
-const ABSTRACT: [string, string][] = [
-  ['Plum', blobs('#7c3aed', '#f97316', '#1e1b4b')],
-  ['Tide', blobs('#2563eb', '#fb923c', '#0c1a3a', '20% 80%', '80% 20%')],
-  ['Lava', blobs('#ef4444', '#f59e0b', '#111111', '70% 35%', '25% 75%')],
-  ['Amber', blobs('#fbbf24', '#db2777', '#3b0a2a', '30% 30%', '75% 75%')],
-  ['Frost', blobs('#bae6fd', '#e9d5ff', '#ffffff')],
-  ['Jade', blobs('#10b981', '#0e7490', '#022c22', '75% 25%', '20% 70%')],
-  ['Candy', blobs('#f9a8d4', '#a5b4fc', '#fdf4ff', '70% 30%', '30% 80%')],
-  ['Berry', blobs('#be185d', '#6d28d9', '#1a0b1f')],
-  ['Citrus', blobs('#facc15', '#22c55e', '#fefce8', '20% 20%', '85% 80%')],
-  ['Ocean', blobs('#0ea5e9', '#1d4ed8', '#0b1120', '80% 30%', '25% 80%')],
-  ['Peach', blobs('#fdba74', '#fda4af', '#fff7ed')],
-  ['Smoke', blobs('#71717a', '#27272a', '#0a0a0a', '70% 20%', '20% 80%')],
-  ['Neon', blobs('#22d3ee', '#e879f9', '#09090b', '15% 30%', '85% 70%')],
-  ['Sorbet', blobs('#fde68a', '#f0abfc', '#ffffff', '75% 25%', '25% 75%')],
-  ['Forest', blobs('#4d7c0f', '#166534', '#052e16')],
-  ['Rust', blobs('#c2410c', '#78350f', '#1c1917', '30% 70%', '80% 25%')],
-]
-
-/** Sky, two mountain ridges and an optional sun, all with hard gradient stops. */
-const landscape = (sky1: string, sky2: string, far: string, near: string, sun?: string) =>
-  [
-    `linear-gradient(165deg, ${T} 57%, ${near} 57.2%, ${near} 100%)`,
-    `linear-gradient(200deg, ${T} 50%, ${far} 50.2%, ${far} 100%)`,
-    sun ? `radial-gradient(18% 14% at 70% 42%, ${sun} 0%, ${sun} 55%, ${T} 60%)` : null,
-    `linear-gradient(180deg, ${sky1} 0%, ${sky2} 70%)`,
-  ]
-    .filter(Boolean)
-    .join(', ')
-
-const EARTH: [string, string][] = [
-  ['Alps', landscape('#7dd3fc', '#e0f2fe', '#64748b', '#334155')],
-  ['Forest', landscape('#a7f3d0', '#ecfdf5', '#166534', '#14532d')],
-  ['Sunset', landscape('#f97316', '#db2777', '#3b0764', '#1e1b4b', '#fde047')],
-  ['Sea', 'linear-gradient(180deg, rgba(255, 255, 255, 0) 55%, #0369a1 55.2%, #082f49 100%), linear-gradient(180deg, #bae6fd 0%, #f0f9ff 55%)'],
-  ['Desert', landscape('#fde68a', '#fef3c7', '#d97706', '#b45309', '#fff7ed')],
-  ['Dunes', landscape('#fed7aa', '#ffedd5', '#ea580c', '#c2410c')],
-  ['Fjord', landscape('#cbd5e1', '#f1f5f9', '#475569', '#1e293b')],
-  ['Canyon', landscape('#fdba74', '#fed7aa', '#9a3412', '#7c2d12', '#fffbeb')],
-  ['Tundra', landscape('#e2e8f0', '#f8fafc', '#94a3b8', '#e2e8f0')],
-  ['Night', landscape('#1e1b4b', '#312e81', '#1e293b', '#0f172a', '#f8fafc')],
-  ['Highlands', landscape('#bbf7d0', '#f0fdf4', '#4d7c0f', '#365314')],
-  ['Dusk', landscape('#c4b5fd', '#fbcfe8', '#6d28d9', '#4c1d95', '#fef3c7')],
-]
+function imageFamily(id: keyof typeof IMAGE_FAMILIES, label: string): BackgroundCategory {
+  return {
+    id,
+    label,
+    presets: IMAGE_FAMILIES[id].map((name, i) => {
+      const file = `${id}-${i + 1}`
+      return { id: file, label: name, css: imageBackground(file), thumb: imageBackground(`${file}-mini`) }
+    }),
+  }
+}
 
 const radiant = (c1: string, c2: string, a = '35% 40%', b = '65% 60%') =>
   `radial-gradient(45% 40% at ${a}, ${c1} 0%, ${T} 70%), radial-gradient(40% 40% at ${b}, ${c2} 0%, ${T} 70%), #ffffff`
@@ -539,7 +514,7 @@ export const BACKGROUND_CATEGORIES: BackgroundCategory[] = [
     label: 'Gradient',
     presets: [
       // First entry keeps a stable id: it is the default background.
-      { id: 'gradient-sunset', label: 'Sunset', css: 'linear-gradient(135deg, #ffb347 0%, #ff2d95 50%, #c026ff 100%)' },
+      { id: 'gradient-sunset', label: 'Sunset', css: 'linear-gradient(140deg, #ff6432 12.8%, #ff0065 43.52%, #7b2eff 84.34%)' },
       ...family(
         'gradient',
         'Gradient',
@@ -547,12 +522,12 @@ export const BACKGROUND_CATEGORIES: BackgroundCategory[] = [
       ).presets,
     ],
   },
-  family('glass', 'Glass', GLASS),
+  imageFamily('glass', 'Glass'),
+  imageFamily('desktop', 'Desktop'),
+  imageFamily('abstract', 'Abstract'),
+  imageFamily('earth', 'Earth'),
   family('cosmic', 'Cosmic', COSMIC),
   family('mystic', 'Mystic', MYSTIC),
-  family('desktop', 'Desktop', DESKTOP),
-  family('abstract', 'Abstract', ABSTRACT),
-  family('earth', 'Earth', EARTH),
   family('radiant', 'Radiant', RADIANT),
   family('texture', 'Texture', TEXTURE),
 ]

@@ -24,6 +24,26 @@ function hexToRgb(hex: string): Rgb {
   return [(value >> 16) & 255, (value >> 8) & 255, value & 255]
 }
 
+export type Hsv = { h: number; s: number; v: number }
+
+/** Hue in degrees; saturation and value from 0 to 1. */
+export function hexToHsv(hex: string): Hsv {
+  const [r, g, b] = hexToRgb(hex).map((c) => c / 255)
+  const v = Math.max(r, g, b)
+  const c = v - Math.min(r, g, b)
+  if (c === 0) return { h: 0, s: 0, v }
+  const h = v === r ? (g - b) / c : v === g ? (b - r) / c + 2 : (r - g) / c + 4
+  return { h: (h * 60 + 360) % 360, s: c / v, v }
+}
+
+export function hsvToHex({ h, s, v }: Hsv): string {
+  const channel = (n: number) => {
+    const k = (n + h / 60) % 6
+    return 255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1)))
+  }
+  return rgbToHex(channel(5), channel(3), channel(1))
+}
+
 function distance(a: Rgb, b: Rgb): number {
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 }
