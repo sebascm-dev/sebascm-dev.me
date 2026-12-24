@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { SCALE, getActiveSlide, heldClip, lookAt, wholeAt, type Glimpse, type Moment, type StudioDoc } from '@/lib/mockup'
 import { createClock } from './player'
+import { usePreference } from './preferences'
 import { createLiveProjector } from './projector'
 import { createSpeaker } from './speaker'
 
@@ -18,23 +19,14 @@ export type TimelineView = {
   careful: boolean
 }
 
-const VIEW_KEY = 'mockup-studio:timeline'
-const DEFAULT_VIEW: TimelineView = { scale: SCALE.rest, compact: false, careful: false }
-
-function readView(): TimelineView {
-  try {
-    return { ...DEFAULT_VIEW, ...JSON.parse(localStorage.getItem(VIEW_KEY) ?? '{}') }
-  } catch {
-    return DEFAULT_VIEW
-  }
-}
+const reviveView = (kept: unknown): TimelineView => ({ scale: SCALE.rest, compact: false, careful: false, ...(kept as Partial<TimelineView> | null) })
 
 /** @param show Shows something else of the document, which is not an edit of it. */
 export function useFilm(doc: StudioDoc, show: (change: (doc: StudioDoc) => StudioDoc) => void) {
   const [clock] = useState(() => createClock(doc))
   const [projector] = useState(() => createLiveProjector(clock))
   const [speaker] = useState(() => createSpeaker(clock))
-  const [view, storeView] = useState(readView)
+  const [view, setView] = usePreference('timeline', reviveView)
   useEffect(() => projector.start(), [projector])
   useEffect(() => speaker.start(), [speaker])
   useLayoutEffect(() => {
@@ -42,18 +34,6 @@ export function useFilm(doc: StudioDoc, show: (change: (doc: StudioDoc) => Studi
     projector.load(doc)
     speaker.load(doc)
   }, [clock, projector, speaker, doc])
-
-  const setView = useCallback((patch: Partial<TimelineView>) => {
-    storeView((now) => {
-      const next = { ...now, ...patch }
-      try {
-        localStorage.setItem(VIEW_KEY, JSON.stringify(next))
-      } catch {
-        // It is only a preference.
-      }
-      return next
-    })
-  }, [])
 
   /** Takes the film to a moment: its slide, and the text in sight, are the ones being edited. */
   const seek = useCallback(

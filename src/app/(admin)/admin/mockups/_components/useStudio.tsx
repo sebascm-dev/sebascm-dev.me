@@ -30,6 +30,7 @@ import {
   nextEmptySlot,
   patchSlide,
   pickedKey,
+  poseAt,
   redo,
   resolveOutputSize,
   restNear,
@@ -54,11 +55,13 @@ import {
   type StudioDoc,
   type TextItem,
 } from '@/lib/mockup'
+import { createReels } from './export/reels'
 import { magicBackgroundsFor } from './MockupCanvas'
 import { captionOf, isPictureFile, isSoundFile, isVideoFile, readImage, readScreenshot, readVideo } from './media'
 import { ClockContext } from './player'
 import type { Projector } from './projector'
-import { PhotoUnavailable, renderSlide } from './renderSlide'
+import { NO_PHOTO, PhotoUnavailable, renderSlide } from './renderSlide'
+import { saveBlob } from './saveBlob'
 import type { Speaker } from './speaker'
 import { deleteCaptures, listCaptures, listDocs, listFiles, listSounds, readCapture, saveCapture, saveDoc, sweepFiles, type Capture } from './storage'
 import type { TextRange } from './TextView'
@@ -189,8 +192,11 @@ type Studio = {
   newDoc: () => void
   openDoc: (doc: StudioDoc) => void
 
+  /** Whether a picture is being made. */
   exporting: boolean
-  download: (slides: Slide[]) => Promise<boolean>
+  /** Downloads what is on the canvas or, with `all`, a picture of each slide. */
+  download: (all?: boolean) => Promise<boolean>
+  /** Copies what is on the canvas. */
   copy: () => Promise<boolean>
 }
 
@@ -215,23 +221,14 @@ const isShot = (file: File) => {
   return false
 }
 
-const NO_PHOTO = 'No se ha podido traer la foto de fondo. Comprueba la conexión.'
-
 /** Lets what has just changed get to the screen. */
 const nextTask = () => new Promise((resolve) => setTimeout(resolve))
 
-function saveBlob(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  link.click()
-  // The download reads the blob after the click returns.
-  setTimeout(() => URL.revokeObjectURL(url), 10_000)
-}
-
 const toBlob = (canvas: HTMLCanvasElement, mime: string) =>
   new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('empty blob'))), mime, 0.95))
+
+/** A slide to be made into a picture: as it was designed or, in a film, as it is some ms after it comes. */
+type Shot = { slide: Slide; at: number | null }
 
 /** @param host Element where exports are rendered; null until mounted. */
 export function StudioProvider({ host, children }: { host: HTMLElement | null; children: ReactNode }) {
@@ -569,22 +566,36 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
   // ── Export ───────────────────────────────────────────────────────────────
 
   const render = useCallback(
-    (target: Slide) => {
+    async ({ slide: target, at }: Shot) => {
       if (!host) throw new Error('studio not mounted')
       const { width, height, exportScale } = target.state
-      return renderSlide(target, host, resolveOutputSize(width, height, exportScale).width)
+      const size = resolveOutputSize(width, height, exportScale).width
+      if (at === null) return renderSlide(target, host, size)
+      const reels = createReels()
+      try {
+        return await renderSlide(target, host, size, { moment: at, pose: poseAt(doc.slides, doc.slides.indexOf(target), at), reels })
+      } finally {
+        reels.close()
+      }
     },
-    [host],
+    [host, doc],
   )
 
+  const onCanvas = useCallback((): Shot => {
+    if (!doc.animated) return { slide, at: null }
+    const { slideId, at } = clock.get().moment
+    return { slide: doc.slides.find(({ id }) => id === slideId) ?? getActiveSlide(doc), at }
+  }, [clock, doc, slide])
+
   const download = useCallback(
-    async (slides: Slide[]): Promise<boolean> => {
-      const ready = slides.filter(slideHasContent)
+    async (all = false): Promise<boolean> => {
+      const shots = all ? doc.slides.map((s): Shot => ({ slide: s, at: null })) : [onCanvas()]
+      const ready = shots.filter((shot) => slideHasContent(shot.slide))
       if (ready.length === 0) {
         toast.error('Añade una captura o un texto antes de exportar.')
         return false
       }
-      if (ready.some((s) => s.state.exportFormat === 'jpeg' && s.state.backgroundId === 'transparent')) {
+      if (ready.some(({ slide: { state: s } }) => s.exportFormat === 'jpeg' && s.backgroundId === 'transparent')) {
         toast.error('JPEG no admite transparencia. Elige PNG o WebP.')
         return false
       }
@@ -592,9 +603,9 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       try {
         const now = new Date()
         // One at a time: several 6K canvases at once can exhaust the memory.
-        for (const [i, target] of ready.entries()) {
-          const canvas = await render(target)
-          const format = EXPORT_FORMATS.find((f) => f.id === target.state.exportFormat)!
+        for (const [i, shot] of ready.entries()) {
+          const canvas = await render(shot)
+          const format = EXPORT_FORMATS.find((f) => f.id === shot.slide.state.exportFormat)!
           saveBlob(await toBlob(canvas, format.mime), exportFileName(now, format.id, ready.length > 1 ? i : undefined))
         }
         toast.success(ready.length > 1 ? `${ready.length} imágenes descargadas.` : 'Mockup descargado.')
@@ -607,11 +618,12 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
         setExporting(false)
       }
     },
-    [render],
+    [doc, onCanvas, render],
   )
 
   const copy = useCallback(async (): Promise<boolean> => {
-    if (!slideHasContent(slide)) {
+    const shot = onCanvas()
+    if (!slideHasContent(shot.slide)) {
       toast.error('Añade una captura o un texto antes de copiar.')
       return false
     }
@@ -624,7 +636,7 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       // The item receives the *promise* of the PNG: writing starts inside the
       // click, as the browser requires. Rendering first would let the gesture
       // expire and the write be refused.
-      const blob = render(slide).then((canvas) => toBlob(canvas, 'image/png'))
+      const blob = render(shot).then((canvas) => toBlob(canvas, 'image/png'))
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
       toast.success('Imagen copiada al portapapeles (PNG).')
       return true
@@ -635,7 +647,7 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
     } finally {
       setExporting(false)
     }
-  }, [render, slide])
+  }, [render, onCanvas])
 
   const newDoc = useCallback(() => {
     replaceDoc(createDoc(), 'empty')

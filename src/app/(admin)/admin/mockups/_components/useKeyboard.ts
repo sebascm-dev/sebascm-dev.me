@@ -31,10 +31,12 @@ type Options = {
   presenting: boolean
   setPresenting: (on: boolean) => void
   addSlide: () => void
+  /** Makes the film into a file, as the last one. */
+  exportFilm: () => void
   toggleFocus: () => void
 }
 
-export function useKeyboard({ asleep, presenting, setPresenting, addSlide, toggleFocus }: Options) {
+export function useKeyboard({ asleep, presenting, setPresenting, addSlide, exportFilm, toggleFocus }: Options) {
   const studio = useStudio()
   const clips = useClips()
   const clock = useClockHandle()
@@ -105,7 +107,7 @@ export function useKeyboard({ asleep, presenting, setPresenting, addSlide, toggl
             'mod+z': studio.undo,
             'mod+shift+z': studio.redo,
             'mod+y': studio.redo,
-            'mod+e': () => void studio.download([studio.slide]),
+            'mod+e': doc.animated ? exportFilm : () => void studio.download(),
             'mod+shift+c': () => void studio.copy(),
             'mod+d': () => (picks.some((picked) => 'id' in picked) ? clips.duplicate() : studio.changeDoc((d) => duplicateSlide(d, d.activeId))),
             'mod+\\': toggleFocus,
@@ -152,7 +154,7 @@ export function useKeyboard({ asleep, presenting, setPresenting, addSlide, toggl
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', letGo)
     }
-  }, [studio, clips, clock, togglePlay, asleep, presenting, setPresenting, addSlide, toggleFocus])
+  }, [studio, clips, clock, togglePlay, asleep, presenting, setPresenting, addSlide, exportFilm, toggleFocus])
 
   useEffect(() => {
     const onCopy = (event: ClipboardEvent) => {

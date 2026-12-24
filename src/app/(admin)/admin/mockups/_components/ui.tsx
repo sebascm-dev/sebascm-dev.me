@@ -763,8 +763,13 @@ export function usePopover<T extends HTMLElement = HTMLButtonElement>() {
   return { ref, open, toggle: useCallback(() => setOpen((o) => !o), []), close: useCallback(() => setOpen(false), []), show: useCallback(() => setOpen(true), []) }
 }
 
-/** Centred dialog over a dimmed studio. */
-export function Dialog({ open, onClose, title, width, children }: { open: boolean; onClose: () => void; title: string; width: number; children: ReactNode }) {
+/**
+ * Centred dialog over the studio.
+ *
+ * @param compact As tall as what is in it, for something under way: the rest of
+ *   the studio waits in the dark, and pressing there does not close it.
+ */
+export function Dialog({ open, onClose, title, width, compact = false, children }: { open: boolean; onClose: () => void; title: string; width: number; compact?: boolean; children: ReactNode }) {
   const portal = useContext(PortalContext)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -789,13 +794,13 @@ export function Dialog({ open, onClose, title, width, children }: { open: boolea
         <AnimatePresence>
           {open && (
             <motion.div
-              className="fixed inset-0 z-[70] flex justify-center px-3 pt-3 pb-[88px]"
+              className={cx('fixed inset-0 z-[70] flex justify-center', compact ? 'items-center p-3 bg-black/60' : 'px-3 pt-3 pb-[88px]')}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={EASE}
               onPointerDown={(e) => {
-                if (e.target === e.currentTarget) onClose()
+                if (e.target === e.currentTarget && !compact) onClose()
               }}
             >
               <motion.div
@@ -808,7 +813,7 @@ export function Dialog({ open, onClose, title, width, children }: { open: boolea
                 initial="hidden"
                 animate="visible"
                 exit="exit"
-                className={cx(css.panel, 'h-full flex flex-col outline-none shadow-[0_30px_90px_-10px_rgba(0,0,0,0.8),0_0_0_0.5px_rgba(240,240,240,0.14)]')}
+                className={cx(css.panel, compact ? 'max-h-full' : 'h-full', 'flex flex-col outline-none shadow-[0_30px_90px_-10px_rgba(0,0,0,0.8),0_0_0_0.5px_rgba(240,240,240,0.14)]')}
                 style={{ width, maxWidth: '100%' }}
               >
                 <header className="relative shrink-0 h-16 grid place-items-center">
