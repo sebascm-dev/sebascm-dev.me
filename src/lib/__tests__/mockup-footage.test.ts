@@ -24,9 +24,9 @@ import {
   type SlotMedia,
 } from '../mockup'
 
-const clip = createFootage('uno', { duration: 4_000, width: 1920, height: 1080 })
+const clip = createFootage('uno', { duration: 4_000, width: 1920, height: 1080, sound: true })
 const videoOf = (footage: Footage): SlotMedia => ({ ...EMPTY_MEDIA, id: footage.file, image: 'data:,', aspect: footage.width / footage.height, video: footage })
-const lasting = (duration: number, patch: Partial<Footage> = {}) => videoOf({ ...createFootage(`de-${duration}`, { duration, width: 1600, height: 900 }), ...patch })
+const lasting = (duration: number, patch: Partial<Footage> = {}) => videoOf({ ...createFootage(`de-${duration}`, { duration, width: 1600, height: 900, sound: null }), ...patch })
 
 describe('what is seen of a video', () => {
   it('stands on its first frame until it starts, and on the last one once it is over', () => {

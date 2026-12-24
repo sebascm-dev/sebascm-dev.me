@@ -580,6 +580,13 @@
   }
 }
 
+/* Whatever is under them can be scrolled clear of them, also at their biggest. */
+@media (min-width: 981px) {
+  :has(> .stops) + .scroll {
+    padding-bottom: 108px;
+  }
+}
+
 /* The line between two slides, red while it is being moved. */
 .scene::after {
   content: '';
