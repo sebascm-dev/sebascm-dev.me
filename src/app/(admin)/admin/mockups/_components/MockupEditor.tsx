@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom'
 import { AnimatePresence, MotionConfig } from 'framer-motion'
 import { IconDevices } from '@tabler/icons-react'
 import css from './studio.module.css'
+import { AnimatePanel, ModeSwitch, SeveralPicked } from './AnimatePanel'
 import { AddSlideDialog } from './BottomBar'
 import { studioFontVariables } from './fonts'
 import { LeftHeader, RightHeader } from './Header'
@@ -58,7 +59,7 @@ function Tabs() {
 }
 
 function Workspace() {
-  const { doc, tab, loadScreenshots } = useStudio()
+  const { doc, tab, mode, picks, loadScreenshots } = useStudio()
   const [adding, setAdding] = useState(false)
   const [presenting, setPresenting] = useState(false)
   const [focused, setFocused] = useState(false)
@@ -92,8 +93,9 @@ function Workspace() {
         <aside data-column className={cx(css.panel, css.edge, column)} aria-label="Ajustes">
           <LeftHeader />
           <Tabs />
-          <div key={tab} role="tabpanel" className={cx(css.scroll, 'min-h-0 flex-1 px-[10px] pt-1.5 pb-8')}>
-            {tab === 'slide' ? <SlidePanel /> : tab === 'mockup' ? <MockupPanel /> : <TextPanel />}
+          <ModeSwitch />
+          <div key={`${tab}-${mode}`} role="tabpanel" className={cx(css.scroll, 'min-h-0 flex-1 px-[10px] pt-1.5', doc.animated ? 'pb-16 max-[980px]:pb-8' : 'pb-8')}>
+            {picks.length > 1 ? <SeveralPicked /> : mode === 'animate' ? <AnimatePanel /> : tab === 'slide' ? <SlidePanel /> : tab === 'mockup' ? <MockupPanel /> : <TextPanel />}
           </div>
         </aside>
       )}

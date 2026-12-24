@@ -4,7 +4,7 @@
 // is shown.
 
 import { useCallback, useLayoutEffect, useState } from 'react'
-import { SCALE, getActiveSlide, lookAt, textClips, wholeAt, type Moment, type StudioDoc } from '@/lib/mockup'
+import { SCALE, getActiveSlide, heldClip, lookAt, wholeAt, type Glimpse, type Moment, type StudioDoc } from '@/lib/mockup'
 import { createClock } from './player'
 
 /** How the timeline is shown. */
@@ -54,6 +54,18 @@ export function useFilm(doc: StudioDoc, show: (change: (doc: StudioDoc) => Studi
     [clock, show],
   )
 
+  /** Shows what there is to see of something that has just been chosen or changed. */
+  const glance = useCallback(
+    (glimpse: Glimpse | null, wait = 0) => {
+      if (!glimpse) return
+      const { slideId, from, to, rest } = glimpse
+      const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      if (to <= from || calm) seek({ slideId, at: rest })
+      else clock.glance(glimpse, wait)
+    },
+    [clock, seek],
+  )
+
   const pause = useCallback(() => {
     if (!clock.get().playing) return
     clock.pause()
@@ -64,8 +76,7 @@ export function useFilm(doc: StudioDoc, show: (change: (doc: StudioDoc) => Studi
   const showWords = useCallback(() => {
     if (!doc.animated) return
     const slide = getActiveSlide(doc)
-    const clips = textClips(slide)
-    const clip = clips.find(({ id }) => id === slide.animation.held) ?? clips[0]
+    const clip = heldClip(slide)
     if (!clip) return
     const { moment, playing } = clock.get()
     const inSight = moment.slideId === slide.id && moment.at >= clip.start && moment.at < clip.end
@@ -73,5 +84,5 @@ export function useFilm(doc: StudioDoc, show: (change: (doc: StudioDoc) => Studi
     if (playing || !inSight) seek({ slideId: slide.id, at: inSight ? moment.at : wholeAt(clip) })
   }, [clock, doc, seek])
 
-  return { clock, view, setView, seek, pause, showWords }
+  return { clock, view, setView, seek, glance, pause, showWords }
 }

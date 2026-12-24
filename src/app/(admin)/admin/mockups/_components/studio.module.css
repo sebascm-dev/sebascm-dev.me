@@ -295,6 +295,8 @@
 .timeline {
   grid-column: 1 / -1;
   overflow: clip;
+  /* On narrow windows it goes under the canvas, with all that it has on top. */
+  isolation: isolate;
 }
 
 @media (min-width: 981px) {

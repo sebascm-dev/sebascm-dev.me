@@ -16,10 +16,11 @@ import {
   IconPlus,
   IconTrash,
 } from '@tabler/icons-react'
-import { DEFAULT_MOCKUP_STATE, GAP_RANGE, TEXT_LIMITS, createText, labelOf, lineHeightOf, takenSides, textSide, type TextAlign, type TextItem, type TextPosition, type TextVerticalAlign } from '@/lib/mockup'
+import { DEFAULT_MOCKUP_STATE, GAP_RANGE, TEXT_LIMITS, createText, heldClip, labelOf, lineHeightOf, patchHeldClip, takenSides, textSide, type TextAlign, type TextItem, type TextPosition, type TextVerticalAlign } from '@/lib/mockup'
 import { TextSettings, lettersOf } from './TextSettings'
 import { focusLine } from './TextView'
 import { Divider, HideDelete, MenuItem, MoreButton, Popover, RING, Section, Segmented, Slider, Tile, Veiled, cx, usePopover } from './ui'
+import { useClips } from './useClips'
 import { useStudio } from './useStudio'
 
 const POSITIONS: { id: TextPosition; label: string }[] = [
@@ -215,8 +216,10 @@ function useAddText() {
 }
 
 export function TextPanel() {
-  const { state, update } = useStudio()
+  const { doc, slide, state, update, updateSlide } = useStudio()
   const add = useAddText()
+  // In an animated document each text comes and goes on its own.
+  const clip = doc.animated ? heldClip(slide) : null
 
   if (state.texts.length === 0) {
     return (
@@ -233,7 +236,11 @@ export function TextPanel() {
     )
   }
   return (
-    <Veiled on={state.hideText} title="El texto está oculto" onShow={() => update({ hideText: false })}>
+    <Veiled
+      on={state.hideText || Boolean(clip?.hidden)}
+      title="El texto está oculto"
+      onShow={() => (clip ? updateSlide((s) => patchHeldClip({ ...s, state: { ...s.state, hideText: false } }, { hidden: false })) : update({ hideText: false }))}
+    >
       <TextBlockSettings />
     </Veiled>
   )
@@ -280,7 +287,8 @@ function Placing() {
 }
 
 function TextBlockSettings() {
-  const { state, update, textOverflow } = useStudio()
+  const { doc, state, update, textOverflow } = useStudio()
+  const clips = useClips()
   return (
     <div className="grid grid-cols-1 gap-5">
       <Section
@@ -303,7 +311,7 @@ function TextBlockSettings() {
       <Placing />
 
       <Divider />
-      <HideDelete onHide={() => update({ hideText: true })} onDelete={() => update({ texts: [] })} />
+      {doc.animated ? <HideDelete onHide={clips.toggle} onDelete={clips.remove} /> : <HideDelete onHide={() => update({ hideText: true })} onDelete={() => update({ texts: [] })} />}
     </div>
   )
 }

@@ -97,7 +97,7 @@ function Player() {
   return (
     <div className="flex items-center gap-1.5">
       <Pill>
-        <IconButton title="Al principio" onClick={jump(() => 0)}>
+        <IconButton title="Al principio" onClick={jump(() => 0)} className="max-[560px]:hidden">
           <IconPlayerTrackPrev size={17} />
         </IconButton>
         <IconButton title="Diapositiva anterior (Ctrl+←)" onClick={jump((time) => cutBefore(scenes, time))}>
@@ -108,7 +108,7 @@ function Player() {
         </IconButton>
       </Pill>
       <Pill>
-        <IconButton title={playing ? 'Parar (Espacio)' : 'Reproducir (Espacio)'} onClick={toggle} className="w-20">
+        <IconButton title={playing ? 'Parar (Espacio)' : 'Reproducir (Espacio)'} onClick={toggle} className="w-20 max-[560px]:w-14">
           {playing ? <IconPlayerPauseFilled size={19} /> : <IconPlayerPlayFilled size={19} />}
         </IconButton>
       </Pill>

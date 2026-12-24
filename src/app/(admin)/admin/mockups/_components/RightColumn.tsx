@@ -4,7 +4,7 @@
 // or typographic templates, depending on the tab on the left.
 
 import { memo, useCallback, useDeferredValue, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { IconRotate3d, IconZoomIn } from '@tabler/icons-react'
+import { IconKeyframes, IconRotate3d, IconStack2, IconZoomIn } from '@tabler/icons-react'
 import {
   ZOOM_RANGE,
   applyLook,
@@ -12,6 +12,7 @@ import {
   arrangementsFor,
   buildMagicLooks,
   currentArrangement,
+  glimpseOf,
   groupPatch,
   layoutsFor,
   lonePatch,
@@ -29,14 +30,14 @@ import {
   type TextTemplate,
 } from '@/lib/mockup'
 import css from './studio.module.css'
+import { CARDS, CARD_WIDTH as WIDTH, List, ROOM } from './cards'
 import { IconDice } from './icons'
+import { MotionColumn } from './MotionCards'
 import { Preview, previewHeight } from './Preview'
 import { TextLine } from './TextView'
 import { MoreButton, RING, Segmented, Slider, WideButton, cx } from './ui'
 import { useStudio } from './useStudio'
 import { TiltPad, Viewfinder } from './Viewfinder'
-
-const WIDTH = 200
 
 const NumberPill = <T extends number>({ values, value, onChange, label }: { values: readonly T[]; value: T; onChange: (v: T) => void; label: string }) => (
   <div className="absolute inset-x-0 bottom-3 z-10 flex justify-center">
@@ -64,12 +65,6 @@ function OwnCard({ slide }: { slide: Slide }) {
     </div>
   )
 }
-
-/** Room that a list of cards scrolls in, up to the edges of the column. */
-const ROOM = 'min-h-0 flex-1 -mx-[10px] px-[10px] pb-14'
-const CARDS = 'grid auto-rows-max'
-
-const List = ({ children }: { children: ReactNode }) => <div className={cx(css.scroll, css.cards, ROOM, CARDS, 'gap-2.5 pt-2')}>{children}</div>
 
 const Mode = ({ icon, name }: { icon: ReactNode; name: string }) => (
   <span className="flex items-center gap-1">
@@ -121,8 +116,9 @@ function Handling() {
   )
 }
 
+/** Where the mockup is on the canvas or, with a move in hand, where the camera has it meanwhile. */
 function MockupColumn() {
-  const { slide, state, update } = useStudio()
+  const { doc, slide, state, update, move, glance } = useStudio()
   const shown = useDeferredValue(slide)
 
   // The number only shows what there is for that many devices: the canvas
@@ -142,7 +138,7 @@ function MockupColumn() {
     <>
       <div className={cx(css.scroll, ROOM, 'overflow-x-hidden pt-2.5')}>
         <Handling />
-        <h2 className="my-2.5 h-[18px] leading-[18px] text-[14px] text-[var(--ink-2)]">Composiciones</h2>
+        <h2 className="my-2.5 h-[18px] leading-[18px] text-[14px] text-[var(--ink-2)]">{move ? 'Durante el movimiento' : doc.animated ? 'Composición base' : 'Composiciones'}</h2>
         <div className={cx(css.cards, CARDS, 'gap-2')}>
           {count === state.count && !cards.some(({ isOn }) => isOn(state)) && <OwnCard slide={shown} />}
           {cards.map(({ id, label, patch, isOn }) => (
@@ -155,12 +151,14 @@ function MockupColumn() {
               onPick={() => {
                 setAsked(null)
                 update(patch)
+                // The way there is part of what has been chosen.
+                if (move) glance(glimpseOf(slide, { slideId: slide.id, kind: 'move', id: move.id }))
               }}
             />
           ))}
         </div>
       </div>
-      <NumberPill label="Número de dispositivos" values={[1, 2, 3] as DeviceCount[]} value={count} onChange={(next) => setAsked({ count: next, since })} />
+      {!move && <NumberPill label="Número de dispositivos" values={[1, 2, 3] as DeviceCount[]} value={count} onChange={(next) => setAsked({ count: next, since })} />}
     </>
   )
 }
@@ -239,8 +237,22 @@ function TextColumn() {
   )
 }
 
+/** There is nothing to choose for what is in hand. */
+const Empty = ({ icon: Icon }: { icon: typeof IconStack2 }) => (
+  <div aria-hidden className="min-h-0 flex-1 grid place-items-center text-[var(--ink-3)]">
+    <Icon size={26} />
+  </div>
+)
+
 export function RightColumn() {
-  const { tab } = useStudio()
+  const { doc, slide, state, tab, mode, phase, picks, move } = useStudio()
+  if (picks.length > 1) return <Empty icon={IconStack2} />
+  if (mode === 'animate') {
+    const last = doc.slides[doc.slides.length - 1].id === slide.id
+    const nothing = { slide: last, mockup: !state.hasMockup || (phase === 'middle' && !move), text: state.texts.length === 0 }[tab]
+    if (nothing) return <Empty icon={IconKeyframes} />
+    if (!move) return <MotionColumn />
+  }
   if (tab === 'slide') return <LooksColumn />
   if (tab === 'text') return <TextColumn />
   return <MockupColumn />

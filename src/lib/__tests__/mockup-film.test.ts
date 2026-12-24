@@ -20,6 +20,7 @@ import {
   slideFamilies,
   textPose,
   wholeAt,
+  type MockupMotionId,
   type MockupState,
   type Move,
   type Slide,
@@ -32,6 +33,8 @@ const slideWith = (animation: Partial<SlideAnimation>, state: Partial<MockupStat
   animation: { ...DEFAULT_ANIMATION, ...animation },
 })
 const poseOf = (slide: Slide, at: number) => poseAt([slide], 0, at)
+/** A mockup that takes a second to come, or to go. */
+const inASecond = (id: MockupMotionId) => ({ ...createMockupMotion(id), duration: 1000 })
 const away = { ...DEFAULT_MOCKUP_STATE, zoom: 200, offsetX: 20, rotateY: 30 }
 const moveTo = (start: number, end: number, patch: Partial<Move> = {}): Move => ({ ...createMove(away, span(start, end)), ...patch })
 /** Longest step of a value along the slide, looking often enough to see any jump. */
@@ -110,6 +113,13 @@ describe('the camera', () => {
     expect(zoomAt(slide, 2300)).toBeCloseTo(100)
   })
 
+  it('takes as long as the block to get there when it is told to', () => {
+    const slide = slideWith({ moves: [moveTo(1000, 5000, { fitted: true, curve: 'linear' })] })
+    expect(zoomAt(slide, 3000)).toBeCloseTo((DEFAULT_MOCKUP_STATE.zoom + 200) / 2)
+    // It comes back in its own time.
+    expect(zoomAt(slide, 6000)).toBeCloseTo(DEFAULT_MOCKUP_STATE.zoom)
+  })
+
   it('stays until the end when the block does', () => {
     const slide = slideWith({ moves: [moveTo(8000, 10_000)] })
     expect(zoomAt(slide, 10_000)).toBe(200)
@@ -131,11 +141,11 @@ describe('groups', () => {
   const group: Partial<MockupState> = { deviceId: 'iphone-18-pro', variantId: 'black', count: 3 }
 
   it('goes as one unless told otherwise', () => {
-    expect(poseOf(slideWith({ enter: createMockupMotion('fade'), moves: [moveTo(3000, 5000)] }, group), 100).seats).toHaveLength(1)
+    expect(poseOf(slideWith({ enter: inASecond('fade'), moves: [moveTo(3000, 5000)] }, group), 100).seats).toHaveLength(1)
   })
 
   it('sends its devices one after the other', () => {
-    const slide = slideWith({ enter: { ...createMockupMotion('fade'), by: 'device' } }, group)
+    const slide = slideWith({ enter: { ...inASecond('fade'), by: 'device' } }, group)
     const { look, seats } = poseOf(slide, 400)
     expect(look).toBe(STILL)
     const [a, b, c] = seats.map((seat) => seat.look.opacity)
@@ -158,7 +168,7 @@ describe('groups', () => {
 
 describe('coming and going', () => {
   it('enters at the start and leaves at the end', () => {
-    const slide = slideWith({ enter: createMockupMotion('fade'), exit: createMockupMotion('zoom-in') })
+    const slide = slideWith({ enter: inASecond('fade'), exit: inASecond('zoom-in') })
     expect(poseOf(slide, 0).look.opacity).toBe(0)
     expect(poseOf(slide, 500).look.opacity).toBeCloseTo(0.5)
     expect(poseOf(slide, 1000).look).toBe(STILL)
@@ -167,7 +177,7 @@ describe('coming and going', () => {
   })
 
   it('squeezes both into a slide that is too short', () => {
-    const long = { ...createMockupMotion('fade'), duration: 2000 }
+    const long = { ...inASecond('fade'), duration: 2000 }
     const slide = slideWith({ duration: 2000, enter: long, exit: long })
     expect(poseOf(slide, 500).look.opacity).toBeCloseTo(0.5)
     expect(poseOf(slide, 1000).look.opacity).toBeCloseTo(1)

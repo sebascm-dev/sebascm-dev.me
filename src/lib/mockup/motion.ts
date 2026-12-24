@@ -55,6 +55,18 @@ export function ease(curve: CurveId, p: number): number {
   return wave(p) + (1 - wave(1)) * p ** 4
 }
 
+/** Part of its time that has gone by when a curve is halfway. */
+export function halfway(curve: CurveId): number {
+  let low = 0
+  let high = 1
+  for (let i = 0; i < 20; i++) {
+    const middle = (low + high) / 2
+    if (ease(curve, middle) < 0.5) low = middle
+    else high = middle
+  }
+  return low
+}
+
 /** SVG path of a curve in a box, for its button and for the blocks of the timeline. */
 export function curvePath(curve: CurveId, { width, height, from = 0 }: { width: number; height: number; from?: number }): string {
   const points = Array.from({ length: 25 }, (_, i) => {

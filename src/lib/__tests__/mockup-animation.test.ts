@@ -6,22 +6,27 @@ import {
   arrivalOf,
   blockOf,
   changeClip,
+  changesOf,
   createDoc,
   createMove,
   createMockupMotion,
   createSlide,
   createText,
   createTextClip,
+  createTextEmphasis,
   createTextMotion,
   duplicateClip,
   duplicateSlide,
   duringMove,
   gapsBetween,
+  heldClip,
   holdTextClip,
   isSettled,
   lasting,
   mockupTrack,
   movesCamera,
+  nearestMove,
+  patchHeldClip,
   patchSlide,
   patchTextClip,
   removeTextClip,
@@ -29,6 +34,8 @@ import {
   restNear,
   reviveDoc,
   roomAt,
+  roomForMove,
+  roomInClip,
   roomToPass,
   slideSpan,
   snapTime,
@@ -217,6 +224,41 @@ describe('clips of text', () => {
     expect(patchTextClip({ ...clip, mirror: false, enter: fade, exit: pop }, { mirror: true })).toMatchObject({ exit: { ...fade, ...back } })
     expect(patchTextClip(clip, { exit: { ...pop, order: 'random' } })).toMatchObject({ enter: { id: 'pop', order: 'random' }, exit: { id: 'pop', order: 'random' } })
     expect(patchTextClip({ ...clip, enter: fade }, { enter: null })).toMatchObject({ enter: null, exit: null })
+    // Told which one to go by, it is that one.
+    expect(patchTextClip({ ...clip, mirror: false, enter: fade, exit: pop }, { mirror: true, exit: pop })).toMatchObject({ enter: { id: 'pop' }, exit: { id: 'pop' } })
+  })
+})
+
+describe('room to come and to go', () => {
+  const clip = { ...createTextClip(span(1000, 4000)), enter: createTextMotion('fade'), exit: createTextMotion('pop', { from: { ...createTextMotion('pop'), duration: 600 } }) }
+
+  it('shares a text out between its entrance and its exit', () => {
+    expect(roomInClip({ ...clip, mirror: true }, 'enter')).toBe(1500)
+    expect(roomInClip({ ...clip, mirror: false }, 'enter')).toBe(2400)
+    expect(roomInClip({ ...clip, mirror: false }, 'exit')).toBe(2000)
+    expect(roomInClip({ ...clip, mirror: false, exit: null, end: 60_000 }, 'enter')).toBe(TIMES.motion.max)
+  })
+})
+
+describe('what a move is for', () => {
+  const { state } = createSlide()
+  const move = createMove(state, span(0, 1000))
+
+  it('tells nothing of one that changes nothing', () => {
+    expect(changesOf(state, move)).toEqual([])
+  })
+
+  it('tells what the camera does', () => {
+    expect(changesOf(state, { ...move, zoom: 150 })).toEqual(['zoom'])
+    expect(changesOf(state, { ...move, rotateY: 20, portrait: true })).toEqual(['tilt', 'portrait'])
+    expect(changesOf(state, { ...move, offsetX: 12 })).toEqual(['place'])
+  })
+
+  it('takes a layout as a whole, with the zoom and the angle that it brings', () => {
+    const home = { ...move.home, zoom: 80, rotateX: 45 }
+    expect(changesOf(state, { ...move, ...home, home })).toEqual(['layout'])
+    expect(changesOf(state, { ...move, ...home, home, zoom: 120 })).toEqual(['layout', 'zoom'])
+    expect(changesOf({ ...state, count: 3 }, { ...move, arrangementId: 'fan' })).toEqual(['layout'])
   })
 })
 
@@ -241,7 +283,7 @@ describe('motions', () => {
 
 describe('track of the mockup', () => {
   const move = (start: number, end: number) => createMove(DEFAULT_MOCKUP_STATE, span(start, end))
-  const fade = createMockupMotion('fade')
+  const fade = { ...createMockupMotion('fade'), duration: 1000 }
   const spans = (animation: SlideAnimation) => animation.moves.map(({ start, end }) => span(start, end))
 
   it('has the entrance and the exit at both ends', () => {
@@ -296,9 +338,53 @@ describe('track of the mockup', () => {
     expect(restNear(animation, 2600)).toBe(1999)
     expect(restNear(animation, 4900)).toBe(6000)
     expect(restNear(animation, 9900)).toBe(8999)
+    // Fitted, it is on its way for as long as it lasts.
+    expect(arrivalOf({ ...at, fitted: true })).toBe(4999)
     // Hidden, it does nothing.
     expect(restNear({ ...animation, moves: [{ ...at, hidden: true }] }, 2600)).toBe(2600)
     expect(restNear({ ...DEFAULT_ANIMATION, moves: [move(0, 10_000)] }, 300)).toBe(300)
+  })
+})
+
+describe('a new move', () => {
+  const move = (start: number, end: number) => createMove(DEFAULT_MOCKUP_STATE, span(start, end))
+
+  it('goes where the film is, and leaves time for an entrance', () => {
+    expect(roomForMove(DEFAULT_ANIMATION, 0)).toEqual(span(1500, 2500))
+    expect(roomForMove(DEFAULT_ANIMATION, 4000)).toEqual(span(4000, 5000))
+    expect(roomForMove({ ...DEFAULT_ANIMATION, duration: 2000 }, 0)).toEqual(span(500, 1500))
+  })
+
+  it('goes in the first room there is when that one is taken', () => {
+    expect(roomForMove({ ...DEFAULT_ANIMATION, moves: [move(1000, 6000)] }, 2000)).toEqual(span(0, 1000))
+    expect(roomForMove({ ...DEFAULT_ANIMATION, moves: [move(0, 10_000)] }, 2000)).toBeNull()
+  })
+
+  it('finds the one that is closest to a time', () => {
+    const moves = [move(1000, 2000), move(5000, 6000)]
+    expect([0, 1500, 3400, 3600, 9000].map((time) => moves.indexOf(nearestMove({ moves }, time)!))).toEqual([0, 0, 0, 1, 1])
+    expect(nearestMove(DEFAULT_ANIMATION, 0)).toBeNull()
+  })
+})
+
+describe('words in hand', () => {
+  it('writes down how they move, even when they had no clip', () => {
+    const slide = patchHeldClip(written('Uno'), { enter: createTextMotion('pop') })
+    expect(slide.animation.texts).toHaveLength(1)
+    expect(heldClip(slide)).toMatchObject({ enter: { id: 'pop' }, exit: { id: 'pop', order: 'backward' } })
+    expect(wordsIn(slide)).toEqual(['Uno'])
+  })
+
+  it('leaves the other clips alone', () => {
+    const slide = addTextClip(written('Uno'), { ...createTextClip(span(0, 1000)), block: blockOf(written('Dos').state) })
+    const next = patchHeldClip(slide, { emphasis: createTextEmphasis('wave') })
+    expect(next.animation.texts.map((clip) => clip.emphasis?.id)).toEqual(next.animation.texts.map((clip) => (clip.id === next.animation.held ? 'wave' : undefined)))
+    expect(patchHeldClip(createSlide(), { hidden: true }).animation.texts).toEqual([])
+    expect(heldClip(createSlide())).toBeNull()
+  })
+
+  it('keeps the strength of an emphasis when it is changed for another', () => {
+    expect(createTextEmphasis('grow', { ...createTextEmphasis('wave'), amount: 60 })).toMatchObject({ id: 'grow', amount: 60, unit: 'block' })
   })
 })
 
