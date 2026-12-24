@@ -36,6 +36,8 @@ import {
   type MoveEnd,
   type Passing,
   type Picked,
+  type PickedClip,
+  type Point,
   type Slide,
   type SoundKind,
   type Span,
@@ -54,7 +56,7 @@ export const SIZES: Record<'normal' | 'compact', Sizes> = {
 }
 
 /** What a menu is about: a block, or the screen of a device. */
-export type MenuTarget = Picked | { slideId: string; slot: number }
+export type MenuTarget = PickedClip | { slideId: string; slot: number }
 
 /** What can be done to the blocks with the pointer. It is always the same object. */
 export type Gestures = {
@@ -75,7 +77,8 @@ export type Gestures = {
   pressSound: (e: PointerEvent, kind: SoundKind) => void
   /** Gives a slide a move to open with. */
   open: (slideId: string) => void
-  showMenu: (anchor: HTMLElement, target: MenuTarget) => void
+  /** @param point Where it was pressed, when the menu goes there. */
+  showMenu: (anchor: HTMLElement, target: MenuTarget, point?: Point) => void
   /** Shows a track for each device of a slide, or only one for all of them. */
   unfold: (slideId: string) => void
   /** Time of a slide, or of the whole film, under a point of the window. */
@@ -136,7 +139,7 @@ export function Invitation({ tone, icon, adds, careful, height, lit, left = 0, w
 }
 
 type BlockProps = {
-  picked: Picked
+  picked: PickedClip
   name: string
   tone: keyof typeof TONE
   span: Span
@@ -161,7 +164,7 @@ export function Block({ picked, name, tone, span, scale, height, least = 4, on, 
       data-block={pickedKey(picked)}
       onContextMenu={(e) => {
         e.preventDefault()
-        gestures.showMenu(e.currentTarget, picked)
+        gestures.showMenu(e.currentTarget, picked, { x: e.clientX, y: e.clientY })
       }}
       className={cx('group/block absolute top-1/2 -translate-y-1/2 hover:z-10', on && 'z-10')}
       style={{ left: px(span.start, scale) + 0.5, width, height }}
@@ -183,7 +186,7 @@ export function Block({ picked, name, tone, span, scale, height, least = 4, on, 
       </div>
       {ends.map((edge) => (
         <span key={edge} aria-hidden onPointerDown={(e) => gestures.take(e, picked, edge)} className={cx('absolute inset-y-0 w-2.5 max-w-[34%] cursor-ew-resize touch-none', edge === 'start' ? 'left-0' : 'right-0')}>
-          <span className={cx('absolute inset-y-[7px] w-[2.5px] rounded-full bg-white/75 shadow-[0_0_3px_rgba(0,0,0,0.5)]', edge === 'start' ? 'left-[5px]' : 'right-[5px]', !on && 'opacity-0')} />
+          <span className={cx('absolute inset-y-[7px] w-[2.5px] rounded-full bg-white/75 shadow-[0_0_3px_rgba(0,0,0,0.5)]', edge === 'start' ? 'left-[5px]' : 'right-[5px]', !on && 'opacity-0 group-hover/block:opacity-100')} />
         </span>
       ))}
       <Dots label={`Opciones: ${name}`} onOpen={(anchor) => gestures.showMenu(anchor, picked)} />
@@ -339,7 +342,7 @@ function Moves({ slide, scale, sizes, chosen, careful, gestures, active, turn }:
         </button>
       )}
       {moves.map((move, i) => {
-        const picked: Picked = { slideId: slide.id, kind: 'move', id: move.id }
+        const picked: PickedClip = { slideId: slide.id, kind: 'move', id: move.id }
         const width = px(move.end - move.start, scale)
         return (
           <Block key={move.id} picked={picked} name={isOpening(move) ? 'Intro' : `Movimiento ${i + 1}`} tone="move" span={move} scale={scale} height={height} on={isOn(chosen, picked)} hidden={move.hidden} gestures={gestures}>
@@ -359,7 +362,7 @@ function Texts({ slide, scale, sizes, chosen, careful, gestures, active, turn }:
     <div className={cx('relative', slide.state.hideText && 'opacity-40')} style={{ height: sizes.track.text }}>
       <Free slide={slide} kind="text" spans={clips} scale={scale} height={height} careful={careful} gestures={gestures} empty={active && clips.length === 0 ? { start: 0, end: slide.animation.duration } : null} lit={turn === 'text'} />
       {clips.map((clip) => {
-        const picked: Picked = { slideId: slide.id, kind: 'text', id: clip.id }
+        const picked: PickedClip = { slideId: slide.id, kind: 'text', id: clip.id }
         const words = wordsOfClip(slide.state, clip)
           .texts.map(({ content }) => labelOf(content).trim())
           .filter(Boolean)
@@ -516,8 +519,16 @@ function MediaBlock({ slide, slot, scale, active, held, height, chosen, gestures
   const device = findDevice(deviceForSlot(state, slot).deviceId).label
   const name = `${device}: ${video ? 'vídeo' : image ? 'imagen' : 'sin captura'}`
   const missing = video ? overrun(slide) : 0
+  const target = { slideId: slide.id, slot }
   return (
-    <div className="group/block absolute inset-x-[0.5px] top-1/2 -translate-y-1/2" style={{ height }}>
+    <div
+      onContextMenu={(e) => {
+        e.preventDefault()
+        if (image) gestures.showMenu(e.currentTarget, target, { x: e.clientX, y: e.clientY })
+      }}
+      className="group/block absolute inset-x-[0.5px] top-1/2 -translate-y-1/2"
+      style={{ height }}
+    >
       <div
         role="button"
         tabIndex={0}
@@ -552,7 +563,7 @@ function MediaBlock({ slide, slot, scale, active, held, height, chosen, gestures
           </button>
         </span>
       )}
-      {image && <Dots label={`Opciones: ${name}`} onOpen={(anchor) => gestures.showMenu(anchor, { slideId: slide.id, slot })} />}
+      {image && <Dots label={`Opciones: ${name}`} onOpen={(anchor) => gestures.showMenu(anchor, target)} />}
     </div>
   )
 }

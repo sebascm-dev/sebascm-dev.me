@@ -3,7 +3,7 @@
 import { useContext, useDeferredValue, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, Reorder, motion } from 'framer-motion'
-import { IconCopy, IconDevices, IconDots, IconKeyframes, IconPhoto, IconPlus, IconTrash } from '@tabler/icons-react'
+import { IconCopyPlus, IconDevices, IconDots, IconKeyframes, IconPhoto, IconPlus, IconTrash } from '@tabler/icons-react'
 import { FILM_TEMPLATES, MAX_SLIDES, TEMPLATES, TEMPLATE_CATEGORIES, applyTemplate, createSlide, duplicateSlide, filmSlides, hasVideo, insertSlide, insertSlides, removeSlide, reorderSlides, setAnimated, shotsOf, slideOfKind, type FilmSource, type Slide, type SlideKind } from '@/lib/mockup'
 import { FilmCard } from './FilmGallery'
 import css from './studio.module.css'
@@ -11,7 +11,7 @@ import { popover } from './motion'
 import { useClock } from './player'
 import { InTurn, Preview } from './Preview'
 import { SizePicker } from './SizePicker'
-import { Dialog, MenuItem, Popover, PortalContext, cx, usePopover } from './ui'
+import { Dialog, Menu, MenuItem, MenuTile, MenuTiles, Popover, PortalContext, cx, usePopover } from './ui'
 import { useStudio } from './useStudio'
 
 /** Miniatures have the shape of their slide, as long as it can be pressed and does not fill the bar. */
@@ -102,15 +102,13 @@ function SlideThumb({ slide, index }: { slide: Slide; index: number }) {
       </button>
       {onAir && <span aria-hidden className="absolute -bottom-1.5 left-1/2 h-[3px] w-3 -translate-x-1/2 rounded-full bg-[#ff342a]" />}
       <AnimatePresence>{peek && !menu && <Peek slide={shown} anchor={peek} />}</AnimatePresence>
-      <Popover open={menu} onClose={() => setMenu(false)} anchor={ref} side="top" width={168} title={name} bare>
-        <div className="p-1.5">
-          <MenuItem disabled={doc.slides.length >= MAX_SLIDES} onClick={() => { setMenu(false); changeDoc((d) => duplicateSlide(d, slide.id)) }}>
-            <IconCopy size={15} /> Duplicar
-          </MenuItem>
-          <MenuItem danger onClick={() => { setMenu(false); changeDoc((d) => removeSlide(d, slide.id)) }}>
-            <IconTrash size={15} /> Eliminar
-          </MenuItem>
-        </div>
+      <Popover open={menu} onClose={() => setMenu(false)} anchor={ref} side="top" width={184} title={name} bare>
+        <Menu>
+          <MenuTiles>
+            <MenuTile icon={IconCopyPlus} label="Duplicar" disabled={doc.slides.length >= MAX_SLIDES} onClick={() => { setMenu(false); changeDoc((d) => duplicateSlide(d, slide.id)) }} />
+            <MenuTile danger icon={IconTrash} label="Eliminar" onClick={() => { setMenu(false); changeDoc((d) => removeSlide(d, slide.id)) }} />
+          </MenuTiles>
+        </Menu>
       </Popover>
     </Reorder.Item>
   )
@@ -233,19 +231,19 @@ function AnimateButton() {
       <button ref={ref} type="button" title="Más opciones" aria-label="Más opciones" aria-haspopup="dialog" aria-expanded={open} onClick={toggle} className={cx('shrink-0 size-11 grid place-items-center rounded-full transition-colors hover:bg-[#222]', open && 'bg-[#222]')}>
         <IconDots size={20} />
       </button>
-      <Popover open={open} onClose={close} anchor={ref} side="top" width={224} title="Más opciones" bare>
-        <div className="p-1.5">
+      <Popover open={open} onClose={close} anchor={ref} side="top" width={236} title="Más opciones" bare>
+        <Menu>
           <MenuItem
+            icon={IconPhoto}
+            label="Desactivar la animación"
+            note={filmed ? 'Los vídeos la necesitan' : 'Lo animado no se pierde'}
             disabled={filmed}
             onClick={() => {
               close()
               changeDoc((d) => setAnimated(d, false))
             }}
-          >
-            <IconPhoto size={16} /> Desactivar la animación
-          </MenuItem>
-          {filmed && <p className="px-3 pb-2 text-[11.5px] leading-4 text-[var(--ink-3)]">Los vídeos la necesitan.</p>}
-        </div>
+          />
+        </Menu>
       </Popover>
     </>
   )

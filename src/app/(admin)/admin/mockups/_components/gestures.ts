@@ -35,6 +35,7 @@ import {
   trimFootage,
   withClip,
   type Picked,
+  type Point,
   type Scene,
   type Slide,
   type Span,
@@ -56,7 +57,7 @@ type Showing = {
   scale: number
   /** The film, from its first instant. */
   strip: HTMLElement
-  openMenu: (anchor: HTMLElement, target: MenuTarget) => void
+  openMenu: (anchor: HTMLElement, target: MenuTarget, point?: Point) => void
   unfold: (slideId: string) => void
 }
 
@@ -294,12 +295,12 @@ export function createGestures() {
       if (room) addMove(now.studio, slide, room)
     },
 
-    showMenu(anchor, target) {
+    showMenu(anchor, target, point) {
       const { studio } = now
       const { slideId } = target
       if (slideId !== undefined && slideId !== studio.doc.activeId) studio.seek('kind' in target ? startOf(target) : { slideId, at: 0 })
       if ('kind' in target && !studio.picks.some((other) => pickedKey(other) === pickedKey(target))) studio.pick(target)
-      now.openMenu(anchor, target)
+      now.openMenu(anchor, target, point)
     },
 
     unfold: (slideId) => now.unfold(slideId),

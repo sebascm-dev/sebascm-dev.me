@@ -39,6 +39,8 @@ export type SlidePicked = PickedBlock | { slideId: string; kind: 'enter' | 'exit
 export type PickedSound = { slideId?: undefined; kind: SoundKind; id: string }
 /** Something with a place on the timeline. */
 export type Picked = SlidePicked | PickedSound
+/** Those that there can be any number of. */
+export type PickedClip = PickedBlock | PickedSound
 
 const isBlock = (picked: Picked): picked is PickedBlock => picked.kind === 'move' || picked.kind === 'text'
 export const isSound = (picked: Picked): picked is PickedSound => picked.kind === 'music' || picked.kind === 'effect'

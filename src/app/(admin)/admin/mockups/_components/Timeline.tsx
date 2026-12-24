@@ -5,15 +5,17 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { IconCopy, IconCopyPlus, IconKeyframes, IconMusicOff, IconScissors, IconTrash, IconVolumeOff } from '@tabler/icons-react'
-import { SCALE, TRANSITIONS, clockTime, filmLength, getActiveSlide, isSound, markName, onTrack, pickedKey, removePicked, rulerRest, rulerSteps, scenesOf, silence, soundsOn, timeOf, type Picked, type Scene as SceneTimes, type Slide, type SoundKind } from '@/lib/mockup'
+import { SCALE, TRANSITIONS, clockTime, filmLength, getActiveSlide, isSound, markName, onTrack, pickedKey, removePicked, rulerRest, rulerSteps, scenesOf, silence, soundsOn, timeOf, type Picked, type PickedClip, type Point, type Scene as SceneTimes, type Slide, type SoundKind } from '@/lib/mockup'
 import { toast } from '@/lib/toast'
 import css from './studio.module.css'
+import { TransitionTime } from './AnimatePanel'
 import { BottomBar } from './BottomBar'
 import { createGestures } from './gestures'
+import { TransitionCards } from './MotionCards'
 import { useClockHandle } from './player'
 import { SOUND_KINDS, SoundTracks, soundTracks } from './SoundTracks'
 import { SIZES, Scene, px, type MenuTarget } from './Tracks'
-import { Divider, MenuItem, Popover, Segmented, cx, hiding, usePopover } from './ui'
+import { Divider, Menu, MenuDivider, MenuItem, MenuTile, MenuTiles, Popover, Section, Segmented, cx, hiding, usePopover } from './ui'
 import { useClips } from './useClips'
 import { useStudio } from './useStudio'
 import { VideoSettings } from './VideoSettings'
@@ -23,6 +25,20 @@ const HEAD = 64
 const RULER = 32
 /** Under the tracks: the bar of slides and the room around it. */
 const FOOT = 88
+
+/** A popover that many things open, one at a time. */
+type Shared<T> = { /** Which of them. It is kept while it fades out. */ target: T | null; /** Where it was pressed, when it hangs from there. */ point: Point | null; open: boolean; anchor: RefObject<HTMLElement | null>; onClose: () => void }
+
+function useShared<T>(): [Shared<T>, show: (anchor: HTMLElement, target: T, point?: Point) => void] {
+  const anchor = useRef<HTMLElement | null>(null)
+  const [now, setNow] = useState<Pick<Shared<T>, 'target' | 'point' | 'open'>>({ target: null, point: null, open: false })
+  const onClose = useCallback(() => setNow((before) => ({ ...before, open: false })), [])
+  const show = useCallback((node: HTMLElement, target: T, point: Point | null = null) => {
+    anchor.current = node
+    setNow({ target, point, open: true })
+  }, [])
+  return [{ ...now, anchor, onClose }, show]
+}
 
 // ─── The ruler ──────────────────────────────────────────────────────────────
 
@@ -78,31 +94,55 @@ function Ruler({ scroller, scale, until }: { scroller: RefObject<HTMLDivElement 
   )
 }
 
-/** Between two slides: how one gives way to the other. */
-function Joint({ slide, end, scale }: { slide: Slide; end: number; scale: number }) {
-  const { picks, seek, setTab } = useStudio()
-  const { transition, duration } = slide.animation
+/** Between two slides: how one gives way to the other and, while it is looked at, since when and until when. */
+function Joint({ slide, end, scale, height, open, onPress }: { slide: Slide; end: number; scale: number; /** What there is of the timeline over the devices. */ height: number; /** Whether its settings are. */ open: boolean; onPress: (button: HTMLElement) => void }) {
+  const { picks } = useStudio()
+  const { transition } = slide.animation
   const short = TRANSITIONS.find(({ id }) => id === transition?.id)?.short
-  const picked = { slideId: slide.id, kind: 'transition' } as const
-  const on = picks.some((other) => pickedKey(other) === pickedKey(picked))
+  const on = picks.some((picked) => pickedKey(picked) === pickedKey({ slideId: slide.id, kind: 'transition' }))
   const name = short ? `Transición: ${short}` : 'Elegir una transición'
   return (
-    <button
-      type="button"
-      title={name}
-      aria-label={name}
-      aria-pressed={on}
-      onPointerDown={(e) => e.stopPropagation()}
-      onClick={() => {
-        seek({ slideId: slide.id, at: duration - (transition ? transition.duration / 2 : 1) })
-        setTab('slide', 'animate')
-      }}
-      className={cx('absolute top-1.5 z-10 h-7 min-w-7 -translate-x-1/2 flex items-center justify-center gap-[5px] rounded-full bg-[#0e0e0e] text-[12.5px] transition-[background-color,opacity] hover:bg-[#222]', short ? 'px-[9px]' : !on && css.offered, on && 'shadow-[inset_0_0_0_1.5px_#f0f0f0]')}
-      style={{ left: px(end, scale) }}
-    >
-      <IconKeyframes size={14} />
-      {short}
-    </button>
+    <div className="contents group/joint">
+      {transition && <span aria-hidden className={cx(css.crossing, open ? 'opacity-100' : 'opacity-0 group-hover/joint:opacity-100')} style={{ left: px(end - transition.duration / 2, scale), width: px(transition.duration, scale), height }} />}
+      <button
+        type="button"
+        title={name}
+        aria-label={name}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => onPress(e.currentTarget)}
+        className={cx(
+          'absolute top-1.5 z-20 h-7 min-w-7 -translate-x-1/2 flex items-center justify-center gap-[5px] rounded-full text-[12.5px] transition-[background-color,color,opacity]',
+          open ? 'bg-[#f0f0f0] text-black' : 'bg-[#0e0e0e] hover:bg-[#222]',
+          short ? 'px-[9px]' : !on && !open && css.offered,
+          on && !open && 'shadow-[inset_0_0_0_1.5px_#f0f0f0]',
+        )}
+        style={{ left: px(end, scale) }}
+      >
+        <IconKeyframes size={14} />
+        {short}
+      </button>
+    </div>
+  )
+}
+
+/** The settings of a joint, over it. */
+function JointMenu({ target, open, anchor, onClose }: Shared<string>) {
+  const { doc } = useStudio()
+  const slide = doc.slides.find(({ id }) => id === target)
+  return (
+    <Popover open={open && slide !== undefined} onClose={onClose} anchor={anchor} at={target} side="top" width={224} title="Transición" bare>
+      {slide && (
+        <div className={cx(css.scroll, 'max-h-[440px] p-3 grid grid-cols-1 gap-3')}>
+          <h2 className="text-[14px] leading-[18px] font-medium">Transición</h2>
+          <TransitionTime slide={slide} title="Tiempo" />
+          <Section title="Paso a la siguiente">
+            <TransitionCards slide={slide} />
+          </Section>
+        </div>
+      )}
+    </Popover>
   )
 }
 
@@ -140,8 +180,10 @@ function Needles({ scenes, scale }: { scenes: SceneTimes[]; scale: number }) {
 
 // ─── Menus ──────────────────────────────────────────────────────────────────
 
+const BLOCKS: Record<PickedClip['kind'], string> = { text: 'Texto', move: 'Movimiento', music: 'Música', effect: 'Efecto' }
+
 /** What can be done to a block, or to what a device shows. */
-function BlockMenu({ target, open, anchor, onClose }: { target: MenuTarget | null; open: boolean; anchor: RefObject<HTMLElement | null>; onClose: () => void }) {
+function BlockMenu({ target, point, open, anchor, onClose }: Shared<MenuTarget>) {
   const { doc, clearScreenshot } = useStudio()
   const { hidden, pack, duplicate, toggle, remove } = useClips()
   const act = (action: () => void) => () => {
@@ -159,40 +201,32 @@ function BlockMenu({ target, open, anchor, onClose }: { target: MenuTarget | nul
       return false
     }
   }
-  const media = target !== null && 'slot' in target ? target : null
-  const block = target !== null && 'id' in target
+  const media = target && 'slot' in target ? target : null
+  const block = target && 'id' in target ? target : null
   const video = media && doc.slides.find(({ id }) => id === media.slideId)?.media[media.slot].video
-  const name = video ? 'Vídeo' : 'Imagen'
-  const { label: putAway, icon: PutAway } = hiding(hidden, target !== null && 'kind' in target && isSound(target))
+  const name = block ? BLOCKS[block.kind] : video ? 'Vídeo' : 'Imagen'
   return (
-    <Popover open={open} onClose={onClose} anchor={anchor} at={target && (media ? `${media.slideId}/${media.slot}` : pickedKey(target as Exclude<MenuTarget, { slot: number }>))} side="top" width={video ? 236 : 174} title={media ? name : 'Bloque'} bare>
-      <div className="p-1.5">
-        {media && <h2 className="px-3 pt-1.5 pb-2 text-[13px] text-[var(--ink-2)]">{name}</h2>}
+    <Popover open={open} onClose={onClose} anchor={anchor} at={block ? pickedKey(block) : media && `${media.slideId}/${media.slot}`} point={point} side="top" width={video ? 236 : 220} title={name} bare>
+      <Menu title={name}>
         {media && video && (
-          <div className="px-1 pb-1.5">
+          <div className="px-1 py-1.5">
             <VideoSettings raised {...media} />
           </div>
         )}
         {block && (
           <>
-            <MenuItem onClick={act(() => void copy().then((done) => done && remove()))}>
-              <IconScissors size={16} /> Cortar
-            </MenuItem>
-            <MenuItem onClick={act(() => void copy())}>
-              <IconCopy size={16} /> Copiar
-            </MenuItem>
-            <MenuItem onClick={act(duplicate)}>
-              <IconCopyPlus size={16} /> Duplicar
-            </MenuItem>
-            <MenuItem onClick={act(toggle)}>
-              <PutAway size={16} /> {putAway}
-            </MenuItem>
+            <MenuTiles>
+              <MenuTile icon={IconScissors} label="Cortar" onClick={act(() => void copy().then((done) => done && remove()))} />
+              <MenuTile icon={IconCopy} label="Copiar" onClick={act(() => void copy())} />
+              <MenuTile icon={IconCopyPlus} label="Duplicar" onClick={act(duplicate)} />
+            </MenuTiles>
+            <MenuDivider />
+            <MenuItem {...hiding(hidden, isSound(block))} onClick={act(toggle)} />
+            <MenuDivider />
           </>
         )}
-        <MenuItem danger onClick={act(media ? () => clearScreenshot(media.slot) : remove)}>
-          <IconTrash size={16} /> Eliminar
-        </MenuItem>
-      </div>
+        <MenuItem danger icon={IconTrash} label="Eliminar" onClick={act(media ? () => clearScreenshot(media.slot) : remove)} />
+      </Menu>
     </Popover>
   )
 }
@@ -213,14 +247,14 @@ function TrackButton({ name, icon, blocks, children }: { name: string; icon: Rea
           <Divider />
           <MenuItem
             danger
+            icon={IconTrash}
+            label={blocks.length === 0 ? 'No hay bloques' : blocks.length === 1 ? 'Eliminar 1 bloque' : `Eliminar ${blocks.length} bloques`}
             disabled={blocks.length === 0}
             onClick={() => {
               close()
               changeDoc((d) => removePicked(d, blocks))
             }}
-          >
-            <IconTrash size={16} /> {blocks.length === 0 ? 'No hay bloques' : blocks.length === 1 ? 'Eliminar 1 bloque' : `Eliminar ${blocks.length} bloques`}
-          </MenuItem>
+          />
         </div>
       </Popover>
     </>
@@ -253,13 +287,11 @@ function SoundTrackButton({ kind }: { kind: SoundKind }) {
   const { doc, changeDoc } = useStudio()
   const silent = doc.silent.includes(kind)
   const { name, icon } = SOUND_KINDS[kind]
-  const { label, icon: PutAway } = hiding(silent, true)
+  const { label, icon: putAway } = hiding(silent, true)
   const Icon = !silent ? icon : kind === 'music' ? IconMusicOff : IconVolumeOff
   return (
     <TrackButton name={`Pista de ${name.toLowerCase()}`} icon={<Icon size={19} className={silent ? 'text-[var(--ink-3)]' : 'text-[var(--sound)]'} />} blocks={soundsOn(doc, kind).map(({ id }) => ({ kind, id }))}>
-      <MenuItem onClick={() => changeDoc((d) => silence(d, kind, !silent))}>
-        <PutAway size={16} /> {label} la pista
-      </MenuItem>
+      <MenuItem icon={putAway} label={`${label} la pista`} onClick={() => changeDoc((d) => silence(d, kind, !silent))} />
     </TrackButton>
   )
 }
@@ -363,14 +395,8 @@ export function Timeline({ onAdd }: { onAdd: () => void }) {
 
   const [unfolded, setUnfolded] = useState<string[]>([])
   const unfold = useCallback((slideId: string) => setUnfolded((ids) => (ids.includes(slideId) ? ids.filter((id) => id !== slideId) : [...ids, slideId])), [])
-  /** The one menu there is; it keeps what it was about while it fades out. */
-  const [menu, setMenu] = useState<{ target: MenuTarget | null; open: boolean }>({ target: null, open: false })
-  const menuAnchor = useRef<HTMLElement | null>(null)
-  const closeMenu = useCallback(() => setMenu((now) => ({ ...now, open: false })), [])
-  const openMenu = useCallback((anchor: HTMLElement, target: MenuTarget) => {
-    menuAnchor.current = anchor
-    setMenu({ target, open: true })
-  }, [])
+  const [menu, openMenu] = useShared<MenuTarget>()
+  const [joint, openJoint] = useShared<string>()
 
   // What the pointer does comes after what is on screen.
   useLayoutEffect(() => {
@@ -420,10 +446,10 @@ export function Timeline({ onAdd }: { onAdd: () => void }) {
             <SoundTracks doc={doc} tracks={tracks} top={seen} scale={scale} sizes={sizes} chosen={picks.filter(isSound).map(pickedKey).join(' ')} careful={careful} gestures={hands.gestures} />
             <Ruler scroller={scroller} scale={scale} until={total + rest} />
             <div aria-hidden className="absolute inset-y-0 left-full bg-[#0e0e0e]/50 pointer-events-none" style={{ width: px(rest, scale) }} />
-            {scenes.slice(0, -1).map(({ slide, end }) => (
-              <Joint key={slide.id} slide={slide} end={end} scale={scale} />
-            ))}
             <Needles scenes={scenes} scale={scale} />
+            {scenes.slice(0, -1).map(({ slide, end }) => (
+              <Joint key={slide.id} slide={slide} end={end} scale={scale} height={RULER + sizes.track.text + sizes.track.move} open={joint.open && joint.target === slide.id} onPress={(button) => (joint.open && joint.target === slide.id ? joint.onClose() : openJoint(button, slide.id))} />
+            ))}
           </div>
         </div>
       </div>
@@ -431,7 +457,8 @@ export function Timeline({ onAdd }: { onAdd: () => void }) {
       <div className="absolute inset-x-3 bottom-3 z-20 flex justify-center pointer-events-none [&>*]:pointer-events-auto">
         <BottomBar onAdd={onAdd} />
       </div>
-      <BlockMenu {...menu} anchor={menuAnchor} onClose={closeMenu} />
+      <BlockMenu {...menu} />
+      <JointMenu {...joint} />
     </section>
   )
 }

@@ -3,10 +3,11 @@
 // Building blocks of the studio. They only know about looks and gestures;
 // what they change is the business of the panels.
 
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useId, useRef, useState, type ComponentProps, type ComponentType, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useIsPresent } from 'framer-motion'
 import { IconArrowsShuffle, IconChevronDown, IconEye, IconEyeOff, IconPlus, IconTrash, IconVolume, IconVolumeOff, IconX } from '@tabler/icons-react'
+import type { Point } from '@/lib/mockup'
 import { IconSettings } from './icons'
 import css from './studio.module.css'
 import { EASE, SPRING, popover } from './motion'
@@ -57,10 +58,37 @@ export function WideButton({ active, className, ...props }: ButtonProps) {
   )
 }
 
-/** Row of a small menu, for a `bare` popover. */
-export function MenuItem({ danger, className, ...props }: ButtonProps & { danger?: boolean }) {
-  return <button type="button" className={cx('w-full h-9 px-3 flex items-center gap-2 rounded-[10px] text-[13px] hover:bg-[#2c2c2c] disabled:opacity-40', danger && 'text-[#ff5a5a]', className)} {...props} />
-}
+/** What a `bare` popover has in it when it is a small menu. */
+export const Menu = ({ title, children }: { title?: string; children: ReactNode }) => (
+  <div className="p-1.5">
+    {title && <h2 className="px-2 pt-2 pb-[3px] truncate text-[14px] leading-[18px] font-medium">{title}</h2>}
+    {children}
+  </div>
+)
+
+type MenuItemProps = Omit<ComponentProps<'button'>, 'className' | 'children'> & { icon: ComponentType<{ size?: number; className?: string }>; label: string; danger?: boolean }
+
+const menuItem = (danger = false) => cx('rounded-[10px] hover:bg-[#2c2c2c] disabled:opacity-40 disabled:hover:bg-transparent', danger && 'text-[#ff4444]')
+
+/** @param note What there is to know about it, under its name. */
+export const MenuItem = ({ icon: Icon, label, note, danger, ...props }: MenuItemProps & { note?: string }) => (
+  <button type="button" className={cx(menuItem(danger), 'w-full px-2.5 py-2 flex items-center gap-2 text-left text-[15px] leading-5 font-medium')} {...props}>
+    <Icon size={20} className="shrink-0" />
+    <span className="min-w-0">
+      {label}
+      {note && <span className="mt-1 block text-[11px] leading-[14px] font-normal text-[var(--ink-2)]">{note}</span>}
+    </span>
+  </button>
+)
+
+/** Those done most often, side by side. */
+export const MenuTiles = ({ children }: { children: ReactNode }) => <div className="flex gap-[3px]">{children}</div>
+export const MenuTile = ({ icon: Icon, label, danger, ...props }: MenuItemProps) => (
+  <button type="button" className={cx(menuItem(danger), 'h-[60px] min-w-0 flex-1 flex flex-col items-center justify-center gap-1 text-[12.5px] leading-5')} {...props}>
+    <Icon size={20} />
+    {label}
+  </button>
+)
 
 /** What a column says, in the middle of it, while it has nothing to set, and the way to have something. */
 export function Vacant({ icon, color, title, hint, action = 'Añadir', onAdd }: { icon: ReactNode; color: string; title: string; hint: string; action?: string; onAdd: () => void }) {
@@ -142,6 +170,8 @@ export function Section({ title, action, strong = false, children }: { title?: R
 }
 
 export const Divider = () => <div className="h-px bg-[linear-gradient(to_right,transparent,rgba(240,240,240,0.1)_20%,rgba(240,240,240,0.1)_80%,transparent)]" />
+/** The one between the rows of a menu. */
+export const MenuDivider = () => <div className="mx-2 my-[3px] h-px bg-[rgba(240,240,240,0.1)]" />
 
 /** Option tile: a picture and its name, ringed when chosen. */
 export function Tile({
@@ -605,6 +635,7 @@ export function Popover({
   bare = false,
   dark = false,
   at,
+  point = null,
   keepFocus = false,
 }: {
   open: boolean
@@ -625,6 +656,8 @@ export function Popover({
   dark?: boolean
   /** Changes when the anchor becomes another element, to follow it. */
   at?: string | null
+  /** Where on screen it hangs from, when it is not from its trigger. */
+  point?: Point | null
   /** Pressing its buttons leaves the words selected on the canvas alone. */
   keepFocus?: boolean
 }) {
@@ -633,7 +666,7 @@ export function Popover({
     ? createPortal(
         <AnimatePresence>
           {open && (
-            <PopoverPanel onClose={onClose} anchor={anchor} side={side} width={width} title={title} icon={icon} action={action} align={align} bare={bare} dark={dark} at={at} keepFocus={keepFocus}>
+            <PopoverPanel onClose={onClose} anchor={anchor} side={side} width={width} title={title} icon={icon} action={action} align={align} bare={bare} dark={dark} at={at} point={point} keepFocus={keepFocus}>
               {children}
             </PopoverPanel>
           )}
@@ -643,7 +676,7 @@ export function Popover({
     : null
 }
 
-function PopoverPanel({ onClose, anchor, side, width, title, icon, action, children, align, bare, dark, at, keepFocus }: Omit<Parameters<typeof Popover>[0], 'open'>) {
+function PopoverPanel({ onClose, anchor, side, width, title, icon, action, children, align, bare, dark, at, point, keepFocus }: Omit<Parameters<typeof Popover>[0], 'open'>) {
   const ref = useRef<HTMLDivElement>(null)
   /** False while it fades out, when it is no longer the one to close. */
   const present = useIsPresent()
@@ -652,7 +685,7 @@ function PopoverPanel({ onClose, anchor, side, width, title, icon, action, child
   useLayoutEffect(() => {
     const place = () => {
       const node = ref.current
-      const trigger = anchor.current?.getBoundingClientRect()
+      const trigger = point ? new DOMRect(point.x, point.y) : anchor.current?.getBoundingClientRect()
       if (!node || !trigger) return
       const height = node.scrollHeight
       const across = node.offsetWidth
@@ -686,14 +719,14 @@ function PopoverPanel({ onClose, anchor, side, width, title, icon, action, child
       observer.disconnect()
       window.removeEventListener('resize', place)
     }
-  }, [anchor, side, width, align, at])
+  }, [anchor, side, width, align, at, point])
 
   useEffect(() => {
     if (!present) return
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as Element
       // Popovers opened from this one live outside its DOM but belong to it.
-      if (ref.current?.contains(target) || anchor.current?.contains(target)) return
+      if (ref.current?.contains(target) || (!point && anchor.current?.contains(target))) return
       if (target.closest?.('[data-keep-popover]')) return
       const other = target.closest?.('[data-popover]')
       if (other && ref.current && ref.current.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) return
@@ -714,7 +747,7 @@ function PopoverPanel({ onClose, anchor, side, width, title, icon, action, child
       document.removeEventListener('pointerdown', onPointerDown, true)
       document.removeEventListener('keydown', onKeyDown, true)
     }
-  }, [anchor, onClose, present])
+  }, [anchor, point, onClose, present])
 
   const origin = { right: 'left center', left: 'right center', top: 'center bottom', bottom: 'center top', over: 'left top', under: 'left top', corner: 'left top', upon: 'left center' }[side]
   return (

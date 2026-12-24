@@ -10,7 +10,7 @@ import { ago } from './ago'
 import css from './studio.module.css'
 import { EASE } from './motion'
 import type { Capture } from './storage'
-import { MenuItem, Popover, RING, SCREEN_FILES, Section, Segmented, cx, useFilesPicker, usePopover } from './ui'
+import { Menu, MenuItem, Popover, RING, SCREEN_FILES, Section, Segmented, cx, useFilesPicker, usePopover } from './ui'
 import { useStudio } from './useStudio'
 
 type Order = 'recent' | 'name'
@@ -118,18 +118,17 @@ function CaptureCard({ capture, view, used, chosen, onClick, onDelete }: CardPro
             <IconDots size={15} />
           </button>
           <Popover open={open} onClose={close} anchor={ref} side="bottom" align="start" width={190} title={capture.name} bare>
-            <p className="px-4 pt-3 pb-2 truncate text-[12px] text-[var(--ink-2)]">{capture.name}</p>
-            <div className="p-1.5 pt-0">
+            <Menu title={capture.name}>
               <MenuItem
                 danger
+                icon={IconTrash}
+                label="Eliminar"
                 onClick={() => {
                   close()
                   onDelete()
                 }}
-              >
-                <IconTrash size={15} /> Eliminar
-              </MenuItem>
-            </div>
+              />
+            </Menu>
           </Popover>
         </>
       )}

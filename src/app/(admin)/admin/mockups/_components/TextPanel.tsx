@@ -157,10 +157,7 @@ function LineMenu({ index }: { index: number }) {
             </button>
           </div>
           <Divider />
-          <MenuItem danger onClick={() => setState((s) => ({ ...s, texts: s.texts.filter((_, i) => i !== index) }))}>
-            <IconTrash size={17} />
-            Eliminar
-          </MenuItem>
+          <MenuItem danger icon={IconTrash} label="Eliminar" onClick={() => setState((s) => ({ ...s, texts: s.texts.filter((_, i) => i !== index) }))} />
         </div>
       </Popover>
     </>

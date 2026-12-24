@@ -476,6 +476,18 @@
   }
 }
 
+/* How much of two slides the step from one to the other takes. */
+.crossing {
+  position: absolute;
+  top: 0;
+  background:
+    linear-gradient(rgba(240, 240, 240, 0.2), transparent) 0 0 / 1px 100% no-repeat,
+    linear-gradient(rgba(240, 240, 240, 0.2), transparent) 100% 0 / 1px 100% no-repeat,
+    linear-gradient(rgba(240, 240, 240, 0.07), rgba(240, 240, 240, 0.025) 48%, transparent);
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+
 /* What the playhead is taken by. While it is, or is about to be, it tells the time. */
 .head {
   position: absolute;
