@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { IconChevronUp, IconDots, IconLayoutGridFilled, IconPhotoPlus, IconPlus, IconSelector, IconTrash } from '@tabler/icons-react'
 import {
   BORDERS,
@@ -8,6 +8,7 @@ import {
   STYLES,
   buildShadow,
   canTurn,
+  castsShadow,
   comboSlide,
   deviceForSlot,
   deviceRole,
@@ -23,15 +24,19 @@ import {
   type MockupState,
   type ShadowMode,
 } from '@/lib/mockup'
-import { DevicePicker, DeviceThumb } from './DevicePicker'
+import { DevicePicker } from './DevicePicker'
+import { DeviceThumb, FinishPicture } from './DeviceThumb'
 import { MockupCanvas } from './MockupCanvas'
 import { Corner, StylePicture } from './pictures'
 import { Divider, HideDelete, MenuItem, MoreButton, Pad, Popover, RING, Section, Segmented, Slider, Tile, Veiled, WideButton, cx, useFilePicker, usePopover } from './ui'
 import { useStudio } from './useStudio'
 import { WindowSettings } from './WindowSettings'
 
-/** Styles visible before asking for the rest; the last seat unfolds them. */
+/** Tiles visible before asking for the rest; the last seat unfolds them. */
 const STYLE_PREVIEW = 8
+const FINISH_PREVIEW = 5
+/** Width of a tile in a row of three. */
+const TILE = 62
 
 /** Backdrop of each shadow, chosen so that it can be told apart. */
 const SHADOW_BACKDROP: Record<ShadowMode, string> = {
@@ -245,6 +250,43 @@ function SlotPicker() {
   )
 }
 
+/** Named tiles in rows of three: the first ones, and the rest on demand. */
+function TileGrid<Option extends { id: string; label: string }>({ options, value, preview, onPick, children }: { options: Option[]; value: string; preview: number; onPick: (option: Option) => void; children: (option: Option) => ReactNode }) {
+  const [all, setAll] = useState(false)
+  const folds = options.length > preview + 1
+  // Nothing to fold while the chosen one is among the rest.
+  const forced = options.findIndex((o) => o.id === value) >= preview
+  const unfolded = !folds || all || forced
+  return (
+    <div className="grid grid-cols-3 items-start gap-x-2 gap-y-2.5">
+      {(unfolded ? options : options.slice(0, preview)).map((option) => (
+        <Tile key={option.id} label={option.label} active={option.id === value} onClick={() => onPick(option)}>
+          {children(option)}
+        </Tile>
+      ))}
+      {folds && (!unfolded || all) && (
+        <Tile title={unfolded ? 'Ver menos' : 'Ver todos'} onClick={() => setAll(!unfolded)} className="!grid place-items-center text-[var(--ink-2)]">
+          {unfolded ? <IconChevronUp size={18} /> : <IconDots size={18} />}
+        </Tile>
+      )}
+    </div>
+  )
+}
+
+/** What a device is made of: its colours, or its screen alone. */
+function FinishSettings() {
+  const { state, setState, activeSlot } = useStudio()
+  const current = deviceForSlot(state, activeSlot)
+  const device = findDevice(current.deviceId)
+  return (
+    <Section title="Estilo">
+      <TileGrid key={device.id} options={device.variants} value={current.variantId} preview={FINISH_PREVIEW} onPick={({ id }) => setState((s) => setSlotDevice(s, activeSlot, { ...current, variantId: id }))}>
+        {(variant) => <FinishPicture device={device} variant={variant} width={TILE} />}
+      </TileGrid>
+    </Section>
+  )
+}
+
 export function MockupPanel() {
   const { state, update } = useStudio()
   if (!state.hasMockup) {
@@ -268,10 +310,16 @@ export function MockupPanel() {
 
 function MockupSettings() {
   const { state, update, activeSlot } = useStudio()
-  const [allStyles, setAllStyles] = useState(false)
-  const kind = findDevice(deviceForSlot(state, activeSlot).deviceId).kind
+  const { deviceId, variantId } = deviceForSlot(state, activeSlot)
+  const device = findDevice(deviceId)
+  const { kind } = device
   const shadowMode = shadowModeFor(kind, state.shadowMode)
-  const unfolded = allStyles || STYLES.findIndex((s) => s.id === state.styleId) >= STYLE_PREVIEW
+  const reflection = (
+    <Section title="Reflejo en la pantalla">
+      <Slider label="Intensidad" min={0} max={100} value={state.lightIntensity} reset={0} onChange={(lightIntensity) => update({ lightIntensity })} />
+      <Slider label="Ángulo" min={0} max={360} value={state.lightAngle} reset={135} format={(v) => `${v}°`} onChange={(lightAngle) => update({ lightAngle })} />
+    </Section>
+  )
 
   return (
     <div className="grid grid-cols-1 gap-5">
@@ -290,21 +338,13 @@ function MockupSettings() {
 
       {kind === 'screenshot' && (
         <Section title="Estilo">
-          <div className="grid grid-cols-3 items-start gap-x-2 gap-y-2.5">
-            {(unfolded ? STYLES : STYLES.slice(0, STYLE_PREVIEW)).map((style) => (
-              <Tile key={style.id} label={style.label} active={state.styleId === style.id} onClick={() => update({ styleId: style.id })}>
-                <StylePicture id={style.id} />
-              </Tile>
-            ))}
-            {/* Nothing to fold while the chosen style is one of the rest. */}
-            {(!unfolded || allStyles) && (
-              <Tile title={unfolded ? 'Ver menos estilos' : 'Ver todos los estilos'} onClick={() => setAllStyles(!unfolded)} className="!grid place-items-center text-[var(--ink-2)]">
-                {unfolded ? <IconChevronUp size={18} /> : <IconDots size={18} />}
-              </Tile>
-            )}
-          </div>
+          <TileGrid options={STYLES} value={state.styleId} preview={STYLE_PREVIEW} onPick={({ id }) => update({ styleId: id })}>
+            {({ id }) => <StylePicture id={id} />}
+          </TileGrid>
         </Section>
       )}
+
+      {device.screen && <FinishSettings />}
 
       <Divider />
 
@@ -321,38 +361,39 @@ function MockupSettings() {
         </Section>
       )}
 
-      <Section
-        title="Sombra"
-        action={
-          <MoreButton title="Luz" width={224}>
-            <Pad
-              label="Dirección de la luz"
-              x={0.5 + state.lightX / 2}
-              y={0.5 + state.lightY / 2}
-              onMove={(x, y) => update({ lightX: Math.round((x - 0.5) * 200) / 100, lightY: Math.round((y - 0.5) * 200) / 100 })}
-              onReset={() => update({ lightX: 0, lightY: -0.4 })}
-              className="h-[150px] rounded-[14px]"
-              style={{ background: `radial-gradient(circle at ${50 + state.lightX * 50}% ${50 + state.lightY * 50}%, #4a4a4e, #121213 70%)` }}
-            >
-              <span className="absolute left-1/2 top-1/2 size-12 -ml-6 -mt-6 rounded-[10px] bg-[#77777c]" style={{ boxShadow: buildShadow('spread', 60, null, 3, { x: state.lightX, y: state.lightY }) }} />
-            </Pad>
-            <p className="text-[11px] leading-4 text-[var(--ink-3)]">Arrastra la luz: la sombra cae al otro lado.</p>
-            <Section title="Reflejo en la pantalla">
-              <Slider label="Intensidad" min={0} max={100} value={state.lightIntensity} reset={0} onChange={(lightIntensity) => update({ lightIntensity })} />
-              <Slider label="Ángulo" min={0} max={360} value={state.lightAngle} reset={135} format={(v) => `${v}°`} onChange={(lightAngle) => update({ lightAngle })} />
-            </Section>
-          </MoreButton>
-        }
-      >
-        <div className="grid grid-cols-4 gap-2">
-          {shadowModesFor(kind).map((mode) => (
-            <Tile key={mode.id} label={mode.label} active={shadowMode === mode.id} onClick={() => update({ shadowMode: mode.id })}>
-              <ShadowPicture mode={mode.id} />
-            </Tile>
-          ))}
-        </div>
-        <Slider label="Opacidad" min={0} max={100} value={state.shadowOpacity} reset={40} onChange={(shadowOpacity) => update({ shadowOpacity })} />
-      </Section>
+      {castsShadow(device, variantId) ? (
+        <Section
+          title="Sombra"
+          action={
+            <MoreButton title="Luz" width={224}>
+              <Pad
+                label="Dirección de la luz"
+                x={0.5 + state.lightX / 2}
+                y={0.5 + state.lightY / 2}
+                onMove={(x, y) => update({ lightX: Math.round((x - 0.5) * 200) / 100, lightY: Math.round((y - 0.5) * 200) / 100 })}
+                onReset={() => update({ lightX: 0, lightY: -0.4 })}
+                className="h-[150px] rounded-[14px]"
+                style={{ background: `radial-gradient(circle at ${50 + state.lightX * 50}% ${50 + state.lightY * 50}%, #4a4a4e, #121213 70%)` }}
+              >
+                <span className="absolute left-1/2 top-1/2 size-12 -ml-6 -mt-6 rounded-[10px] bg-[#77777c]" style={{ boxShadow: buildShadow('spread', 60, null, 3, { x: state.lightX, y: state.lightY }) }} />
+              </Pad>
+              <p className="text-[11px] leading-4 text-[var(--ink-3)]">Arrastra la luz: la sombra cae al otro lado.</p>
+              {reflection}
+            </MoreButton>
+          }
+        >
+          <div className="grid grid-cols-4 gap-2">
+            {shadowModesFor(kind).map((mode) => (
+              <Tile key={mode.id} label={mode.label} active={shadowMode === mode.id} onClick={() => update({ shadowMode: mode.id })}>
+                <ShadowPicture mode={mode.id} />
+              </Tile>
+            ))}
+          </div>
+          <Slider label="Opacidad" min={0} max={100} value={state.shadowOpacity} reset={40} onChange={(shadowOpacity) => update({ shadowOpacity })} />
+        </Section>
+      ) : (
+        reflection
+      )}
 
       <Divider />
       <HideDelete onHide={() => update({ hideMockup: true })} onDelete={() => update({ hasMockup: false })} />

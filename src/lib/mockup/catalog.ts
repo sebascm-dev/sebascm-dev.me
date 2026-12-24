@@ -39,8 +39,10 @@ export type ExportFormat = 'png' | 'jpeg' | 'webp'
 export type DeviceVariant = {
   id: string
   label: string
-  /** Main body colour; the frame derives its metallic shading from it. */
+  /** Colour of the body; the light on its metal comes from it. */
   color: string
+  /** Colour of the band of a watch, when it is not the one of its case. */
+  band?: string
 }
 
 export type DevicePreset = {
@@ -54,14 +56,6 @@ export type DevicePreset = {
   screen: { width: number; height: number } | null
   variants: DeviceVariant[]
   isNew?: boolean
-  /** Front camera cut-out on phones; laptops only use the notch. */
-  cutout?: 'island' | 'notch' | 'punch'
-  /** Watches with a circular case. */
-  round?: boolean
-  /** Desktop chin height as a fraction of the width; defaults to the iMac chin. */
-  chin?: number
-  /** Desktop front bezel colour; the iMac 24 is light, pro displays are dark. */
-  bezel?: 'light' | 'dark'
 }
 
 /** How a background reads, so presets can pair it with a contrasting screenshot. */
@@ -113,41 +107,46 @@ export const DEVICE_CATEGORIES: { id: DeviceCategoryId; label: string }[] = [
 
 // ─── Devices ────────────────────────────────────────────────────────────────
 
-const v = (id: string, label: string, color: string): DeviceVariant => ({ id, label, color })
+const v = (id: string, label: string, color: string, band?: string): DeviceVariant => ({ id, label, color, ...(band && { band }) })
+
+/** Finish that leaves the screen alone, without the body around it. */
+export const BARE_FINISH = 'display'
+const DISPLAY = v(BARE_FINISH, 'Display', '#0e0e0e')
 
 const SILVER = v('silver', 'Silver', '#d6d6d8')
 const SPACE_BLACK = v('black', 'Space Black', '#2b2b2d')
 
-const PRO_17 = [v('orange', 'Cosmic Orange', '#d9772b'), v('blue', 'Deep Blue', '#2c3e5a'), v('silver', 'Silver', '#d8d8da')]
-const PRO_16 = [v('desert', 'Desert Titanium', '#bfa48f'), v('natural', 'Natural Titanium', '#b9b3a8'), v('white', 'White Titanium', '#e8e6e1'), v('black', 'Black Titanium', '#3a3a3c')]
-const BASE_16 = [v('black', 'Black', '#1f1f21'), v('white', 'White', '#ececee'), v('ultramarine', 'Ultramarine', '#5667d8'), v('teal', 'Teal', '#8fc9c0'), v('pink', 'Pink', '#f2adc9')]
-const BASE_15 = [v('pink', 'Pink', '#f5d4d8'), v('yellow', 'Yellow', '#f4e7a1'), v('green', 'Green', '#d5e3cf'), v('blue', 'Blue', '#cfdde8'), v('black', 'Black', '#35393b')]
-const PRO_15 = [v('natural', 'Natural Titanium', '#bab4a9'), v('blue', 'Blue Titanium', '#3f4a5a'), v('white', 'White Titanium', '#e6e4df'), v('black', 'Black Titanium', '#3b3b3d')]
-const BASE_14 = [v('blue', 'Blue', '#a7c1d9'), v('purple', 'Purple', '#d6cce6'), v('red', 'Red', '#c8102e'), v('midnight', 'Midnight', '#232a31'), v('starlight', 'Starlight', '#f0ebe3')]
+const BURGUNDY = v('burgundy', 'Burgundy', '#5b2333')
+const GLACIER = v('glacier', 'Glacier', '#b7c6df')
+const BLACK_18 = v('black', 'Black', '#29292b')
+const SILVER_18 = v('silver', 'Silver', '#dcdcde')
+const PRO_17 = [v('blue', 'Deep Blue', '#2c3e5a'), v('orange', 'Cosmic Orange', '#d9772b'), v('silver', 'Silver', '#d8d8da')]
+const PRO_16 = [v('black', 'Black Titanium', '#3a3a3c'), v('natural', 'Natural Titanium', '#b9b3a8'), v('white', 'White Titanium', '#e8e6e1'), v('desert', 'Desert Titanium', '#bfa48f')]
+const BASE_16 = [v('black', 'Black', '#1f1f21'), v('white', 'White', '#ececee'), v('ultramarine', 'Ultramarine', '#5667d8'), v('pink', 'Pink', '#f2adc9'), v('teal', 'Teal', '#8fc9c0')]
+const PRO_15 = [v('black', 'Black Titanium', '#3b3b3d'), v('blue', 'Blue Titanium', '#3f4a5a'), v('natural', 'Natural Titanium', '#bab4a9'), v('white', 'White Titanium', '#e6e4df')]
+const BASE_15 = [v('black', 'Black', '#35393b'), v('blue', 'Blue', '#cfdde8'), v('green', 'Green', '#d5e3cf'), v('pink', 'Pink', '#f5d4d8'), v('yellow', 'Yellow', '#f4e7a1')]
 const PRO_14 = [v('purple', 'Deep Purple', '#5b4e66'), v('gold', 'Gold', '#f3e3c3'), v('silver', 'Silver', '#e3e4df'), v('black', 'Space Black', '#403e3d')]
+const BASE_14 = [v('blue', 'Blue', '#a7c1d9'), v('purple', 'Purple', '#d6cce6'), v('red', 'Red', '#c8102e'), v('midnight', 'Midnight', '#232a31'), v('starlight', 'Starlight', '#f0ebe3')]
+const IPAD_AIR = [v('blue', 'Blue', '#9db4cf'), v('purple', 'Purple', '#c9b6e4'), v('gray', 'Space Gray', '#4a4a4c'), v('starlight', 'Starlight', '#e9e2d5')]
+const MACBOOK_AIR = [v('sky', 'Sky Blue', '#b7cbe0'), v('midnight', 'Midnight', '#2e3642'), SILVER, v('starlight', 'Starlight', '#e3dccf')]
 
-const phone = (
-  id: string,
-  label: string,
-  series: string,
-  width: number,
-  height: number,
-  variants: DeviceVariant[],
-  extra: Partial<DevicePreset> = {},
-): DevicePreset => ({ id, label, category: 'phone', series, kind: 'phone', screen: { width, height }, cutout: 'island', variants, ...extra })
+/** Devices of one kind: each one with its finishes and, last, its screen alone. */
+const devicesOf =
+  (category: DeviceCategoryId, kind: DeviceKind, series?: string) =>
+  (id: string, label: string, width: number, height: number, finishes: DeviceVariant[], isNew = false): DevicePreset =>
+    ({ id, label, category, ...(series && { series }), kind, screen: { width, height }, variants: [...finishes, DISPLAY], ...(isNew && { isNew }) })
 
-const tablet = (id: string, label: string, width: number, height: number, variants: DeviceVariant[], extra: Partial<DevicePreset> = {}): DevicePreset =>
-  ({ id, label, category: 'tablet', kind: 'tablet', screen: { width, height }, variants, ...extra })
-const laptop = (id: string, label: string, width: number, height: number, variants: DeviceVariant[], extra: Partial<DevicePreset> = {}): DevicePreset =>
-  ({ id, label, category: 'laptop', kind: 'laptop', screen: { width, height }, cutout: 'notch', variants, ...extra })
-
-const IPAD_AIR = [v('gray', 'Space Gray', '#4a4a4c'), v('starlight', 'Starlight', '#e9e2d5'), v('blue', 'Blue', '#9db4cf'), v('purple', 'Purple', '#c9b6e4')]
-const MACBOOK_AIR = [v('sky', 'Sky Blue', '#b7cbe0'), v('midnight', 'Midnight', '#2e3642'), v('starlight', 'Starlight', '#e3dccf'), SILVER]
-
+const NEW = true
 const IPHONE_LATEST = 'Últimos iPhone'
 const IPHONE_OLDER = 'iPhone anteriores'
 const ANDROID = 'Android'
-const PRO_18 = [v('burgundy', 'Burdeos', '#5b2333'), v('silver', 'Silver', '#dcdcde'), v('black', 'Black', '#29292b')]
+const newIphone = devicesOf('phone', 'phone', IPHONE_LATEST)
+const olderIphone = devicesOf('phone', 'phone', IPHONE_OLDER)
+const android = devicesOf('phone', 'phone', ANDROID)
+const tablet = devicesOf('tablet', 'tablet')
+const laptop = devicesOf('laptop', 'laptop')
+const desktop = devicesOf('desktop', 'desktop')
+const watch = devicesOf('watch', 'watch')
 
 const BROWSERS = [
   v('safari-light', 'Safari Light', '#f4f4f6'),
@@ -165,68 +164,76 @@ export const DEVICES: DevicePreset[] = [
   { id: 'minimal-desktop', label: 'Minimal Desktop', category: 'essentials', kind: 'resting', screen: null, variants: [v('default', 'Default', '#ffffff')] },
 
   // Latest iPhones
-  { id: 'iphone-duo', label: 'iPhone Duo', category: 'phone', series: IPHONE_LATEST, kind: 'fold', screen: { width: 890, height: 626 }, variants: [v('silver', 'Silver', '#d8d8da'), v('black', 'Black', '#2a2a2c')], isNew: true },
-  phone('iphone-18-pro', 'iPhone 18 Pro', IPHONE_LATEST, 402, 874, PRO_18, { isNew: true }),
-  phone('iphone-18-pro-max', 'iPhone 18 Pro Max', IPHONE_LATEST, 440, 956, PRO_18, { isNew: true }),
+  devicesOf('phone', 'fold', IPHONE_LATEST)('iphone-duo', 'iPhone Duo', 890, 626, [v('night', 'Night Sky', '#39414f'), v('star', 'Star White', '#dcdcda')], NEW),
+  newIphone('iphone-18-pro', 'iPhone 18 Pro', 402, 874, [GLACIER, BURGUNDY, BLACK_18, SILVER_18], NEW),
+  newIphone('iphone-18-pro-max', 'iPhone 18 Pro Max', 440, 956, [BURGUNDY, BLACK_18, GLACIER, SILVER_18], NEW),
 
   // Android
-  phone('galaxy-s26-ultra', 'Galaxy S26 Ultra', ANDROID, 720, 1560, [v('black', 'Titanium Black', '#2d2d30'), v('gray', 'Titanium Gray', '#9a9996'), v('blue', 'Titanium Blue', '#55657d'), v('white', 'Titanium White', '#e7e6e3')], { cutout: 'punch', isNew: true }),
-  phone('pixel-11-pro', 'Pixel 11 Pro', ANDROID, 640, 1428, [v('obsidian', 'Obsidian', '#202124'), v('porcelain', 'Porcelain', '#e8e1d6'), v('jade', 'Jade', '#b9c7a8')], { cutout: 'punch', isNew: true }),
-  phone('nothing-4a-pro', 'Nothing Phone 4a Pro', ANDROID, 630, 1400, [v('white', 'White', '#f2f2f2'), v('black', 'Black', '#2a2a2a'), v('pink', 'Pink', '#e9b9c0')], { cutout: 'punch', isNew: true }),
-  { id: 'galaxy-z-fold-8', label: 'Galaxy Z Fold8', category: 'phone', series: ANDROID, kind: 'fold', screen: { width: 2448, height: 1848 }, variants: [v('black', 'Black', '#252527'), v('silver', 'Silver', '#cfd0d3'), v('blue', 'Navy', '#2c3a55')], cutout: 'punch', isNew: true },
-  phone('nothing-phone', 'Nothing Phone', ANDROID, 540, 1200, [v('white', 'White', '#f2f2f2'), v('black', 'Black', '#2a2a2a'), v('gray', 'Gray', '#8a8a8a')], { cutout: 'punch' }),
-  phone('pixel-7-pro', 'Pixel 7 Pro', ANDROID, 720, 1560, [v('obsidian', 'Obsidian', '#202124'), v('snow', 'Snow', '#ece9e2'), v('hazel', 'Hazel', '#9aa38a'), v('porcelain', 'Porcelain', '#e8e1d6')], { cutout: 'punch' }),
+  android('galaxy-s26-ultra', 'Galaxy S26 Ultra', 720, 1560, [v('violet', 'Cobalt Violet', '#7886b4'), v('black', 'Black', '#3a3d41'), v('sky', 'Sky Blue', '#cfdeee'), v('white', 'White', '#dcdde1')], NEW),
+  android('pixel-11-pro', 'Pixel 11 Pro', 640, 1428, [v('canyon', 'Canyon', '#e0b797'), v('olive', 'Olive', '#d3d2bd'), v('fog', 'Fog', '#bccacf'), v('obsidian', 'Obsidian', '#2f3134')], NEW),
+  android('nothing-4a-pro', 'Nothing 4a Pro', 630, 1400, [v('silver', 'Silver', '#dedee0'), v('black', 'Black', '#2a2a2a'), v('pink', 'Pink', '#e9b9c0')], NEW),
+  devicesOf('phone', 'fold', ANDROID)('galaxy-z-fold-8', 'Galaxy Z Fold8', 2448, 1848, [v('graphite', 'Graphite', '#45474b'), v('lavender', 'Lavender', '#bdc1dc'), v('cream', 'Cream', '#e6e3dc')], NEW),
 
-  // Earlier iPhones
-  phone('iphone-17', 'iPhone 17', IPHONE_OLDER, 402, 874, [v('black', 'Black', '#1c1c1e'), v('white', 'White', '#e8e8ea'), v('lavender', 'Lavender', '#c8b8e8'), v('sage', 'Sage', '#b7c9b1'), v('mist', 'Mist Blue', '#9fb7d3')]),
-  phone('iphone-17-air', 'iPhone 17 Air', IPHONE_OLDER, 420, 912, [v('black', 'Space Black', '#222224'), v('white', 'Cloud White', '#f0f0f0'), v('gold', 'Light Gold', '#e8d9b8'), v('sky', 'Sky Blue', '#bcd6ec')]),
-  phone('iphone-17-pro', 'iPhone 17 Pro', IPHONE_OLDER, 402, 874, PRO_17),
-  phone('iphone-17-pro-max', 'iPhone 17 Pro Max', IPHONE_OLDER, 440, 956, PRO_17),
-
-  phone('iphone-16', 'iPhone 16', IPHONE_OLDER, 393, 852, BASE_16),
-  phone('iphone-16-plus', 'iPhone 16 Plus', IPHONE_OLDER, 430, 932, BASE_16),
-  phone('iphone-16-pro', 'iPhone 16 Pro', IPHONE_OLDER, 402, 874, PRO_16),
-  phone('iphone-16-pro-max', 'iPhone 16 Pro Max', IPHONE_OLDER, 440, 956, PRO_16),
-  phone('iphone-15', 'iPhone 15', IPHONE_OLDER, 393, 852, BASE_15),
-  phone('iphone-15-plus', 'iPhone 15 Plus', IPHONE_OLDER, 430, 932, BASE_15),
-  phone('iphone-15-pro', 'iPhone 15 Pro', IPHONE_OLDER, 393, 852, PRO_15),
-  phone('iphone-15-pro-max', 'iPhone 15 Pro Max', IPHONE_OLDER, 430, 932, PRO_15),
-  phone('iphone-14', 'iPhone 14', IPHONE_OLDER, 390, 844, BASE_14, { cutout: 'notch' }),
-  phone('iphone-14-plus', 'iPhone 14 Plus', IPHONE_OLDER, 428, 926, BASE_14, { cutout: 'notch' }),
-  phone('iphone-14-pro', 'iPhone 14 Pro', IPHONE_OLDER, 393, 852, PRO_14),
-  phone('iphone-14-pro-max', 'iPhone 14 Pro Max', IPHONE_OLDER, 430, 932, PRO_14),
+  // Earlier phones
+  olderIphone('iphone-17-air', 'iPhone Air', 420, 912, [v('black', 'Space Black', '#222224'), v('sky', 'Sky Blue', '#bcd6ec'), v('gold', 'Light Gold', '#e8d9b8'), v('white', 'Cloud White', '#f0f0f0')]),
+  olderIphone('iphone-17-pro', 'iPhone 17 Pro', 402, 874, PRO_17),
+  olderIphone('iphone-17-pro-max', 'iPhone 17 Pro Max', 440, 956, PRO_17),
+  olderIphone('iphone-17', 'iPhone 17', 402, 874, [v('black', 'Black', '#1c1c1e'), v('lavender', 'Lavender', '#c8b8e8'), v('sage', 'Sage', '#b7c9b1'), v('mist', 'Mist Blue', '#9fb7d3'), v('white', 'White', '#e8e8ea')]),
+  olderIphone('iphone-16-pro', 'iPhone 16 Pro', 402, 874, PRO_16),
+  olderIphone('iphone-16-pro-max', 'iPhone 16 Pro Max', 440, 956, PRO_16),
+  olderIphone('iphone-16', 'iPhone 16', 393, 852, BASE_16),
+  olderIphone('iphone-16-plus', 'iPhone 16 Plus', 430, 932, BASE_16),
+  olderIphone('iphone-15-pro', 'iPhone 15 Pro', 393, 852, PRO_15),
+  olderIphone('iphone-15-pro-max', 'iPhone 15 Pro Max', 430, 932, PRO_15),
+  olderIphone('iphone-15', 'iPhone 15', 393, 852, BASE_15),
+  olderIphone('iphone-15-plus', 'iPhone 15 Plus', 430, 932, BASE_15),
+  olderIphone('iphone-14-pro', 'iPhone 14 Pro', 393, 852, PRO_14),
+  olderIphone('iphone-14-pro-max', 'iPhone 14 Pro Max', 430, 932, PRO_14),
+  olderIphone('iphone-14', 'iPhone 14', 390, 844, BASE_14),
+  olderIphone('iphone-14-plus', 'iPhone 14 Plus', 428, 926, BASE_14),
+  android('nothing-phone', 'Nothing Phone', 540, 1200, [v('white', 'White', '#f2f2f2'), v('black', 'Black', '#2a2a2a'), v('gray', 'Gray', '#8a8a8a')]),
+  android('pixel-7-pro', 'Pixel 7 Pro', 720, 1560, [v('obsidian', 'Obsidian', '#202124'), v('snow', 'Snow', '#ece9e2'), v('hazel', 'Hazel', '#9aa38a')]),
 
   // Tablets
-  tablet('ipad-pro-11', 'iPad Pro 11 M5', 1668, 2420, [SPACE_BLACK, SILVER], { isNew: true }),
-  tablet('ipad-pro-13', 'iPad Pro 13 M5', 2064, 2752, [SPACE_BLACK, SILVER], { isNew: true }),
-  tablet('ipad-air', 'iPad Air 11 M4', 1640, 2360, IPAD_AIR),
-  tablet('ipad-air-13', 'iPad Air 13 M4', 2048, 2732, IPAD_AIR),
-  tablet('ipad-mini', 'iPad mini', 1488, 2266, [v('gray', 'Space Gray', '#4a4a4c'), v('starlight', 'Starlight', '#e9e2d5'), v('purple', 'Purple', '#c9b6e4'), v('blue', 'Blue', '#9db4cf')]),
-  tablet('galaxy-tab-s12', 'Galaxy Tab S12+', 1752, 2800, [v('gray', 'Gray', '#55565a'), v('silver', 'Silver', '#d3d4d7')], { isNew: true }),
-  tablet('surface-pro-13', 'Surface Pro 13', 1920, 2880, [v('platinum', 'Platinum', '#c9cacc'), v('black', 'Black', '#262628')]),
+  tablet('ipad-pro-11', 'iPad Pro 11 (M5)', 1668, 2420, [SPACE_BLACK, SILVER], NEW),
+  tablet('ipad-pro-13', 'iPad Pro 13 (M5)', 2064, 2752, [SPACE_BLACK, SILVER], NEW),
+  tablet('ipad-air', 'iPad Air 11 (M4)', 1640, 2360, IPAD_AIR, NEW),
+  tablet('ipad-air-13', 'iPad Air 13 (M4)', 2048, 2732, IPAD_AIR, NEW),
+  tablet('ipad-mini', 'iPad mini (A20 Pro)', 1512, 2316, [v('midnight', 'Midnight', '#2b323c'), v('starlight', 'Starlight', '#e9e2d5')], NEW),
+  tablet('galaxy-tab-s12', 'Galaxy Tab S12+', 1752, 2800, [v('gray', 'Gray', '#55565a'), v('silver', 'Silver', '#d3d4d7')], NEW),
+  tablet('surface-pro-13', 'Surface Pro 13', 1920, 2880, [v('platinum', 'Platinum', '#c9cacc'), v('black', 'Black', '#262628'), v('dune', 'Dune', '#d0bca4')], NEW),
 
   // Laptops
-  laptop('macbook-pro-14', 'MacBook Pro 14', 3024, 1964, [SPACE_BLACK, SILVER], { isNew: true }),
-  laptop('macbook-pro-16', 'MacBook Pro 16', 3456, 2234, [SILVER, SPACE_BLACK], { isNew: true }),
-  laptop('macbook-air-m2', 'MacBook Air 13 M5', 2560, 1664, MACBOOK_AIR),
-  laptop('macbook-air-15', 'MacBook Air 15 M5', 2880, 1864, MACBOOK_AIR),
-  laptop('macbook-neo', 'MacBook Neo', 2408, 1506, [v('silver', 'Silver', '#d6d6d8'), v('citrus', 'Citrus', '#dfe07a'), v('blush', 'Blush', '#eec3c8'), v('indigo', 'Indigo', '#4d5a86')], { cutout: undefined, isNew: true }),
-  laptop('macbook-air-13', 'MacBook Air 13 (2020)', 2560, 1600, [SILVER, v('gray', 'Space Gray', '#7d7e80'), v('gold', 'Gold', '#e5cfb4'), v('rose', 'Rose Gold', '#e8c3b6')], { cutout: undefined }),
-  laptop('dell-xps-14', 'Dell XPS 14', 2880, 1800, [v('platinum', 'Platinum', '#d0d1d3'), v('graphite', 'Graphite', '#3b3c3f')], { cutout: undefined }),
-  laptop('surface-laptop', 'Surface Laptop', 2304, 1536, [v('platinum', 'Platinum', '#c9cacc'), v('black', 'Black', '#262628'), v('sapphire', 'Sapphire', '#93a5bf')], { cutout: undefined }),
+  laptop('macbook-pro-14-proled', 'MacBook Pro 14 PROLED XDR', 3024, 1986, [SILVER, SPACE_BLACK], NEW),
+  laptop('macbook-pro-16-proled', 'MacBook Pro 16 PROLED XDR', 3472, 2266, [SPACE_BLACK, SILVER], NEW),
+  laptop('macbook-pro-14', 'MacBook Pro 14 (M5)', 3024, 1964, [SPACE_BLACK, SILVER], NEW),
+  laptop('macbook-pro-16', 'MacBook Pro 16 (M5)', 3456, 2234, [SILVER, SPACE_BLACK], NEW),
+  laptop('macbook-air-m2', 'MacBook Air 13 (M5)', 2560, 1664, MACBOOK_AIR, NEW),
+  laptop('macbook-air-15', 'MacBook Air 15 (M5)', 2880, 1864, MACBOOK_AIR, NEW),
+  laptop('macbook-neo', 'MacBook Neo', 2408, 1506, [v('blush', 'Blush', '#eec3c8'), v('citrus', 'Citrus', '#dfe07a'), v('indigo', 'Indigo', '#4d5a86'), SILVER], NEW),
+  laptop('dell-xps-14', 'Dell XPS 14', 2880, 1800, [v('graphite', 'Graphite', '#3b3c3f'), v('gold', 'Shimmer Gold', '#d8c7ad')], NEW),
+  laptop('surface-laptop', 'Surface Laptop', 2304, 1536, [v('platinum', 'Platinum', '#c9cacc'), v('black', 'Black', '#262628'), v('dune', 'Dune', '#d0bca4'), v('jade', 'Jade', '#a9bdb0')], NEW),
+  laptop('macbook-air-13', 'MacBook Air 13 (2020)', 2560, 1600, [SILVER, v('gray', 'Space Gray', '#7d7e80'), v('gold', 'Gold', '#e5cfb4')]),
 
   // Desktop
-  { id: 'imac-24', label: 'iMac 24', category: 'desktop', kind: 'desktop', screen: { width: 4480, height: 2520 }, bezel: 'light', variants: [v('blue', 'Blue', '#4a78c2'), v('green', 'Green', '#5f9c6b'), v('pink', 'Pink', '#e38aa0'), v('purple', 'Purple', '#8e6bc4'), v('orange', 'Orange', '#e98b4a'), v('yellow', 'Yellow', '#f0c64a'), SILVER, v('red', 'Red', '#d9534f')] },
-  { id: 'pro-display-xdr', label: 'Pro Display XDR', category: 'desktop', kind: 'desktop', screen: { width: 6016, height: 3384 }, chin: 0.03, bezel: 'dark', variants: [SILVER, v('gray', 'Space Gray', '#5a5a5c')] },
-  { id: 'studio-display', label: 'Studio Display XDR', category: 'desktop', kind: 'desktop', screen: { width: 5120, height: 2880 }, chin: 0.03, bezel: 'dark', variants: [SILVER], isNew: true },
-  { id: 'imac-pro', label: 'iMac Pro', category: 'desktop', kind: 'desktop', screen: { width: 5120, height: 2880 }, bezel: 'dark', variants: [v('gray', 'Space Gray', '#4a4a4d'), SILVER] },
+  desktop('imac-24', 'iMac 24 (M4)', 4480, 2520, [v('blue', 'Blue', '#b7cde8'), v('green', 'Green', '#b9d8c0'), v('orange', 'Orange', '#f7cbb0'), v('pink', 'Pink', '#f1c5c4'), v('purple', 'Purple', '#cfc8ea'), v('silver', 'Silver', '#dfe0e2'), v('yellow', 'Yellow', '#f6dfa0')], NEW),
+  desktop('pro-display-xdr', 'Pro Display XDR', 6016, 3384, [SILVER]),
+  desktop('studio-display', 'Studio Display XDR', 5120, 2880, [SILVER], NEW),
+  desktop('imac-pro', 'iMac Pro', 5120, 2880, [v('gray', 'Space Gray', '#4a4a4d')]),
 
   // Wearables
-  { id: 'watch-ultra', label: 'Apple Watch Ultra', category: 'watch', kind: 'watch', screen: { width: 410, height: 502 }, variants: [v('natural', 'Natural', '#c9c3b8'), v('black', 'Black', '#2a2a2a'), v('orange', 'Orange Loop', '#e8692e'), v('green', 'Green Alpine', '#4c6b52'), v('blue', 'Blue Ocean', '#2f4f7f')] },
-  { id: 'watch-10-46', label: 'Apple Watch 10 46mm', category: 'watch', kind: 'watch', screen: { width: 416, height: 496 }, variants: [v('black', 'Jet Black', '#1f1f1f'), v('rose', 'Rose Gold', '#e3b9a8'), SILVER] },
-  { id: 'watch-10-42', label: 'Apple Watch 10 42mm', category: 'watch', kind: 'watch', screen: { width: 374, height: 446 }, variants: [v('rose', 'Rose Gold', '#e3b9a8'), v('black', 'Jet Black', '#1f1f1f'), SILVER] },
-  { id: 'pixel-watch-5', label: 'Pixel Watch 5', category: 'watch', kind: 'watch', screen: { width: 456, height: 456 }, round: true, variants: [v('black', 'Matte Black', '#232325'), v('silver', 'Silver', '#d3d4d7'), v('gold', 'Champagne Gold', '#dcc9a6')], isNew: true },
-  { id: 'galaxy-watch-9', label: 'Galaxy Watch9', category: 'watch', kind: 'watch', screen: { width: 480, height: 480 }, round: true, variants: [v('graphite', 'Graphite', '#3a3b3e'), v('silver', 'Silver', '#d3d4d7')], isNew: true },
+  watch('watch-ultra', 'Apple Watch Ultra', 410, 502, [
+    v('natural', 'Correa arena', '#c9c3b8'),
+    v('orange', 'Correa naranja', '#c9c3b8', '#e8692e'),
+    v('green', 'Correa verde', '#c9c3b8', '#5b6a50'),
+    v('blue', 'Correa azul', '#3b3836', '#3c4252'),
+    v('black', 'Correa negra', '#3b3836', '#262627'),
+    v('white', 'Correa blanca', '#3b3836', '#e4e3df'),
+  ]),
+  watch('watch-10-46', 'Apple Watch 10 46mm', 416, 496, [v('black', 'Jet Black', '#1f1f1f', '#3a3a3c'), v('rose', 'Rose Gold', '#e3b9a8', '#ecd3c7')]),
+  watch('watch-10-42', 'Apple Watch 10 42mm', 374, 446, [v('rose', 'Rose Gold', '#e3b9a8', '#ecd3c7'), v('black', 'Jet Black', '#1f1f1f', '#3a3a3c')]),
+  watch('pixel-watch-5', 'Pixel Watch 5', 456, 456, [v('silver', 'Polished Silver', '#d3d4d7', '#dfe8e6'), v('black', 'Matte Black', '#232325', '#3a3942'), v('pyrite', 'Satin Pyrite', '#b7ab84', '#8b8d68'), v('gold', 'Champagne Gold', '#dcc9a6', '#ee8f78')], NEW),
+  watch('galaxy-watch-9', 'Galaxy Watch9', 480, 480, [v('silver', 'Silver', '#c9cacd', '#6b7061'), v('graphite', 'Graphite', '#3a3b3e', '#4a4c50'), v('cream', 'Cream', '#ddd8cc', '#ece9e2')], NEW),
 ]
 
 // Same order as shots.so. Names are kept in English on purpose: they are the
