@@ -19,6 +19,7 @@ import {
   scenesOf,
   slideFamilies,
   textPose,
+  wholeAt,
   type MockupState,
   type Move,
   type Slide,
@@ -193,6 +194,15 @@ describe('text', () => {
     expect(textPose(fading, 4500)).not.toBeNull()
   })
 
+  it('is whole once it has come', () => {
+    expect(wholeAt(clip)).toBe(1000)
+    const coming = { ...clip, enter: createTextMotion('fade') }
+    expect(textPose(coming, wholeAt(coming))).toBeNull()
+    // Without time for all of it, it goes as soon as it has come.
+    const hurried = { ...coming, end: 2000, exit: { ...createTextMotion('fade'), duration: 3000 } }
+    expect(wholeAt(hurried)).toBe(1250)
+  })
+
   it('takes the time asked for, whatever the pieces', () => {
     const typed = { ...clip, enter: createTextMotion('fade-up') }
     const byLetter = { ...typed, enter: { ...typed.enter, unit: 'letter' as const } }
@@ -207,11 +217,23 @@ describe('text', () => {
     expect(look('word', 0, 4)).toBe(PLAIN)
   })
 
-  it('leaves in the order it is read', () => {
-    const leaving = { ...clip, exit: { ...createTextMotion('fade'), unit: 'letter' as const } }
-    const { look } = textPose(leaving, 4500)!
-    expect(look('letter', 0, 10).opacity).toBeLessThan(look('letter', 9, 10).opacity)
-    expect(textPose(leaving, 4999.99)!.look('letter', 9, 10).opacity).toBeCloseTo(0, 2)
+  it('leaves as it came, played backwards', () => {
+    const [enter, exit] = [createTextMotion('fade'), createTextMotion('fade', { leaving: true })].map((motion) => ({ ...motion, unit: 'letter' as const }))
+    const both = { ...clip, enter, exit }
+    const opacity = (time: number, index: number) => textPose(both, time)!.look('letter', index, 10).opacity
+    expect(opacity(4500, 9)).toBeLessThan(opacity(4500, 0))
+    expect(opacity(4999.99, 0)).toBeCloseTo(0, 2)
+    for (const since of [100, 400, 700]) for (const index of [0, 5, 9]) expect(opacity(5000 - since, index)).toBeCloseTo(opacity(1000 + since, index))
+  })
+
+  it('types letter by letter until the end, and deletes them the same way', () => {
+    const typed = { ...clip, enter: createTextMotion('typewriter'), exit: createTextMotion('typewriter', { leaving: true }) }
+    const seen = (time: number) => Array.from({ length: 11 }, (_, i) => textPose(typed, time)!.look('letter', i, 11).opacity).join('')
+    expect(seen(1001)).toBe('10000000000')
+    expect(seen(1501)).toBe('11111100000')
+    expect(seen(1999)).toBe('11111111110')
+    expect(seen(4501)).toBe('11111000000')
+    expect(seen(4999)).toBe('10000000000')
   })
 
   it('goes round without a jump at either end', () => {

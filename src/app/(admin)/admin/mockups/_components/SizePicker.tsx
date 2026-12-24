@@ -2,7 +2,7 @@
 
 import { Fragment, useState } from 'react'
 import { IconBrandAppstore, IconBrandDribbble, IconBrandInstagram, IconBrandLinkedin, IconBrandPinterest, IconBrandTwitterFilled, IconBrandYoutubeFilled, type Icon } from '@tabler/icons-react'
-import { SIZE_GROUPS, clampNumber, findSize, resizePatch, type SizePreset } from '@/lib/mockup'
+import { SIZE_GROUPS, clampNumber, findSize, resizeDoc, type MockupState, type SizePreset } from '@/lib/mockup'
 import css from './studio.module.css'
 import { Divider, Popover, RING, cx, usePopover } from './ui'
 import { useStudio } from './useStudio'
@@ -71,10 +71,10 @@ function SizeTile({ size, brand, active, onPick }: { size: SizePreset; brand?: (
 }
 
 export function SizePicker() {
-  const { state, update } = useStudio()
+  const { state, changeDoc } = useStudio()
   const { ref, open, toggle, close } = usePopover()
   const current = findSize(state.sizeId)
-  const pick = (size: SizePreset) => update(resizePatch(state, { sizeId: size.id, width: size.width, height: size.height }))
+  const resize = (size: Pick<MockupState, 'sizeId' | 'width' | 'height'>) => changeDoc((d) => resizeDoc(d, size), 'size')
 
   return (
     <>
@@ -86,11 +86,11 @@ export function SizePicker() {
         <div className={cx(css.thinScroll, 'max-h-[min(560px,calc(100vh-190px))]')}>
           <div className="sticky top-0 z-10 bg-[var(--control)] px-2.5 pt-2.5">
             <div className="grid grid-cols-[1fr_8px_1fr] items-center gap-2">
-              <Dimension label="Ancho" value={state.width} onCommit={(width) => update(resizePatch(state, { sizeId: 'custom', width, height: state.height }))} />
+              <Dimension label="Ancho" value={state.width} onCommit={(width) => resize({ sizeId: 'custom', width, height: state.height })} />
               <span aria-hidden className="text-center text-[14px] text-[var(--ink-3)]">
                 ×
               </span>
-              <Dimension label="Alto" value={state.height} onCommit={(height) => update(resizePatch(state, { sizeId: 'custom', width: state.width, height }))} />
+              <Dimension label="Alto" value={state.height} onCommit={(height) => resize({ sizeId: 'custom', width: state.width, height })} />
             </div>
             <div className="px-1.5 pt-[9px]">
               <Divider />
@@ -112,7 +112,7 @@ export function SizePicker() {
                     )}
                     <div className="grid grid-cols-3 items-end gap-x-2 gap-y-[13px]">
                       {group.sizes.map((size) => (
-                        <SizeTile key={size.id} size={size} brand={brand} active={state.sizeId === size.id} onPick={() => pick(size)} />
+                        <SizeTile key={size.id} size={size} brand={brand} active={state.sizeId === size.id} onPick={() => resize({ sizeId: size.id, width: size.width, height: size.height })} />
                       ))}
                     </div>
                   </section>

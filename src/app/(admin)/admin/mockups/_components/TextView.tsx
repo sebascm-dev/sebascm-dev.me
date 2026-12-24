@@ -53,7 +53,8 @@ export type TextRange = { id: string; from: number; to: number }
 
 export type TextHandlers = {
   onTextChange: (id: string, change: Pick<TextItem, 'content' | 'marks'>) => void
-  onTextSelect: (id: string) => void
+  /** @param moving It is in pieces, and nothing can be written in it yet. */
+  onTextSelect: (id: string, moving?: boolean) => void
   onTextRange: (range: TextRange) => void
   onTextOverflow: (overflows: boolean) => void
   selectedTextId: string | null
@@ -434,7 +435,7 @@ export function TextLine({
       {relief && <ReliefFilter id={filterId} em={fontSize} depth={item.depth} />}
       {moving ? (
         // The line keeps its place, unseen, and its pieces are drawn over it.
-        <div data-text-line style={{ ...style, ...(picture ? NO_PICTURE : null), position: 'relative' }} className={handlers && 'pointer-events-auto cursor-text'} onPointerDown={handlers && ((e) => e.stopPropagation())} onClick={handlers && (() => handlers.onTextSelect(item.id))}>
+        <div data-text-line style={{ ...style, ...(picture ? NO_PICTURE : null), position: 'relative' }} className={handlers && 'pointer-events-auto cursor-text'} onPointerDown={handlers && ((e) => e.stopPropagation())} onClick={handlers && (() => handlers.onTextSelect(item.id, true))}>
           <span className="invisible">
             {runs.map((run, i) => (
               <RunView key={i} run={run} index={i} line={line} />

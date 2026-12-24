@@ -253,7 +253,7 @@ const placed = (home: Placement) => ({ ...home, home })
 export const settled = (state: MockupState): MockupState => ({ ...state, home: placementOf(state) })
 
 /** Takes the mockup back to its place, as close and as turned as it is now. */
-export const tidied = (state: MockupState): MockupState => ({ ...state, ...roundPlacement(placeAt(state.home, state.zoom)) })
+export const tidyPatch = ({ home, zoom }: Pick<MockupState, 'home' | 'zoom'>) => roundPlacement(placeAt(home, zoom))
 
 const OPPOSITE: Record<TextPosition, TextPosition> = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' }
 

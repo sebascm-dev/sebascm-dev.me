@@ -98,9 +98,13 @@ function Positions() {
 
 /** Goes on writing a line on the canvas: from its end or, a new one, over all of it. */
 function useWrite() {
-  const { canvasRef, selectText } = useStudio()
+  const { canvasRef, selectText, showWords } = useStudio()
   return ({ id, content }: TextItem, over = false) => {
-    selectText(id)
+    // The line has to be on the canvas, and still, for the caret to go there.
+    flushSync(() => {
+      showWords()
+      selectText(id)
+    })
     focusLine(canvasRef.current, { id, from: over ? 0 : content.length, to: content.length })
   }
 }
@@ -205,7 +209,6 @@ function useAddText() {
   return () => {
     const last = state.texts.at(-1)
     const item = last ? createText('Otra línea', { fontId: last.fontId, fill: last.fill, depth: last.depth, size: 2.4, weight: 400 }) : createText('Tu título aquí')
-    // It has to be on the canvas for the caret to go there.
     flushSync(() => setState((s) => ({ ...s, texts: [...s.texts, item], hideText: false })))
     write(item, true)
   }

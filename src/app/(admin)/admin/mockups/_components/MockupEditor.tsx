@@ -3,26 +3,27 @@
 // The mockup studio: a full-window editor modelled on shots.so. This file is
 // the frame — columns, tabs, shortcuts and drops; each region has its own file.
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
-import { IconChevronLeft, IconChevronRight, IconDevices, IconX } from '@tabler/icons-react'
-import { duplicateSlide, type StudioDoc } from '@/lib/mockup'
+import { AnimatePresence, MotionConfig } from 'framer-motion'
+import { IconDevices } from '@tabler/icons-react'
 import css from './studio.module.css'
 import { AddSlideDialog } from './BottomBar'
 import { studioFontVariables } from './fonts'
 import { LeftHeader, RightHeader } from './Header'
 import { IconSlideNumber } from './icons'
-import { MockupCanvas } from './MockupCanvas'
 import { MockupPanel } from './MockupPanel'
 import { Library } from './Library'
-import { EASE } from './motion'
+import { Presentation } from './Presentation'
 import { RightColumn } from './RightColumn'
 import { SlidePanel } from './SlidePanel'
-import { Stage, useFittedWidth } from './Stage'
+import { Stage } from './Stage'
 import { TextPanel } from './TextPanel'
+import { Timeline } from './Timeline'
 import { PortalContext, cx } from './ui'
-import { StudioProvider, useStudio, type Tab } from './useStudio'
+import { useKeyboard } from './useKeyboard'
+import type { Tab } from './usePanels'
+import { StudioProvider, useStudio } from './useStudio'
 
 const TABS: { id: Tab; label: string; color: string }[] = [
   { id: 'slide', label: 'Diapositiva', color: 'var(--slide)' },
@@ -56,50 +57,8 @@ function Tabs() {
   )
 }
 
-/** Slides alone on a black screen, to judge the result. */
-function Presentation({ onClose }: { onClose: () => void }) {
-  const { doc, slide, goToSlide } = useStudio()
-  const { ref, width } = useFittedWidth(slide.state.width / slide.state.height)
-  const index = doc.slides.findIndex((s) => s.id === slide.id)
-  const button = 'size-10 grid place-items-center rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-25'
-  return (
-    <motion.div role="dialog" aria-modal="true" aria-label="Vista previa" className="fixed inset-0 z-[80] flex flex-col bg-black" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={EASE}>
-      <div ref={ref} className="flex-1 min-h-0 m-6 mb-3 grid place-items-center" onClick={onClose}>
-        {width > 0 && (
-          <div className="rounded-[10px] overflow-hidden" onClick={(e) => e.stopPropagation()}>
-            <MockupCanvas slide={slide} width={width} empty="blank" />
-          </div>
-        )}
-      </div>
-      <div className="shrink-0 pb-5 flex items-center justify-center gap-3 text-[13px] tabular-nums">
-        <button type="button" className={button} aria-label="Diapositiva anterior" disabled={index === 0} onClick={() => goToSlide(doc.slides[index - 1].id)}>
-          <IconChevronLeft size={18} />
-        </button>
-        {index + 1} / {doc.slides.length}
-        <button type="button" className={button} aria-label="Diapositiva siguiente" disabled={index === doc.slides.length - 1} onClick={() => goToSlide(doc.slides[index + 1].id)}>
-          <IconChevronRight size={18} />
-        </button>
-        <button type="button" className={button} aria-label="Cerrar la vista previa" onClick={onClose}>
-          <IconX size={18} />
-        </button>
-      </div>
-    </motion.div>
-  )
-}
-
-/** True when the key event comes from a field that should keep its own keys. */
-function isTyping(event: Event): boolean {
-  const target = event.target as HTMLElement | null
-  if (!target) return false
-  if (target instanceof HTMLInputElement) return target.type !== 'range' && target.type !== 'file'
-  return target.isContentEditable || ['TEXTAREA', 'SELECT'].includes(target.tagName)
-}
-
-const step = (doc: StudioDoc, by: number) => doc.slides[doc.slides.findIndex((s) => s.id === doc.activeId) + by]?.id
-
 function Workspace() {
-  const studio = useStudio()
-  const { tab, loadScreenshots } = studio
+  const { doc, tab, loadScreenshots } = useStudio()
   const [adding, setAdding] = useState(false)
   const [presenting, setPresenting] = useState(false)
   const [focused, setFocused] = useState(false)
@@ -107,83 +66,8 @@ function Workspace() {
   const openAdd = useCallback(() => setAdding(true), [])
   const closeAdd = useCallback(() => setAdding(false), [])
 
-  // Pasting straight from the clipboard is how a screenshot usually arrives.
-  useEffect(() => {
-    const onPaste = (event: ClipboardEvent) => {
-      const files = Array.from(event.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'))
-      if (files.length === 0) return
-      event.preventDefault()
-      loadScreenshots(files)
-    }
-    window.addEventListener('paste', onPaste)
-    return () => window.removeEventListener('paste', onPaste)
-  }, [loadScreenshots])
-
-  /** Whether the focus is being moved with the keyboard rather than with clicks. */
-  const tabbing = useRef(false)
-  useEffect(() => {
-    const onPointerDown = () => {
-      tabbing.current = false
-    }
-    window.addEventListener('pointerdown', onPointerDown, true)
-    return () => window.removeEventListener('pointerdown', onPointerDown, true)
-  }, [])
-
-  // Keyboard shortcuts — the same list the ⌘ button shows.
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Tab') tabbing.current = true
-      if (isTyping(event)) return
-      const mod = event.ctrlKey || event.metaKey
-      const key = event.key.toLowerCase()
-      const { doc } = studio
-      const go = (by: number) => {
-        const id = step(doc, by)
-        if (id) studio.goToSlide(id)
-      }
-
-      if (presenting) {
-        if (key === 'escape' || key === 'f' || (mod && key === 'p')) setPresenting(false)
-        else if (key === 'arrowleft') go(-1)
-        else if (key === 'arrowright') go(1)
-        else return
-        event.preventDefault()
-        return
-      }
-      // An open dialog keeps the keyboard for itself.
-      if (adding) return
-
-      const combo = `${mod ? 'mod+' : ''}${event.shiftKey ? 'shift+' : ''}${key}`
-      const onSlider = event.target instanceof HTMLInputElement
-      // Enter presses a button reached with the keyboard, and tidies up otherwise.
-      const pressing = tabbing.current && event.target instanceof Element && event.target.closest('button, a')
-      const actions: Record<string, () => void> = {
-        'mod+z': studio.undo,
-        'mod+shift+z': studio.redo,
-        'mod+y': studio.redo,
-        'mod+e': () => void studio.download([studio.slide]),
-        'mod+shift+c': () => void studio.copy(),
-        'mod+d': () => studio.changeDoc((d) => duplicateSlide(d, d.activeId)),
-        'mod+\\': () => setFocused((f) => !f),
-        n: openAdd,
-        s: () => studio.setTab('slide'),
-        m: () => studio.setTab('mockup'),
-        t: () => studio.setTab('text'),
-        z: () => studio.setDragMode(studio.dragMode === 'zoom' ? 'tilt' : 'zoom'),
-        f: () => setPresenting(true),
-        'mod+p': () => setPresenting(true),
-        ...(pressing || studio.tab !== 'mockup' ? null : { enter: studio.tidy }),
-        // On a slider the arrows move the slider.
-        ...(onSlider ? null : { arrowleft: () => go(-1), arrowright: () => go(1) }),
-      }
-      const action = event.altKey ? undefined : actions[combo]
-      if (!action) return
-      event.preventDefault()
-      action()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [studio, presenting, adding, openAdd])
+  const toggleFocus = useCallback(() => setFocused((f) => !f), [])
+  useKeyboard({ asleep: adding, presenting, setPresenting, addSlide: openAdd, toggleFocus })
 
   const column = 'min-h-0 flex flex-col gap-1.5'
   return (
@@ -214,7 +98,7 @@ function Workspace() {
         </aside>
       )}
 
-      <Stage onAddSlide={openAdd} />
+      <Stage onAddSlide={openAdd} covered={presenting} />
       {!focused && <Library />}
 
       {!focused && (
@@ -225,6 +109,8 @@ function Workspace() {
           </div>
         </aside>
       )}
+
+      {doc.animated && <Timeline onAdd={openAdd} />}
 
       {dropping && <div className="fixed inset-0 z-[65] m-1.5 rounded-[20px] border-2 border-dashed border-white/70 bg-black/20 pointer-events-none" />}
       <AddSlideDialog open={adding} onClose={closeAdd} />

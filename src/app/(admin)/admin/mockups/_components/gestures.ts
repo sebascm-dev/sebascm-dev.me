@@ -1,0 +1,253 @@
+'use client'
+
+// What the pointer does on the timeline. Every drag starts from the document as
+// it was when it began, so that going back undoes it.
+
+import type { PointerEvent } from 'react'
+import { flushSync } from 'react-dom'
+import {
+  NEW_CLIP,
+  addTextClip,
+  arrivalOf,
+  changeSlide,
+  createMove,
+  createTextClip,
+  dragPicked,
+  freshWords,
+  marksOf,
+  mockupTrack,
+  momentAt,
+  pickedKey,
+  resizePicked,
+  resizeSlide,
+  roomAt,
+  snapSpan,
+  snapTime,
+  spanOf,
+  textClips,
+  timeOf,
+  withClip,
+  type Picked,
+  type Scene,
+} from '@/lib/mockup'
+import type { Clock } from './player'
+import type { Gestures, MenuTarget } from './Tracks'
+import type { useStudio } from './useStudio'
+
+/** Px a press has to travel to be more than a click, and closeness that makes a block stick to something. */
+const CLICK = 3
+const STICKY = 7
+
+/** What is on screen while a gesture goes on. */
+type Showing = {
+  studio: ReturnType<typeof useStudio>
+  clock: Clock
+  scenes: Scene[]
+  /** Px a second takes. */
+  scale: number
+  /** The film, from its first instant. */
+  strip: HTMLElement
+  openMenu: (anchor: HTMLElement, target: MenuTarget) => void
+  unfold: (slideId: string) => void
+}
+
+/** Goes after a press until it is let go, wherever it goes. */
+function follow({ currentTarget, pointerId, clientX }: PointerEvent, { onStart, onMove, onTap }: { onStart?: () => void; onMove: (x: number) => void; onTap?: () => void }) {
+  const letGo = new AbortController()
+  let moved = false
+  const move = (e: globalThis.PointerEvent) => {
+    if (e.pointerId !== pointerId) return
+    if (!moved) {
+      if (Math.abs(e.clientX - clientX) < CLICK) return
+      moved = true
+      onStart?.()
+    }
+    onMove(e.clientX)
+  }
+  const end = (e: globalThis.PointerEvent) => {
+    if (e.pointerId !== pointerId) return
+    letGo.abort()
+    if (!moved && e.type === 'pointerup') onTap?.()
+  }
+  currentTarget.setPointerCapture(pointerId)
+  window.addEventListener('pointermove', move, { signal: letGo.signal })
+  window.addEventListener('pointerup', end, { signal: letGo.signal })
+  window.addEventListener('pointercancel', end, { signal: letGo.signal })
+}
+
+export type TimelineGestures = ReturnType<typeof createGestures>
+
+export function createGestures() {
+  /** Set before anything can be pressed. */
+  let now!: Showing
+
+  const timeAt = (x: number) => ((x - now.strip.getBoundingClientRect().left) / now.scale) * 1_000
+  const sceneOf = (slideId: string) => now.scenes.find(({ slide }) => slide.id === slideId)!
+  const timeIn = (slideId: string, x: number) => timeAt(x) - sceneOf(slideId).start
+  const momentUnder = (x: number) => momentAt(now.scenes, timeAt(x))
+  const seekTo = (x: number) => now.studio.seek(momentUnder(x))
+  /** The same closeness on screen, however close the film is seen. */
+  const reach = () => (STICKY / now.scale) * 1_000
+  const playheadIn = (slideId: string) => timeOf(now.scenes, now.clock.get().moment) - sceneOf(slideId).start
+
+  /** Adds a block where it was offered; false when there is no room for it. */
+  const add = (slideId: string, kind: 'text' | 'move', at: number): boolean => {
+    const { changeDoc, seek, pick } = now.studio
+    const { slide } = sceneOf(slideId)
+    const { duration } = slide.animation
+    const room = roomAt(kind === 'text' ? textClips(slide) : mockupTrack(slide.animation), at, NEW_CLIP, duration)
+    if (!room) return false
+    if (kind === 'text') {
+      const clip = { ...createTextClip(room), block: freshWords(slide.state) }
+      changeDoc((d) => changeSlide(d, slideId, (s) => addTextClip({ ...s, state: { ...s.state, hideText: false } }, clip)))
+      seek({ slideId, at: room.start })
+      pick({ slideId, kind, id: clip.id })
+    } else {
+      const move = createMove(slide.state, room)
+      changeDoc((d) => changeSlide(d, slideId, (s) => ({ ...s, animation: { ...s.animation, moves: withClip(s.animation.moves, move) } })))
+      seek({ slideId, at: arrivalOf(move) })
+      pick({ slideId, kind, id: move.id })
+    }
+    return true
+  }
+
+  const gestures: Gestures = {
+    timeIn,
+
+    take(e, picked, edge) {
+      if (e.button !== 0) return
+      e.stopPropagation()
+      const { slideId } = picked
+      if (!edge && (e.shiftKey || e.ctrlKey || e.metaKey)) return now.studio.pick(picked, true)
+      const among = now.studio.picks.some((other) => pickedKey(other) === pickedKey(picked))
+      const from = timeIn(slideId, e.clientX)
+      const gesture = `drag:${e.timeStamp}`
+      const { clientX } = e
+      let start: { doc: Showing['studio']['doc']; picks: Picked[]; marks: number[] } | null = null
+      const block = spanOf(sceneOf(slideId).slide, picked)!
+      follow(e, {
+        onStart() {
+          // Once they are on the page, the document is the one to start from.
+          flushSync(() => {
+            if (!among || edge) now.studio.pick(picked)
+            if (slideId !== now.studio.doc.activeId) seekTo(clientX)
+          })
+          const { doc, picks } = now.studio
+          const taken = edge ? [picked] : picks
+          start = { doc, picks: taken, marks: [...marksOf(sceneOf(slideId).slide, taken), playheadIn(slideId)] }
+        },
+        onMove(x) {
+          if (!start) return
+          const { doc, picks, marks } = start
+          const by = timeIn(slideId, x) - from
+          if (edge) {
+            const to = snapTime(block[edge] + by, marks, reach())
+            now.studio.changeDoc(() => resizePicked(doc, picked, edge, to), gesture)
+          } else {
+            const to = snapSpan(block, block.start + by, marks, reach())
+            now.studio.changeDoc(() => dragPicked(doc, picks, to - block.start), gesture)
+          }
+        },
+        onTap() {
+          now.studio.pick(picked)
+          now.studio.seek({ slideId, at: Math.min(block.end - 1, Math.max(block.start, from)) })
+        },
+      })
+    },
+
+    choose(picked) {
+      const { slide } = sceneOf(picked.slideId)
+      now.studio.pick(picked)
+      now.studio.seek({ slideId: picked.slideId, at: spanOf(slide, picked)?.start ?? 0 })
+    },
+
+    stretch(e, slideId) {
+      if (e.button !== 0) return
+      e.stopPropagation()
+      const { doc } = now.studio
+      const { slide } = sceneOf(slideId)
+      const marks = marksOf(slide).filter((mark) => mark > 0)
+      const from = timeAt(e.clientX)
+      const gesture = `drag:${e.timeStamp}`
+      follow(e, {
+        onMove(x) {
+          const wanted = slide.animation.duration + timeAt(x) - from
+          const to = snapTime(wanted, [...marks, Math.round(wanted / 1_000) * 1_000], reach())
+          now.studio.changeDoc(() => resizeSlide(doc, slideId, to === wanted ? Math.round(wanted / 100) * 100 : to), gesture)
+        },
+      })
+    },
+
+    lengthen: (slideId, by) => now.studio.changeDoc((d) => resizeSlide(d, slideId, sceneOf(slideId).slide.animation.duration + by), 'length'),
+
+    press(e, slideId, kind) {
+      if (e.button !== 0) return
+      e.stopPropagation()
+      const { clientX } = e
+      const offered = !now.studio.timeline.careful || e.altKey
+      const at = timeIn(slideId, clientX)
+      follow(e, {
+        onMove: seekTo,
+        onTap() {
+          if (!offered || !add(slideId, kind, at)) seekTo(clientX)
+        },
+      })
+    },
+
+    pressMedia(e, slideId, slot) {
+      if (e.button !== 0) return
+      e.stopPropagation()
+      const { clientX } = e
+      follow(e, {
+        onMove: seekTo,
+        onTap() {
+          const { setTab, setMode, setActiveSlot, release } = now.studio
+          seekTo(clientX)
+          setTab('mockup')
+          setMode('style')
+          setActiveSlot(slot)
+          release()
+        },
+      })
+    },
+
+    askEntrance(slideId) {
+      const { seek, setTab, setMode, setPhase } = now.studio
+      seek({ slideId, at: 0 })
+      setTab('mockup')
+      setMode('animate')
+      setPhase('enter')
+    },
+
+    showMenu(anchor, target) {
+      const { studio } = now
+      const { slideId } = target
+      if (slideId !== studio.doc.activeId) studio.seek({ slideId, at: 'kind' in target ? spanOf(sceneOf(slideId).slide, target)!.start : 0 })
+      if ('kind' in target && !studio.picks.some((other) => pickedKey(other) === pickedKey(target))) studio.pick(target)
+      now.openMenu(anchor, target)
+    },
+
+    unfold: (slideId) => now.unfold(slideId),
+  }
+
+  return {
+    gestures,
+    /** Tells what is on screen, for the next gesture. */
+    show: (showing: Showing) => {
+      now = showing
+    },
+    /** A press on the ruler, or anywhere without anything of its own, takes the film there. A finger may only want to move the band. */
+    scrub(e: PointerEvent) {
+      if (e.button !== 0) return
+      const { clientX } = e
+      const go = () => {
+        now.studio.release()
+        seekTo(clientX)
+      }
+      if (e.pointerType !== 'touch') go()
+      follow(e, { onMove: seekTo, onTap: e.pointerType === 'touch' ? go : undefined })
+    },
+    /** What the canvas shows while the pointer goes by. */
+    peek: (x: number | null) => now.clock.peek(x === null ? null : momentUnder(x)),
+  }
+}

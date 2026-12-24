@@ -155,7 +155,7 @@ function ExportMenu() {
               label="Qué exportar"
               options={[
                 { id: 'all' as Scope, label: 'Todas' },
-                { id: 'one' as Scope, label: `Diapositiva ${doc.slides.indexOf(slide) + 1}` },
+                { id: 'one' as Scope, label: `Diapositiva ${doc.slides.findIndex(({ id }) => id === slide.id) + 1}` },
               ]}
               value={scope}
               onChange={setScope}

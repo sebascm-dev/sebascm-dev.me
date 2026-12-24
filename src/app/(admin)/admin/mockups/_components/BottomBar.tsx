@@ -3,13 +3,14 @@
 import { useContext, useDeferredValue, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, Reorder, motion } from 'framer-motion'
-import { IconCopy, IconDevices, IconDots, IconPlus, IconTrash } from '@tabler/icons-react'
-import { MAX_SLIDES, TEMPLATES, TEMPLATE_CATEGORIES, applyTemplate, createSlide, duplicateSlide, insertSlide, removeSlide, reorderSlides, slideOfKind, type Slide, type SlideKind } from '@/lib/mockup'
+import { IconCopy, IconDevices, IconDots, IconKeyframes, IconPhoto, IconPlus, IconTrash } from '@tabler/icons-react'
+import { MAX_SLIDES, TEMPLATES, TEMPLATE_CATEGORIES, applyTemplate, createSlide, duplicateSlide, insertSlide, removeSlide, reorderSlides, setAnimated, slideOfKind, type Slide, type SlideKind } from '@/lib/mockup'
 import css from './studio.module.css'
 import { popover } from './motion'
+import { useClock } from './player'
 import { Preview } from './Preview'
 import { SizePicker } from './SizePicker'
-import { Dialog, MenuItem, Popover, PortalContext, cx } from './ui'
+import { Dialog, MenuItem, Popover, PortalContext, cx, usePopover } from './ui'
 import { useStudio } from './useStudio'
 
 /** Miniatures have the shape of their slide, as long as it can be pressed and does not fill the bar. */
@@ -53,6 +54,8 @@ function SlideThumb({ slide, index }: { slide: Slide; index: number }) {
   const [menu, setMenu] = useState(false)
   const [peek, setPeek] = useState<HTMLElement | null>(null)
   const active = doc.activeId === slide.id
+  /** Whether the film is on it, which while it plays may not be the one being edited. */
+  const onAir = useClock(({ moment }) => doc.animated && moment.slideId === slide.id)
   const shown = useDeferredValue(slide)
   const size = thumbSize(slide.state)
   const picture = active ? { width: size.width - 2 * RING, height: size.height - 2 * RING } : size
@@ -96,6 +99,7 @@ function SlideThumb({ slide, index }: { slide: Slide; index: number }) {
       >
         <IconDots size={14} />
       </button>
+      {onAir && <span aria-hidden className="absolute -bottom-1.5 left-1/2 h-[3px] w-3 -translate-x-1/2 rounded-full bg-[#ff342a]" />}
       <AnimatePresence>{peek && !menu && <Peek slide={shown} anchor={peek} />}</AnimatePresence>
       <Popover open={menu} onClose={() => setMenu(false)} anchor={ref} side="top" width={168} title={name} bare>
         <div className="p-1.5">
@@ -179,19 +183,54 @@ function KindPicture({ kind }: { kind: SlideKind }) {
   )
 }
 
+/** Turns the pictures into a film, and back. What had been animated is kept for when it is turned again. */
+function AnimateButton() {
+  const { doc, changeDoc } = useStudio()
+  const { ref, open, toggle, close } = usePopover()
+  if (!doc.animated) {
+    return (
+      <button type="button" onClick={() => changeDoc((d) => setAnimated(d, true))} className="shrink-0 h-11 px-4 flex items-center gap-2 rounded-full bg-[#222] text-[14px] transition-colors hover:bg-[#2c2c2c]">
+        <IconKeyframes size={18} />
+        Animar
+      </button>
+    )
+  }
+  return (
+    <>
+      <button ref={ref} type="button" title="Más opciones" aria-label="Más opciones" aria-haspopup="dialog" aria-expanded={open} onClick={toggle} className={cx('shrink-0 size-11 grid place-items-center rounded-full transition-colors hover:bg-[#222]', open && 'bg-[#222]')}>
+        <IconDots size={20} />
+      </button>
+      <Popover open={open} onClose={close} anchor={ref} side="top" width={224} title="Más opciones" bare>
+        <div className="p-1.5">
+          <MenuItem
+            onClick={() => {
+              close()
+              changeDoc((d) => setAnimated(d, false))
+            }}
+          >
+            <IconPhoto size={16} /> Desactivar la animación
+          </MenuItem>
+        </div>
+      </Popover>
+    </>
+  )
+}
+
+const SEPARATOR = <span aria-hidden className="w-px h-5 shrink-0 bg-white/10" />
+
 export function BottomBar({ onAdd }: { onAdd: () => void }) {
   const { doc, state, changeDoc } = useStudio()
   const ids = doc.slides.map((s) => s.id)
   return (
     <div className={cx(css.edge, 'h-16 max-w-full px-2.5 flex items-center gap-2 rounded-[32px] bg-[var(--control)] shadow-[0_10px_20px_-5px_rgba(0,0,0,0.5)]')}>
       <SizePicker />
-      <span aria-hidden className="w-px h-5 shrink-0 bg-white/10" />
+      {SEPARATOR}
       <Reorder.Group
         as="div"
         axis="x"
         values={ids}
         onReorder={(next: string[]) => changeDoc((d) => reorderSlides(d, next), 'reorder')}
-        className={cx(css.scroll, 'min-w-0 flex gap-2.5 overflow-x-auto overflow-y-hidden px-0.5 py-1.5 [mask-image:none]')}
+        className={cx(css.row, 'min-w-0 flex gap-2.5 overflow-x-auto overflow-y-hidden px-0.5 py-1.5')}
       >
         {doc.slides.map((slide, i) => (
           <SlideThumb key={slide.id} slide={slide} index={i} />
@@ -200,6 +239,8 @@ export function BottomBar({ onAdd }: { onAdd: () => void }) {
       <button type="button" onClick={onAdd} disabled={doc.slides.length >= MAX_SLIDES} title="Añadir una diapositiva (N)" aria-label="Añadir una diapositiva" className="shrink-0 grid place-items-center rounded-[14px] bg-[#222] transition-colors hover:bg-[#2c2c2c] disabled:opacity-40" style={thumbSize(state)}>
         <IconPlus size={18} />
       </button>
+      {SEPARATOR}
+      <AnimateButton />
     </div>
   )
 }

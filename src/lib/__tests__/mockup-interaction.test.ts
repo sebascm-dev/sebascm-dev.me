@@ -22,7 +22,7 @@ import {
   roundPlacement,
   setSlotDevice,
   strayOf,
-  tidied,
+  tidyPatch,
   zoomTo,
   type MockupState,
   type Placed,
@@ -124,6 +124,7 @@ describe('two fingers', () => {
 
 describe('tidying up', () => {
   const moved = (state: MockupState): MockupState => ({ ...state, offsetX: state.offsetX + 7 })
+  const tidied = (state: MockupState): MockupState => ({ ...state, ...tidyPatch(state) })
 
   it('starts with everything in its place', () => {
     expect(isMoved(DEFAULT_MOCKUP_STATE)).toBe(false)

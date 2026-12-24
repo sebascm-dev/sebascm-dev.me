@@ -144,7 +144,9 @@ const isDrifting = ({ drift }: TextClip) => drift.scale !== 0 || drift.x !== 0 |
 function pieceProgress({ duration, stagger, order, unit }: TextMotion, fit: number, elapsed: number, index: number, count: number): number {
   const total = duration * fit
   const share = unit === 'block' || count < 2 ? 0 : stagger / 100
-  return clamp01((elapsed - total * share * turnOf(order, index, count)) / (total * (1 - share)))
+  const waited = elapsed - total * share * turnOf(order, index, count)
+  // With all of the time dealt out, each piece is there at once.
+  return share >= 1 ? Number(waited >= 0) : clamp01(waited / (total * (1 - share)))
 }
 
 const UNITS = TEXT_UNITS.map(({ id }) => id).reverse()
@@ -174,13 +176,20 @@ export function textPose(clip: TextClip, time: number): TextPose | null {
       if (leaving?.unit === unit) look = blendLooks(look, textLook(leaving.id, 1 - pieceProgress(leaving, fit, leaving.duration * fit - left, index, count), index))
       if (emphasis?.unit === unit) look = blendLooks(look, emphasisLook(emphasis.id, { turns: elapsed / emphasis.period, through, amount: emphasis.amount * soft, index, unit }))
       if (drifting && unit === 'block') {
-        const way = through - 0.5
-        const scale = 1 + DRIFT.scale * (drift.scale > 0 ? through : drift.scale < 0 ? 1 - through : 0)
-        look = blendLooks(look, { ...PLAIN, scale, x: DRIFT.move * drift.x * way * 2, y: DRIFT.move * drift.y * way * 2 })
+        const force = drift.amount / 25
+        const way = (through - 0.5) * 2 * DRIFT.move * force
+        const scale = 1 + DRIFT.scale * force * (drift.scale > 0 ? through : drift.scale < 0 ? 1 - through : 0)
+        look = blendLooks(look, { ...PLAIN, scale, x: drift.x * way, y: drift.y * way })
       }
       return look
     },
   }
+}
+
+/** The first moment in which all of a text is in sight. */
+export function wholeAt({ start, end, enter, exit }: TextClip): number {
+  const arrival = enter?.duration ?? 0
+  return Math.min(end - 1, start + Math.ceil(arrival * squeeze(arrival, exit?.duration ?? 0, end - start)))
 }
 
 const isShown = (clip: TextClip) => !clip.hidden

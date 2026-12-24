@@ -2,13 +2,13 @@
 // Pure functions over immutable data, so the undo history can hold whole
 // documents and share everything that did not change.
 
-import { DEFAULT_ANIMATION, renewed, reviveAnimation, type SlideAnimation } from './animation'
+import { DEFAULT_ANIMATION, patchSlide, renewed, reviveAnimation, type SlideAnimation } from './animation'
 import { migrateWindowId } from './browser'
 import { findDevice, type DeviceKind } from './catalog'
 import type { Framing } from './framing'
 import { migrateMagicId } from './magic-backgrounds'
 import { placementOf } from './layouts'
-import { DEFAULT_MOCKUP_STATE, GAP_RANGE, applyCombo, deviceForSlot, removeSlotDevice, type DeviceCombo, type DeviceRef, type MockupState } from './state'
+import { DEFAULT_MOCKUP_STATE, GAP_RANGE, applyCombo, deviceForSlot, removeSlotDevice, resizePatch, type DeviceCombo, type DeviceRef, type MockupState } from './state'
 import { createId, createText, reviveText } from './text'
 
 /** Most devices a slide can hold, and therefore media slots it needs. */
@@ -136,6 +136,20 @@ export function updateActiveSlide(doc: StudioDoc, change: (slide: Slide) => Slid
   const next = change(current)
   if (next === current) return doc
   return { ...doc, slides: doc.slides.map((s) => (s === current ? next : s)) }
+}
+
+/** Gives a size to the slide in hand or, when they make a film, to all of them: it only has one. */
+export function resizeDoc(doc: StudioDoc, size: Pick<MockupState, 'sizeId' | 'width' | 'height'>): StudioDoc {
+  const resized = (slide: Slide) => patchSlide(slide, resizePatch(slide.state, size))
+  if (!doc.animated) return updateActiveSlide(doc, resized)
+  const slides = doc.slides.map(resized)
+  return slides.every((slide, i) => slide === doc.slides[i]) ? doc : { ...doc, slides }
+}
+
+/** Makes a film out of the slides, or goes back to pictures. These keep all that moved in them, for when it is wanted again. */
+export function setAnimated(doc: StudioDoc, animated: boolean): StudioDoc {
+  if (doc.animated === animated) return doc
+  return resizeDoc({ ...doc, animated }, getActiveSlide(doc).state)
 }
 
 /**

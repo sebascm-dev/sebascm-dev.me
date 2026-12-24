@@ -175,6 +175,10 @@ export const TEXT_ORDERS: { id: TextOrder; label: string }[] = [
   { id: 'random', label: 'Al azar' },
 ]
 
+const REVERSED: Record<TextOrder, TextOrder> = { forward: 'backward', backward: 'forward', center: 'center', random: 'random' }
+/** The order in which pieces go away for it to look like their coming, played backwards. */
+export const reversed = (order: TextOrder): TextOrder => REVERSED[order]
+
 export type TextMotionId =
   | 'fade'
   | 'typewriter'
@@ -200,12 +204,14 @@ type TextMotionPreset = {
   curve: CurveId
   /** What goes at a time unless told otherwise. */
   unit: TextUnit
+  /** Part of the time that is dealt out among the pieces, in %; 35 by default. */
+  stagger?: number
   from: Partial<TextLook>
 }
 
 export const TEXT_MOTIONS: TextMotionPreset[] = [
   { id: 'fade', enter: 'Fundido', exit: 'Fundido', curve: 'glide', unit: 'word', from: { opacity: 0 } },
-  { id: 'typewriter', enter: 'Escribir', exit: 'Borrar', curve: 'linear', unit: 'letter', from: { opacity: 0 } },
+  { id: 'typewriter', enter: 'Escribir', exit: 'Borrar', curve: 'linear', unit: 'letter', stagger: 100, from: { opacity: 0 } },
   { id: 'focus', enter: 'Enfocar', exit: 'Desenfocar', curve: 'glide', unit: 'word', from: { opacity: 0, blur: 0.5 } },
   { id: 'pop', enter: 'Saltar', exit: 'Encogerse', curve: 'bounce', unit: 'letter', from: { opacity: 0, scale: 0 } },
   { id: 'cascade', enter: 'Cascada', exit: 'Cascada', curve: 'glide', unit: 'letter', from: { opacity: 0, y: -0.7, rotate: -8 } },

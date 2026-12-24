@@ -8,28 +8,35 @@ import { toast } from '@/lib/toast'
 import {
   EMPTY_MEDIA,
   EXPORT_FORMATS,
+  arrivalOf,
   canRedo,
   canUndo,
   commit,
   createDoc,
   createHistory,
+  duringMove,
   exportFileName,
   fillSlots,
   getActiveSlide,
   isMoved,
+  isSettled,
+  movesCamera,
   nextEmptySlot,
+  patchSlide,
   redo,
   resolveOutputSize,
-  selectSlide,
+  restNear,
   slideHasContent,
   slidePalette,
-  tidied,
+  tidyPatch,
   undo,
   updateActiveSlide,
   type BackgroundPreset,
   type DragMode,
   type History,
   type MockupState,
+  type Moment,
+  type Picked,
   type Slide,
   type SlotMedia,
   type StudioDoc,
@@ -37,19 +44,23 @@ import {
 } from '@/lib/mockup'
 import { magicBackgroundsFor } from './MockupCanvas'
 import { captionOf, readImage, readScreenshot } from './media'
+import { ClockContext } from './player'
 import { PhotoUnavailable, renderSlide } from './renderSlide'
 import { deleteCaptures, listCaptures, listDocs, readCapture, saveCapture, saveDoc, type Capture } from './storage'
 import type { TextRange } from './TextView'
+import { useFilm, type TimelineView } from './useFilm'
+import { tabOf, usePanels, type Mode, type Phase, type Tab } from './usePanels'
 
-export type Tab = 'slide' | 'mockup' | 'text'
 export type SaveStatus = 'empty' | 'pending' | 'saved' | 'error'
 
-/** Changes of the same kind closer together than this are one undo step. */
+/** Changes of the same kind closer together than this are one undo step. A drag, whose kind is its own, always is. */
 const COALESCE_MS = 700
+const DRAG = 'drag:'
 const AUTOSAVE_MS = 600
 
 type Studio = {
   doc: StudioDoc
+  /** The one being edited. While one of its moves is picked, the camera is where the move has it. */
   slide: Slide
   state: MockupState
   palette: string[]
@@ -58,6 +69,25 @@ type Studio = {
 
   tab: Tab
   setTab: (tab: Tab) => void
+  mode: Mode
+  setMode: (mode: Mode) => void
+  phase: Phase
+  setPhase: (phase: Phase) => void
+  /** What is chosen on the timeline. */
+  picks: Picked[]
+  /** Chooses something and opens its settings; with `more`, adds it to what is chosen or takes it out. */
+  pick: (picked: Picked, more?: boolean) => void
+  /** Chooses all of it, without opening anything. */
+  setPicks: (picks: Picked[]) => void
+  release: () => void
+
+  timeline: TimelineView
+  setTimeline: (patch: Partial<TimelineView>) => void
+  seek: (moment: Moment) => void
+  pause: () => void
+  /** Takes the film to where the words in hand can be read, for them to be written. */
+  showWords: () => void
+
   /** What dragging the canvas does. */
   dragMode: DragMode
   setDragMode: (mode: DragMode) => void
@@ -136,7 +166,8 @@ const isImage = (file: File) => {
 
 const NO_PHOTO = 'No se ha podido traer la foto de fondo. Comprueba la conexión.'
 
-const pause = () => new Promise((resolve) => setTimeout(resolve))
+/** Lets what has just changed get to the screen. */
+const nextTask = () => new Promise((resolve) => setTimeout(resolve))
 
 function saveBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
@@ -155,7 +186,6 @@ const toBlob = (canvas: HTMLCanvasElement, mime: string) =>
 export function StudioProvider({ host, children }: { host: HTMLElement | null; children: ReactNode }) {
   const [history, setHistory] = useState<History<StudioDoc>>(() => createHistory(createDoc()))
   const lastChange = useRef({ at: 0, kind: '' })
-  const [tab, showTab] = useState<Tab>('mockup')
   const [dragMode, setDragMode] = useState<DragMode>('zoom')
   const [wheel, setWheel] = useState(true)
   const [chosenSlot, setActiveSlot] = useState(0)
@@ -184,15 +214,37 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
     [setTextRange],
   )
 
-  const setTab = useCallback((next: Tab) => {
-    showTab(next)
-    setLibraryOpen(false)
-    // The settings of a line live in the Text tab: leaving it lets go of them.
-    if (next !== 'text') selectText(null)
-  }, [selectText])
-
   const doc = history.present
-  const slide = getActiveSlide(doc)
+  const { tab, openTab, mode, setMode, phase, setPhase, picks, setPicks, choose, release } = usePanels(doc)
+
+  /** What goes with opening a tab. The settings of a line live in that of the text: leaving it lets go of them. */
+  const turnTo = useCallback(
+    (next: Tab) => {
+      setLibraryOpen(false)
+      if (next !== 'text') selectText(null)
+    },
+    [selectText],
+  )
+  const setTab = useCallback(
+    (next: Tab) => {
+      openTab(next)
+      turnTo(next)
+    },
+    [openTab, turnTo],
+  )
+  const pick = useCallback(
+    (picked: Picked, more = false) => {
+      choose(picked, more)
+      if (!more) turnTo(tabOf(picked))
+    },
+    [choose, turnTo],
+  )
+
+  const designed = getActiveSlide(doc)
+  const [only, another] = picks
+  /** The move in hand: what is done to the camera is done to it. */
+  const move = only?.kind === 'move' && !another && only.slideId === designed.id ? (designed.animation.moves.find(({ id }) => id === only.id) ?? null) : null
+  const slide = useMemo(() => (move ? { ...designed, state: duringMove(designed.state, move) } : designed), [designed, move])
   const { state } = slide
   const palette = slidePalette(slide)
   const magic = magicBackgroundsFor(palette, state.magicSeed)
@@ -203,7 +255,7 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
   const changeDoc = useCallback((change: (doc: StudioDoc) => StudioDoc, kind = '') => {
     const now = performance.now()
     // Decided out here so the updater itself stays pure.
-    const coalesce = kind !== '' && lastChange.current.kind === kind && now - lastChange.current.at < COALESCE_MS
+    const coalesce = kind !== '' && lastChange.current.kind === kind && (kind.startsWith(DRAG) || now - lastChange.current.at < COALESCE_MS)
     lastChange.current = { at: now, kind }
     setHistory((h) => commit(h, change(h.present), { coalesce }))
   }, [])
@@ -219,29 +271,45 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
     [updateSlide],
   )
 
-  // A patch that changes nothing returns the same object, which the history
+  /** Looks at something else of the document. It is navigation, not an edit: it leaves no undo step. */
+  const show = useCallback((change: (doc: StudioDoc) => StudioDoc) => {
+    lastChange.current.kind = ''
+    setHistory((h) => {
+      const present = change(h.present)
+      return present === h.present ? h : { ...h, present }
+    })
+  }, [])
+  const { clock, view: timeline, setView: setTimeline, seek, pause, showWords } = useFilm(doc, show)
+  const goToSlide = useCallback((slideId: string) => seek({ slideId, at: 0 }), [seek])
+
+  /** Stops the film where the camera can be seen in the place that is being changed. */
+  const settle = useCallback(() => {
+    const { moment, playing } = clock.get()
+    const at = moment.slideId === designed.id ? moment.at : 0
+    const rest = !move ? restNear(designed.animation, at) : isSettled(move, at) ? at : arrivalOf(move)
+    if (playing) clock.pause()
+    if (playing || rest !== at) seek({ slideId: designed.id, at: rest })
+  }, [clock, designed, move, seek])
+
+  // A patch that changes nothing returns the same slide, which the history
   // ignores — so a click or a still pointer never leaves an empty undo step.
   const update = useCallback(
     (patch: Partial<MockupState>) => {
-      const keys = Object.keys(patch) as (keyof MockupState)[]
-      setState((s) => (keys.every((key) => Object.is(s[key], patch[key])) ? s : { ...s, ...patch }), keys.join())
+      updateSlide((s) => patchSlide(s, patch, move?.id), [...Object.keys(patch), move?.id].join())
+      if (doc.animated && movesCamera(patch)) settle()
     },
-    [setState],
+    [updateSlide, move?.id, doc.animated, settle],
   )
 
-  const tidy = useCallback(() => setState((s) => (isMoved(s) ? tidied(s) : s)), [setState])
+  const tidy = useCallback(() => {
+    if (isMoved(state)) update(tidyPatch(state))
+  }, [state, update])
 
   const changeText = useCallback(
     (id: string, change: (item: TextItem) => TextItem, kind = '') => setState((s) => ({ ...s, texts: s.texts.map((t) => (t.id === id ? change(t) : t)) }), kind && `text:${id}:${kind}`),
     [setState],
   )
   const updateText = useCallback((id: string, patch: Partial<TextItem>) => changeText(id, (t) => ({ ...t, ...patch }), Object.keys(patch).join()), [changeText])
-
-  // Looking at another slide is navigation, not an edit: it leaves no undo step.
-  const goToSlide = useCallback((id: string) => {
-    lastChange.current.kind = ''
-    setHistory((h) => ({ ...h, present: selectSlide(h.present, id) }))
-  }, [])
 
   const handleUndo = useCallback(() => {
     lastChange.current.kind = ''
@@ -272,7 +340,7 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
         const shots = await Promise.all(pictures.map(readScreenshot))
         placeShots(shots, slot)
         // The canvas goes first: keeping them can wait, and may well fail.
-        await pause()
+        await nextTask()
         const kept = await Promise.all(shots.map((shot, i) => saveCapture(captionOf(pictures[i]), shot).catch(() => null)))
         const fresh = kept.filter((c) => c !== null)
         setCaptures((all) => [...fresh, ...all.filter((c) => fresh.every((f) => f.id !== c.id))])
@@ -322,13 +390,18 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
 
   // ── Saving ───────────────────────────────────────────────────────────────
 
-  const replaceDoc = useCallback((next: StudioDoc, status: SaveStatus) => {
-    lastChange.current.kind = ''
-    setHistory(createHistory(next))
-    setActiveSlot(0)
-    selectText(null)
-    setSaveStatus(status)
-  }, [selectText])
+  const replaceDoc = useCallback(
+    (next: StudioDoc, status: SaveStatus) => {
+      lastChange.current.kind = ''
+      clock.pause()
+      setHistory(createHistory(next))
+      setActiveSlot(0)
+      selectText(null)
+      release()
+      setSaveStatus(status)
+    },
+    [clock, selectText, release],
+  )
 
   // Picks up where the last visit left off.
   useEffect(() => {
@@ -460,6 +533,19 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       hasMedia: slide.media.slice(0, state.count).some((m) => m.image),
       tab,
       setTab,
+      mode,
+      setMode,
+      phase,
+      setPhase,
+      picks,
+      pick,
+      setPicks,
+      release,
+      timeline,
+      setTimeline,
+      seek,
+      pause,
+      showWords,
       dragMode,
       setDragMode,
       wheel,
@@ -504,10 +590,14 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       copy,
     }),
     [
-      doc, slide, state, palette, magic, tab, setTab, dragMode, wheel, tidy, activeSlot, selectedTextId, selectText, textRange, setTextRange, textPointed, textOverflow, update, setState, updateSlide, updateText, changeText, changeDoc, goToSlide,
+      doc, slide, state, palette, magic, tab, setTab, mode, setMode, phase, setPhase, picks, pick, setPicks, release, timeline, setTimeline, seek, pause, showWords, dragMode, wheel, tidy, activeSlot, selectedTextId, selectText, textRange, setTextRange, textPointed, textOverflow, update, setState, updateSlide, updateText, changeText, changeDoc, goToSlide,
       history, handleUndo, handleRedo, loadScreenshots, clearScreenshot, loadBackground, captures, libraryOpen, pickCapture, removeCaptures, saveStatus, newDoc, openDoc, exporting, download, copy,
     ],
   )
 
-  return <StudioContext.Provider value={studio}>{children}</StudioContext.Provider>
+  return (
+    <ClockContext.Provider value={clock}>
+      <StudioContext.Provider value={studio}>{children}</StudioContext.Provider>
+    </ClockContext.Provider>
+  )
 }
