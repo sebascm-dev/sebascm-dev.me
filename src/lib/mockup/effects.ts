@@ -3,6 +3,7 @@
 // only paints layers and each effect can be tested without a browser.
 
 import type { MockupState } from './state'
+import { branchSvg, foliageSvg, glitterSvg, largeLeavesSvg, leavesSvg, monsteraSvg, palmCornerSvg, palmSvg } from './foliage'
 
 // ─── Shared helpers ─────────────────────────────────────────────────────────
 
@@ -11,13 +12,109 @@ const T = 'rgba(0, 0, 0, 0)'
 /** Encodes an SVG for use inside a CSS url(); '#' must be escaped as %23. */
 const svgUrl = (markup: string) => `url("data:image/svg+xml;utf8,${markup.replace(/#/g, '%23')}")`
 
+const noiseTile = (frequency: number, octaves: number, colour = false) =>
+  svgUrl(
+    `<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='${frequency}' numOctaves='${octaves}' stitchTiles='stitch'/>${colour ? '' : "<feColorMatrix type='saturate' values='0'/>"}</filter><rect width='100%' height='100%' filter='url(#n)'/></svg>`,
+  )
+
 /** Fractal-noise tile used by the grain effects. */
-const NOISE_TILE = svgUrl(
-  "<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%' height='100%' filter='url(#n)'/></svg>",
-)
+const NOISE_TILE = noiseTile(0.9, 3)
+
+// ─── Background effects ─────────────────────────────────────────────────────
+
+export type NoiseKind = 'noise' | 'grain' | 'fine' | 'color'
+
+/** `tile` is the size of one repetition, in canvas pixels. */
+export const NOISE_KINDS: { id: NoiseKind; label: string; background: string; tile: number }[] = [
+  { id: 'noise', label: 'Noise', background: noiseTile(0.9, 3), tile: 320 },
+  { id: 'grain', label: 'Grain', background: noiseTile(0.55, 2), tile: 440 },
+  { id: 'fine', label: 'Fine', background: noiseTile(1.4, 1), tile: 200 },
+  { id: 'color', label: 'Color', background: noiseTile(0.8, 3, true), tile: 320 },
+]
+
+export type PortraitMode = 'none' | 'lens' | 'prism' | 'cinema' | 'spotlight' | 'stage'
+
+export const PORTRAIT_MODES: { id: PortraitMode; label: string }[] = [
+  { id: 'none', label: 'None' },
+  { id: 'lens', label: 'Portrait' },
+  { id: 'prism', label: 'Prism' },
+  { id: 'cinema', label: 'Cinema' },
+  { id: 'spotlight', label: 'Spotlight' },
+  { id: 'stage', label: 'Stage' },
+]
+
+export type PortraitEffect = {
+  /** Blur of the background, in canvas pixels. */
+  blur: number
+  /** Painted between the background and the mockup. */
+  behind: VfxLayer[]
+  /** Painted over everything. */
+  above: VfxLayer[]
+}
+
+/** @param intensity 0-100. */
+export function buildPortrait(mode: PortraitMode, intensity: number): PortraitEffect {
+  const k = Math.min(1, Math.max(0, intensity / 100))
+  const none: PortraitEffect = { blur: 0, behind: [], above: [] }
+  if (k === 0) return none
+
+  switch (mode) {
+    case 'none':
+      return none
+    case 'lens':
+      return { ...none, blur: round(k * 56) }
+    case 'prism':
+      return {
+        ...none,
+        blur: round(k * 28),
+        behind: [
+          {
+            background: `conic-gradient(from 210deg at 50% 50%, rgba(255, 0, 90, 0.5), rgba(255, 190, 0, 0.35), rgba(0, 255, 170, 0.35), rgba(0, 140, 255, 0.5), rgba(170, 0, 255, 0.45), rgba(255, 0, 90, 0.5))`,
+            opacity: round(k * 0.9),
+            mixBlendMode: 'screen',
+          },
+        ],
+        above: [
+          { background: `linear-gradient(90deg, rgba(255, 0, 80, 0.32), ${T} 14%, ${T} 86%, rgba(0, 200, 255, 0.32))`, opacity: round(k), mixBlendMode: 'screen' },
+        ],
+      }
+    case 'cinema': {
+      // Letterbox bars plus the teal-and-orange grade of a film still.
+      const bar = round(5 + k * 6)
+      return {
+        ...none,
+        blur: round(k * 16),
+        behind: [{ background: 'linear-gradient(160deg, rgba(0, 70, 90, 0.75), rgba(255, 140, 60, 0.35))', opacity: round(k), mixBlendMode: 'soft-light' }],
+        above: [
+          { background: `radial-gradient(ellipse at center, ${T} 55%, rgba(0, 0, 0, 0.55) 100%)`, opacity: round(k) },
+          { background: `linear-gradient(180deg, #000000 ${bar}%, ${T} ${bar}%, ${T} ${100 - bar}%, #000000 ${100 - bar}%)`, opacity: 1 },
+        ],
+      }
+    }
+    case 'spotlight':
+      return {
+        ...none,
+        behind: [
+          { background: `radial-gradient(ellipse 58% 62% at 50% 46%, ${T} 25%, rgba(0, 0, 0, 0.88) 100%)`, opacity: round(0.3 + k * 0.7) },
+          { background: `radial-gradient(ellipse 45% 50% at 50% 38%, rgba(255, 255, 255, 0.5), ${T} 100%)`, opacity: round(k * 0.7), mixBlendMode: 'soft-light' },
+        ],
+      }
+    case 'stage':
+      // A floor under the mockup: horizon, falling light and a glossy band.
+      return {
+        ...none,
+        behind: [
+          { background: `linear-gradient(180deg, ${T} 0 70%, rgba(0, 0, 0, 0.55) 70.2%, rgba(0, 0, 0, 0.12) 100%)`, opacity: round(k) },
+          { background: `radial-gradient(ellipse 60% 14% at 50% 84%, rgba(255, 255, 255, 0.55), ${T} 100%)`, opacity: round(k * 0.8), mixBlendMode: 'soft-light' },
+          { background: `radial-gradient(ellipse 70% 80% at 50% 20%, rgba(255, 255, 255, 0.35), ${T} 100%)`, opacity: round(k * 0.7), mixBlendMode: 'soft-light' },
+        ],
+        above: [{ background: `radial-gradient(ellipse at 50% 45%, ${T} 60%, rgba(0, 0, 0, 0.4) 100%)`, opacity: round(k) }],
+      }
+  }
+}
 
 /** Small deterministic PRNG (mulberry32): the same seed always yields the same sequence. */
-function random(seed: number): () => number {
+export function createRandom(seed: number): () => number {
   let state = seed >>> 0
   return () => {
     state = (state + 0x6d2b79f5) >>> 0
@@ -34,23 +131,23 @@ const round = (value: number, digits = 2) => Math.round(value * 10 ** digits) / 
 
 export type VfxId =
   | 'none'
-  | 'noise'
-  | 'vhs'
   | 'tv'
+  | 'vhs'
   | 'vhs-glitch'
-  | 'tech-glitch'
+  | 'noise'
   | 'light-leak'
+  | 'tech-glitch'
   | 'particles'
   | 'glitter'
 
 export const VFX_OPTIONS: { id: VfxId; label: string }[] = [
   { id: 'none', label: 'None' },
-  { id: 'noise', label: 'Noise' },
-  { id: 'vhs', label: 'VHS' },
   { id: 'tv', label: 'TV' },
+  { id: 'vhs', label: 'VHS' },
   { id: 'vhs-glitch', label: 'VHS Glitch' },
-  { id: 'tech-glitch', label: 'Tech Glitch' },
+  { id: 'noise', label: 'Noise' },
   { id: 'light-leak', label: 'Light Leak' },
+  { id: 'tech-glitch', label: 'Tech Glitch' },
   { id: 'particles', label: 'Particles' },
   { id: 'glitter', label: 'Glitter' },
 ]
@@ -67,7 +164,7 @@ const SCANLINES = 'repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.35) 0 1px, rg
 
 /** Soft bokeh dots, placed deterministically so every render matches. */
 const PARTICLES = (() => {
-  const next = random(7)
+  const next = createRandom(7)
   return Array.from({ length: 26 }, () => {
     const size = round(0.3 + next() * 1.4)
     const alpha = round(0.35 + next() * 0.55)
@@ -75,10 +172,7 @@ const PARTICLES = (() => {
   }).join(', ')
 })()
 
-const GLITTER =
-  'radial-gradient(circle, rgba(255, 255, 255, 0.95) 0 1px, rgba(0, 0, 0, 0) 1.6px) 0 0 / 23px 23px, ' +
-  'radial-gradient(circle, rgba(255, 244, 214, 0.85) 0 1px, rgba(0, 0, 0, 0) 1.6px) 11px 7px / 31px 31px, ' +
-  'radial-gradient(circle, rgba(214, 240, 255, 0.8) 0 0.8px, rgba(0, 0, 0, 0) 1.4px) 5px 17px / 17px 17px'
+const GLITTER = `${svgUrl(glitterSvg(createRandom(21)))} center / cover no-repeat`
 
 /**
  * @param intensity 0-100; scales every layer's opacity.
@@ -206,44 +300,7 @@ export type ShadowScene = {
   transform?: string
 }
 
-/** A branch of alternating leaves drawn as ellipses along a stem. */
-function leafBranch(leaves: number, length: number, leafSize: number, angle: number): string {
-  const parts: string[] = []
-  for (let i = 0; i < leaves; i++) {
-    const t = (i + 1) / (leaves + 1)
-    const x = 40 + t * length
-    const side = i % 2 === 0 ? -1 : 1
-    const size = leafSize * (1 - t * 0.35)
-    parts.push(
-      `<ellipse cx='${round(x)}' cy='${round(200 + side * size * 0.55)}' rx='${round(size)}' ry='${round(size * 0.38)}' transform='rotate(${side * 35} ${round(x)} 200)'/>`,
-    )
-  }
-  return svgUrl(
-    `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400' preserveAspectRatio='xMidYMid slice'><g fill='black' transform='rotate(${angle} 200 200)'><rect x='40' y='198' width='${length}' height='4'/>${parts.join('')}</g></svg>`,
-  )
-}
-
-/** Palm fronds radiating from a point just off-canvas. */
-function palm(cx: number, cy: number): string {
-  const fronds = Array.from({ length: 11 }, (_, i) => {
-    const angle = -80 + i * 16
-    return `<ellipse cx='${cx + 150}' cy='${cy}' rx='150' ry='16' transform='rotate(${angle} ${cx} ${cy})'/>`
-  }).join('')
-  return svgUrl(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400' preserveAspectRatio='xMidYMid slice'><g fill='black'>${fronds}</g></svg>`)
-}
-
-/** Large rounded leaves, loosely scattered like a monstera. */
-function bigLeaves(seed: number): string {
-  const next = random(seed)
-  const leaves = Array.from({ length: 6 }, () => {
-    const x = round(next() * 400)
-    const y = round(next() * 400)
-    return `<ellipse cx='${x}' cy='${y}' rx='${round(40 + next() * 50)}' ry='${round(25 + next() * 30)}' transform='rotate(${round(next() * 180)} ${x} ${y})'/>`
-  }).join('')
-  return svgUrl(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400' preserveAspectRatio='xMidYMid slice'><g fill='black'>${leaves}</g></svg>`)
-}
-
-const cover = (url: string) => `${url} center / cover no-repeat`
+const plant = (markup: string) => `${svgUrl(markup)} center / cover no-repeat`
 const stripes = (angle: number, gap: number, bar: number, alpha: number) =>
   `repeating-linear-gradient(${angle}deg, ${T} 0 ${gap}%, rgba(0, 0, 0, ${alpha}) ${gap}% ${gap + bar}%)`
 const cross = (alpha: number) =>
@@ -256,13 +313,13 @@ export const SHADOW_SCENES: ShadowScene[] = [
   { id: 'window', label: 'Ventana', css: cross(0.45), blur: 12 },
   { id: 'window-skewed', label: 'Ventana en ángulo', css: cross(0.4), blur: 16, transform: 'skewX(-18deg) scale(1.4)' },
   { id: 'window-panes', label: 'Cristalera', css: `${stripes(90, 22, 3, 0.4)}, ${stripes(0, 30, 3, 0.4)}`, blur: 10 },
-  { id: 'leaves', label: 'Hojas', css: cover(leafBranch(9, 320, 42, -25)), blur: 10 },
-  { id: 'leaves-large', label: 'Hojas grandes', css: cover(leafBranch(6, 300, 70, 30)), blur: 16 },
-  { id: 'palm', label: 'Palmera', css: cover(palm(40, 40)), blur: 14 },
-  { id: 'palm-corner', label: 'Palmera en esquina', css: cover(palm(380, 380)), blur: 18 },
-  { id: 'monstera', label: 'Monstera', css: cover(bigLeaves(11)), blur: 20 },
-  { id: 'foliage', label: 'Follaje', css: cover(bigLeaves(29)), blur: 26 },
-  { id: 'branch', label: 'Rama', css: cover(leafBranch(12, 340, 30, 60)), blur: 8 },
+  { id: 'leaves', label: 'Hojas', css: plant(leavesSvg(createRandom(3))), blur: 4 },
+  { id: 'leaves-large', label: 'Hojas grandes', css: plant(largeLeavesSvg(createRandom(5))), blur: 7 },
+  { id: 'palm', label: 'Palmera', css: plant(palmSvg(createRandom(9))), blur: 4 },
+  { id: 'palm-corner', label: 'Palmera en esquina', css: plant(palmCornerSvg(createRandom(13))), blur: 5 },
+  { id: 'monstera', label: 'Monstera', css: plant(monsteraSvg()), blur: 5 },
+  { id: 'foliage', label: 'Follaje', css: plant(foliageSvg(createRandom(29))), blur: 9 },
+  { id: 'branch', label: 'Rama', css: plant(branchSvg(createRandom(17))), blur: 4 },
   { id: 'dappled', label: 'Luz moteada', css: `radial-gradient(20% 16% at 20% 30%, rgba(0, 0, 0, 0.35) 0%, ${T} 70%), radial-gradient(18% 14% at 70% 20%, rgba(0, 0, 0, 0.3) 0%, ${T} 70%), radial-gradient(24% 18% at 55% 75%, rgba(0, 0, 0, 0.32) 0%, ${T} 70%), radial-gradient(16% 12% at 88% 65%, rgba(0, 0, 0, 0.28) 0%, ${T} 70%)`, blur: 18 },
   { id: 'corner', label: 'Sombra de esquina', css: `radial-gradient(90% 90% at 0% 0%, rgba(0, 0, 0, 0.5) 0%, ${T} 65%)`, blur: 20 },
   { id: 'diagonal', label: 'Diagonal', css: `linear-gradient(125deg, rgba(0, 0, 0, 0.45) 0%, ${T} 55%)`, blur: 10 },
@@ -304,7 +361,7 @@ export const SHAPE_COMPOSITIONS: ShapeItem[][] = [
 
 /** Scatters shapes around the edges, keeping the centre free for the mockup. */
 function randomComposition(seed: number): ShapeItem[] {
-  const next = random(seed)
+  const next = createRandom(seed)
   const count = 4 + Math.floor(next() * 3)
   return Array.from({ length: count }, () => {
     // Pick an edge band so the shape frames the mockup rather than covering it.

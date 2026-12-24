@@ -2,9 +2,10 @@
 // pairs a palette-generated background with a style, shadow and angle chosen
 // to make that particular screenshot stand out.
 
-import type { BackgroundPreset, BackgroundTone, ShadowMode } from './catalog'
+import { BACKGROUND_CATEGORIES, type BackgroundPreset, type BackgroundTone, type ShadowMode, type StyleId } from './catalog'
+import { SHADOW_SCENES, createRandom, type PortraitMode, type VfxId } from './effects'
 import { analysePalette, buildMagicBackgrounds, type PaletteAnalysis } from './palette'
-import type { Look } from './state'
+import { LAYOUTS, type Look } from './state'
 
 /**
  * Background tones in order of preference for a screenshot of a given tone.
@@ -55,7 +56,7 @@ export function buildMagicLooks(palette: string[]): Look[] {
         rotateX: 0,
         rotateY: 0,
         rotateZ: 0,
-        zoom: 80,
+        zoom: 100,
         lightIntensity: 0,
         noise: 0,
         vignette: 0,
@@ -74,7 +75,7 @@ export function buildMagicLooks(palette: string[]): Look[] {
         rotateX: 8,
         rotateY: -14,
         rotateZ: 2,
-        zoom: 72,
+        zoom: 90,
         lightIntensity: 25,
         noise: 10,
         vignette: 0,
@@ -92,7 +93,7 @@ export function buildMagicLooks(palette: string[]): Look[] {
         rotateX: 0,
         rotateY: 0,
         rotateZ: 0,
-        zoom: 78,
+        zoom: 96,
         lightIntensity: 0,
         noise: 0,
         vignette: 0,
@@ -110,7 +111,7 @@ export function buildMagicLooks(palette: string[]): Look[] {
         rotateX: 0,
         rotateY: 0,
         rotateZ: 0,
-        zoom: 76,
+        zoom: 94,
         lightIntensity: 20,
         noise: 0,
         vignette: 0,
@@ -128,7 +129,7 @@ export function buildMagicLooks(palette: string[]): Look[] {
         rotateX: 18,
         rotateY: 0,
         rotateZ: -4,
-        zoom: 84,
+        zoom: 102,
         lightIntensity: 15,
         noise: 8,
         // A vignette frames a dark scene and just greys out a light one.
@@ -148,11 +149,59 @@ export function buildMagicLooks(palette: string[]): Look[] {
         rotateX: 0,
         rotateY: 0,
         rotateZ: 0,
-        zoom: 74,
+        zoom: 92,
         lightIntensity: 0,
         noise: 0,
         vignette: 0,
       },
     },
   ]
+}
+
+/** Families that hold up behind any screenshot, for the shuffled looks. */
+const SHUFFLE_FAMILIES = ['gradient', 'glass', 'desktop', 'abstract', 'earth', 'cosmic', 'mystic', 'radiant']
+const SHUFFLE_STYLES: StyleId[] = ['default', 'default', 'glass-light', 'glass-dark', 'liquid', 'clear', 'outline', 'border', 'bezel', 'inset-light', 'stack']
+const SHUFFLE_PORTRAITS: PortraitMode[] = ['none', 'none', 'none', 'lens', 'prism', 'spotlight', 'stage']
+const SHUFFLE_VFX: VfxId[] = ['none', 'none', 'none', 'none', 'light-leak', 'noise', 'particles']
+const SHUFFLE_LAYOUTS = LAYOUTS.slice(0, 7)
+
+/**
+ * A fresh batch of looks for each seed: half the backdrops come from the
+ * screenshot's palette and half from the catalogue. Same seed, same batch.
+ */
+export function shuffleLooks(palette: string[], seed: number, count = 6): Look[] {
+  const next = createRandom(seed)
+  const pick = <T,>(items: readonly T[]): T => items[Math.floor(next() * items.length)]
+  const magic = buildMagicBackgrounds(palette)
+  const catalogue = BACKGROUND_CATEGORIES.filter((c) => SHUFFLE_FAMILIES.includes(c.id))
+
+  return Array.from({ length: count }, (_, i) => {
+    const background = magic.length > 0 && i % 2 === 0 ? pick(magic) : pick(pick(catalogue).presets)
+    const { rotateX, rotateY, rotateZ, zoom } = i % 3 === 0 ? LAYOUTS[0] : pick(SHUFFLE_LAYOUTS)
+    const shadowScene = next() < 0.18
+    return {
+      id: `shuffle-${seed}-${i}`,
+      label: background.label,
+      patch: {
+        backgroundId: background.id,
+        styleId: pick(SHUFFLE_STYLES),
+        shadowMode: pick(['spread', 'spread', 'hug', 'adaptive'] as const),
+        shadowOpacity: 35 + Math.round(next() * 30),
+        sceneId: shadowScene ? 'shadow' : 'none',
+        ...(shadowScene ? { sceneShadowId: pick(SHADOW_SCENES).id, sceneOpacity: 40 } : null),
+        portraitMode: pick(SHUFFLE_PORTRAITS),
+        portraitIntensity: 40 + Math.round(next() * 40),
+        vfx: pick(SHUFFLE_VFX),
+        vfxIntensity: 40,
+        noiseKind: 'fine' as const,
+        noise: next() < 0.35 ? 25 : 0,
+        vignette: 0,
+        lightIntensity: 0,
+        rotateX,
+        rotateY,
+        rotateZ,
+        zoom,
+      },
+    }
+  })
 }

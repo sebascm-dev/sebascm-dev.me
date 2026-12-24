@@ -1,0 +1,131 @@
+import { describe, it, expect } from 'vitest'
+import {
+  DEFAULT_MOCKUP_STATE,
+  EMPTY_MEDIA,
+  MAX_SLIDES,
+  MAX_SLOTS,
+  createDoc,
+  createSlide,
+  duplicateSlide,
+  getActiveSlide,
+  insertSlide,
+  removeSlide,
+  reorderSlides,
+  reviveDoc,
+  selectSlide,
+  slideHasContent,
+  slideOfKind,
+  slidePalette,
+  updateActiveSlide,
+  type StudioDoc,
+} from '../mockup'
+
+function docOf(count: number): StudioDoc {
+  let doc = createDoc()
+  for (let i = 1; i < count; i++) doc = insertSlide(doc, createSlide())
+  return doc
+}
+
+describe('slides', () => {
+  it('starts with one empty slide, selected', () => {
+    const doc = createDoc()
+    expect(doc.slides).toHaveLength(1)
+    expect(getActiveSlide(doc)).toBe(doc.slides[0])
+    expect(slideHasContent(doc.slides[0])).toBe(false)
+  })
+
+  it('inserts after the active slide and selects the new one', () => {
+    const doc = docOf(3)
+    const slide = createSlide()
+    const next = insertSlide(selectSlide(doc, doc.slides[0].id), slide)
+    expect(next.slides[1]).toBe(slide)
+    expect(next.activeId).toBe(slide.id)
+  })
+
+  it('stops adding at the limit', () => {
+    const doc = docOf(MAX_SLIDES)
+    expect(insertSlide(doc, createSlide())).toBe(doc)
+  })
+
+  it('duplicates next to the original, with its own id and the same look', () => {
+    const doc = docOf(2)
+    const [first] = doc.slides
+    const next = duplicateSlide(doc, first.id)
+    expect(next.slides).toHaveLength(3)
+    expect(next.slides[1].id).not.toBe(first.id)
+    expect(next.slides[1].state).toBe(first.state)
+  })
+
+  it('selects a neighbour when the active slide is removed', () => {
+    const doc = docOf(3)
+    const next = removeSlide(doc, doc.activeId)
+    expect(next.slides).toHaveLength(2)
+    expect(next.activeId).toBe(next.slides[1].id)
+  })
+
+  it('never leaves the document without slides', () => {
+    const doc = createDoc()
+    const next = removeSlide(doc, doc.activeId)
+    expect(next.slides).toHaveLength(1)
+    expect(next.activeId).toBe(next.slides[0].id)
+    expect(next.activeId).not.toBe(doc.activeId)
+  })
+
+  it('reorders the slides, and ignores an order that does not match them', () => {
+    const doc = docOf(3)
+    const [a, b, c] = doc.slides.map((s) => s.id)
+    expect(reorderSlides(doc, [c, a, b]).slides.map((s) => s.id)).toEqual([c, a, b])
+    expect(reorderSlides(doc, [a, b, c])).toBe(doc)
+    expect(reorderSlides(doc, [a, b])).toBe(doc)
+    expect(reorderSlides(doc, [a, b, 'nope'])).toBe(doc)
+  })
+
+  it('updates only the active slide, and nothing when nothing changes', () => {
+    const doc = docOf(2)
+    const next = updateActiveSlide(doc, (s) => ({ ...s, backgroundImage: 'data:x' }))
+    expect(next.slides[0]).toBe(doc.slides[0])
+    expect(getActiveSlide(next).backgroundImage).toBe('data:x')
+    expect(updateActiveSlide(doc, (s) => s)).toBe(doc)
+  })
+})
+
+describe('slide contents', () => {
+  it('keeps the canvas and backdrop when a slide continues another', () => {
+    const from = { ...DEFAULT_MOCKUP_STATE, width: 1080, height: 1080, backgroundId: 'cosmic-3', rotateX: 30 }
+    const next = slideOfKind('both', from)
+    expect(next).toMatchObject({ width: 1080, height: 1080, backgroundId: 'cosmic-3', rotateX: 0, hasMockup: true })
+    expect(next.texts).toHaveLength(1)
+    expect(slideOfKind('text', from).hasMockup).toBe(false)
+  })
+
+  // Uploaded and Magic backgrounds belong to the media of the other slide.
+  it('does not carry over a background the new slide cannot resolve', () => {
+    const from = { ...DEFAULT_MOCKUP_STATE, backgroundId: 'magic-2' }
+    expect(slideOfKind('mockup', from).backgroundId).toBe(DEFAULT_MOCKUP_STATE.backgroundId)
+  })
+
+  it('reads the palette of the first visible screenshot unless it was edited', () => {
+    const slide = createSlide()
+    const media = [EMPTY_MEDIA, { ...EMPTY_MEDIA, image: 'data:x', palette: ['#111111'] }, EMPTY_MEDIA]
+    expect(slidePalette({ ...slide, media })).toEqual([])
+    const two = { ...slide, media, state: { ...slide.state, count: 2 as const } }
+    expect(slidePalette(two)).toEqual(['#111111'])
+    expect(slidePalette({ ...two, customPalette: ['#ff0000'] })).toEqual(['#ff0000'])
+  })
+
+  it('counts a text as content, unless it is hidden or blank', () => {
+    const slide = createSlide(slideOfKind('text', DEFAULT_MOCKUP_STATE))
+    expect(slideHasContent(slide)).toBe(true)
+    expect(slideHasContent({ ...slide, state: { ...slide.state, hideText: true } })).toBe(false)
+  })
+
+  it('fills in what an older saved document lacks', () => {
+    const doc = createDoc()
+    const old: Partial<typeof DEFAULT_MOCKUP_STATE> = { ...doc.slides[0].state }
+    delete old.textSize
+    const saved = { ...doc, slides: [{ ...doc.slides[0], state: old, media: [] }] } as unknown as StudioDoc
+    const revived = reviveDoc(saved)
+    expect(revived.slides[0].state.textSize).toBe(50)
+    expect(revived.slides[0].media).toHaveLength(MAX_SLOTS)
+  })
+})

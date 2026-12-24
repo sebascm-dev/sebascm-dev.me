@@ -74,3 +74,17 @@ export function padFromTilt(rotateX: number, rotateY: number): { x: number; y: n
     y: 0.5 - rotateX / (2 * TILT_LIMIT),
   }
 }
+
+/** A point on the position pad as an offset from the centre, in % of the canvas. */
+export function offsetFromPad(x: number, y: number): { offsetX: number; offsetY: number } {
+  return {
+    offsetX: round(clampNumber((x - 0.5) * 100, -OFFSET_LIMIT, OFFSET_LIMIT)),
+    offsetY: round(clampNumber((y - 0.5) * 100, -OFFSET_LIMIT, OFFSET_LIMIT)),
+  }
+}
+
+export function padFromOffset(offsetX: number, offsetY: number): { x: number; y: number } {
+  return { x: 0.5 + offsetX / 100, y: 0.5 + offsetY / 100 }
+}
+
+export const ZOOM_RANGE = { min: 40, max: 400 } as const

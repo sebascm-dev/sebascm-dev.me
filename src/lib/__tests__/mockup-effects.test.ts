@@ -3,8 +3,10 @@ import {
   SHADOW_SCENES,
   SHAPE_COMPOSITIONS,
   SHAPE_KINDS,
+  PORTRAIT_MODES,
   VFX_OPTIONS,
   WATERMARK_PRESETS,
+  buildPortrait,
   buildShapes,
   buildVfxLayers,
   findShadowScene,
@@ -33,8 +35,26 @@ describe('buildVfxLayers', () => {
 
   it('offers the shots.so effect list', () => {
     expect(VFX_OPTIONS.map((o) => o.id)).toEqual([
-      'none', 'noise', 'vhs', 'tv', 'vhs-glitch', 'tech-glitch', 'light-leak', 'particles', 'glitter',
+      'none', 'tv', 'vhs', 'vhs-glitch', 'noise', 'light-leak', 'tech-glitch', 'particles', 'glitter',
     ])
+  })
+})
+
+describe('buildPortrait', () => {
+  it('changes nothing when it is off', () => {
+    expect(buildPortrait('none', 80)).toEqual({ blur: 0, behind: [], above: [] })
+    expect(buildPortrait('cinema', 0)).toEqual({ blur: 0, behind: [], above: [] })
+  })
+
+  it('does something visible in every mode on offer', () => {
+    for (const { id } of PORTRAIT_MODES.filter((m) => m.id !== 'none')) {
+      const { blur, behind, above } = buildPortrait(id, 60)
+      expect(blur + behind.length + above.length, id).toBeGreaterThan(0)
+    }
+  })
+
+  it('blurs more the stronger the lens', () => {
+    expect(buildPortrait('lens', 100).blur).toBeGreaterThan(buildPortrait('lens', 20).blur)
   })
 })
 

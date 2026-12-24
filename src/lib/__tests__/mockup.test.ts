@@ -1,6 +1,17 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, it, expect } from 'vitest'
 import {
   ARRANGEMENTS,
+  DEVICE_COMBOS,
+  applyCombo,
+  deviceForSlot,
+  mockupEm,
+  offsetFromPad,
+  padFromOffset,
+  perspectiveLength,
+  setSlotDevice,
+  slotHeight,
   applyDrag,
   isTap,
   arrangementsFor,
@@ -21,7 +32,7 @@ import {
   SHADOW_MODES,
   SIZE_GROUPS,
   STYLES,
-  applyLayout,
+  layoutPatch,
   applyLook,
   buildLightOverlay,
   buildShadow,
@@ -65,6 +76,11 @@ describe('buildTransform', () => {
   // subpixel blur that a 3D transform forces even at zero degrees.
   it('returns none when there is no rotation', () => {
     expect(buildTransform({ rotateX: 0, rotateY: 0, rotateZ: 0, perspective: 1000 })).toBe('none')
+  })
+
+  // Perspective at 0 % is a flat, isometric-style projection.
+  it('leaves the perspective out when there is none', () => {
+    expect(buildTransform({ rotateX: 45, rotateY: 0, rotateZ: -45, perspective: null })).toBe('rotateX(45deg) rotateY(0deg) rotateZ(-45deg)')
   })
 
   it('composes perspective with every rotation axis', () => {
@@ -111,11 +127,39 @@ describe('buildShadow', () => {
     expect(buildShadow('adaptive', 50, null)).toContain('rgba(0, 0, 0,')
   })
 
-  // The preview is smaller than the exported canvas; scaling the lengths keeps
-  // the shadow proportional to the mockup at any preview size.
-  it('scales every length by the given factor', () => {
-    expect(buildShadow('hug', 50, null, 1)).toBe('0px 8px 17px rgba(0, 0, 0, 0.5)')
-    expect(buildShadow('hug', 50, null, 0.5)).toBe('0px 4px 8.5px rgba(0, 0, 0, 0.5)')
+  // The preview is smaller than the exported canvas; measuring in ems keeps
+  // the shadow proportional to the mockup at any size.
+  it('scales every length with the em of the mockup', () => {
+    expect(buildShadow('hug', 50, null, 10)).toBe('0px 1px 2px 0px rgba(0, 0, 0, 0.5), 0px 3.5px 9px -1px rgba(0, 0, 0, 0.5)')
+    expect(buildShadow('hug', 50, null, 20)).toBe('0px 2px 4px 0px rgba(0, 0, 0, 0.5), 0px 7px 18px -2px rgba(0, 0, 0, 0.5)')
+  })
+
+  it('casts the shadow away from the light', () => {
+    const fromTopLeft = buildShadow('hug', 50, null, 10, { x: -0.4, y: -0.4 })
+    expect(fromTopLeft.startsWith('1px 1px')).toBe(true)
+    const fromBelow = buildShadow('hug', 50, null, 10, { x: 0, y: 0.4 })
+    expect(fromBelow.startsWith('0px -1px')).toBe(true)
+  })
+
+  it('stacks four layers in the spread mode', () => {
+    expect(buildShadow('spread', 40, null, 10).match(/rgba/g)).toHaveLength(4)
+  })
+})
+
+describe('mockup units', () => {
+  it('ties the em to the width of a landscape mockup', () => {
+    expect(mockupEm(342.8, 4 / 3)).toBeCloseTo(10)
+  })
+
+  // Phones are narrow but tall: judged by width alone, their shadow would vanish.
+  it('gives a tall device a larger em than its width suggests', () => {
+    expect(mockupEm(342.8, 0.5)).toBeGreaterThan(14)
+  })
+
+  it('turns the perspective setting into a distance', () => {
+    expect(perspectiveLength(100, 10)).toBe(1001)
+    expect(perspectiveLength(200, 10)).toBe(500)
+    expect(perspectiveLength(0, 10)).toBeNull()
   })
 })
 
@@ -181,23 +225,27 @@ describe('mockupAspect', () => {
     expect(mockupAspect(laptop, 1)).toBeGreaterThan(3456 / 2234)
   })
 
-  it('falls back to 16:10 when an adaptive device has no image yet', () => {
-    expect(mockupAspect(findDevice('screenshot'), null)).toBeCloseTo(16 / 10)
+  it('falls back to 4:3 when an adaptive device has no image yet', () => {
+    expect(mockupAspect(findDevice('screenshot'), null)).toBeCloseTo(4 / 3)
   })
 })
 
 describe('fitMockupWidth', () => {
-  it('fills the width with a mockup wider than the canvas', () => {
-    expect(fitMockupWidth({ canvasAspect: 4 / 3, mockupAspect: 2, zoom: 100 })).toBe(100)
+  it('fits a mockup wider than the canvas to the safe width', () => {
+    expect(fitMockupWidth({ canvasAspect: 4 / 3, mockupAspect: 2, zoom: 100 })).toBe(82)
   })
 
   // A tall phone on a landscape canvas must shrink so its height still fits.
-  it('narrows a tall mockup so its height fits the canvas', () => {
-    expect(fitMockupWidth({ canvasAspect: 2, mockupAspect: 0.5, zoom: 100 })).toBe(25)
+  it('narrows a tall mockup so its height fits the safe box', () => {
+    expect(fitMockupWidth({ canvasAspect: 2, mockupAspect: 0.5, zoom: 100 })).toBe(19)
   })
 
   it('scales the fitted width by the zoom', () => {
-    expect(fitMockupWidth({ canvasAspect: 4 / 3, mockupAspect: 2, zoom: 80 })).toBe(80)
+    expect(fitMockupWidth({ canvasAspect: 4 / 3, mockupAspect: 2, zoom: 50 })).toBe(41)
+  })
+
+  it('limits a device to its share of the box', () => {
+    expect(fitMockupWidth({ canvasAspect: 4 / 3, mockupAspect: 2, zoom: 100, box: { width: 0.5, height: 1 } })).toBe(41)
   })
 })
 
@@ -226,7 +274,7 @@ describe('sizes', () => {
 
 describe('device catalogue', () => {
   it('uses the screen sizes shots.so lists', () => {
-    expect(findDevice('ipad-pro-13').screen).toEqual({ width: 2048, height: 2732 })
+    expect(findDevice('ipad-pro-13').screen).toEqual({ width: 2064, height: 2752 })
     expect(findDevice('pixel-7-pro').screen).toEqual({ width: 720, height: 1560 })
     expect(findDevice('watch-10-42').screen).toEqual({ width: 374, height: 446 })
     expect(findDevice('pro-display-xdr').screen).toEqual({ width: 6016, height: 3384 })
@@ -247,11 +295,18 @@ describe('device catalogue', () => {
 
   it('groups phones into the shots.so series', () => {
     const series = new Set(DEVICES.filter((d) => d.category === 'phone').map((d) => d.series))
-    expect(series).toEqual(new Set(['iPhone 17', 'iPhone 16 y anteriores', 'Android']))
+    expect(series).toEqual(new Set(['Últimos iPhone', 'iPhone anteriores', 'Android']))
   })
 })
 
 describe('background catalogue', () => {
+  // The images are generated by a script; a missing file would be a blank canvas.
+  it('ships a file for every image background and its thumbnail', () => {
+    const files = BACKGROUNDS.flatMap((b) => (b.thumb ? [b.css, b.thumb] : [])).map((css) => css.match(/url\("(.+?)"\)/)![1])
+    expect(files.length).toBeGreaterThan(0)
+    for (const file of files) expect(existsSync(join(process.cwd(), 'public', file)), file).toBe(true)
+  })
+
   const count = (id: string) => BACKGROUND_CATEGORIES.find((c) => c.id === id)?.presets.length ?? 0
 
   it('adds the Radiant and Texture categories', () => {
@@ -303,6 +358,7 @@ describe('export helpers', () => {
     expect(exportFileName(date, 'png')).toBe('mockup-2026-09-21-140509.png')
     expect(exportFileName(date, 'jpeg')).toBe('mockup-2026-09-21-140509.jpg')
     expect(exportFileName(date, 'webp')).toBe('mockup-2026-09-21-140509.webp')
+    expect(exportFileName(date, 'png', 1)).toBe('mockup-2026-09-21-140509-2.png')
   })
 })
 
@@ -314,12 +370,8 @@ describe('looks and layouts', () => {
     expect(next.width).toBe(DEFAULT_MOCKUP_STATE.width)
   })
 
-  it('applies a layout to the position and rotation only', () => {
-    const layout = LAYOUTS[1]
-    const next = applyLayout(DEFAULT_MOCKUP_STATE, layout)
-    expect(next.rotateY).toBe(layout.rotateY)
-    expect(next.zoom).toBe(layout.zoom)
-    expect(next.backgroundId).toBe(DEFAULT_MOCKUP_STATE.backgroundId)
+  it('limits a layout to the position and rotation', () => {
+    expect(Object.keys(layoutPatch(LAYOUTS[1])).sort()).toEqual(['offsetX', 'offsetY', 'rotateX', 'rotateY', 'rotateZ', 'zoom'])
   })
 })
 
@@ -350,10 +402,55 @@ describe('multi-device arrangements', () => {
     expect(resolveSlots(2, trio.id)).toEqual(arrangementsFor(2)[0].slots)
   })
 
+  it('gives tall devices more height than their share of the width', () => {
+    const [placement] = resolveSlots(2, 'duo-row')
+    expect(slotHeight(placement)).toBeGreaterThan(placement.scale)
+    expect(slotHeight({ ...placement, scale: 1 })).toBe(1)
+  })
+
+  it('keeps the hand-placed combos out of the arrangement list', () => {
+    expect(arrangementsFor(2).some((a) => a.combo)).toBe(false)
+    expect(resolveSlots(2, 'combo-laptop-phone')).toHaveLength(2)
+  })
+
   it('switches the device count and resets the arrangement', () => {
     const next = setDeviceCount(DEFAULT_MOCKUP_STATE, 3)
     expect(next.count).toBe(3)
     expect(next.arrangementId).toBe(arrangementsFor(3)[0].id)
+  })
+})
+
+describe('a device for each slot', () => {
+  const phone = { deviceId: 'iphone-16', variantId: 'black' }
+
+  it('uses the main device wherever nothing else was chosen', () => {
+    expect(deviceForSlot(DEFAULT_MOCKUP_STATE, 1)).toEqual({ deviceId: 'screenshot', variantId: 'default' })
+  })
+
+  it('changes the main device while there is only one', () => {
+    expect(setSlotDevice(DEFAULT_MOCKUP_STATE, 0, phone)).toMatchObject({ ...phone, slotDevices: [] })
+  })
+
+  it('changes one slot and leaves the others as they were', () => {
+    const two = setDeviceCount(DEFAULT_MOCKUP_STATE, 2)
+    const second = setSlotDevice(two, 1, phone)
+    expect(deviceForSlot(second, 0).deviceId).toBe('screenshot')
+    expect(deviceForSlot(second, 1)).toEqual(phone)
+    const first = setSlotDevice(two, 0, phone)
+    expect(deviceForSlot(first, 0)).toEqual(phone)
+    expect(deviceForSlot(first, 1).deviceId).toBe('screenshot')
+  })
+
+  it('builds combos out of devices and arrangements that exist', () => {
+    for (const combo of DEVICE_COMBOS) {
+      const arrangement = ARRANGEMENTS.find((a) => a.id === combo.arrangementId)
+      expect(arrangement?.count, combo.id).toBe(combo.devices.length)
+      for (const { deviceId, variantId } of combo.devices) {
+        expect(findDevice(deviceId).id).toBe(deviceId)
+        expect(findDevice(deviceId).variants.map((v) => v.id)).toContain(variantId)
+      }
+      expect(applyCombo(DEFAULT_MOCKUP_STATE, combo).count).toBe(combo.devices.length)
+    }
   })
 })
 
@@ -399,6 +496,12 @@ describe('drag interactions', () => {
     expect(isTap(3, 3)).toBe(false)
   })
 
+  it('maps a point on the position pad to an offset and back', () => {
+    expect(offsetFromPad(0.5, 0.5)).toEqual({ offsetX: 0, offsetY: 0 })
+    expect(offsetFromPad(0.75, 0.1)).toEqual({ offsetX: 25, offsetY: -40 })
+    expect(padFromOffset(25, -40)).toEqual({ x: 0.75, y: 0.09999999999999998 })
+  })
+
   it('maps a point on the tilt pad to a rotation and back', () => {
     expect(tiltFromPad(0.5, 0.5)).toEqual({ rotateX: 0, rotateY: 0 })
     expect(tiltFromPad(1, 0)).toEqual({ rotateX: 60, rotateY: 60 })
@@ -427,8 +530,8 @@ describe('catalogues', () => {
 
   it('mirrors the shots.so option sets', () => {
     expect(STYLES.map((s) => s.id)).toEqual([
-      'default', 'glass-light', 'glass-dark', 'liquid', 'inset-light', 'inset-dark', 'outline', 'border',
-      'retro', 'card', 'stack', 'stack-2',
+      'default', 'glass-light', 'glass-dark', 'border', 'liquid', 'clear', 'outline', 'bezel', 'metal',
+      'inset-light', 'inset-dark', 'retro', 'card', 'stack', 'stack-2',
     ])
     expect(BORDERS.map((b) => b.id)).toEqual(['sharp', 'curved', 'round'])
     expect(SHADOW_MODES.map((s) => s.id)).toEqual(['none', 'spread', 'hug', 'adaptive'])
