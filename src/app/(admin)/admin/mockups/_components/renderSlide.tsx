@@ -85,10 +85,9 @@ export async function renderSlide(slide: Slide, host: HTMLElement, width: number
     flushSync(() => root.render(<MockupCanvas slide={slide} width={state.width} paintWidth={width} empty="blank" />))
     const node = container.firstElementChild as HTMLElement
     await waitForImages(node)
-    const hasText = (!state.hideText && state.texts.length > 0) || state.watermarkEnabled
-    const fontEmbedCSS = hasText ? await embedFonts(node) : ''
+    const fontEmbedCSS = await embedFonts(node)
     await nextFrame()
-    if (hasText) freezeLines(node)
+    freezeLines(node)
 
     // Loaded on demand: nobody pays for the exporter until the first export.
     const { toCanvas } = await import('html-to-image')

@@ -2,20 +2,25 @@
 
 import { useMemo, useState, type ReactNode, type RefObject } from 'react'
 import { IconCheck, IconDeviceDesktop, IconDeviceIpad, IconDeviceLaptop, IconDeviceMobile, IconDeviceWatch } from '@tabler/icons-react'
-import { DEVICES, DEVICE_CATEGORIES, deviceForSlot, formatScreen, mockupAspect, mockupEm, setSlotDevice, type DeviceCategoryId, type DevicePreset, type DeviceVariant } from '@/lib/mockup'
+import { DEFAULT_WINDOW, DEVICES, DEVICE_CATEGORIES, deviceForSlot, formatScreen, mockupAspect, mockupEm, setSlotDevice, windowRadius, type DeviceCategoryId, type DevicePreset, type DeviceVariant } from '@/lib/mockup'
 import { DeviceFrame } from './DeviceFrame'
+import { buildWindowShell } from './shells'
 import css from './studio.module.css'
 import { Popover, Segmented, cx } from './ui'
 import { useStudio } from './useStudio'
 
 /** Drawing of a device that fits a box, for cards and buttons. */
 export function DeviceThumb({ device, variant, image = null, imageAspect = null, width, height }: { device: DevicePreset; variant: DeviceVariant; image?: string | null; imageAspect?: number | null; width: number; height: number }) {
-  const aspect = mockupAspect(device, imageAspect)
+  const aspect = mockupAspect(device, imageAspect, { ...DEFAULT_WINDOW, variantId: variant.id })
   const own = Math.min(width, height * aspect)
+  const em = mockupEm(own, aspect)
+  const browser = device.kind === 'browser'
+  const shell = browser ? buildWindowShell(variant.id, em) : null
+  const radius = browser ? windowRadius(variant.id, DEFAULT_WINDOW.scale) * own : own * 0.03
   return (
     <span aria-hidden className="grid place-items-center pointer-events-none" style={{ width, height }}>
-      <span className="block" style={{ width: own }}>
-        <DeviceFrame device={device} variant={variant} image={image} radius={own * 0.03} em={mockupEm(own, aspect)} shadow="none" light="none" empty="wallpaper" />
+      <span className="block box-content" style={{ width: own, padding: shell?.padding, background: shell?.background, borderRadius: radius + (shell?.padding ?? 0) }}>
+        <DeviceFrame device={device} variant={variant} image={image} radius={device.kind === 'resting' ? `${radius}px ${radius}px 0 0` : radius} em={em} shadow="none" light="none" empty="wallpaper" />
       </span>
     </span>
   )

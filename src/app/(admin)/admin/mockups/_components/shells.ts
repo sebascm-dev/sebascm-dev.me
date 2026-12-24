@@ -1,6 +1,6 @@
-// Frames drawn around the flat devices (screenshot and browser), one per style.
+// Frames drawn around the screenshots, one per style, and Arc's window.
 
-import type { StyleId } from '@/lib/mockup'
+import { browserStyle, type StyleId } from '@/lib/mockup'
 
 export type Shell = {
   /** Space between the frame's edge and the screenshot, in px. */
@@ -76,4 +76,11 @@ export function buildShell(styleId: StyleId, em: number): Shell | null {
         outer: `0 ${0.75 * em}px 0 ${-0.42 * em}px rgba(255, 255, 255, 0.55), 0 ${1.5 * em}px 0 ${-0.85 * em}px rgba(255, 255, 255, 0.28)`,
       })
   }
+}
+
+/** Arc has no bars: its window is the page inside a thin frame of glass. */
+export function buildWindowShell(variantId: string, em: number): Shell | null {
+  const { browser, dark } = browserStyle(variantId)
+  if (browser !== 'arc') return null
+  return { ...buildShell(dark ? 'glass-dark' : 'glass-light', em)!, padding: 0.3 * em }
 }

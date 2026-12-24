@@ -19,16 +19,19 @@ import {
   findBackground,
   findDevice,
   findShadowScene,
-  fitMockupWidth,
-  mockupAspect,
   mockupEm,
   perspectiveLength,
   radiusLength,
   resolveBackground,
   resolveSlots,
+  restsOnEdge,
+  shadowModeFor,
   slidePalette,
-  slotHeight,
+  slotAspect,
+  slotWidth,
   watermarkPlacement,
+  windowOptions,
+  windowRadius,
   type BackgroundPreset,
   type MockupState,
   type Slide,
@@ -38,7 +41,7 @@ import {
 import { DeviceFrame, type EmptyScreen } from './DeviceFrame'
 import { paint } from './painter'
 import { SHAPE_COLORS, ShapeView } from './Shapes'
-import { buildShell } from './shells'
+import { buildShell, buildWindowShell } from './shells'
 import { TextBlock, type TextHandlers } from './TextView'
 
 /** Pixels a painted background is drawn with while editing. */
@@ -145,20 +148,16 @@ function DeviceView({ slide, index, placement, width, preview, empty, background
   const variant = device.variants.find((v) => v.id === ref.variantId) ?? device.variants[0]
   const height = (width * state.height) / state.width
 
-  const aspect = mockupAspect(device, media.aspect)
-  const percent = fitMockupWidth({
-    canvasAspect: state.width / state.height,
-    mockupAspect: aspect,
-    zoom: state.zoom,
-    box: { width: placement.scale, height: slotHeight(placement) },
-  })
-  const deviceWidth = (percent / 100) * width
-  const em = mockupEm(deviceWidth, aspect)
-  // Styles wrap the flat, media-shaped devices; physical ones keep their body.
-  const flat = device.kind === 'screenshot' || device.kind === 'browser'
-  const shell = flat ? buildShell(state.styleId, em) : null
-  const radius = radiusLength(state.radius, em)
-  const shadow = buildShadow(state.shadowMode, state.shadowOpacity, slidePalette(slide)[0] ?? null, em, { x: state.lightX, y: state.lightY })
+  const resting = restsOnEdge(state, index)
+  const aspect = slotAspect(state, index, media.aspect)
+  const deviceWidth = (slotWidth(state, index, aspect) / 100) * width
+  const deviceHeight = deviceWidth / aspect
+  // Most of a long page standing on the edge is out of sight: it does not count.
+  const em = mockupEm(deviceWidth, resting ? Math.max(1, aspect) : aspect)
+  // Styles wrap the screenshot; every other device keeps its own body.
+  const shell = device.kind === 'screenshot' ? buildShell(state.styleId, em) : device.kind === 'browser' ? buildWindowShell(variant.id, em) : null
+  const radius = device.kind === 'browser' ? windowRadius(variant.id, state.windowScale) * deviceWidth : radiusLength(state.radius, em)
+  const shadow = buildShadow(shadowModeFor(device.kind, state.shadowMode), state.shadowOpacity, slidePalette(slide)[0] ?? null, em, { x: state.lightX, y: state.lightY })
   const x = (placement.x / 100) * width
   const y = (placement.y / 100) * height
 
@@ -167,8 +166,10 @@ function DeviceView({ slide, index, placement, width, preview, empty, background
       device={device}
       variant={variant}
       image={preview ? (media.thumb ?? media.image) : media.image}
-      radius={radius}
+      radius={resting ? `${radius}px ${radius}px 0 0` : radius}
       em={em}
+      look={windowOptions(state)}
+      url={state.windowUrl}
       // With a frame style, the shadow belongs to the frame's outline instead.
       shadow={shell ? 'none' : shadow}
       light={buildLightOverlay(state.lightAngle, state.lightIntensity)}
@@ -180,7 +181,15 @@ function DeviceView({ slide, index, placement, width, preview, empty, background
   const outerRadius = shell ? (radius > 0 ? radius + shell.padding : 0) : 0
 
   return (
-    <div className="absolute left-1/2 top-1/2" style={{ transform: `translate(${x}px, ${y}px)`, zIndex: placement.z ?? index }}>
+    <div
+      className="absolute left-1/2"
+      style={{
+        // Standing on the lower edge, or from the top of its room when it is taller.
+        top: resting ? `max(0px, calc(50% + ${height - deviceHeight}px - var(--cell-y, ${height / 2}px)))` : '50%',
+        transform: `translate(${x}px, ${resting ? 0 : y}px)`,
+        zIndex: placement.z ?? index,
+      }}
+    >
       <div
         // Only the device itself catches pointer and drop events, so overlapping
         // slots never steal each other's drops. data-slot tells the editor which
@@ -188,7 +197,7 @@ function DeviceView({ slide, index, placement, width, preview, empty, background
         data-slot={index}
         className={handlers ? (media.image ? 'pointer-events-auto' : 'pointer-events-auto cursor-pointer') : undefined}
         title={handlers && !media.image ? 'Haz clic para elegir una captura' : undefined}
-        style={{ width: deviceWidth, transform: 'translate(-50%, -50%)' }}
+        style={{ width: deviceWidth, transform: `translate(-50%, ${resting ? 0 : -50}%)` }}
         onDragOver={handlers ? (e) => e.preventDefault() : undefined}
         onDrop={
           handlers
@@ -222,7 +231,7 @@ function DeviceView({ slide, index, placement, width, preview, empty, background
                       width,
                       height,
                       left: `calc(${deviceWidth / 2 + shell.padding - offset.x - x}px - var(--cell-x, ${width / 2}px))`,
-                      top: `calc(${deviceWidth / aspect / 2 + shell.padding - offset.y - y}px - var(--cell-y, ${height / 2}px))`,
+                      top: `calc(${deviceHeight / 2 + shell.padding - offset.y - y}px - var(--cell-y, ${height / 2}px))`,
                       background,
                       filter: `blur(${shell.frost * em}px)`,
                     }}
@@ -278,18 +287,15 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
   const placements = resolveSlots(state.count, state.arrangementId)
   const showMockup = state.hasMockup && !state.hideMockup
   const showText = !state.hideText && state.texts.length > 0
-  /** Text and mockup share the canvas out instead of standing together. */
-  const spread = state.textSpread && showText && showMockup
 
   // A lone device takes its own space next to the text; a group takes the box
   // it is arranged in. Zoom is left out, so zooming never pushes the text.
-  const lone = deviceForSlot(state, 0)
-  const loneAspect = mockupAspect(findDevice(lone.deviceId), slide.media[0].aspect)
-  const cellWidth =
-    state.count === 1
-      ? (fitMockupWidth({ canvasAspect: state.width / state.height, mockupAspect: loneAspect, zoom: 100 }) / 100) * width
-      : (SAFE_BOX.width / 100) * width
-  const cellHeight = state.count === 1 ? cellWidth / loneAspect : (SAFE_BOX.height / 100) * height
+  const lone = state.count === 1
+  const loneAspect = slotAspect(state, 0, slide.media[0].aspect)
+  /** Fills the canvas from the text down to the lower edge, at its real size. */
+  const resting = lone && restsOnEdge(state, 0)
+  const cellWidth = ((lone ? slotWidth(state, 0, loneAspect, resting ? state.zoom : 100) : SAFE_BOX.width) / 100) * width
+  const cellHeight = lone ? cellWidth / loneAspect : (SAFE_BOX.height / 100) * height
   usePublishedCentre(cellRef)
 
   const offsetX = (state.offsetX / 100) * width
@@ -317,6 +323,11 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
       bottom: ['column-reverse', 'marginBottom', 'marginTop'],
     } as const
   )[state.textPosition]
+  /** The text goes over a resting mockup, in the middle of the room it leaves. */
+  const crowned = resting && direction === 'column'
+  /** Text and mockup share the canvas out instead of standing together. */
+  const spread = state.textSpread && showText && showMockup && !crowned
+  const margin = showText ? TEXT_MARGIN * width * (spread ? 0.4 : 1) : 0
 
   return (
     <div ref={ref} className="relative overflow-hidden" style={{ width, height, contain: 'strict', fontFamily: 'var(--font-studio), system-ui, sans-serif' }}>
@@ -357,18 +368,28 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
       <div
         className="absolute inset-0 flex pointer-events-none"
         style={{
-          flexDirection: direction,
+          flexDirection: showText ? direction : 'column',
           alignItems: 'center',
-          justifyContent: spread ? 'space-evenly' : showText ? 'flex-start' : 'center',
-          padding: showText ? TEXT_MARGIN * width * (spread ? 0.4 : 1) : 0,
+          justifyContent: spread ? 'space-evenly' : showText ? 'flex-start' : resting ? 'flex-end' : 'center',
+          padding: margin,
           gap: showText && showMockup ? (TEXT_MARGIN * width * state.textMockupGap) / 100 : 0,
         }}
       >
         {showText && (
-          <TextBlock state={state} width={width} palette={palette} paintWidth={pixels * INK_SHARE} handlers={handlers} marginStart={spread ? undefined : start} marginEnd={showMockup ? undefined : end} />
+          <TextBlock state={state} width={width} palette={palette} paintWidth={pixels * INK_SHARE} handlers={handlers} marginStart={spread ? undefined : start} marginEnd={showMockup && !crowned ? undefined : end} />
         )}
         {showMockup && (
-          <div ref={cellRef} className="relative shrink-0" style={{ width: cellWidth, height: cellHeight, ...(showText && !spread ? { [end]: 'auto' } : null) }}>
+          <div
+            ref={cellRef}
+            className="relative shrink-0"
+            style={{
+              width: cellWidth,
+              height: cellHeight,
+              ...(showText && !spread && !crowned ? { [end]: 'auto' } : null),
+              // Reaches the edge through the padding, and gives way to the text.
+              ...(resting ? { flexShrink: showText && !crowned ? 0 : 1, minHeight: 0, maxHeight: height - TEXT_MARGIN * width, marginBottom: -margin, alignSelf: showText && !crowned ? 'flex-end' : undefined } : null),
+            }}
+          >
             <div className="absolute inset-0" style={{ transform: offsetX || offsetY ? `translate(${offsetX}px, ${offsetY}px)` : undefined }}>
               {placements.map((placement, index) => (
                 <DeviceView
