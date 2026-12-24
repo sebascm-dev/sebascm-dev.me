@@ -70,7 +70,7 @@ function Finishes({ device, picked, onPick }: { device: DevicePreset; picked: Pi
   const rest = options.length - FINISHES
   const shown = all || rest <= 1 ? options : options.slice(0, FINISHES)
   return (
-    <div className={cx('absolute inset-x-3 bottom-3 flex flex-wrap gap-1', all && 'rounded-[10px] bg-[#1b1b1b] shadow-[0_0_0_4px_#1b1b1b,0_-14px_14px_4px_#1b1b1b]')} onPointerLeave={() => setAll(false)}>
+    <div className={cx('absolute inset-x-3 bottom-3 flex flex-wrap gap-1', all && 'rounded-[10px] bg-[#202020] shadow-[0_0_0_4px_#202020,0_-14px_14px_4px_#202020]')} onPointerLeave={() => setAll(false)}>
       {shown.map((option) => (
         <FinishButton key={option.id} label={`${device.label}, ${option.label}`} selected={option.id === chosen} onClick={() => onPick(device, styled ? { styleId: option.id as StyleId } : { variantId: option.id })}>
           {styled ? (
@@ -97,7 +97,7 @@ const DeviceCard = memo(function DeviceCard({ device, picked, onPick }: { device
   const label = device.isNew && <span className="-mr-1.5 shrink-0 px-[5px] rounded-[5px] bg-[#f0f0f0] text-[10px] leading-[17px] font-medium text-[#0e0e0e]">Nuevo</span>
   return (
     <div
-      className={cx('relative shrink-0 rounded-[18px] bg-[#1b1b1b] transition-[background-color,box-shadow] hover:bg-[#202020]', picked && 'shadow-[0_0_0_1.5px_#f0f0f0]')}
+      className={cx('relative shrink-0 rounded-[16px] bg-[var(--panel)] transition-[background-color,box-shadow] hover:bg-[#202020]', picked && 'shadow-[0_0_0_1.5px_#f0f0f0]')}
       style={{ minWidth: CARD.width, height: CARD.height, contentVisibility: 'auto', containIntrinsicSize: `${CARD.width}px ${CARD.height}px` }}
     >
       <button type="button" onClick={() => onPick(device, {})} aria-pressed={Boolean(picked)} className="absolute inset-0 rounded-[18px] px-[13px] pt-3.5 flex flex-col items-start text-left">
@@ -154,7 +154,7 @@ function CardRow({ children }: { children: ReactNode }) {
 
 export function DevicePicker({ open, onClose, anchor }: { open: boolean; onClose: () => void; anchor: RefObject<HTMLElement | null> }) {
   return (
-    <Popover open={open} onClose={onClose} anchor={anchor} side="over" width={440} title="Dispositivo" bare>
+    <Popover open={open} onClose={onClose} anchor={anchor} side="over" width={440} title="Dispositivo" bare dark>
       <Catalogue />
     </Popover>
   )
@@ -178,8 +178,8 @@ function Catalogue() {
   )
 
   return (
-    <div ref={top} className="min-h-[calc(100vh-130px)] rounded-[20px] bg-[#111]">
-      <div role="radiogroup" aria-label="Tipo de dispositivo" className="sticky top-0 z-[2] flex gap-1.5 px-4 pt-4 pb-6 rounded-t-[20px] bg-[linear-gradient(#111_calc(100%-20px),transparent)]">
+    <div ref={top} className="min-h-[calc(100vh-130px)]">
+      <div role="radiogroup" aria-label="Tipo de dispositivo" className="sticky top-0 z-[2] flex gap-1.5 px-4 pt-4 pb-6 bg-[linear-gradient(var(--control)_calc(100%-20px),transparent)]">
         {FILTERS.map(({ id, icon, name }) => (
           <button
             key={id}
@@ -192,7 +192,7 @@ function Catalogue() {
               setFilter(id)
               top.current?.closest('[data-popover]')?.scrollTo({ top: 0 })
             }}
-            className={cx('h-9 px-4 flex items-center rounded-full text-[14px] transition-colors', filter === id ? 'bg-[#303030] text-[var(--ink)]' : 'bg-[#1b1b1b] text-[var(--ink-2)] hover:bg-[#262626] hover:text-[var(--ink)]')}
+            className={cx('h-9 px-4 flex items-center rounded-full text-[14px] transition-colors', filter === id ? 'bg-[var(--active)] text-[var(--ink)]' : 'bg-white/[0.06] text-[var(--ink-2)] hover:bg-white/[0.1] hover:text-[var(--ink)]')}
           >
             {icon}
             {/* The name unfolds next to the icon of the one in use. */}

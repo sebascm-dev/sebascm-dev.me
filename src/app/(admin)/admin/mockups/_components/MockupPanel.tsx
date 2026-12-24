@@ -85,7 +85,7 @@ function ComboCard({ combo, onPick }: { combo: DeviceCombo; onPick: () => void }
   }, [slide, combo])
   const active = isCombo(state, combo)
   return (
-    <button type="button" aria-pressed={active} onClick={onPick} className={cx('h-[132px] flex text-left rounded-[18px] bg-[var(--control)] transition-colors hover:bg-[#1c1c1c]', active && RING)}>
+    <button type="button" aria-pressed={active} onClick={onPick} className={cx('h-[132px] flex text-left rounded-[16px] bg-[var(--panel)] transition-colors hover:bg-[#202020]', active && RING)}>
       <span className="w-[155px] shrink-0 p-4 pr-3">
         <span className="block text-[15px] leading-5 font-medium">{combo.label}</span>
         <span className="mt-[3px] block text-[11px] leading-[14px] text-[var(--ink-3)]">{combo.devices.length} dispositivos</span>
@@ -111,7 +111,7 @@ function CombosButton() {
         <IconLayoutGridFilled size={14} />
         Combinaciones
       </WideButton>
-      <Popover open={open} onClose={close} anchor={ref} side="under" width={440} title="Combinaciones de dispositivos" bare>
+      <Popover open={open} onClose={close} anchor={ref} side="under" width={440} title="Combinaciones de dispositivos" bare dark>
         <div className="p-4 grid gap-7">
           {groups.map(({ title, combos }) => (
             <section key={title} className="grid gap-2">
@@ -292,7 +292,7 @@ export function MockupPanel() {
   const { state, update } = useStudio()
   if (!state.hasMockup) {
     return (
-      <div className="h-full min-h-72 grid place-content-center justify-items-center gap-2 text-center">
+      <div className="h-full max-[980px]:h-72 min-h-72 grid place-content-center justify-items-center gap-2 text-center">
         <IconPhotoPlus size={30} className="text-[var(--mockup)]" />
         <p className="text-[14px]">Mockup</p>
         <p className="max-w-40 text-[12px] leading-4 text-[var(--ink-3)]">Esta diapositiva solo lleva texto.</p>
@@ -366,20 +366,18 @@ function MockupSettings() {
         <Section
           title="Sombra"
           action={
-            <MoreButton title="Luz" width={224}>
+            <MoreButton bare title="Luz" width={184}>
               <Pad
                 label="Dirección de la luz"
+                hint="La sombra cae al otro lado"
+                knob="solid"
                 x={0.5 + state.lightX / 2}
                 y={0.5 + state.lightY / 2}
                 onMove={(x, y) => update({ lightX: Math.round((x - 0.5) * 200) / 100, lightY: Math.round((y - 0.5) * 200) / 100 })}
                 onReset={() => update({ lightX: 0, lightY: -0.4 })}
-                className="h-[150px] rounded-[14px]"
-                style={{ background: `radial-gradient(circle at ${50 + state.lightX * 50}% ${50 + state.lightY * 50}%, #4a4a4e, #121213 70%)` }}
-              >
-                <span className="absolute left-1/2 top-1/2 size-12 -ml-6 -mt-6 rounded-[10px] bg-[#77777c]" style={{ boxShadow: buildShadow('spread', 60, null, 3, { x: state.lightX, y: state.lightY }) }} />
-              </Pad>
-              <p className="text-[11px] leading-4 text-[var(--ink-3)]">Arrastra la luz: la sombra cae al otro lado.</p>
-              {reflection}
+                className="m-1 h-44 rounded-[14px]"
+              />
+              <div className="px-2 pt-2 pb-2.5">{reflection}</div>
             </MoreButton>
           }
         >

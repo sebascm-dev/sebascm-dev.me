@@ -3,19 +3,22 @@
 import { useContext, useDeferredValue, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, Reorder, motion } from 'framer-motion'
-import { IconCopy, IconDots, IconPlus, IconTrash } from '@tabler/icons-react'
+import { IconCopy, IconDevices, IconDots, IconPlus, IconTrash } from '@tabler/icons-react'
 import { MAX_SLIDES, TEMPLATES, TEMPLATE_CATEGORIES, applyTemplate, createSlide, duplicateSlide, insertSlide, removeSlide, reorderSlides, slideOfKind, type Slide, type SlideKind } from '@/lib/mockup'
 import css from './studio.module.css'
-import { MockupCanvas } from './MockupCanvas'
 import { popover } from './motion'
 import { Preview } from './Preview'
 import { SizePicker } from './SizePicker'
 import { Dialog, MenuItem, Popover, PortalContext, cx } from './ui'
 import { useStudio } from './useStudio'
 
-const THUMB = { width: 59, height: 44 }
-/** The slide on the canvas fits inside its ring. */
-const RINGED = { width: 50, height: 35 }
+/** Miniatures have the shape of their slide, as long as it can be pressed and does not fill the bar. */
+const THUMB = { height: 44, min: 24, max: 112 }
+/** From the edge of the miniature of the slide on the canvas to its picture. */
+const RING = 4.5
+
+const thumbSize = ({ width, height }: Slide['state']) => ({ width: Math.round(Math.min(THUMB.max, Math.max(THUMB.min, (THUMB.height * width) / height))), height: THUMB.height })
+
 /** Largest a slide is shown when the pointer rests on its miniature. */
 const PEEK = { width: 236, height: 200 }
 
@@ -51,6 +54,8 @@ function SlideThumb({ slide, index }: { slide: Slide; index: number }) {
   const [peek, setPeek] = useState<HTMLElement | null>(null)
   const active = doc.activeId === slide.id
   const shown = useDeferredValue(slide)
+  const size = thumbSize(slide.state)
+  const picture = active ? { width: size.width - 2 * RING, height: size.height - 2 * RING } : size
   const name = `Diapositiva ${index + 1}`
 
   return (
@@ -74,10 +79,10 @@ function SlideThumb({ slide, index }: { slide: Slide; index: number }) {
           setMenu(true)
         }}
         className={cx('grid place-items-center overflow-hidden rounded-[14px] transition-[filter]', active ? 'shadow-[inset_0_0_0_1.5px_#f0f0f0]' : 'hover:brightness-110')}
-        style={THUMB}
+        style={size}
       >
-        <span className={cx('overflow-hidden', active && 'rounded-[9px]')}>
-          <Preview slide={shown} {...(active ? RINGED : THUMB)} cover />
+        <span className={cx('overflow-hidden', active && 'rounded-[8.5px]')}>
+          <Preview slide={shown} {...picture} cover />
         </span>
       </button>
       <button
@@ -123,26 +128,24 @@ export function AddSlideDialog({ open, onClose }: { open: boolean; onClose: () =
   const withMedia = (next: ReturnType<typeof slideOfKind>): Slide => ({ ...slide, state: next })
 
   return (
-    <Dialog open={open} onClose={onClose} title="Añadir una diapositiva" width={880}>
-      <div className="grid grid-cols-3 gap-3">
+    <Dialog open={open} onClose={onClose} title="Añadir una diapositiva" width={800}>
+      <div className="pt-9 flex flex-wrap gap-5 max-[840px]:justify-center">
         {KINDS.map((kind) => (
-          <button key={kind.id} type="button" onClick={() => add(createSlide(slideOfKind(kind.id, state)), kind.id === 'mockup' ? 'mockup' : 'text')} className="group rounded-[16px] p-2 bg-[var(--control)] hover:bg-[#141414]">
-            <span className="grid place-items-center h-[150px] rounded-[10px] overflow-hidden">
-              <KindPreview kind={kind.id} />
-            </span>
-            <span className="mt-2 mb-1 block text-[13px]">{kind.label}</span>
+          <button key={kind.id} type="button" onClick={() => add(createSlide(slideOfKind(kind.id, state)), kind.id === 'mockup' ? 'mockup' : 'text')} className={CARD}>
+            <KindPicture kind={kind.id} />
+            <span className="mt-2.5 block text-[12.5px] leading-5 text-[var(--ink-2)]">{kind.label}</span>
           </button>
         ))}
       </div>
       {TEMPLATE_CATEGORIES.map((category) => (
-        <section key={category.id} className="mt-6">
-          <h3 className="mb-2.5 text-[14px] text-[var(--ink-2)]">{category.label}</h3>
-          <div className="grid grid-cols-4 gap-3">
+        <section key={category.id} className="mt-10">
+          <h3 className="mb-5 text-[19px] font-medium leading-[26px]">{category.label}</h3>
+          <div className="flex flex-wrap gap-5 max-[840px]:justify-center">
             {TEMPLATES.filter((t) => t.category === category.id).map((template) => {
               const next = withMedia(applyTemplate(state, template))
               return (
-                <button key={template.id} type="button" title={template.label} aria-label={template.label} onClick={() => add({ ...next, id: createSlide().id, backgroundImage: null, customPalette: null }, 'mockup')} className="rounded-[12px] overflow-hidden bg-[var(--control)] transition-[filter,transform] hover:brightness-110 active:scale-[0.98]">
-                  <Preview slide={next} width={199} height={149} />
+                <button key={template.id} type="button" title={template.label} aria-label={template.label} onClick={() => add({ ...next, id: createSlide().id, backgroundImage: null, customPalette: null }, 'mockup')} className={cx(CARD, 'overflow-hidden rounded-[20px] bg-[var(--control)]')}>
+                  <Preview slide={next} {...CARD_SIZE} />
                 </button>
               )
             })}
@@ -153,14 +156,31 @@ export function AddSlideDialog({ open, onClose }: { open: boolean; onClose: () =
   )
 }
 
-function KindPreview({ kind }: { kind: SlideKind }) {
+const CARD = 'transition-[filter,transform] hover:brightness-110 active:scale-[0.98]'
+const CARD_SIZE = { width: 240, height: 180 }
+
+/** What a kind of slide has and where, over the background it would start with. */
+function KindPicture({ kind }: { kind: SlideKind }) {
   const { state } = useStudio()
-  const [slide] = useState(() => createSlide(slideOfKind(kind, { ...state, width: 1920, height: 1080 })))
-  return <MockupCanvas slide={slide} width={266} preview />
+  const [slide] = useState(() => createSlide({ ...slideOfKind('mockup', state), hasMockup: false }))
+  const part = 'grid place-items-center rounded-[14px] bg-[rgba(100,100,100,0.4)] text-white'
+  return (
+    <span className="relative block overflow-hidden rounded-[20px]" style={CARD_SIZE}>
+      <Preview slide={slide} {...CARD_SIZE} cover />
+      <span className="absolute inset-3 flex gap-3">
+        {kind !== 'mockup' && <span className={cx(part, 'flex-[76] text-[20px] font-medium')}>Aa</span>}
+        {kind !== 'text' && (
+          <span className={cx(part, 'flex-[128]')}>
+            <IconDevices size={24} stroke={1.7} />
+          </span>
+        )}
+      </span>
+    </span>
+  )
 }
 
 export function BottomBar({ onAdd }: { onAdd: () => void }) {
-  const { doc, changeDoc } = useStudio()
+  const { doc, state, changeDoc } = useStudio()
   const ids = doc.slides.map((s) => s.id)
   return (
     <div className={cx(css.edge, 'h-16 max-w-full px-2.5 flex items-center gap-2 rounded-[32px] bg-[var(--control)] shadow-[0_10px_20px_-5px_rgba(0,0,0,0.5)]')}>
@@ -177,7 +197,7 @@ export function BottomBar({ onAdd }: { onAdd: () => void }) {
           <SlideThumb key={slide.id} slide={slide} index={i} />
         ))}
       </Reorder.Group>
-      <button type="button" onClick={onAdd} disabled={doc.slides.length >= MAX_SLIDES} title="Añadir una diapositiva (N)" aria-label="Añadir una diapositiva" className="h-11 w-[59px] shrink-0 grid place-items-center rounded-[14px] bg-[#222] transition-colors hover:bg-[#2c2c2c] disabled:opacity-40">
+      <button type="button" onClick={onAdd} disabled={doc.slides.length >= MAX_SLIDES} title="Añadir una diapositiva (N)" aria-label="Añadir una diapositiva" className="shrink-0 grid place-items-center rounded-[14px] bg-[#222] transition-colors hover:bg-[#2c2c2c] disabled:opacity-40" style={thumbSize(state)}>
         <IconPlus size={18} />
       </button>
     </div>

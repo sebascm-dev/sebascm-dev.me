@@ -53,7 +53,7 @@ function ImageTile() {
           {!slide.backgroundImage && <IconPhotoFilled size={24} className="text-[var(--ink)]" />}
         </span>
       </Tile>
-      <Popover open={open} onClose={close} anchor={ref} side="under" width={228} title="Imagen de fondo">
+      <Popover open={open} onClose={close} anchor={ref} side="upon" width={228} title="Imagen de fondo">
         <button
           type="button"
           onClick={picker.open}
@@ -124,7 +124,7 @@ function ColorTile() {
           <span className="size-7 rounded-full shadow-[inset_0_0_0_1px_rgba(255,255,255,0.15)]" style={{ background: active && preset ? swatch(preset) : state.customColor }} />
         </span>
       </Tile>
-      <Popover open={open} onClose={close} anchor={ref} side="under" width={220} title="Color de fondo" bare>
+      <Popover open={open} onClose={close} anchor={ref} side="upon" width={220} title="Color de fondo" bare>
         <div className="p-3 grid gap-2.5">
           <Segmented label="Tipo de color" options={COLOR_TABS} value={active && gradient ? 'gradient' : 'color'} onChange={(tab) => update({ backgroundId: tab === 'color' ? 'color' : CUSTOM_GRADIENT_ID })} />
           {active && gradient ? (
