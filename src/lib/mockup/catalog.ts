@@ -614,13 +614,13 @@ export const BACKGROUND_CATEGORIES: BackgroundCategory[] = [
       ).presets,
     ],
   },
+  family('cosmic', 'Cosmic', COSMIC),
+  family('mystic', 'Mystic', MYSTIC),
+  family('radiant', 'Radiant', RADIANT),
   imageFamily('glass', 'Glass'),
   imageFamily('desktop', 'Desktop'),
   imageFamily('abstract', 'Abstract'),
   imageFamily('earth', 'Earth', EARTH_PHOTOS.map(photoPreset)),
-  family('cosmic', 'Cosmic', COSMIC),
-  family('mystic', 'Mystic', MYSTIC),
-  family('radiant', 'Radiant', RADIANT),
   family('texture', 'Texture', TEXTURE),
 ]
 
