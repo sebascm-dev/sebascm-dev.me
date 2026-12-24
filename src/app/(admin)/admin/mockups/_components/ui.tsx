@@ -56,6 +56,11 @@ export function WideButton({ active, className, ...props }: ButtonProps) {
   )
 }
 
+/** Row of a small menu, for a `bare` popover. */
+export function MenuItem({ danger, className, ...props }: ButtonProps & { danger?: boolean }) {
+  return <button type="button" className={cx('w-full h-9 px-3 flex items-center gap-2 rounded-[10px] text-[13px] hover:bg-[#2c2c2c] disabled:opacity-40', danger && 'text-[#ff5a5a]', className)} {...props} />
+}
+
 /** Hide and delete, at the foot of the Mockup and Text tabs. */
 export function HideDelete({ hidden, onToggle, onDelete }: { hidden: boolean; onToggle: () => void; onDelete: () => void }) {
   const base = 'h-8 rounded-full text-[13px] transition-colors active:scale-[0.97]'
@@ -362,6 +367,7 @@ export function Pad({
   style,
   children,
   onReset,
+  resetIcon,
 }: {
   /** Handle position, 0-1 on each axis from the top-left corner. */
   x: number
@@ -371,7 +377,10 @@ export function Pad({
   className?: string
   style?: CSSProperties
   children?: ReactNode
+  /** Back to the middle, with a double click, Enter or its own button. */
   onReset?: () => void
+  /** Icon of that button, which shows once the handle has been moved. */
+  resetIcon?: ReactNode
 }) {
   const clamp = (v: number) => Math.min(1, Math.max(0, v))
   const move = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -394,6 +403,7 @@ export function Pad({
       }}
       onDoubleClick={onReset}
       onKeyDown={(e) => {
+        if (e.key === 'Enter' && onReset) return onReset()
         const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
         if (!step) return
         e.preventDefault()
@@ -406,14 +416,19 @@ export function Pad({
         className="absolute size-[22px] -ml-[11px] -mt-[11px] rounded-full border-2 border-white/85 bg-white/25 shadow-[0_1px_6px_rgba(0,0,0,0.5)] pointer-events-none"
         style={{ left: `calc(14px + ${clamp(x)} * (100% - 28px))`, top: `calc(14px + ${clamp(y)} * (100% - 28px))` }}
       />
+      {resetIcon && (Math.abs(x - 0.5) > 0.001 || Math.abs(y - 0.5) > 0.001) && (
+        <button type="button" title="Centrar (Intro)" aria-label="Centrar" onPointerDown={(e) => e.stopPropagation()} onClick={onReset} className="absolute left-1.5 bottom-1.5 size-6 grid place-items-center rounded-full bg-black/55 text-white hover:bg-black/80">
+          {resetIcon}
+        </button>
+      )}
     </div>
   )
 }
 
 // ─── Popover ────────────────────────────────────────────────────────────────
 
-/** `over` covers the column from below its tabs, like the device catalogue of shots.so. */
-type Side = 'right' | 'left' | 'top' | 'bottom' | 'over'
+/** `over` covers the column from below its tabs; `under`, from below its trigger. Both scroll rather than move. */
+type Side = 'right' | 'left' | 'top' | 'bottom' | 'over' | 'under'
 
 const GAP = 10
 const EDGE = 12
@@ -490,11 +505,13 @@ function PopoverPanel({ onClose, anchor, side, width, title, children, align, ba
         top: { left: along(trigger.left, trigger.width, width), top: trigger.top - GAP - height },
         bottom: { left: along(trigger.left, trigger.width, width), top: trigger.bottom + GAP },
         over: { left: column.left + 10, top: column.top + 104 },
+        under: { left: column.left + 10, top: trigger.bottom + GAP },
       }[side]
-      const top = Math.max(EDGE, Math.min(raw.top, window.innerHeight - EDGE - height))
+      const pinned = side === 'over' || side === 'under'
+      const top = pinned ? raw.top : Math.max(EDGE, Math.min(raw.top, window.innerHeight - EDGE - height))
       const left = Math.max(EDGE, Math.min(raw.left, window.innerWidth - EDGE - width))
       setPosition((p) => {
-        const next = { left: Math.round(left), top: Math.round(top), maxHeight: window.innerHeight - 2 * EDGE }
+        const next = { left: Math.round(left), top: Math.round(top), maxHeight: window.innerHeight - EDGE - (pinned ? Math.round(top) : EDGE) }
         return p && p.left === next.left && p.top === next.top && p.maxHeight === next.maxHeight ? p : next
       })
     }
@@ -534,7 +551,7 @@ function PopoverPanel({ onClose, anchor, side, width, title, children, align, ba
     }
   }, [anchor, onClose])
 
-  const origin = { right: 'left center', left: 'right center', top: 'center bottom', bottom: 'center top', over: 'left top' }[side]
+  const origin = { right: 'left center', left: 'right center', top: 'center bottom', bottom: 'center top', over: 'left top', under: 'left top' }[side]
   return (
     <motion.div
       ref={ref}

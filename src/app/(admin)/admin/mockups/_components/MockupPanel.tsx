@@ -1,28 +1,33 @@
 'use client'
 
-import { useState, type CSSProperties, type ReactNode } from 'react'
-import { IconChevronUp, IconDots, IconPhotoPlus, IconPlus, IconSelector, IconSparkles, IconTrash } from '@tabler/icons-react'
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { IconChevronUp, IconDots, IconLayoutGridFilled, IconPhotoPlus, IconPlus, IconSelector, IconTrash } from '@tabler/icons-react'
 import {
   BORDERS,
   DEVICE_COMBOS,
-  EMPTY_MEDIA,
   STYLES,
-  applyCombo,
   buildShadow,
+  canTurn,
+  comboSlide,
   deviceForSlot,
+  deviceRole,
   findDevice,
   formatScreen,
-  setDeviceCount,
+  isCombo,
+  removeDevice,
+  setSlotDevice,
   shadowModeFor,
   shadowModesFor,
   type BorderId,
+  type DeviceCombo,
+  type MockupState,
   type ShadowMode,
   type StyleId,
 } from '@/lib/mockup'
 import { DevicePicker, DeviceThumb } from './DevicePicker'
 import { MockupCanvas } from './MockupCanvas'
 import { buildShell } from './shells'
-import { Divider, HideDelete, MoreButton, Pad, Popover, RING, Section, Segmented, Slider, Tile, WideButton, cx, useFilePicker, usePopover } from './ui'
+import { Divider, HideDelete, MenuItem, MoreButton, Pad, Popover, RING, Section, Segmented, Slider, Tile, WideButton, cx, useFilePicker, usePopover } from './ui'
 import { useStudio } from './useStudio'
 import { WindowSettings } from './WindowSettings'
 
@@ -93,50 +98,73 @@ function BorderOption({ id, label }: { id: BorderId; label: string }) {
   )
 }
 
+/** Stage of a combo's drawing: the devices and nothing else. */
+const COMBO_STAGE: Partial<MockupState> = { width: 1600, height: 880, backgroundId: 'transparent', texts: [], watermarkEnabled: false, vfx: 'none', sceneId: 'none', portraitMode: 'none', noise: 0, vignette: 0 }
+
+function ComboCard({ combo, onPick }: { combo: DeviceCombo; onPick: () => void }) {
+  const { slide, state } = useStudio()
+  const applied = useMemo(() => {
+    const next = comboSlide(slide, combo)
+    return { ...next, state: { ...next.state, ...COMBO_STAGE } }
+  }, [slide, combo])
+  const active = isCombo(state, combo)
+  return (
+    <button type="button" aria-pressed={active} onClick={onPick} className={cx('h-[132px] flex text-left rounded-[18px] bg-[var(--control)] transition-colors hover:bg-[#1c1c1c]', active && RING)}>
+      <span className="w-[155px] shrink-0 p-4 pr-3">
+        <span className="block text-[15px] leading-5 font-medium">{combo.label}</span>
+        <span className="mt-[3px] block text-[11px] leading-[14px] text-[var(--ink-3)]">{combo.devices.length} dispositivos</span>
+      </span>
+      <span aria-hidden className="flex-1 grid place-items-center overflow-hidden pointer-events-none">
+        <MockupCanvas slide={applied} width={240} preview empty="wallpaper" />
+      </span>
+    </button>
+  )
+}
+
 function CombosButton() {
-  const { setState, slide, state, setActiveSlot } = useStudio()
+  const { updateSlide, state, activeSlot, setActiveSlot } = useStudio()
   const { ref, open, toggle, close } = usePopover()
+  const own = deviceRole(deviceForSlot(state, activeSlot))
+  const groups = [
+    { title: 'Con tu dispositivo', combos: DEVICE_COMBOS.filter((c) => c.devices.some((d) => deviceRole(d) === own)) },
+    { title: 'Más combinaciones', combos: DEVICE_COMBOS.filter((c) => !c.devices.some((d) => deviceRole(d) === own)) },
+  ].filter((g) => g.combos.length > 0)
   return (
     <>
       <WideButton ref={ref} onClick={toggle} active={open} aria-haspopup="dialog">
-        <IconSparkles size={15} />
+        <IconLayoutGridFilled size={14} />
         Combinaciones
       </WideButton>
-      <Popover open={open} onClose={close} anchor={ref} side="over" width={440} title="Combinaciones de dispositivos">
-        <div className="grid grid-cols-2 gap-2">
-          {DEVICE_COMBOS.map((combo) => {
-            const applied = applyCombo(state, combo)
-            return (
-              <button
-                key={combo.id}
-                type="button"
-                onClick={() => {
-                  setState((s) => applyCombo(s, combo))
-                  setActiveSlot(0)
-                }}
-                className={cx('p-3 text-left rounded-[14px] bg-[var(--control)] hover:bg-[#141414]', state.arrangementId === combo.arrangementId && RING)}
-              >
-                <span className="block truncate text-[13px]">{combo.label}</span>
-                <span className="block text-[10px] leading-4 text-[var(--ink-3)]">{combo.devices.length} dispositivos</span>
-                <span className="mt-2 block rounded-[8px] overflow-hidden pointer-events-none" aria-hidden>
-                  <MockupCanvas
-                    slide={{ ...slide, state: { ...applied, width: 1600, height: 1000, backgroundId: 'transparent', texts: [], watermarkEnabled: false, vfx: 'none', sceneId: 'none', portraitMode: 'none', noise: 0, vignette: 0, hasMockup: true, hideMockup: false } }}
-                    width={178}
-                    preview
-                    empty="wallpaper"
-                  />
-                </span>
-              </button>
-            )
-          })}
+      <Popover open={open} onClose={close} anchor={ref} side="under" width={440} title="Combinaciones de dispositivos" bare>
+        <div className="p-4 grid gap-7">
+          {groups.map(({ title, combos }) => (
+            <section key={title} className="grid gap-2">
+              <h3 className="mb-1.5 text-[16px] font-medium">{title}</h3>
+              {combos.map((combo) => (
+                <ComboCard
+                  key={combo.id}
+                  combo={combo}
+                  onPick={() => {
+                    updateSlide((s) => comboSlide(s, combo))
+                    setActiveSlot(0)
+                  }}
+                />
+              ))}
+            </section>
+          ))}
         </div>
       </Popover>
     </>
   )
 }
 
+const ORIENTATIONS = [
+  { id: 0, label: 'Vertical' },
+  { id: 1, label: 'Horizontal' },
+]
+
 function DeviceButton() {
-  const { state, activeSlot } = useStudio()
+  const { state, setState, activeSlot } = useStudio()
   const { ref, open, toggle, close } = usePopover()
   const current = deviceForSlot(state, activeSlot)
   const device = findDevice(current.deviceId)
@@ -145,14 +173,17 @@ function DeviceButton() {
     <>
       <button ref={ref} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} className="w-full h-12 px-2 flex items-center gap-2.5 rounded-[13px] bg-[var(--control)] text-left transition-colors hover:bg-[#141414]">
         <span className="shrink-0 rounded-[7px] bg-[#1f1f1f] p-0.5">
-          <DeviceThumb device={device} variant={variant} width={30} height={28} />
+          <DeviceThumb device={device} variant={variant} landscape={current.landscape} width={30} height={28} />
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[14px] leading-[18px]">{device.label}</span>
-          <span className="block truncate text-[10px] leading-[13px] text-[var(--ink-3)]">{formatScreen(device)}</span>
+          <span className="block truncate text-[10px] leading-[13px] text-[var(--ink-3)]">{formatScreen(device, current.landscape)}</span>
         </span>
         <IconSelector size={15} className="shrink-0 text-[var(--ink-3)]" />
       </button>
+      {canTurn(device.kind) && (
+        <Segmented label="Orientación" options={ORIENTATIONS} value={current.landscape ? 1 : 0} onChange={(landscape) => setState((s) => setSlotDevice(s, activeSlot, { ...current, landscape: landscape === 1 }))} />
+      )}
       <DevicePicker open={open} onClose={close} anchor={ref} />
     </>
   )
@@ -187,36 +218,65 @@ function MediaField() {
   )
 }
 
+/** Button of one device of a composition: chooses it, or takes it out from its menu. */
+function SlotButton({ index }: { index: number }) {
+  const { slide, state, activeSlot, setActiveSlot, updateSlide } = useStudio()
+  const { ref, open, toggle, close } = usePopover()
+  const current = deviceForSlot(state, index)
+  const device = findDevice(current.deviceId)
+  const active = index === activeSlot
+  const name = `${index + 1}. ${device.label}`
+  return (
+    <div className="group relative">
+      <button type="button" role="radio" aria-checked={active} title={name} aria-label={name} onClick={() => setActiveSlot(index)} className={cx('w-full h-[52px] grid place-items-center rounded-[13px] transition-colors', active ? 'bg-[#f0f0f0]' : 'bg-[var(--control)] hover:bg-[#141414]')}>
+        <DeviceThumb device={device} variant={device.variants.find((v) => v.id === current.variantId) ?? device.variants[0]} landscape={current.landscape} image={slide.media[index].thumb} imageAspect={slide.media[index].aspect} width={state.count > 3 ? 34 : 46} height={38} />
+      </button>
+      <button
+        ref={ref}
+        type="button"
+        title={`Opciones de ${device.label}`}
+        aria-label={`Opciones de ${device.label}`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={toggle}
+        className={cx('absolute size-6 grid place-items-center rounded-full bg-[#0e0e0e] shadow-[0_0_0_1px_rgba(240,240,240,0.1)] transition-opacity hover:bg-[#2c2c2c] focus-visible:opacity-100 group-hover:opacity-100', open ? 'opacity-100' : 'opacity-0')}
+        style={{ top: -6, right: -6 }}
+      >
+        <IconDots size={14} />
+      </button>
+      <Popover open={open} onClose={close} anchor={ref} side="bottom" align="start" width={150} title={`Opciones de ${device.label}`} bare>
+        <div className="p-1.5">
+          <MenuItem
+            danger
+            onClick={() => {
+              close()
+              updateSlide((s) => removeDevice(s, index))
+              if (activeSlot >= index) setActiveSlot(Math.max(0, activeSlot - 1))
+            }}
+          >
+            <IconTrash size={15} /> Quitar
+          </MenuItem>
+        </div>
+      </Popover>
+    </div>
+  )
+}
+
 /** One button per device of the composition, to choose which one is edited. */
 function SlotPicker() {
-  const { slide, state, activeSlot, setActiveSlot } = useStudio()
+  const { state } = useStudio()
   if (state.count === 1) return null
   return (
     <div role="radiogroup" aria-label="Dispositivo que editas" className="grid grid-flow-col auto-cols-fr gap-2">
-      {Array.from({ length: state.count }, (_, i) => {
-        const ref = deviceForSlot(state, i)
-        const device = findDevice(ref.deviceId)
-        return (
-          <button
-            key={i}
-            type="button"
-            role="radio"
-            aria-checked={i === activeSlot}
-            title={`${i + 1}. ${device.label}`}
-            aria-label={`${i + 1}. ${device.label}`}
-            onClick={() => setActiveSlot(i)}
-            className={cx('h-[52px] grid place-items-center rounded-[13px] transition-colors', i === activeSlot ? 'bg-[#f0f0f0]' : 'bg-[var(--control)] hover:bg-[#141414]')}
-          >
-            <DeviceThumb device={device} variant={device.variants.find((v) => v.id === ref.variantId) ?? device.variants[0]} image={slide.media[i].thumb} imageAspect={slide.media[i].aspect} width={46} height={38} />
-          </button>
-        )
-      })}
+      {Array.from({ length: state.count }, (_, i) => (
+        <SlotButton key={i} index={i} />
+      ))}
     </div>
   )
 }
 
 export function MockupPanel() {
-  const { state, update, setState, activeSlot, updateSlide } = useStudio()
+  const { state, update, activeSlot } = useStudio()
   const [allStyles, setAllStyles] = useState(false)
 
   if (!state.hasMockup) {
@@ -321,18 +381,7 @@ export function MockupPanel() {
       <HideDelete
         hidden={state.hideMockup}
         onToggle={() => update({ hideMockup: !state.hideMockup })}
-        onDelete={() => {
-          if (state.count > 1) {
-            // Removing one device of several keeps the others and their images.
-            updateSlide((s) => {
-              const media = s.media.filter((_, i) => i !== activeSlot)
-              const slotDevices = Array.from({ length: s.state.count }, (_, i) => deviceForSlot(s.state, i)).filter((_, i) => i !== activeSlot)
-              const count = (s.state.count - 1) as 1 | 2
-              const next = setDeviceCount({ ...s.state, ...slotDevices[0], slotDevices }, count)
-              return { ...s, media: [...media, EMPTY_MEDIA], state: count === 1 ? { ...next, slotDevices: [] } : next }
-            })
-          } else setState((s) => ({ ...s, hasMockup: false }))
-        }}
+        onDelete={() => update({ hasMockup: false })}
       />
     </div>
   )

@@ -6,7 +6,8 @@ import { BACKGROUND_CATEGORIES, type BackgroundPreset, type BackgroundTone, type
 import { SHADOW_SCENES, createRandom, type PortraitMode, type VfxId } from './effects'
 import { buildMagicBackgrounds, type MagicFamilyId } from './magic-backgrounds'
 import { analysePalette, type PaletteAnalysis } from './palette'
-import { LAYOUTS, type Look } from './state'
+import { LAYOUTS } from './layouts'
+import type { Look } from './state'
 
 /**
  * Background tones in order of preference for a screenshot of a given tone.

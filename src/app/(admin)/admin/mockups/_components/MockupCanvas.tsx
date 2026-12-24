@@ -6,7 +6,6 @@
 import { forwardRef, memo, useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react'
 import {
   NOISE_KINDS,
-  SAFE_BOX,
   analysePalette,
   buildLightOverlay,
   buildMagicBackgrounds,
@@ -21,21 +20,20 @@ import {
   findShadowScene,
   mockupEm,
   perspectiveLength,
+  placeDevices,
   radiusLength,
   resolveBackground,
-  resolveSlots,
   restsOnEdge,
   shadowModeFor,
   slidePalette,
   slotAspect,
-  slotWidth,
   watermarkPlacement,
   windowOptions,
   windowRadius,
   type BackgroundPreset,
   type MockupState,
+  type PlacedDevice,
   type Slide,
-  type SlotPlacement,
   type VfxLayer,
 } from '@/lib/mockup'
 import { DeviceFrame, type EmptyScreen } from './DeviceFrame'
@@ -52,6 +50,8 @@ const INK_SHARE = 0.5
 
 /** Margin around the text, and its distance to the mockup, in canvas widths. */
 const TEXT_MARGIN = 0.09
+/** Part of the canvas a page that stands on its lower edge fills. */
+const RESTING_SHARE = 0.88
 
 export type CanvasHandlers = TextHandlers & {
   /** A file dropped straight onto one of the devices. */
@@ -129,7 +129,7 @@ function watermarkStyle(state: MockupState, unit: number): CSSProperties {
 type DeviceViewProps = {
   slide: Slide
   index: number
-  placement: SlotPlacement
+  place: PlacedDevice
   width: number
   preview: boolean
   empty: EmptyScreen
@@ -140,31 +140,37 @@ type DeviceViewProps = {
 }
 
 /** One device of the composition: placement, 3D, frame style and shadow. */
-function DeviceView({ slide, index, placement, width, preview, empty, background, offset, handlers }: DeviceViewProps) {
+function DeviceView({ slide, index, place, width, preview, empty, background, offset, handlers }: DeviceViewProps) {
   const { state } = slide
   const media = slide.media[index]
   const ref = deviceForSlot(state, index)
   const device = findDevice(ref.deviceId)
   const variant = device.variants.find((v) => v.id === ref.variantId) ?? device.variants[0]
   const height = (width * state.height) / state.width
+  const unit = (width / 100) * (state.zoom / 100)
 
-  const resting = restsOnEdge(state, index)
+  const resting = restsOnEdge(state)
   const aspect = slotAspect(state, index, media.aspect)
-  const deviceWidth = (slotWidth(state, index, aspect) / 100) * width
+  const deviceWidth = place.width * unit
   const deviceHeight = deviceWidth / aspect
   // Most of a long page standing on the edge is out of sight: it does not count.
   const em = mockupEm(deviceWidth, resting ? Math.max(1, aspect) : aspect)
   // Styles wrap the screenshot; every other device keeps its own body.
   const shell = device.kind === 'screenshot' ? buildShell(state.styleId, em) : device.kind === 'browser' ? buildWindowShell(variant.id, em) : null
   const radius = device.kind === 'browser' ? windowRadius(variant.id, state.windowScale) * deviceWidth : radiusLength(state.radius, em)
-  const shadow = buildShadow(shadowModeFor(device.kind, state.shadowMode), state.shadowOpacity, slidePalette(slide)[0] ?? null, em, { x: state.lightX, y: state.lightY })
-  const x = (placement.x / 100) * width
-  const y = (placement.y / 100) * height
+  // On its side, the device turns its shadow with it: the light turns back.
+  const light = ref.landscape ? { x: -state.lightY, y: state.lightX } : { x: state.lightX, y: state.lightY }
+  const shadow = buildShadow(shadowModeFor(device.kind, state.shadowMode), state.shadowOpacity, slidePalette(slide)[0] ?? null, em, light)
+  const x = place.x * unit
+  const y = place.y * unit
+  // A lone device turns by itself; a group turns as one, in its container.
+  const turn = state.count === 1 ? state : place
 
   const frame = (
     <DeviceFrame
       device={device}
       variant={variant}
+      landscape={ref.landscape}
       image={preview ? (media.thumb ?? media.image) : media.image}
       radius={resting ? `${radius}px ${radius}px 0 0` : radius}
       em={em}
@@ -186,8 +192,8 @@ function DeviceView({ slide, index, placement, width, preview, empty, background
       style={{
         // Standing on the lower edge, or from the top of its room when it is taller.
         top: resting ? `max(0px, calc(50% + ${height - deviceHeight}px - var(--cell-y, ${height / 2}px)))` : '50%',
-        transform: `translate(${x}px, ${resting ? 0 : y}px)`,
-        zIndex: placement.z ?? index,
+        transform: `translate(${x}px, ${y}px)`,
+        zIndex: place.z,
       }}
     >
       <div
@@ -213,12 +219,9 @@ function DeviceView({ slide, index, placement, width, preview, empty, background
       >
         <div
           style={{
-            transform: buildTransform({
-              rotateX: state.rotateX + placement.rotateX,
-              rotateY: state.rotateY + placement.rotateY,
-              rotateZ: state.rotateZ + placement.rotateZ,
-              perspective: perspectiveLength(state.perspective, em),
-            }),
+            transform: buildTransform({ ...turn, perspective: perspectiveLength(state.perspective, em) }),
+            // A long page turns around the part of it that is in sight.
+            transformOrigin: resting ? `50% ${Math.min(deviceHeight, height * RESTING_SHARE) / 2}px` : undefined,
           }}
         >
           {shell ? (
@@ -284,22 +287,25 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
   const shapeColors: [string, string] = brand.length ? [brand[0], brand[1] ?? SHAPE_COLORS[1]] : SHAPE_COLORS
   const grain = state.noise > 0 ? NOISE_KINDS.find((n) => n.id === state.noiseKind) : undefined
 
-  const placements = resolveSlots(state.count, state.arrangementId)
   const showMockup = state.hasMockup && !state.hideMockup
   const showText = !state.hideText && state.texts.length > 0
 
-  // A lone device takes its own space next to the text; a group takes the box
-  // it is arranged in. Zoom is left out, so zooming never pushes the text.
-  const lone = state.count === 1
-  const loneAspect = slotAspect(state, 0, slide.media[0].aspect)
+  // The devices take their own space next to the text. Zoom is left out, so
+  // zooming never pushes the text.
+  const group = placeDevices(state, slide.media.map((m) => m.aspect))
   /** Fills the canvas from the text down to the lower edge, at its real size. */
-  const resting = lone && restsOnEdge(state, 0)
-  const cellWidth = ((lone ? slotWidth(state, 0, loneAspect, resting ? state.zoom : 100) : SAFE_BOX.width) / 100) * width
-  const cellHeight = lone ? cellWidth / loneAspect : (SAFE_BOX.height / 100) * height
+  const resting = restsOnEdge(state)
+  const cellUnit = (width / 100) * (resting ? state.zoom / 100 : 1)
+  const cellWidth = group.width * cellUnit
+  const cellHeight = group.height * cellUnit
   usePublishedCentre(cellRef)
 
   const offsetX = (state.offsetX / 100) * width
   const offsetY = (state.offsetY / 100) * height
+  const groupTransform = [
+    offsetX || offsetY ? `translate(${offsetX}px, ${offsetY}px)` : null,
+    state.count > 1 ? buildTransform({ ...state, perspective: perspectiveLength(state.perspective, mockupEm(group.width * (width / 100), group.width / group.height)) }) : null,
+  ].filter((t) => t && t !== 'none')
 
   const shadowLayer = shadowScene && (
     <div
@@ -390,13 +396,13 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
               ...(resting ? { flexShrink: showText && !crowned ? 0 : 1, minHeight: 0, maxHeight: height - TEXT_MARGIN * width, marginBottom: -margin, alignSelf: showText && !crowned ? 'flex-end' : undefined } : null),
             }}
           >
-            <div className="absolute inset-0" style={{ transform: offsetX || offsetY ? `translate(${offsetX}px, ${offsetY}px)` : undefined }}>
-              {placements.map((placement, index) => (
+            <div className="absolute inset-0" style={{ transform: groupTransform.join(' ') || undefined }}>
+              {group.devices.map((place, index) => (
                 <DeviceView
                   key={index}
                   slide={slide}
                   index={index}
-                  placement={placement}
+                  place={place}
                   width={width}
                   preview={preview}
                   empty={empty}

@@ -7,8 +7,8 @@ export type DragMode = 'zoom' | 'tilt'
 
 type DragStart = { offsetX: number; offsetY: number; rotateX: number; rotateY: number }
 
-/** Largest offset from the centre, in % of the canvas. */
-export const OFFSET_LIMIT = 50
+/** Largest offset from the centre, in % of the canvas: enough to show the end of a phone up close. */
+export const OFFSET_LIMIT = 60
 /** Largest tilt around X or Y, in degrees. */
 export const TILT_LIMIT = 60
 /** Degrees of tilt for a drag across the whole canvas. */
@@ -78,13 +78,13 @@ export function padFromTilt(rotateX: number, rotateY: number): { x: number; y: n
 /** A point on the position pad as an offset from the centre, in % of the canvas. */
 export function offsetFromPad(x: number, y: number): { offsetX: number; offsetY: number } {
   return {
-    offsetX: round(clampNumber((x - 0.5) * 100, -OFFSET_LIMIT, OFFSET_LIMIT)),
-    offsetY: round(clampNumber((y - 0.5) * 100, -OFFSET_LIMIT, OFFSET_LIMIT)),
+    offsetX: round(clampNumber((x - 0.5) * 2 * OFFSET_LIMIT, -OFFSET_LIMIT, OFFSET_LIMIT)),
+    offsetY: round(clampNumber((y - 0.5) * 2 * OFFSET_LIMIT, -OFFSET_LIMIT, OFFSET_LIMIT)),
   }
 }
 
 export function padFromOffset(offsetX: number, offsetY: number): { x: number; y: number } {
-  return { x: 0.5 + offsetX / 100, y: 0.5 + offsetY / 100 }
+  return { x: 0.5 + offsetX / (2 * OFFSET_LIMIT), y: 0.5 + offsetY / (2 * OFFSET_LIMIT) }
 }
 
 export const ZOOM_RANGE = { min: 40, max: 400 } as const

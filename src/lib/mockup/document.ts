@@ -3,12 +3,13 @@
 // documents and share everything that did not change.
 
 import { migrateWindowId } from './browser'
+import { findDevice, type DeviceKind } from './catalog'
 import { migrateMagicId } from './magic-backgrounds'
-import { DEFAULT_MOCKUP_STATE, type MockupState } from './state'
+import { DEFAULT_MOCKUP_STATE, applyCombo, deviceForSlot, removeSlotDevice, type DeviceCombo, type DeviceRef, type MockupState } from './state'
 import { createId, createText, reviveText } from './text'
 
 /** Most devices a slide can hold, and therefore media slots it needs. */
-export const MAX_SLOTS = 3
+export const MAX_SLOTS = 4
 export const MAX_SLIDES = 20
 
 export type SlotMedia = {
@@ -118,6 +119,44 @@ export function updateActiveSlide(doc: StudioDoc, change: (slide: Slide) => Slid
   const next = change(current)
   if (next === current) return doc
   return { ...doc, slides: doc.slides.map((s) => (s === current ? next : s)) }
+}
+
+/**
+ * Swaps the devices of a slide for those of a combo. What the slide already had
+ * keeps its model, its finish and its screenshot in the seat of its kind; any
+ * other screenshot fills the seats left.
+ */
+export function comboSlide(slide: Slide, combo: DeviceCombo): Slide {
+  const own = Array.from({ length: slide.state.count }, (_, i) => ({ device: deviceForSlot(slide.state, i), media: slide.media[i] }))
+  const seats = combo.devices.map((device) => {
+    const at = own.findIndex((o) => deviceRole(o.device) === deviceRole(device))
+    return at === -1 ? { device, media: null } : own.splice(at, 1)[0]
+  })
+  const spare = own.map((o) => o.media).filter((m) => m.image)
+  const media = seats.map((seat) => seat.media ?? spare.shift() ?? EMPTY_MEDIA)
+  return {
+    ...slide,
+    state: applyCombo(slide.state, { devices: seats.map((seat) => seat.device) }),
+    media: Array.from({ length: MAX_SLOTS }, (_, i) => media[i] ?? EMPTY_MEDIA),
+    paletteSlot: Math.max(0, media.indexOf(slide.media[slide.paletteSlot])),
+  }
+}
+/** Part a device plays in a combo: an open foldable is one more phone. */
+export function deviceRole({ deviceId }: DeviceRef): DeviceKind {
+  const { kind } = findDevice(deviceId)
+  return kind === 'fold' ? 'phone' : kind
+}
+
+/** Whether a slide holds the devices of a combo, whatever their models. */
+export function isCombo(state: MockupState, combo: DeviceCombo): boolean {
+  const roles = (devices: DeviceRef[]) => devices.map(deviceRole).sort().join()
+  return roles(Array.from({ length: state.count }, (_, i) => deviceForSlot(state, i))) === roles(combo.devices)
+}
+
+/** Takes a device and its screenshot out of a group. */
+export function removeDevice(slide: Slide, slot: number): Slide {
+  const media = [...slide.media.filter((_, i) => i !== slot), EMPTY_MEDIA]
+  return { ...slide, state: removeSlotDevice(slide.state, slot), media, paletteSlot: Math.max(0, media.indexOf(slide.media[slide.paletteSlot])) }
 }
 
 /** Palette of the slide: the hand-made one, or that of the chosen screenshot. */
