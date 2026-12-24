@@ -16,11 +16,8 @@
   position: fixed;
   inset: 0;
   z-index: 50;
-  display: grid;
-  grid-template-columns: 220px minmax(0, 1fr) 220px;
-  gap: 3px;
-  padding: 6px;
-  background: #0d0d0d;
+  overflow: clip;
+  background: #000;
   color: var(--ink);
   font-family: var(--font-studio), system-ui, sans-serif;
   font-size: 14px;
@@ -28,6 +25,57 @@
   letter-spacing: -0.2px;
   -webkit-font-smoothing: antialiased;
   user-select: none;
+}
+
+/* The columns, the canvas and the timeline: all but what opens over them. */
+.desk {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) 220px;
+  gap: 3px;
+  padding: 6px;
+  background: #0d0d0d;
+}
+
+.desk::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(14, 14, 14, 0.75);
+  opacity: 0;
+  transition: opacity 500ms ease-out;
+  pointer-events: none;
+}
+
+/* It waits in the dark while another mockup is being started. */
+.aside::after {
+  opacity: 1;
+}
+
+.sheet {
+  position: fixed;
+  left: 6px;
+  top: 6px;
+  bottom: 6px;
+  z-index: 55;
+  width: 740px;
+  max-width: calc(100vw - 12px);
+  border-radius: 32px;
+  background: #0e0e0e;
+}
+
+/* Besides, where there is room for both, it makes way for the sheet. */
+@media (min-width: 981px) {
+  .desk {
+    transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .aside {
+    transform: translateX(752px);
+    border-radius: 26px;
+  }
 }
 
 .root button {
@@ -251,6 +299,50 @@
   }
 }
 
+/* A picture that was not there when the rest came. */
+.comes {
+  animation: comes 200ms ease-out;
+}
+
+@keyframes comes {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Colours that go round behind a button under the pointer. */
+.lively {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.lively::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 150%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: linear-gradient(rgba(0, 0, 0, 0.5), transparent), linear-gradient(120deg, #ff6432 25%, #ff0065 45%, #7b2eff 75%);
+  opacity: 0;
+  transition: opacity 200ms;
+}
+
+:is(:hover, :focus-visible) > .lively::before {
+  opacity: 1;
+  animation: round 1.5s linear infinite;
+}
+
+@keyframes round {
+  to {
+    rotate: 1turn;
+  }
+}
+
 .checker {
   background: repeating-conic-gradient(#2a2a2a 0% 25%, #1a1a1a 0% 50%) 0 0 / 12px 12px;
 }
@@ -313,7 +405,7 @@
 }
 
 @media (min-width: 981px) {
-  .root:has(> div > .timeline) {
+  .desk:has(> .timeline) {
     grid-template-rows: minmax(0, 1fr) auto;
   }
 }
@@ -324,14 +416,14 @@
 }
 
 /* Focus mode hides both columns and the canvas takes their place. */
-.root:not(:has(> div > [data-column])) .stage {
+.desk:not(:has(> [data-column])) .stage {
   grid-column: 1 / -1;
 }
 
 /* No room for three columns: the canvas stays on top, the settings scroll
    under it and the export button never leaves the screen. */
 @media (max-width: 980px) {
-  .root {
+  .desk {
     grid-template-columns: minmax(0, 1fr) 220px;
     grid-auto-rows: max-content;
     align-content: start;
@@ -348,7 +440,7 @@
     box-shadow: 0 0 0 6px #0d0d0d;
   }
 
-  .root:not(:has(> div > [data-column])) .stage {
+  .desk:not(:has(> [data-column])) .stage {
     height: calc(100dvh - 12px);
   }
 
@@ -357,12 +449,12 @@
   }
 
   /* Everything scrolls together, so the columns take the height they need. */
-  .root [data-column],
-  .root [data-column] .scroll {
+  .desk [data-column],
+  .desk [data-column] .scroll {
     min-height: max-content;
   }
 
-  .root [data-column] .scroll {
+  .desk [data-column] .scroll {
     overflow: visible;
     mask-image: none;
   }
@@ -401,7 +493,7 @@
 }
 
 @media (max-width: 560px) {
-  .root {
+  .desk {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -430,8 +522,10 @@
   .sway,
   .turn,
   .apart,
-  .apartBack {
-    animation: none;
+  .apartBack,
+  .comes,
+  .lively::before {
+    animation: none !important;
   }
 
   .heard {

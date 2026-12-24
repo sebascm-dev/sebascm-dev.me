@@ -21,8 +21,8 @@ const STATUS: Record<SaveStatus, { label: string; color: string; hint: string }>
   error: { label: 'Panel', color: '#ff4444', hint: 'No se ha podido guardar en este navegador' },
 }
 
-export function LeftHeader() {
-  const { saveStatus, newDoc } = useStudio()
+export function LeftHeader({ onNew }: { onNew: () => void }) {
+  const { saveStatus } = useStudio()
   const status = STATUS[saveStatus]
   return (
     <header className="shrink-0 px-1.5 pt-1.5 flex gap-1.5">
@@ -37,7 +37,7 @@ export function LeftHeader() {
         </Link>
       </Pill>
       <Pill className="flex-1">
-        <button type="button" onClick={newDoc} title="Empezar otro mockup; el actual queda en Recientes" className="h-8 w-full pr-2 flex items-center justify-center gap-1 rounded-full bg-[#f0f0f0] text-[14px] text-black transition hover:bg-white active:scale-[0.97]">
+        <button type="button" onClick={onNew} aria-haspopup="dialog" title="Empezar otro mockup; el actual queda en Recientes" className="h-8 w-full pr-2 flex items-center justify-center gap-1 rounded-full bg-[#f0f0f0] text-[14px] text-black transition hover:bg-white active:scale-[0.97]">
           <IconPlus size={17} />
           Nuevo
         </button>

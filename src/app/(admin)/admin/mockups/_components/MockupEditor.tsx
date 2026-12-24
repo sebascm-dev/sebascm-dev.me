@@ -15,6 +15,7 @@ import { studioFontVariables } from './fonts'
 import { LeftHeader, RightHeader } from './Header'
 import { IconSlideNumber } from './icons'
 import { MockupPanel } from './MockupPanel'
+import { NewSheet } from './NewSheet'
 import { Library } from './Library'
 import { Presentation } from './Presentation'
 import { RightColumn } from './RightColumn'
@@ -102,68 +103,73 @@ function Tabs() {
 
 function Workspace() {
   const { doc, tab, mode, track, picks, loadFiles } = useStudio()
+  const [starting, setStarting] = useState(false)
   const [adding, setAdding] = useState(false)
   const [presenting, setPresenting] = useState(false)
   const [focused, setFocused] = useState(false)
   const [dropping, setDropping] = useState(false)
+  const closeNew = useCallback(() => setStarting(false), [])
   const openAdd = useCallback(() => setAdding(true), [])
   const closeAdd = useCallback(() => setAdding(false), [])
   const film = useFilmExport()
   const making = film.order !== null
 
   const toggleFocus = useCallback(() => setFocused((f) => !f), [])
-  useKeyboard({ asleep: adding || making, presenting, setPresenting, addSlide: openAdd, exportFilm: film.start, toggleFocus })
+  useKeyboard({ asleep: starting || adding || making, presenting, setPresenting, addSlide: openAdd, exportFilm: film.start, toggleFocus })
 
   const column = 'min-h-0 flex flex-col gap-1.5'
   return (
-    <div
-      className="contents"
-      inert={making}
-      onDragOver={(e) => {
-        if (!e.dataTransfer.types.includes('Files')) return
-        e.preventDefault()
-        setDropping(true)
-      }}
-      onDragLeave={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropping(false)
-      }}
-      // Capturing, so the frame goes away even when a device takes the drop.
-      onDropCapture={() => setDropping(false)}
-      onDrop={(e) => {
-        e.preventDefault()
-        loadFiles(Array.from(e.dataTransfer.files))
-      }}
-    >
-      {!focused && (
-        <aside data-column className={cx(css.panel, css.edge, column)} aria-label="Ajustes">
-          <LeftHeader />
-          <Tabs />
-          <ModeSwitch />
-          <div key={`${tab}-${tab === 'sound' ? track : mode}`} role="tabpanel" className={cx(css.scroll, 'min-h-0 flex-1 px-[10px] pt-1.5', doc.animated ? 'pb-16 max-[980px]:pb-8' : 'pb-8')}>
-            {picks.length > 1 ? <SeveralPicked /> : tab === 'sound' ? <SoundPanel /> : mode === 'animate' ? <AnimatePanel /> : tab === 'slide' ? <SlidePanel /> : tab === 'mockup' ? <MockupPanel /> : <TextPanel />}
-          </div>
-        </aside>
-      )}
+    <>
+      <div
+        className={cx(css.desk, starting && css.aside)}
+        inert={starting || making}
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes('Files')) return
+          e.preventDefault()
+          setDropping(true)
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropping(false)
+        }}
+        // Capturing, so the frame goes away even when a device takes the drop.
+        onDropCapture={() => setDropping(false)}
+        onDrop={(e) => {
+          e.preventDefault()
+          loadFiles(Array.from(e.dataTransfer.files))
+        }}
+      >
+        {!focused && (
+          <aside data-column className={cx(css.panel, css.edge, column)} aria-label="Ajustes">
+            <LeftHeader onNew={() => setStarting(true)} />
+            <Tabs />
+            <ModeSwitch />
+            <div key={`${tab}-${tab === 'sound' ? track : mode}`} role="tabpanel" className={cx(css.scroll, 'min-h-0 flex-1 px-[10px] pt-1.5', doc.animated ? 'pb-16 max-[980px]:pb-8' : 'pb-8')}>
+              {picks.length > 1 ? <SeveralPicked /> : tab === 'sound' ? <SoundPanel /> : mode === 'animate' ? <AnimatePanel /> : tab === 'slide' ? <SlidePanel /> : tab === 'mockup' ? <MockupPanel /> : <TextPanel />}
+            </div>
+          </aside>
+        )}
 
-      <Stage onAddSlide={openAdd} covered={presenting} />
-      {!focused && <Library />}
+        <Stage onAddSlide={openAdd} covered={presenting} />
+        {!focused && <Library />}
 
-      {!focused && (
-        <aside data-column className={cx(css.panel, css.edge, css.right, column)} aria-label="Composición y exportación">
-          <RightHeader film={film} onPreview={() => setPresenting(true)} />
-          <div className="relative min-h-0 flex-1 px-[10px] flex flex-col">
-            <RightColumn />
-          </div>
-        </aside>
-      )}
+        {!focused && (
+          <aside data-column className={cx(css.panel, css.edge, css.right, column)} aria-label="Composición y exportación">
+            <RightHeader film={film} onPreview={() => setPresenting(true)} />
+            <div className="relative min-h-0 flex-1 px-[10px] flex flex-col">
+              <RightColumn />
+            </div>
+          </aside>
+        )}
 
-      {doc.animated && <Timeline onAdd={openAdd} />}
+        {doc.animated && <Timeline onAdd={openAdd} />}
 
-      {dropping && <div className="fixed inset-0 z-[65] m-1.5 rounded-[20px] border-2 border-dashed border-white/70 bg-black/20 pointer-events-none" />}
-      <AddSlideDialog open={adding} onClose={closeAdd} />
-      <FilmDialog order={film.order} onClose={film.close} />
-      <AnimatePresence>{presenting && <Presentation onClose={() => setPresenting(false)} />}</AnimatePresence>
-    </div>
+        {dropping && <div className="fixed inset-0 z-[65] m-1.5 rounded-[20px] border-2 border-dashed border-white/70 bg-black/20 pointer-events-none" />}
+        <AddSlideDialog open={adding} onClose={closeAdd} />
+        <FilmDialog order={film.order} onClose={film.close} />
+        <AnimatePresence>{presenting && <Presentation onClose={() => setPresenting(false)} />}</AnimatePresence>
+      </div>
+      <NewSheet open={starting} onClose={closeNew} />
+    </>
   )
 }
 

@@ -10,11 +10,16 @@ import {
   fillSlots,
   getActiveSlide,
   insertSlide,
+  insertSlides,
+  isSameShot,
   nextEmptySlot,
+  othersWith,
   removeSlide,
   reorderSlides,
+  replaceShot,
   reviveDoc,
   selectSlide,
+  shotsOf,
   slideHasContent,
   slideOfKind,
   slidePalette,
@@ -47,9 +52,20 @@ describe('slides', () => {
     expect(next.activeId).toBe(slide.id)
   })
 
+  it('inserts several in their order, and selects the first', () => {
+    const doc = docOf(2)
+    const slides = [createSlide(), createSlide()]
+    const next = insertSlides(selectSlide(doc, doc.slides[0].id), slides)
+    expect(next.slides).toEqual([doc.slides[0], ...slides, doc.slides[1]])
+    expect(next.activeId).toBe(slides[0].id)
+  })
+
   it('stops adding at the limit', () => {
     const doc = docOf(MAX_SLIDES)
     expect(insertSlide(doc, createSlide())).toBe(doc)
+    const slides = [createSlide(), createSlide(), createSlide()]
+    expect(insertSlides(docOf(MAX_SLIDES - 2), slides).slides).toHaveLength(MAX_SLIDES)
+    expect(insertSlides(doc, [])).toBe(doc)
   })
 
   it('duplicates next to the original, with its own id and the same look', () => {
@@ -133,6 +149,37 @@ describe('screenshots', () => {
     expect(nextEmptySlot(slideOf(3, 'a'), 0)).toBe(1)
     expect(nextEmptySlot(slideOf(3, 'a', 'b', 'c'), 1)).toBe(1)
     expect(nextEmptySlot(slideOf(1, 'a'), 0)).toBe(0)
+  })
+
+  it('tells them apart by their id or, if they have none, by what is seen', () => {
+    const kept = { ...shot('a'), id: '1' }
+    expect(isSameShot(kept, { ...shot('b'), id: '1' })).toBe(true)
+    expect(isSameShot(kept, { ...shot('a'), id: '2' })).toBe(false)
+    expect(isSameShot(kept, shot('a'))).toBe(true)
+    expect(isSameShot(EMPTY_MEDIA, EMPTY_MEDIA)).toBe(false)
+  })
+
+  const filmOf = (...slides: Slide[]): StudioDoc => ({ ...createDoc(slides[0]), slides })
+
+  it('gathers those in sight, first the ones in hand', () => {
+    const bare = slideOf(1, 'z')
+    const doc = filmOf(slideOf(2, 'a', 'b', 'hidden'), slideOf(1, 'c'), slideOf(2, 'a', 'd'), { ...bare, state: { ...bare.state, hasMockup: false } })
+    expect(shotsOf(doc).map((m) => m.image)).toEqual(['a', 'b', 'c', 'd'])
+    expect(shotsOf(selectSlide(doc, doc.slides[2].id)).map((m) => m.image)).toEqual(['a', 'd', 'b', 'c'])
+    const framed = filmOf({ ...bare, media: bare.media.map((m, i) => (i === 0 ? { ...m, framing: { fit: 'contain' } as unknown as SlotMedia['framing'] } : m)) })
+    expect(shotsOf(framed)[0].framing).toBeUndefined()
+  })
+
+  it('changes one everywhere, with the colours it had lent', () => {
+    const painted = (slide: Slide, ...customPalette: string[]) => ({ ...slide, customPalette })
+    const doc = filmOf(painted(slideOf(1, 'a'), 'a'), painted(slideOf(2, 'b', 'a'), 'mine'), painted(slideOf(1), 'a'), slideOf(1, 'c'))
+    expect(othersWith(doc, shot('a'))).toBe(1)
+    expect(othersWith(doc, shot('c'))).toBe(1)
+    const next = replaceShot(doc, shot('a'), shot('z'))
+    expect(next.slides.map(imagesOf)).toEqual(['z---', 'bz--', '----', 'c---'])
+    expect(next.slides.map((s) => s.customPalette)).toEqual([['z'], ['mine'], ['z'], null])
+    expect(next.slides[3]).toBe(doc.slides[3])
+    expect(replaceShot(doc, shot('nope'), shot('z'))).toBe(doc)
   })
 })
 
