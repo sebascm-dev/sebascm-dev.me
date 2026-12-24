@@ -99,30 +99,60 @@ const SHADOW_LAYERS: Record<Exclude<ShadowMode, 'none'>, [number, number, number
 /** Vertical position of the light for which the layers above are measured. */
 const REFERENCE_LIGHT = 0.4
 
+/** One of the shadows of a box-shadow, in px. */
+export type ShadowLayer = { x: number; y: number; blur: number; spread: number; color: string }
+
 /**
  * @param adaptiveColor Dominant colour of the screenshot, used by the adaptive
  *   mode; null until an image has been analysed.
  * @param em Size of one mockup em in on-screen px.
  * @param light Where the light comes from; the shadow falls the opposite way.
  */
-export function buildShadow(
+export function shadowLayers(
   mode: ShadowMode,
   opacity: number,
   adaptiveColor: string | null,
   em = 1,
   light: { x: number; y: number } = { x: 0, y: -REFERENCE_LIGHT },
-): string {
-  if (mode === 'none' || opacity <= 0) return 'none'
+): ShadowLayer[] {
+  if (mode === 'none' || opacity <= 0) return []
   const alpha = Number(Math.min(1, opacity / 100).toFixed(2))
-  const px = (value: number) => `${Math.round(value * em * 100) / 100 || 0}px`
   const directionX = -light.x / REFERENCE_LIGHT
   const directionY = -light.y / REFERENCE_LIGHT
   const color =
     mode === 'adaptive' && adaptiveColor ? hexToRgba(adaptiveColor, Math.min(0.95, Number((alpha * 1.4).toFixed(2)))) : `rgba(0, 0, 0, ${alpha})`
 
-  return SHADOW_LAYERS[mode]
-    .map(([offset, blur, spread]) => `${px(offset * directionX)} ${px(offset * directionY)} ${px(blur)} ${px(spread)} ${color}`)
-    .join(', ')
+  return SHADOW_LAYERS[mode].map(([offset, blur, spread]) => ({ x: offset * directionX * em, y: offset * directionY * em, blur: blur * em, spread: spread * em, color }))
+}
+
+const roundPx = (value: number) => `${Math.round(value * 100) / 100 || 0}px`
+
+export const boxShadow = (layers: ShadowLayer[]): string =>
+  layers.map(({ x, y, blur, spread, color }) => `${roundPx(x)} ${roundPx(y)} ${roundPx(blur)} ${roundPx(spread)} ${color}`).join(', ') || 'none'
+
+export const buildShadow = (...look: Parameters<typeof shadowLayers>): string => boxShadow(shadowLayers(...look))
+
+/**
+ * Longest blur a box-shadow is drawn with, in pixels of the screen or of the
+ * file. Chrome cuts it there without a word, and in 4K a big window needs twice
+ * as much: its shadow came out shorter than on screen.
+ */
+const MAX_BOX_BLUR = 250
+
+/** Tells the layers a box-shadow can draw from those too wide for it. */
+export function splitShadow(layers: ShadowLayer[], density: number): { boxed: ShadowLayer[]; wide: ShadowLayer[] } {
+  const isWide = ({ blur }: ShadowLayer) => blur * density > MAX_BOX_BLUR
+  return { boxed: layers.filter((layer) => !isWide(layer)), wide: layers.filter(isWide) }
+}
+
+/** A clip-path that shows what is around a rounded box and hides what is behind it. */
+export function clipAround({ width, height, radius, inset = 0 }: { width: number; height: number; radius: number; inset?: number }): string {
+  const round = (value: number) => Math.round(value * 100) / 100
+  const far = Math.ceil(width + height) * 2
+  const r = round(Math.max(0, Math.min(radius, width / 2, height / 2) - inset))
+  const [left, top, right, bottom] = [inset, inset, width - inset, height - inset].map(round)
+  const corner = (x: number, y: number) => `A${r} ${r} 0 0 1 ${round(x)} ${round(y)}`
+  return `path(evenodd, "M${-far} ${-far}H${far * 2}V${far * 2}H${-far}Z M${round(left + r)} ${top}H${round(right - r)}${corner(right, top + r)}V${round(bottom - r)}${corner(right - r, bottom)}H${round(left + r)}${corner(left, bottom - r)}V${round(top + r)}${corner(left + r, top)}Z")`
 }
 
 /** A glossy highlight laid over the screen, like light catching the glass. */
@@ -198,6 +228,9 @@ export function castsShadow(device: DevicePreset, variantId: string): boolean {
   const art = deviceArt(device, variantId)
   return !art || art.corner !== undefined
 }
+
+/** Radius of the corners of a device with a body, in widths of the device standing up. */
+export const bodyCorner = (device: DevicePreset, variantId: string): number => (deviceArt(device, variantId)?.corner ?? 0) / 1000
 
 /** The window settings of a slide, as the frames take them. */
 export const windowOptions = (state: Pick<MockupState, 'windowScale' | 'windowRatio'>): WindowOptions => ({ scale: state.windowScale, ratio: state.windowRatio })

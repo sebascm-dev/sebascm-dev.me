@@ -30,6 +30,7 @@ import {
   applyLook,
   buildLightOverlay,
   buildShadow,
+  clipAround,
   buildTransform,
   clampNumber,
   exportFileName,
@@ -44,6 +45,8 @@ import {
   resolveBackground,
   resolveOutputSize,
   resolvePixelRatio,
+  shadowLayers,
+  splitShadow,
 } from '../mockup'
 
 const ctx = { customColor: '#ff0000', imageUrl: null, magic: [] }
@@ -137,6 +140,28 @@ describe('buildShadow', () => {
 
   it('stacks four layers in the spread mode', () => {
     expect(buildShadow('spread', 40, null, 10).match(/rgba/g)).toHaveLength(4)
+  })
+})
+
+describe('shadows in large files', () => {
+  const layers = shadowLayers('spread', 50, null, 38)
+
+  // Chrome stops the blur of a box-shadow at 128 px of the file: in 4K the
+  // shadow of a window came out half as long as on screen.
+  it('keeps apart the layers that a box-shadow would cut short', () => {
+    expect(splitShadow(layers, 0.5).wide).toHaveLength(0)
+    expect(splitShadow(layers, 1).wide).toHaveLength(1)
+    expect(splitShadow(layers, 2).wide).toHaveLength(2)
+    const { boxed, wide } = splitShadow(layers, 3)
+    expect([...boxed, ...wide].sort((a, b) => a.blur - b.blur)).toEqual(layers)
+    expect(boxed.every((layer) => layer.blur * 3 <= 250)).toBe(true)
+  })
+
+  it('clips out what is behind the box', () => {
+    expect(clipAround({ width: 200, height: 100, radius: 20 })).toBe('path(evenodd, "M-600 -600H1200V1200H-600Z M20 0H180A20 20 0 0 1 200 20V80A20 20 0 0 1 180 100H20A20 20 0 0 1 0 80V20A20 20 0 0 1 20 0Z")')
+    // Never rounder than the box itself, nor less than square.
+    expect(clipAround({ width: 200, height: 100, radius: 500 })).toContain('A50 50')
+    expect(clipAround({ width: 200, height: 100, radius: 0, inset: 1 })).toContain('M1 1H199A0 0')
   })
 })
 
