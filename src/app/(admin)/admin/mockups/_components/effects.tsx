@@ -3,7 +3,7 @@
 // The four effect tiles of the Slide tab, each with its floating window.
 
 import { useDeferredValue, useRef, useState, type ReactNode } from 'react'
-import { IconAperture, IconChevronLeft, IconChevronRight, IconCircleOff, IconDropletFilled, IconFocusCentered, IconPhoto, IconSparkleFilled, IconTrash } from '@tabler/icons-react'
+import { IconAperture, IconChevronLeft, IconChevronRight, IconCircleOff, IconDropletFilled, IconFocusCentered, IconPhoto, IconTrash } from '@tabler/icons-react'
 import {
   PORTRAIT_CONTROLS,
   PORTRAIT_MODES,
@@ -22,7 +22,7 @@ import {
   type SceneBlend,
 } from '@/lib/mockup'
 import { toast } from '@/lib/toast'
-import { IconScene } from './icons'
+import { IconGlint, IconScene } from './icons'
 import { readImage } from './media'
 import { Preview } from './Preview'
 import { ShapeOptions } from './Shapes'
@@ -60,10 +60,10 @@ export function VfxTile() {
   const on = state.vfx !== 'none'
   return (
     <>
-      <EffectTile buttonRef={ref} label="VFX" icon={<IconSparkleFilled size={19} />} current={on ? VFX_OPTIONS.find((o) => o.id === state.vfx)!.label : null} onClick={toggle}>
+      <EffectTile buttonRef={ref} label="VFX" icon={<IconGlint size={19} />} current={on ? VFX_OPTIONS.find((o) => o.id === state.vfx)!.label : null} onClick={toggle}>
         <Preview slide={shown} {...TRIGGER} cover />
       </EffectTile>
-      <Popover open={open} onClose={close} anchor={ref} side="under" width={WINDOW} title="VFX" icon={<IconSparkleFilled size={18} />}>
+      <Popover open={open} onClose={close} anchor={ref} side="under" width={WINDOW} title="VFX" icon={<IconGlint size={18} />}>
         <Options label="Efectos" options={VFX_OPTIONS} value={state.vfx} onPick={(vfx) => update({ vfx })} picture={(vfx) => <Preview slide={shown} patch={{ vfx, vfxIntensity: 80, portraitMode: 'none', watermarkEnabled: false }} {...PICTURE} cover />} />
         <Slider label="Intensidad" min={0} max={100} value={state.vfxIntensity} reset={50} format={percent} disabled={!on} onChange={(vfxIntensity) => update({ vfxIntensity })} />
       </Popover>

@@ -19,6 +19,13 @@ export const IconSettings = (props: IconProps) => (
   </Drawing>
 )
 
+/** A single glint of four points: effects over the whole picture. */
+export const IconGlint = (props: IconProps) => (
+  <Drawing {...props}>
+    <path d="M12 3c.7 5.6 3.4 8.3 9 9-5.6.7-8.3 3.4-9 9-.7-5.6-3.4-8.3-9-9 5.6-.7 8.3-3.4 9-9z" fill="currentColor" strokeWidth="1.5" />
+  </Drawing>
+)
+
 /** An awning and the light that gets past it. */
 export const IconScene = (props: IconProps) => (
   <Drawing {...props}>
