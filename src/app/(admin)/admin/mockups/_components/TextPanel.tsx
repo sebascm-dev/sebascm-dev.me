@@ -13,7 +13,7 @@ import {
 } from '@tabler/icons-react'
 import { TEXT_LIMITS, createText, fontFamily, labelOf, rewrite, type TextAlign, type TextPosition, type TextVerticalAlign } from '@/lib/mockup'
 import { TextSettings, partTitle, usePart } from './TextSettings'
-import { Divider, HideDelete, MoreButton, Popover, RING, Section, Segmented, Slider, Tile, Toggle, cx } from './ui'
+import { Divider, HideDelete, MoreButton, Popover, RING, Section, Segmented, Slider, Tile, Toggle, Veiled, cx } from './ui'
 import { useStudio } from './useStudio'
 
 const POSITIONS: { id: TextPosition; label: string }[] = [
@@ -95,17 +95,21 @@ function TextList() {
   )
 }
 
-export function TextPanel() {
-  const { state, update, setState, selectText, setTextRange, textOverflow } = useStudio()
-  const side = state.textPosition === 'left' || state.textPosition === 'right'
-
-  const add = () => {
+/** Adds a line that follows the style of the last one, and starts editing it. */
+function useAddText() {
+  const { state, setState, selectText, setTextRange } = useStudio()
+  return () => {
     const last = state.texts.at(-1)
     const item = last ? createText('Otra línea', { fontId: last.fontId, fill: last.fill, depth: last.depth, size: 2.4, weight: 400 }) : createText('Tu título aquí')
     setState((s) => ({ ...s, texts: [...s.texts, item], hideText: false }))
     selectText(item.id)
     setTextRange(null)
   }
+}
+
+export function TextPanel() {
+  const { state, update } = useStudio()
+  const add = useAddText()
 
   if (state.texts.length === 0) {
     return (
@@ -121,7 +125,17 @@ export function TextPanel() {
       </div>
     )
   }
+  return (
+    <Veiled on={state.hideText} title="El texto está oculto" onShow={() => update({ hideText: false })}>
+      <TextBlockSettings />
+    </Veiled>
+  )
+}
 
+function TextBlockSettings() {
+  const { state, update, textOverflow } = useStudio()
+  const add = useAddText()
+  const side = state.textPosition === 'left' || state.textPosition === 'right'
   return (
     <div className="grid grid-cols-1 gap-5">
       <Section
@@ -133,7 +147,7 @@ export function TextPanel() {
         }
       >
         <Slider label="Tamaño" min={10} max={150} value={state.textSize} reset={50} format={(v) => `${v} %`} onChange={(textSize) => update({ textSize })} />
-        {textOverflow && !state.hideText && (
+        {textOverflow && (
           <p role="status" className="px-1 text-[11px] leading-[15px] text-[#ffb340]">
             El texto se sale de la zona segura. Bájale el tamaño o acorta la frase.
           </p>
@@ -181,7 +195,7 @@ export function TextPanel() {
       </Section>
 
       <Divider />
-      <HideDelete hidden={state.hideText} onToggle={() => update({ hideText: !state.hideText })} onDelete={() => update({ texts: [] })} />
+      <HideDelete onHide={() => update({ hideText: true })} onDelete={() => update({ texts: [] })} />
     </div>
   )
 }

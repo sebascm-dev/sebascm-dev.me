@@ -103,6 +103,16 @@
   display: none;
 }
 
+.row {
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: 16px;
+}
+
+.row::-webkit-scrollbar {
+  display: none;
+}
+
 .thinScroll {
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -157,6 +167,59 @@
   background: repeating-conic-gradient(#2a2a2a 0% 25%, #1a1a1a 0% 50%) 0 0 / 12px 12px;
 }
 
+/* The pad and its slider shrink to make room for the cards that scroll by,
+   which then pass behind them. The row above them, 44 px, scrolls away. */
+.veil {
+  opacity: 0.12;
+}
+
+@supports (animation-timeline: scroll()) {
+  .shrinks {
+    position: sticky;
+    top: -44px;
+    z-index: 2;
+    transform-origin: 50% 44px;
+    animation: shrink linear both;
+    animation-timeline: scroll(nearest block);
+    animation-range: 44px 150px;
+  }
+
+  .shrinks::before {
+    content: '';
+    position: absolute;
+    inset: 44px -150px -36px;
+    z-index: -1;
+    background: linear-gradient(var(--panel) calc(100% - 40px), transparent);
+    animation: appear linear both;
+    animation-timeline: scroll(nearest block);
+    animation-range: 100px 150px;
+  }
+
+  .veil {
+    animation: darken linear both;
+    animation-timeline: scroll(nearest block);
+    animation-range: 44px 150px;
+  }
+}
+
+@keyframes shrink {
+  to {
+    transform: scale(0.46);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes darken {
+  to {
+    opacity: 0.45;
+  }
+}
+
 /* Focus mode hides both columns and the canvas takes their place. */
 .root:not(:has(> div > [data-column])) .stage {
   grid-column: 1 / -1;
@@ -195,6 +258,19 @@
   .root [data-column] .scroll {
     overflow: visible;
     mask-image: none;
+  }
+
+  .shrinks {
+    position: static;
+    animation: none;
+  }
+
+  .shrinks::before {
+    content: none;
+  }
+
+  .veil {
+    animation: none;
   }
 
   .exportBar {

@@ -287,6 +287,16 @@ export const EXPORT_SCALES = [1, 2, 3] as const
 
 // ─── Canvas sizes ───────────────────────────────────────────────────────────
 
+/** Upright screenshots that App Store Connect asks for: id, name, width and height. */
+const APP_STORE_SCREENS: [string, string, number, number][] = [
+  ['iphone-69', 'iPhone 6.9"', 1320, 2868],
+  ['iphone-63', 'iPhone 6.3"', 1206, 2622],
+  ['iphone-65', 'iPhone 6.5"', 1284, 2778],
+  ['duo-cover', 'Duo exterior', 1398, 2034],
+  ['duo-inner', 'Duo interior', 2007, 2853],
+  ['ipad-13', 'iPad 13"', 2064, 2752],
+]
+
 export const SIZE_GROUPS: SizeGroup[] = [
   {
     id: 'ratios',
@@ -347,12 +357,8 @@ export const SIZE_GROUPS: SizeGroup[] = [
     id: 'appstore',
     label: 'App Store',
     sizes: [
-      { id: 'appstore-iphone-65', label: 'iPhone 6.5"', hint: '1284:2778', width: 1284, height: 2778 },
-      { id: 'appstore-iphone-55', label: 'iPhone 5.5"', hint: '1242:2208', width: 1242, height: 2208 },
-      { id: 'appstore-ipad-129', label: 'iPad Pro 12.9"', hint: '2048:2732', width: 2048, height: 2732 },
-      { id: 'appstore-iphone-65-landscape', label: 'iPhone 6.5"', hint: '2778:1284', width: 2778, height: 1284 },
-      { id: 'appstore-iphone-55-landscape', label: 'iPhone 5.5"', hint: '2208:1242', width: 2208, height: 1242 },
-      { id: 'appstore-ipad-129-landscape', label: 'iPad Pro 12.9"', hint: '2732:2048', width: 2732, height: 2048 },
+      ...APP_STORE_SCREENS.map(([id, label, width, height]) => ({ id: `appstore-${id}`, label, hint: `${width}:${height}`, width, height })),
+      ...APP_STORE_SCREENS.map(([id, label, height, width]) => ({ id: `appstore-${id}-landscape`, label, hint: `${width}:${height}`, width, height })),
       { id: 'appstore-mac', label: 'Mac', hint: '16:10', width: 2880, height: 1800 },
     ],
   },

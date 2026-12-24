@@ -1,6 +1,7 @@
 import { DEFAULT_WINDOW } from './browser'
 import { findDevice, type BorderId, type ExportFormat, type SceneId, type ShadowMode, type StyleId } from './catalog'
 import type { NoiseKind, SceneBlend, ShapeKind, VfxId, WatermarkKind, WatermarkPosition, WatermarkStyle } from './effects'
+import type { CustomGradient } from './gradient'
 import { arrangementsFor, canTurn, familyOf, layoutPatch, layoutsFor, type Arrangement, type DeviceCount, type Family, type Layout } from './layouts'
 import type { PortraitMode, PortraitTuning } from './portrait'
 import type { TextAlign, TextItem, TextPosition, TextVerticalAlign } from './text'
@@ -58,11 +59,12 @@ export type MockupState = {
   sizeId: string
   width: number
   height: number
-  /** A catalogue preset id, or one of: transparent, color, image, magic-*. */
+  /** A catalogue preset id, or one of: transparent, color, custom-gradient, image, magic-*. */
   backgroundId: string
   /** Version of the Magic background; each one deals the colours again. */
   magicSeed: number
   customColor: string
+  customGradient: CustomGradient
   portraitMode: PortraitMode
   /** Dose of the whole mode in %, 100 = as it was designed. */
   portraitAmount: number
@@ -156,6 +158,8 @@ export const DEFAULT_MOCKUP_STATE: MockupState = {
   backgroundId: 'gradient-sunset',
   magicSeed: 0,
   customColor: '#22d3ee',
+  // The colours of the default background, ready to be changed.
+  customGradient: { kind: 'linear', angle: 40, colors: ['#ff6432', '#ff0065', '#7b2eff'] },
   portraitMode: 'none',
   portraitAmount: 100,
   portraitTuning: {},

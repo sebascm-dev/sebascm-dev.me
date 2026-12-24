@@ -1,34 +1,72 @@
 'use client'
 
-import { useDeferredValue, useRef, useState } from 'react'
-import { Reorder } from 'framer-motion'
-import { IconCopy, IconPlus, IconTrash } from '@tabler/icons-react'
+import { useContext, useDeferredValue, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { AnimatePresence, Reorder, motion } from 'framer-motion'
+import { IconCopy, IconDots, IconPlus, IconTrash } from '@tabler/icons-react'
 import { MAX_SLIDES, TEMPLATES, TEMPLATE_CATEGORIES, applyTemplate, createSlide, duplicateSlide, insertSlide, removeSlide, reorderSlides, slideOfKind, type Slide, type SlideKind } from '@/lib/mockup'
 import css from './studio.module.css'
 import { MockupCanvas } from './MockupCanvas'
+import { popover } from './motion'
 import { Preview } from './Preview'
 import { SizePicker } from './SizePicker'
-import { Dialog, MenuItem, Popover, cx } from './ui'
+import { Dialog, MenuItem, Popover, PortalContext, cx } from './ui'
 import { useStudio } from './useStudio'
 
 const THUMB = { width: 59, height: 44 }
+/** Largest a slide is shown when the pointer rests on its miniature. */
+const PEEK = { width: 236, height: 200 }
+
+/** The slide at a size it can be judged at, over its miniature. */
+function Peek({ slide, anchor }: { slide: Slide; anchor: HTMLElement }) {
+  const portal = useContext(PortalContext)
+  const { width, height } = slide.state
+  const scale = Math.min(PEEK.width / width, PEEK.height / height)
+  const own = { width: Math.round(width * scale), height: Math.round(height * scale) }
+  const at = anchor.getBoundingClientRect()
+  const left = Math.max(12, Math.min(window.innerWidth - own.width - 12, at.left + at.width / 2 - own.width / 2))
+  if (!portal) return null
+  return createPortal(
+    <motion.div
+      aria-hidden
+      variants={popover}
+      initial="hidden"
+      animate="visible"
+      exit="exit"
+      className="fixed z-40 overflow-hidden rounded-[18px] bg-[var(--panel)] pointer-events-none shadow-[0_24px_60px_-12px_rgba(0,0,0,0.75)]"
+      style={{ left, bottom: window.innerHeight - at.top + 17, transformOrigin: 'center bottom' }}
+    >
+      <Preview slide={slide} {...own} />
+    </motion.div>,
+    portal,
+  )
+}
 
 function SlideThumb({ slide, index }: { slide: Slide; index: number }) {
   const { doc, goToSlide, changeDoc } = useStudio()
   const ref = useRef<HTMLButtonElement>(null)
   const [menu, setMenu] = useState(false)
+  const [peek, setPeek] = useState<HTMLElement | null>(null)
   const active = doc.activeId === slide.id
   const shown = useDeferredValue(slide)
+  const name = `Diapositiva ${index + 1}`
 
   return (
-    <Reorder.Item value={slide.id} as="div" className="relative shrink-0" whileDrag={{ scale: 1.08, zIndex: 5 }}>
+    <Reorder.Item
+      value={slide.id}
+      as="div"
+      className="group relative shrink-0"
+      whileDrag={{ scale: 1.08, zIndex: 5 }}
+      onPointerEnter={(e) => e.pointerType === 'mouse' && setPeek(ref.current)}
+      onPointerLeave={() => setPeek(null)}
+      onPointerDown={() => setPeek(null)}
+    >
       <button
         ref={ref}
         type="button"
-        aria-label={`Diapositiva ${index + 1}`}
+        aria-label={name}
         aria-current={active}
-        title={active ? 'Clic para ver las opciones' : `Diapositiva ${index + 1}`}
-        onClick={() => (active ? setMenu((m) => !m) : goToSlide(slide.id))}
+        onClick={() => goToSlide(slide.id)}
         onContextMenu={(e) => {
           e.preventDefault()
           setMenu(true)
@@ -37,7 +75,19 @@ function SlideThumb({ slide, index }: { slide: Slide; index: number }) {
       >
         <Preview slide={shown} width={THUMB.width} height={THUMB.height} cover />
       </button>
-      <Popover open={menu} onClose={() => setMenu(false)} anchor={ref} side="top" width={168} title={`Diapositiva ${index + 1}`} bare>
+      <button
+        type="button"
+        title={`Opciones de la diapositiva ${index + 1}`}
+        aria-label={`Opciones de la diapositiva ${index + 1}`}
+        aria-haspopup="dialog"
+        aria-expanded={menu}
+        onClick={() => setMenu((m) => !m)}
+        className={cx('absolute -right-1.5 -top-1.5 size-6 grid place-items-center rounded-full bg-[#0e0e0e] shadow-[0_0_0_1px_rgba(240,240,240,0.1)] transition-opacity hover:bg-[#2c2c2c] focus-visible:opacity-100 group-hover:opacity-100', menu ? 'opacity-100' : 'opacity-0')}
+      >
+        <IconDots size={14} />
+      </button>
+      <AnimatePresence>{peek && !menu && <Peek slide={shown} anchor={peek} />}</AnimatePresence>
+      <Popover open={menu} onClose={() => setMenu(false)} anchor={ref} side="top" width={168} title={name} bare>
         <div className="p-1.5">
           <MenuItem disabled={doc.slides.length >= MAX_SLIDES} onClick={() => { setMenu(false); changeDoc((d) => duplicateSlide(d, slide.id)) }}>
             <IconCopy size={15} /> Duplicar

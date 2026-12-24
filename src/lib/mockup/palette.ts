@@ -45,6 +45,21 @@ export function hsvToHex({ h, s, v }: Hsv): string {
   return rgbToHex(channel(5), channel(3), channel(1))
 }
 
+/** Hue in degrees; saturation and lightness from 0 to 1. */
+export type Hsl = { h: number; s: number; l: number }
+
+export function hexToHsl(hex: string): Hsl {
+  const { h, s, v } = hexToHsv(hex)
+  const l = v * (1 - s / 2)
+  const room = Math.min(l, 1 - l)
+  return { h, s: room === 0 ? 0 : (v - l) / room, l }
+}
+
+export function hslToHex({ h, s, l }: Hsl): string {
+  const v = l + s * Math.min(l, 1 - l)
+  return hsvToHex({ h, s: v === 0 ? 0 : 2 * (1 - l / v), v })
+}
+
 function distance(a: Rgb, b: Rgb): number {
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 }

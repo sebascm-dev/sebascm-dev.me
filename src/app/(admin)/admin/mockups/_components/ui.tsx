@@ -6,7 +6,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { IconAdjustmentsHorizontal, IconArrowsShuffle, IconChevronDown, IconX } from '@tabler/icons-react'
+import { IconAdjustmentsHorizontal, IconArrowsShuffle, IconChevronDown, IconEyeOff, IconTrash, IconX } from '@tabler/icons-react'
 import css from './studio.module.css'
 import { EASE, SPRING, popover } from './motion'
 
@@ -62,28 +62,53 @@ export function MenuItem({ danger, className, ...props }: ButtonProps & { danger
 }
 
 /** Hide and delete, at the foot of the Mockup and Text tabs. */
-export function HideDelete({ hidden, onToggle, onDelete }: { hidden: boolean; onToggle: () => void; onDelete: () => void }) {
-  const base = 'h-8 rounded-full text-[13px] transition-colors active:scale-[0.97]'
+export function HideDelete({ onHide, onDelete }: { onHide: () => void; onDelete: () => void }) {
+  const base = 'h-8 flex items-center justify-center gap-1.5 rounded-full bg-[#222] text-[13px] transition-colors active:scale-[0.97]'
   return (
     <div className="grid grid-cols-2 gap-2">
-      <button type="button" onClick={onToggle} aria-pressed={hidden} className={cx(base, 'bg-[#222] hover:bg-[#2c2c2c]')}>
-        {hidden ? 'Mostrar' : 'Ocultar'}
+      <button type="button" onClick={onHide} className={cx(base, 'hover:bg-[#2c2c2c]')}>
+        <IconEyeOff size={15} />
+        Ocultar
       </button>
-      <button type="button" onClick={onDelete} className={cx(base, 'bg-[#222] text-[#ff5a5a] hover:bg-[#ff4444] hover:text-white')}>
+      <button type="button" onClick={onDelete} className={cx(base, 'text-[#ff5a5a] hover:bg-[#ff4444] hover:text-white')}>
+        <IconTrash size={15} />
         Eliminar
       </button>
     </div>
   )
 }
 
+/** Settings of something that is not on the canvas: in sight, but out of reach until it is shown again. */
+export function Veiled({ on, title, onShow, children }: { on: boolean; title: string; onShow: () => void; children: ReactNode }) {
+  if (!on) return children
+  return (
+    <div className="relative">
+      <div inert className="opacity-25 blur-[3px] pointer-events-none select-none">
+        {children}
+      </div>
+      <div className="absolute inset-0">
+        <div className="sticky top-[28vh] grid justify-items-center gap-1 text-center">
+          <IconEyeOff size={26} className="mb-1 text-[var(--ink-2)]" />
+          <p className="text-[14px]">{title}</p>
+          <p className="max-w-40 text-[12px] leading-4 text-[var(--ink-2)]">Muéstralo de nuevo para cambiarlo.</p>
+          <button type="button" onClick={onShow} className="mt-3 h-8 px-4 rounded-full bg-[#f0f0f0] text-[13px] text-black hover:bg-white">
+            Mostrar
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // ─── Structure ──────────────────────────────────────────────────────────────
 
-export function Section({ title, action, children }: { title?: ReactNode; action?: ReactNode; children: ReactNode }) {
+/** @param strong Brings the title forward, for a list that stands on its own. */
+export function Section({ title, action, strong = false, children }: { title?: ReactNode; action?: ReactNode; strong?: boolean; children: ReactNode }) {
   return (
     <section>
       {title && (
         <div className="h-5 mb-2 flex items-center justify-between">
-          <h3 className="text-[14px] font-medium text-[var(--ink-2)]">{title}</h3>
+          <h3 className={cx('text-[14px] font-medium', strong ? 'text-[var(--ink)]' : 'text-[var(--ink-2)]')}>{title}</h3>
           {action}
         </div>
       )}
@@ -628,14 +653,14 @@ function PopoverPanel({ onClose, anchor, side, width, title, icon, action, child
 }
 
 /** Small slider icon that opens the fine settings of a section. */
-export function MoreButton({ title, children, width = 200, side = 'right' }: { title: string; children: ReactNode; width?: number; side?: Side }) {
+export function MoreButton({ title, icon = <IconAdjustmentsHorizontal size={15} />, children, width = 200, side = 'right' }: { title: string; icon?: ReactNode; children: ReactNode; width?: number; side?: Side }) {
   const ref = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
   return (
     <>
       <button ref={ref} type="button" title={title} aria-label={title} aria-expanded={open} onClick={() => setOpen((o) => !o)} className={cx('size-6 -mr-1 grid place-items-center rounded-full transition-colors hover:bg-[#2c2c2c] hover:text-[var(--ink)]', open ? 'bg-[#2c2c2c] text-[var(--ink)]' : 'text-[var(--ink-3)]')}>
-        <IconAdjustmentsHorizontal size={15} />
+        {icon}
       </button>
       <Popover open={open} onClose={close} anchor={ref} side={side} width={width} title={title}>
         {children}
