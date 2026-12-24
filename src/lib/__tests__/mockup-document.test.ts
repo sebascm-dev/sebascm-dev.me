@@ -177,4 +177,15 @@ describe('slide contents', () => {
     expect(revived.slides[0].state.textSize).toBe(50)
     expect(revived.slides[0].media).toHaveLength(MAX_SLOTS)
   })
+
+  it('turns the old gap to the mockup into a share of the margins', () => {
+    const { gapToMockup, ...older } = DEFAULT_MOCKUP_STATE
+    const revive = (state: object) => reviveDoc({ ...createDoc(), slides: [{ ...createSlide(), state: state as typeof DEFAULT_MOCKUP_STATE }] }).slides[0].state
+    expect(revive({ ...older, textMockupGap: 100, textSpread: false }).gapToMockup).toBe(gapToMockup)
+    expect(revive({ ...older, textMockupGap: 220, textSpread: false }).gapToMockup).toBe(110)
+    expect(revive({ ...older, textMockupGap: 0, textSpread: false }).gapToMockup).toBe(25)
+    expect(revive({ ...older, textMockupGap: 100, textSpread: true }).gapToMockup).toBe(100)
+    expect(revive({ ...DEFAULT_MOCKUP_STATE, gapToMockup: 80 }).gapToMockup).toBe(80)
+    expect(revive({ ...older, textMockupGap: 100 })).not.toHaveProperty('textMockupGap')
+  })
 })

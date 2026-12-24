@@ -5,7 +5,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion, useIsPresent } from 'framer-motion'
 import { IconArrowsShuffle, IconChevronDown, IconEyeOff, IconTrash, IconX } from '@tabler/icons-react'
 import { IconSettings } from './icons'
 import css from './studio.module.css'
@@ -129,6 +129,7 @@ export function Tile({
   className,
   height = 46,
   title,
+  disabled,
 }: {
   label?: string
   active?: boolean
@@ -137,9 +138,18 @@ export function Tile({
   className?: string
   height?: number
   title?: string
+  disabled?: boolean
 }) {
   return (
-    <button type="button" onClick={onClick} aria-pressed={active} title={title ?? label} aria-label={title ?? label} className="group block w-full min-w-0 text-center rounded-[13px]">
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-pressed={active}
+      title={title ?? label}
+      aria-label={title ?? label}
+      className="group block w-full min-w-0 text-center rounded-[13px] disabled:opacity-40 disabled:pointer-events-none"
+    >
       <span
         data-anchor
         className={cx('relative block w-full overflow-hidden rounded-[13px] bg-[var(--control)] transition-[box-shadow,filter] duration-150 group-hover:brightness-125 group-active:scale-[0.97]', active && RING, className)}
@@ -202,17 +212,19 @@ export function SwatchGrid<T extends { id: string; label: string }>({
   onToggle,
   lead,
   versions = false,
-  columns = 4,
+  round = false,
+  columns = round ? 5 : 4,
   rows = 1,
-  height = 36,
-}: SwatchProps<T> & { label: string; open: boolean; onToggle: () => void; lead?: ReactNode; versions?: boolean; columns?: number; /** Rows in sight while folded. */ rows?: number; height?: number }) {
+  height = round ? 34 : 36,
+}: SwatchProps<T> & { label: string; open: boolean; onToggle: () => void; lead?: ReactNode; versions?: boolean; /** Discs, for the paints of a text. */ round?: boolean; columns?: number; /** Rows in sight while folded. */ rows?: number; height?: number }) {
   const seats = columns * rows - (lead ? 2 : 1)
   const chosen = options.findIndex((o) => o.id === value)
   // The chosen option is always in sight, even when it is not one of the first.
   const folded = options.length <= seats + 1 ? options : chosen >= seats ? [...options.slice(0, seats - 1), options[chosen]] : options.slice(0, seats)
   const hidden = options.filter((o) => !folded.includes(o))
+  const shape = round ? 'rounded-full' : 'rounded-[10px]'
   return (
-    <div className="grid gap-[7px]" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridAutoRows: height }}>
+    <div className={cx('grid', round ? 'gap-x-[7.5px] gap-y-2' : 'gap-[7px]')} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridAutoRows: height }}>
       {lead}
       {(open ? options : folded).map((option) => {
         const active = option.id === value
@@ -225,7 +237,7 @@ export function SwatchGrid<T extends { id: string; label: string }>({
             aria-label={name}
             aria-pressed={active}
             onClick={() => onPick(option, active)}
-            className={cx('relative rounded-[10px] transition-transform hover:scale-[1.06] active:scale-95', active ? RING : 'shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]')}
+            className={cx('relative transition-transform hover:scale-[1.06] active:scale-95', shape, active ? RING : 'shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]')}
             style={{ background: picture(option) }}
           >
             {active && versions && (
@@ -243,9 +255,10 @@ export function SwatchGrid<T extends { id: string; label: string }>({
           title={open ? 'Ver menos' : `Ver los ${options.length}`}
           aria-label={open ? `${label}: ver menos` : `${label}: ver los ${options.length}`}
           onClick={onToggle}
-          className={cx('relative grid place-items-center rounded-[10px]', open ? 'bg-[#222] hover:bg-[#2c2c2c]' : css.deck)}
+          className={cx('relative grid place-items-center', shape, open ? 'bg-[#222] hover:bg-[#2c2c2c]' : round ? 'overflow-hidden hover:brightness-125' : css.deck)}
         >
-          {!open && [hidden[1] ?? hidden[0], hidden[0]].map((option, i) => <span key={i} style={{ background: picture(option) }} />)}
+          {!open && round && <span className="absolute inset-0 brightness-[0.6]" style={{ background: picture(hidden[0]) }} />}
+          {!open && !round && [hidden[1] ?? hidden[0], hidden[0]].map((option, i) => <span key={i} style={{ background: picture(option) }} />)}
           <IconChevronDown size={15} className={cx('relative transition-transform drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]', open && 'rotate-180')} />
         </button>
       )}
@@ -309,6 +322,7 @@ export function Segmented<T extends string | number | null>({
   label,
   className,
   round = false,
+  raised = false,
   height = round ? 32 : 28,
 }: {
   options: { id: T; label: ReactNode; title?: string }[]
@@ -318,10 +332,12 @@ export function Segmented<T extends string | number | null>({
   className?: string
   height?: number
   round?: boolean
+  /** To be seen on a window that is as dark as itself. */
+  raised?: boolean
 }) {
   const id = useId()
   return (
-    <div role="radiogroup" aria-label={label} className={cx('flex bg-[var(--control)]', round ? 'p-0.5 rounded-full' : 'p-[3px] rounded-[12px]', className)}>
+    <div role="radiogroup" aria-label={label} className={cx('flex', raised ? 'bg-white/[0.06]' : 'bg-[var(--control)]', round ? 'p-0.5 rounded-full' : 'p-[3px] rounded-[12px]', className)}>
       {options.map((option) => {
         const active = option.id === value
         return (
@@ -408,12 +424,26 @@ export const useFilePicker = (onPick: (file: File) => void) => useFilesPicker(([
 
 // ─── Pads ───────────────────────────────────────────────────────────────────
 
-/** Square of positions dragged with the pointer or moved with the arrows. */
+/** What is dragged over a pad: a disc of glass that lets the picture be seen, or a solid one. */
+const KNOBS = {
+  glass: { size: 29, look: 'bg-white/60 shadow-[0_1px_8px_rgba(0,0,0,0.28)]' },
+  solid: { size: 34, look: 'bg-[#d4d4d4] shadow-[0_2px_6px_rgba(0,0,0,0.5)] group-active/pad:shadow-[0_0_0_2px_#0e0e0e,0_0_0_4px_#3b7bff]' },
+}
+
+/**
+ * Square of positions dragged with the pointer or moved with the arrows. The
+ * handle goes where the pad is pressed; taken by itself, it does not jump.
+ *
+ * While the pointer is over it, the pad publishes where as `--pointer-x` and
+ * `--pointer-y`, for its children to follow it.
+ */
 export function Pad({
   x,
   y,
   onMove,
   label,
+  hint,
+  knob = 'glass',
   className,
   style,
   children,
@@ -427,6 +457,9 @@ export function Pad({
   y: number
   onMove: (x: number, y: number) => void
   label: string
+  /** What to do with it, told over it while the pointer is there. */
+  hint?: string
+  knob?: keyof typeof KNOBS
   className?: string
   style?: CSSProperties
   children?: ReactNode
@@ -437,24 +470,35 @@ export function Pad({
   /** Whether it has left its place, the middle by default: only then is there a button. */
   moved?: boolean
 }) {
+  const { size, look } = KNOBS[knob]
+  /** From the middle of the handle to where it was taken. */
+  const grip = useRef({ x: 0, y: 0 })
   const clamp = (v: number) => Math.min(1, Math.max(0, v))
-  const move = (e: React.PointerEvent<HTMLDivElement>) => {
+  const pointed = (e: React.PointerEvent<HTMLDivElement>) => {
     const box = e.currentTarget.getBoundingClientRect()
-    onMove(clamp((e.clientX - box.left) / box.width), clamp((e.clientY - box.top) / box.height))
+    return { x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height }
   }
+  const move = (at: { x: number; y: number }) => onMove(clamp(at.x - grip.current.x), clamp(at.y - grip.current.y))
   return (
     <div
       role="application"
       aria-label={`${label}. Usa las flechas para moverlo.`}
       tabIndex={0}
-      className={cx('relative overflow-hidden touch-none cursor-grab active:cursor-grabbing bg-[var(--control)]', className)}
+      className={cx('group/pad relative overflow-hidden touch-none cursor-grab active:cursor-grabbing bg-[var(--control)]', className)}
       style={style}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId)
-        move(e)
+        const at = pointed(e)
+        const { offsetWidth: width, offsetHeight: height } = e.currentTarget
+        const held = Math.hypot((at.x - x) * width, (at.y - y) * height) <= size / 2
+        grip.current = held ? { x: at.x - x, y: at.y - y } : { x: 0, y: 0 }
+        if (!held) move(at)
       }}
       onPointerMove={(e) => {
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) move(e)
+        const at = pointed(e)
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) return move(at)
+        e.currentTarget.style.setProperty('--pointer-x', `${at.x * e.currentTarget.offsetWidth}px`)
+        e.currentTarget.style.setProperty('--pointer-y', `${at.y * e.currentTarget.offsetHeight}px`)
       }}
       onDoubleClick={onReset}
       onKeyDown={(e) => {
@@ -468,10 +512,15 @@ export function Pad({
     >
       {children}
       <span
-        className="absolute size-[22px] -ml-[11px] -mt-[11px] rounded-full border-2 border-white/90 bg-white/25 shadow-[0_0_0_1px_rgba(0,0,0,0.25),0_1px_6px_rgba(0,0,0,0.5)] pointer-events-none"
+        className={cx('absolute rounded-full pointer-events-none -translate-1/2', look)}
         // Exactly where it points at, and never cut by the edge.
-        style={{ left: `clamp(13px, ${clamp(x) * 100}%, 100% - 13px)`, top: `clamp(13px, ${clamp(y) * 100}%, 100% - 13px)` }}
+        style={{ width: size, height: size, left: `clamp(${size / 2}px, ${clamp(x) * 100}%, 100% - ${size / 2}px)`, top: `clamp(${size / 2}px, ${clamp(y) * 100}%, 100% - ${size / 2}px)` }}
       />
+      {hint && (
+        <span className="absolute inset-x-0 bottom-2 flex justify-center pointer-events-none opacity-0 transition-opacity group-hover/pad:opacity-100 group-active/pad:opacity-0">
+          <span className="rounded-[7px] bg-black/55 px-2 py-[3px] text-[11px] leading-[14px] text-white/85">{hint}</span>
+        </span>
+      )}
       {resetIcon && moved && (
         <button
           type="button"
@@ -494,12 +543,14 @@ export function Pad({
 /**
  * `over` covers the column from below its tabs and `under` hangs from the
  * picture of its trigger; both scroll rather than move. `corner` hangs from a
- * small button and moves up when it does not fit.
+ * small button and moves up when it does not fit, and `upon` covers its trigger.
  */
-type Side = 'right' | 'left' | 'top' | 'bottom' | 'over' | 'under' | 'corner'
+type Side = 'right' | 'left' | 'top' | 'bottom' | 'over' | 'under' | 'corner' | 'upon'
 
 const GAP = 10
 const EDGE = 12
+/** Height that a panel that scrolls is given, if it has that much to show, even when its trigger is far down. */
+const ROOM = 480
 
 /** Fields and sliders need the focus; any other press would only take it away. */
 const leaveFocus = (e: ReactMouseEvent) => {
@@ -522,6 +573,7 @@ export function Popover({
   children,
   align = 'center',
   bare = false,
+  dark = false,
   at,
   keepFocus = false,
 }: {
@@ -539,6 +591,8 @@ export function Popover({
   align?: 'start' | 'center' | 'end'
   /** Without title bar or padding, for content that brings its own. */
   bare?: boolean
+  /** On the tone of the controls, for content made of cards. */
+  dark?: boolean
   /** Changes when the anchor becomes another element, to follow it. */
   at?: string | null
   /** Pressing its buttons leaves the words selected on the canvas alone. */
@@ -549,7 +603,7 @@ export function Popover({
     ? createPortal(
         <AnimatePresence>
           {open && (
-            <PopoverPanel onClose={onClose} anchor={anchor} side={side} width={width} title={title} icon={icon} action={action} align={align} bare={bare} at={at} keepFocus={keepFocus}>
+            <PopoverPanel onClose={onClose} anchor={anchor} side={side} width={width} title={title} icon={icon} action={action} align={align} bare={bare} dark={dark} at={at} keepFocus={keepFocus}>
               {children}
             </PopoverPanel>
           )}
@@ -559,8 +613,10 @@ export function Popover({
     : null
 }
 
-function PopoverPanel({ onClose, anchor, side, width, title, icon, action, children, align, bare, at, keepFocus }: Omit<Parameters<typeof Popover>[0], 'open'>) {
+function PopoverPanel({ onClose, anchor, side, width, title, icon, action, children, align, bare, dark, at, keepFocus }: Omit<Parameters<typeof Popover>[0], 'open'>) {
   const ref = useRef<HTMLDivElement>(null)
+  /** False while it fades out, when it is no longer the one to close. */
+  const present = useIsPresent()
   const [position, setPosition] = useState<{ left: number; top: number; maxHeight: number } | null>(null)
 
   useLayoutEffect(() => {
@@ -569,22 +625,24 @@ function PopoverPanel({ onClose, anchor, side, width, title, icon, action, child
       const trigger = anchor.current?.getBoundingClientRect()
       if (!node || !trigger) return
       const height = node.scrollHeight
+      const across = node.offsetWidth
       const along = (start: number, size: number, own: number) => (align === 'start' ? start : align === 'end' ? start + size - own : start + size / 2 - own / 2)
       // Panels are 220 px columns: side popovers clear the whole column, so
       // they always line up whichever control opened them.
       const column = anchor.current?.closest('[data-popover], [data-column]')?.getBoundingClientRect() ?? trigger
       const raw = {
         right: { left: column.right + GAP, top: along(trigger.top, trigger.height, height) },
-        left: { left: column.left - GAP - width, top: along(trigger.top, trigger.height, height) },
-        top: { left: along(trigger.left, trigger.width, width), top: trigger.top - GAP - height },
-        bottom: { left: along(trigger.left, trigger.width, width), top: trigger.bottom + GAP },
+        left: { left: column.left - GAP - across, top: along(trigger.top, trigger.height, height) },
+        top: { left: along(trigger.left, trigger.width, across), top: trigger.top - GAP - height },
+        bottom: { left: along(trigger.left, trigger.width, across), top: trigger.bottom + GAP },
         over: { left: column.left + 10, top: column.top + 104 },
         under: { left: trigger.left, top: (anchor.current?.querySelector('[data-anchor]')?.getBoundingClientRect() ?? trigger).bottom + 8 },
         corner: { left: trigger.left + 2, top: trigger.bottom + 4 },
+        upon: { left: trigger.left, top: trigger.top + trigger.height / 2 - height / 2 },
       }[side]
       const pinned = side === 'over' || side === 'under'
-      const top = pinned ? raw.top : Math.max(EDGE, Math.min(raw.top, window.innerHeight - EDGE - height))
-      const left = Math.max(EDGE, Math.min(raw.left, window.innerWidth - EDGE - width))
+      const top = Math.max(EDGE, Math.min(raw.top, window.innerHeight - EDGE - (pinned ? Math.min(height, ROOM) : height)))
+      const left = Math.max(EDGE, Math.min(raw.left, window.innerWidth - EDGE - across))
       setPosition((p) => {
         const next = { left: Math.round(left), top: Math.round(top), maxHeight: window.innerHeight - EDGE - (pinned ? Math.round(top) : EDGE) }
         return p && p.left === next.left && p.top === next.top && p.maxHeight === next.maxHeight ? p : next
@@ -601,6 +659,7 @@ function PopoverPanel({ onClose, anchor, side, width, title, icon, action, child
   }, [anchor, side, width, align, at])
 
   useEffect(() => {
+    if (!present) return
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as Element
       // Popovers opened from this one live outside its DOM but belong to it.
@@ -614,7 +673,8 @@ function PopoverPanel({ onClose, anchor, side, width, title, icon, action, child
       if (e.key !== 'Escape') return
       const open = document.querySelectorAll('[data-popover]')
       if (open[open.length - 1] !== ref.current) return
-      e.stopPropagation()
+      // The one below listens here too, and by its turn it would be the last.
+      e.stopImmediatePropagation()
       onClose()
       anchor.current?.focus()
     }
@@ -624,13 +684,13 @@ function PopoverPanel({ onClose, anchor, side, width, title, icon, action, child
       document.removeEventListener('pointerdown', onPointerDown, true)
       document.removeEventListener('keydown', onKeyDown, true)
     }
-  }, [anchor, onClose])
+  }, [anchor, onClose, present])
 
-  const origin = { right: 'left center', left: 'right center', top: 'center bottom', bottom: 'center top', over: 'left top', under: 'left top', corner: 'left top' }[side]
+  const origin = { right: 'left center', left: 'right center', top: 'center bottom', bottom: 'center top', over: 'left top', under: 'left top', corner: 'left top', upon: 'left center' }[side]
   return (
     <motion.div
       ref={ref}
-      data-popover
+      data-popover={present || undefined}
       role="dialog"
       aria-label={title}
       onMouseDown={keepFocus ? leaveFocus : undefined}
@@ -639,7 +699,7 @@ function PopoverPanel({ onClose, anchor, side, width, title, icon, action, child
       animate={position ? 'visible' : 'hidden'}
       exit="exit"
       className={cx(css.panel, css.thinScroll, 'fixed z-[60] shadow-[0_10px_20px_-5px_rgba(0,0,0,0.5),0_24px_60px_-12px_rgba(0,0,0,0.45),0_0_0_0.5px_rgba(240,240,240,0.14)]')}
-      style={{ width, left: position?.left ?? 0, top: position?.top ?? 0, maxHeight: position?.maxHeight, transformOrigin: origin }}
+      style={{ width, maxWidth: `calc(100vw - ${2 * EDGE}px)`, background: dark ? 'var(--control)' : undefined, left: position?.left ?? 0, top: position?.top ?? 0, maxHeight: position?.maxHeight, transformOrigin: origin }}
     >
       <div>
         {bare ? (
@@ -667,8 +727,12 @@ function PopoverPanel({ onClose, anchor, side, width, title, icon, action, child
   )
 }
 
-/** Small slider icon that opens the fine settings of a section. */
-export function MoreButton({ title, icon = <IconSettings size={19} />, children, width = 200, side = 'corner', bare, className }: { title: string; icon?: ReactNode; children: ReactNode; width?: number; side?: Side; bare?: boolean; className?: string }) {
+/**
+ * Small slider icon that opens the fine settings of a section.
+ *
+ * @param plain Without a title, for one or two controls that say it all.
+ */
+export function MoreButton({ title, icon = <IconSettings size={19} />, children, width = 200, side = 'corner', bare, plain, className }: { title: string; icon?: ReactNode; children: ReactNode; width?: number; side?: Side; bare?: boolean; plain?: boolean; className?: string }) {
   const ref = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
@@ -677,8 +741,8 @@ export function MoreButton({ title, icon = <IconSettings size={19} />, children,
       <button ref={ref} type="button" title={title} aria-label={title} aria-expanded={open} onClick={() => setOpen((o) => !o)} className={cx('grid place-items-center rounded-full transition-colors hover:text-[var(--ink)]', className ?? 'size-6 -mr-0.5 hover:bg-[#2c2c2c]', open ? 'bg-[#2c2c2c] text-[var(--ink)]' : 'text-[var(--ink-2)]')}>
         {icon}
       </button>
-      <Popover open={open} onClose={close} anchor={ref} side={side} width={width} title={title} bare={bare}>
-        {children}
+      <Popover open={open} onClose={close} anchor={ref} side={side} width={width} title={title} bare={bare || plain}>
+        {plain ? <div className="p-2 grid grid-cols-1 gap-2">{children}</div> : children}
       </Popover>
     </>
   )
@@ -717,7 +781,7 @@ export function Dialog({ open, onClose, title, width, children }: { open: boolea
         <AnimatePresence>
           {open && (
             <motion.div
-              className="fixed inset-0 z-[70] grid place-items-center p-6 bg-black/60"
+              className="fixed inset-0 z-[70] flex justify-center px-3 pt-3 pb-[88px]"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -736,16 +800,16 @@ export function Dialog({ open, onClose, title, width, children }: { open: boolea
                 initial="hidden"
                 animate="visible"
                 exit="exit"
-                className={cx(css.panel, 'max-h-full flex flex-col outline-none shadow-[0_40px_90px_-20px_#000,0_0_0_0.5px_rgba(240,240,240,0.14)]')}
+                className={cx(css.panel, 'h-full flex flex-col outline-none shadow-[0_30px_90px_-10px_rgba(0,0,0,0.8),0_0_0_0.5px_rgba(240,240,240,0.14)]')}
                 style={{ width, maxWidth: '100%' }}
               >
-                <header className="shrink-0 h-14 pl-6 pr-4 flex items-center justify-between">
-                  <h2 className="text-[16px] font-medium">{title}</h2>
-                  <button type="button" onClick={onClose} aria-label="Cerrar" className="size-8 grid place-items-center rounded-full bg-[#222] hover:bg-[#2c2c2c]">
-                    <IconX size={16} />
+                <header className="relative shrink-0 h-16 grid place-items-center">
+                  <h2 className="text-[17px] font-medium">{title}</h2>
+                  <button type="button" onClick={onClose} aria-label="Cerrar" className="absolute right-4 top-4 size-8 grid place-items-center rounded-full bg-[var(--control)] hover:bg-[#222]">
+                    <IconX size={17} />
                   </button>
                 </header>
-                <div className={cx(css.thinScroll, 'px-6 pb-6')}>{children}</div>
+                <div className={cx(css.thinScroll, 'min-h-0 flex-1 px-5 pb-6')}>{children}</div>
               </motion.div>
             </motion.div>
           )}

@@ -23,6 +23,7 @@ import {
   selectSlide,
   slideHasContent,
   slidePalette,
+  tidied,
   undo,
   updateActiveSlide,
   type BackgroundPreset,
@@ -65,6 +66,8 @@ type Studio = {
   setWheel: (on: boolean) => void
   /** Takes the mockup back to where the composition chosen last puts it. */
   tidy: () => void
+  /** The canvas being edited, for whoever has to measure it. */
+  canvasRef: RefObject<HTMLDivElement | null>
   activeSlot: number
   setActiveSlot: (slot: number) => void
   selectedTextId: string | null
@@ -74,6 +77,9 @@ type Studio = {
   setTextRange: (range: TextRange | null) => void
   /** The same, for whoever needs it outside of a render. */
   textRangeRef: RefObject<TextRange | null>
+  /** Whether the place of the texts is being chosen, and the canvas should say which it is. */
+  textPointed: boolean
+  setTextPointed: (on: boolean) => void
   /** Whether the text runs past the edges of the canvas. */
   textOverflow: boolean
   setTextOverflow: (overflows: boolean) => void
@@ -156,6 +162,8 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
   const [chosenText, chooseText] = useState<string | null>(null)
   const [textRange, storeTextRange] = useState<TextRange | null>(null)
   const textRangeRef = useRef<TextRange | null>(null)
+  const canvasRef = useRef<HTMLDivElement>(null)
+  const [textPointed, setTextPointed] = useState(false)
   const [textOverflow, setTextOverflow] = useState(false)
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('empty')
   const [restored, setRestored] = useState(false)
@@ -221,7 +229,7 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
     [setState],
   )
 
-  const tidy = useCallback(() => setState((s) => (isMoved(s) ? { ...s, ...s.home } : s)), [setState])
+  const tidy = useCallback(() => setState((s) => (isMoved(s) ? tidied(s) : s)), [setState])
 
   const changeText = useCallback(
     (id: string, change: (item: TextItem) => TextItem, kind = '') => setState((s) => ({ ...s, texts: s.texts.map((t) => (t.id === id ? change(t) : t)) }), kind && `text:${id}:${kind}`),
@@ -457,6 +465,7 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       wheel,
       setWheel,
       tidy,
+      canvasRef,
       activeSlot,
       setActiveSlot,
       selectedTextId,
@@ -464,6 +473,8 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       textRange,
       setTextRange,
       textRangeRef,
+      textPointed,
+      setTextPointed,
       textOverflow,
       setTextOverflow,
       update,
@@ -493,7 +504,7 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       copy,
     }),
     [
-      doc, slide, state, palette, magic, tab, setTab, dragMode, wheel, tidy, activeSlot, selectedTextId, selectText, textRange, setTextRange, textOverflow, update, setState, updateSlide, updateText, changeText, changeDoc, goToSlide,
+      doc, slide, state, palette, magic, tab, setTab, dragMode, wheel, tidy, activeSlot, selectedTextId, selectText, textRange, setTextRange, textPointed, textOverflow, update, setState, updateSlide, updateText, changeText, changeDoc, goToSlide,
       history, handleUndo, handleRedo, loadScreenshots, clearScreenshot, loadBackground, captures, libraryOpen, pickCapture, removeCaptures, saveStatus, newDoc, openDoc, exporting, download, copy,
     ],
   )

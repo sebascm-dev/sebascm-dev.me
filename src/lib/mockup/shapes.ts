@@ -87,27 +87,43 @@ const wrap = (index: number, length: number) => ((index % length) + length) % le
 const compositionOf = (state: ShapesState) => SHAPE_COMPOSITIONS[wrap(state.shapesComposition, SHAPE_COMPOSITIONS.length)]
 const piecesOf = (state: ShapesState) => compositionOf(state).map((place, slot) => state.shapesPieces[slot] ?? place.piece)
 
-/**
- * The pieces of the scene, from the furthest to the nearest.
- *
- * @param spread 1 leaves them by the edges of the canvas; less brings them in.
- */
-export function placeShapes(state: ShapesState, spread = 1): PlacedShape[] {
+/** The pieces of the scene, from the furthest to the nearest. */
+export function placeShapes(state: ShapesState): PlacedShape[] {
   const { pieces } = findShapeSet(state.shapesSet)
   const chosen = piecesOf(state)
   return compositionOf(state)
-    .map((place, slot) => ({ ...place, x: 50 + (place.x - 50) * spread, slot, piece: pieces[wrap(chosen[slot], pieces.length)] }))
+    .map((place, slot) => ({ ...place, slot, piece: pieces[wrap(chosen[slot], pieces.length)] }))
     .sort((a, b) => a.depth - b.depth)
 }
 
 /**
- * Pieces come in to frame a narrow mockup, instead of the empty space at its
- * sides. A text needs that space, and there they stay out of its way.
+ * How far from the mockup the pieces go: 1 takes them to the edges of the
+ * canvas. They come in to frame a narrow mockup, instead of the empty space at
+ * its sides.
  *
  * @param mockupWidth Width of the mockup, in % of the canvas.
  */
-export const shapeSpread = (state: Pick<MockupState, 'texts' | 'hideText' | 'hasMockup' | 'hideMockup'>, mockupWidth: number): number =>
-  (state.texts.length > 0 && !state.hideText) || !state.hasMockup || state.hideMockup ? 1 : Math.min(1, Math.max(0.6, 0.45 + mockupWidth / 115))
+export const shapeSpread = ({ hasMockup, hideMockup }: Pick<MockupState, 'hasMockup' | 'hideMockup'>, mockupWidth: number): number =>
+  !hasMockup || hideMockup ? 1 : Math.min(1, Math.max(0.6, 0.45 + mockupWidth / 115))
+
+/**
+ * The scene as a camera that has come closer sees it: what is nearer grows
+ * more than the mockup, and slides further when this is moved.
+ *
+ * @param closer Times the zoom of the layout.
+ */
+export function shapeView(depth: number, closer: number): { scale: number; slide: number; opacity: number } {
+  const power = 1.2 + 0.4 * depth
+  const scale = closer ** power
+  return {
+    scale,
+    slide: power * closer ** (power - 1),
+    // The pictures would not hold a closer look: by then most have left the canvas.
+    opacity: Math.min(1, Math.max(0, (SHAPE_LIMIT - scale) / 1.5)),
+  }
+}
+/** Times a piece grows before it goes away. */
+const SHAPE_LIMIT = 5
 
 /** What sizes are a percentage of: about the same amount of canvas whatever its shape. */
 export const shapeReach = (width: number, height: number): number => Math.sqrt(width * height)

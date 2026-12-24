@@ -11,13 +11,15 @@ import {
   highlightLook,
   insertIcon,
   labelOf,
-  rangeStyle,
   readableOver,
-  rewrite,
+  sharedStyle,
   styleRange,
+  styleSpans,
   textRuns,
   trimRange,
   wholeWords,
+  wordStyle,
+  wordsOf,
   type TextItem,
 } from '../mockup'
 
@@ -58,10 +60,16 @@ describe('styles inside a line', () => {
     expect(clearStyles(item, ['fill']).marks).toEqual([{ from: 3, to: 9, style: { italic: true } }])
   })
 
-  it('reports only what a whole range shares', () => {
+  it('reports only what all the stretches share', () => {
     const item = styleRange(styleRange(line('uno dos'), 0, 7, { italic: true }), 4, 7, { fill: '#ff0000' })
-    expect(rangeStyle(item, 0, 7)).toEqual({ italic: true })
-    expect(rangeStyle(item, 4, 7)).toEqual({ italic: true, fill: '#ff0000' })
+    expect(sharedStyle(item, [{ from: 0, to: 7 }])).toEqual({ italic: true })
+    expect(sharedStyle(item, [{ from: 4, to: 7 }])).toEqual({ italic: true, fill: '#ff0000' })
+    expect(sharedStyle(item, [{ from: 0, to: 3 }, { from: 4, to: 7 }])).toEqual({ italic: true })
+  })
+
+  it('styles several words at once, whatever is between them', () => {
+    const [first, , last] = wordsOf('uno dos tres')
+    expect(drawn(styleSpans(line('uno dos tres'), [first, last], { italic: true }))).toEqual([['uno', 'italic'], [' dos ', ''], ['tres', 'italic']])
   })
 
   it('survives a round trip through its runs', () => {
@@ -83,38 +91,23 @@ describe('icons among the words', () => {
   })
 
   it('does not spread to the letters written after it', () => {
-    const item = insertIcon(line('Hola'), 4, star)
-    const longer = rewrite(item, `${labelOf(item.content)} ya`)
-    expect(drawn(longer).at(-1)).toEqual([' ya', ''])
-  })
-})
-
-describe('editing a line from the list', () => {
-  const styled = () => styleRange(line(), 3, 9, { italic: true })
-
-  it('keeps the style of the words that stay', () => {
-    // A field reports one edit at a time.
-    expect(drawn(rewrite(rewrite(styled(), 'Mi título aquí'), 'Mi título nuevo'))).toEqual([['Mi ', ''], ['título', 'italic'], [' nuevo', '']])
+    expect(wordStyle({ icon: star, italic: true })).toEqual({ italic: true })
   })
 
-  it('gives what is typed inside a word the style of the word', () => {
-    expect(drawn(rewrite(styled(), 'Tu títulos aquí'))[1]).toEqual(['títulos', 'italic'])
-  })
-
-  it('keeps icons and line breaks, which the list shows in another way', () => {
-    const item = insertIcon(line('Uno\ndos'), 7, star)
-    expect(labelOf(item.content)).toHaveLength(item.content.length)
-    expect(rewrite(item, labelOf(item.content).replace('Uno', 'Una')).content).toBe(`Una\ndos${ICON_CHAR}`)
-  })
-
-  it('empties and refills', () => {
-    const empty = rewrite(styled(), '')
-    expect(empty).toMatchObject({ content: '', marks: [] })
-    expect(rewrite(empty, 'Hola')).toMatchObject({ content: 'Hola', marks: [] })
+  it('is seen in the list as one more character', () => {
+    const { content } = insertIcon(line('Uno\ndos'), 7, star)
+    expect(labelOf(content)).toBe('Uno dos◇')
+    expect(labelOf(content)).toHaveLength(content.length)
   })
 })
 
 describe('selected words', () => {
+  it('finds them in a line, without the icons', () => {
+    const { content } = insertIcon(line('Hola,\nmundo  mío'), 0, star)
+    expect(wordsOf(content).map(({ from, to }) => content.slice(from, to))).toEqual(['Hola,', 'mundo', 'mío'])
+    expect(wordsOf('')).toEqual([])
+  })
+
   it('leaves out the space a double click takes', () => {
     expect(trimRange('Tu título aquí', 3, 10)).toEqual([3, 9])
     expect(trimRange('Tu título aquí', 2, 3)).toEqual([3, 3])

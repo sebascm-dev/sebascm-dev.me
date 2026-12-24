@@ -11,15 +11,20 @@ import {
   fontFamily,
   fontWeight,
   isInk,
+  layoutsFor,
   lineHeightOf,
+  lonePatch,
   resizePatch,
   reviveText,
   styleRange,
+  takenSides,
   textReferenceWidth,
   textRuns,
+  textSide,
   textTemplatesFor,
   toggledBold,
   trackingOf,
+  type TextPosition,
 } from '../mockup'
 
 describe('text templates', () => {
@@ -111,6 +116,36 @@ describe('lines saved by an earlier version', () => {
     expect(reviveText({ ...old, bold: true } as never)).toMatchObject({ weight: 700, marks: [], depth: 50, lineHeight: null })
     expect(reviveText({ ...old, bold: false } as never)).toMatchObject({ weight: 400 })
     expect(reviveText({ ...old, bold: true } as never)).not.toHaveProperty('bold')
+  })
+})
+
+describe('side of the text', () => {
+  const place = { ...DEFAULT_MOCKUP_STATE.home }
+
+  it('leaves alone the sides that the layout runs off', () => {
+    expect(takenSides(place)).toEqual([])
+    expect(takenSides({ ...place, offsetX: 3, offsetY: -4 })).toEqual([])
+    expect(takenSides({ ...place, offsetY: 28 })).toEqual(['bottom'])
+    expect(takenSides({ ...place, offsetX: -20, offsetY: -30 })).toEqual(['left', 'top'])
+  })
+
+  it('goes to the other side of a layout that takes its own, and comes back', () => {
+    const at = (textPosition: TextPosition, offsetX: number, offsetY: number) => textSide({ textPosition, home: { ...place, offsetX, offsetY } })
+    expect(at('bottom', 0, 28)).toBe('top')
+    expect(at('left', -20, 0)).toBe('right')
+    expect(at('left', 0, 28)).toBe('left')
+    expect(at('bottom', 0, 0)).toBe('bottom')
+  })
+
+  it('always has somewhere to go', () => {
+    for (const family of ['phone', 'tablet', 'laptop', 'desktop', 'watch', 'capture'] as const) {
+      for (const layout of layoutsFor(family)) {
+        const { home } = { ...DEFAULT_MOCKUP_STATE, ...lonePatch(layout) }
+        for (const textPosition of ['left', 'top', 'right', 'bottom'] as const) {
+          expect(takenSides(home), `${family} ${layout.id}`).not.toContain(textSide({ textPosition, home }))
+        }
+      }
+    }
   })
 })
 

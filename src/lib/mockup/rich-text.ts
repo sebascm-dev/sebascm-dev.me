@@ -27,6 +27,8 @@ export type RunStyle = {
 /** Characters [from, to) of the content. Marks are sorted and never overlap. */
 export type TextMark = { from: number; to: number; style: RunStyle }
 export type TextRun = { text: string; style: RunStyle }
+/** A stretch of the content: characters [from, to). */
+export type TextSpan = { from: number; to: number }
 
 type Marked = Pick<TextItem, 'content' | 'marks'>
 
@@ -94,44 +96,36 @@ export function styleRange<T extends Marked>(item: T, from: number, to: number, 
   return { ...item, ...fromRuns([...before, ...inside.map(({ text, style }) => ({ text, style: patched(style, patch) })), ...after]) }
 }
 
+export const styleSpans = <T extends Marked>(item: T, spans: TextSpan[], patch: RunStyle): T => spans.reduce((styled, { from, to }) => styleRange(styled, from, to, patch), item)
+
 /** Takes some properties away from every mark, so the line's own ones show. */
 export function clearStyles<T extends Marked>(item: T, keys: (keyof RunStyle)[]): T {
   return styleRange(item, 0, item.content.length, Object.fromEntries(keys.map((key) => [key, undefined])))
 }
 
-/** The style shared by a range; a property that varies inside is left out. */
-export function rangeStyle(item: Marked, from: number, to: number): RunStyle {
-  const styles = cut(item, from, to)[1].filter((run) => run.text && !run.style.icon).map((run) => run.style)
+/** The style that some stretches share; a property that varies among them is left out. */
+export function sharedStyle(item: Marked, spans: TextSpan[]): RunStyle {
+  const styles = spans
+    .flatMap(({ from, to }) => cut(item, from, to)[1])
+    .filter((run) => run.text && !run.style.icon)
+    .map((run) => run.style)
   if (styles.length === 0) return NO_STYLE
   const [first, ...rest] = styles
   return Object.fromEntries(Object.entries(first).filter(([key, value]) => rest.every((s) => JSON.stringify(s[key as keyof RunStyle]) === JSON.stringify(value))))
 }
 
-/** What a field shows of a line: as many characters, with a mark for each icon. */
+/** What a list shows of a line: as many characters, with a mark for each icon. */
 export const labelOf = (content: string) => content.replace(/\n/g, ' ').replaceAll(ICON_CHAR, '◇')
-
-/**
- * Applies to a line the edit made on its label. Whatever stays keeps its
- * styles, icons and line breaks; what is new takes the style of the character
- * before it, as in any text editor.
- */
-export function rewrite<T extends Marked>(item: T, label: string): T {
-  const old = labelOf(item.content)
-  let head = 0
-  while (head < old.length && head < label.length && old[head] === label[head]) head++
-  let tail = 0
-  while (tail < old.length - head && tail < label.length - head && old[old.length - 1 - tail] === label[label.length - 1 - tail]) tail++
-  const [before, , after] = cut(item, head, old.length - tail)
-  const neighbour = before.filter((run) => run.text).at(-1) ?? after.find((run) => run.text)
-  const style = wordStyle(neighbour?.style ?? NO_STYLE)
-  return { ...item, ...fromRuns([...before, { text: label.slice(head, label.length - tail), style }, ...after]) }
-}
 
 export function insertIcon<T extends Marked>(item: T, at: number, icon: TextIcon): T {
   const [before, , after] = cut(item, at, at)
   const spaced = after.some((run) => run.text) && !/^\s/.test(item.content.slice(at))
   return { ...item, ...fromRuns([...before, { text: ICON_CHAR, style: { icon } }, ...(spaced ? [{ text: ' ', style: NO_STYLE }] : []), ...after]) }
 }
+
+/** The words of a line; an icon that stands alone is not one. */
+export const wordsOf = (content: string): TextSpan[] =>
+  Array.from(content.matchAll(/\S+/g), ({ 0: word, index }) => ({ from: index, to: index + word.length })).filter(({ from, to }) => content.slice(from, to).replaceAll(ICON_CHAR, '') !== '')
 
 /** Double clicks on Windows also take the space after the word. */
 export function trimRange(content: string, from: number, to: number): [number, number] {

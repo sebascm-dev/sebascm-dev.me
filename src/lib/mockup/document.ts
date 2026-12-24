@@ -7,7 +7,7 @@ import { findDevice, type DeviceKind } from './catalog'
 import type { Framing } from './framing'
 import { migrateMagicId } from './magic-backgrounds'
 import { placementOf } from './layouts'
-import { DEFAULT_MOCKUP_STATE, applyCombo, deviceForSlot, removeSlotDevice, type DeviceCombo, type DeviceRef, type MockupState } from './state'
+import { DEFAULT_MOCKUP_STATE, GAP_RANGE, applyCombo, deviceForSlot, removeSlotDevice, type DeviceCombo, type DeviceRef, type MockupState } from './state'
 import { createId, createText, reviveText } from './text'
 
 /** Most devices a slide can hold, and therefore media slots it needs. */
@@ -206,6 +206,17 @@ export function slideHasContent(slide: Slide): boolean {
   return mockup || (!state.hideText && state.texts.some((t) => t.content.trim()))
 }
 
+/** The gap to the mockup used to be a length of its own, and evening it out a setting apart. */
+type OldGap = { textMockupGap?: number; textSpread?: boolean }
+
+function reviveGap({ textMockupGap = 100, textSpread = false }: OldGap): number {
+  return textSpread ? 100 : Math.min(GAP_RANGE.max, Math.max(GAP_RANGE.min, textMockupGap / 2))
+}
+
+function reviveState({ textMockupGap, textSpread, ...state }: Partial<MockupState> & OldGap): MockupState {
+  return { ...DEFAULT_MOCKUP_STATE, gapToMockup: reviveGap({ textMockupGap, textSpread }), ...state }
+}
+
 /** Fills in the fields a document saved by an older version may lack. */
 export function reviveDoc(doc: StudioDoc): StudioDoc {
   return {
@@ -213,8 +224,7 @@ export function reviveDoc(doc: StudioDoc): StudioDoc {
     slides: doc.slides.map((slide) => ({
       ...slide,
       state: {
-        ...DEFAULT_MOCKUP_STATE,
-        ...slide.state,
+        ...reviveState(slide.state),
         variantId: migrateWindowId(slide.state.variantId ?? DEFAULT_MOCKUP_STATE.variantId),
         slotDevices: (slide.state.slotDevices ?? []).map((ref) => ref && { ...ref, variantId: ref.deviceId === 'browser' ? migrateWindowId(ref.variantId) : ref.variantId }),
         backgroundId: migrateMagicId(slide.state.backgroundId ?? DEFAULT_MOCKUP_STATE.backgroundId),

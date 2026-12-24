@@ -5,8 +5,6 @@ import {
   deviceForSlot,
   groupPatch,
   mockupEm,
-  offsetFromPad,
-  padFromOffset,
   perspectiveLength,
   setSlotDevice,
   applyDrag,
@@ -422,7 +420,7 @@ describe('a device for each slot', () => {
 })
 
 describe('drag interactions', () => {
-  const start = { offsetX: 0, offsetY: 0, rotateX: 0, rotateY: 0 }
+  const start = placementOf(DEFAULT_MOCKUP_STATE)
   const size = { width: 1000, height: 500 }
 
   it('moves the composition by the dragged fraction of the canvas in zoom mode', () => {
@@ -461,13 +459,6 @@ describe('drag interactions', () => {
     expect(isTap(2, -3)).toBe(true)
     expect(isTap(6, 0)).toBe(false)
     expect(isTap(3, 3)).toBe(false)
-  })
-
-  it('maps a point on the position pad to an offset and back', () => {
-    expect(offsetFromPad(0.5, 0.5)).toEqual({ offsetX: 0, offsetY: 0 })
-    expect(offsetFromPad(0.75, 0.1)).toEqual({ offsetX: 30, offsetY: -48 })
-    expect(padFromOffset(30, -48).x).toBeCloseTo(0.75)
-    expect(padFromOffset(30, -48).y).toBeCloseTo(0.1)
   })
 
   it('maps a point on the tilt pad to a rotation and back', () => {

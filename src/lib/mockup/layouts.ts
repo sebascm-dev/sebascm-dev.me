@@ -4,6 +4,7 @@
 // any screen and any canvas.
 
 import type { DeviceKind } from './catalog'
+import type { TextPosition } from './text'
 
 /** Share of the canvas a mockup may fill at zoom 100, in %. */
 export const SAFE_BOX = { width: 82, height: 76 } as const
@@ -135,6 +136,47 @@ export function placementOf({ zoom, offsetX, offsetY, rotateX, rotateY, rotateZ 
 }
 
 export const samePlacement = (a: Placement, b: Placement): boolean => (Object.keys(placementOf(a)) as (keyof Placement)[]).every((key) => a[key] === b[key])
+
+/** A placement as the state keeps it: a hundredth is a tenth of a pixel of the canvas on screen. */
+export const roundPlacement = <T extends Partial<Placement>>(placement: T): T => Object.fromEntries(Object.entries(placement).map(([key, value]) => [key, round(value)])) as T
+
+/** A placement, and the one that its layout, look or template gave it. */
+export type Placed = Placement & { home: Placement }
+
+export type Offset = Pick<Placement, 'offsetX' | 'offsetY'>
+
+/** Rounding that does not count as a move, in % of the canvas. */
+const SLACK = 0.02
+
+/**
+ * Where a place falls with the camera closer, or further away. Zooming works
+ * like a camera: whatever is in the middle of the canvas stays there.
+ */
+export const placeAt = (place: Placement, zoom: number): Offset => ({ offsetX: (place.offsetX * zoom) / place.zoom, offsetY: (place.offsetY * zoom) / place.zoom })
+
+/** How far a mockup is from its place, in % of the canvas. */
+export function strayOf({ home, zoom, offsetX, offsetY }: Placed): Offset {
+  const place = placeAt(home, zoom)
+  const stray = (value: number) => (Math.abs(value) < SLACK ? 0 : value)
+  return { offsetX: stray(offsetX - place.offsetX), offsetY: stray(offsetY - place.offsetY) }
+}
+
+/** Whether the mockup has left its place. Coming closer to it, or turning it, is not leaving. */
+export function isMoved(at: Placed): boolean {
+  const { offsetX, offsetY } = strayOf(at)
+  return offsetX !== 0 || offsetY !== 0
+}
+
+/** Offset from which a layout runs off that side of the canvas, in %. */
+const OVER_THE_EDGE = 5
+
+/** Sides of the canvas that a layout runs off: there is no room for a text there. */
+export function takenSides({ offsetX, offsetY }: Placement): TextPosition[] {
+  const sides: TextPosition[] = []
+  if (Math.abs(offsetX) > OVER_THE_EDGE) sides.push(offsetX < 0 ? 'left' : 'right')
+  if (Math.abs(offsetY) > OVER_THE_EDGE) sides.push(offsetY < 0 ? 'top' : 'bottom')
+  return sides
+}
 
 // ─── Several devices ────────────────────────────────────────────────────────
 

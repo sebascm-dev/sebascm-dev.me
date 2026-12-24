@@ -3,7 +3,7 @@ import { findDevice, type BorderId, type ExportFormat, type SceneId, type Shadow
 import type { NoiseKind, SceneBlend, VfxId, WatermarkKind, WatermarkPosition, WatermarkStyle } from './effects'
 import type { ShapeSetId } from './shapes'
 import type { CustomGradient } from './gradient'
-import { arrangementsFor, canTurn, familyOf, layoutsFor, placementOf, samePlacement, type Arrangement, type DeviceCount, type Family, type Layout, type Placement } from './layouts'
+import { arrangementsFor, canTurn, familyOf, layoutsFor, placeAt, placementOf, roundPlacement, samePlacement, takenSides, type Arrangement, type DeviceCount, type Family, type Layout, type Placement } from './layouts'
 import type { PortraitMode, PortraitTuning } from './portrait'
 import type { TextAlign, TextItem, TextPosition, TextVerticalAlign } from './text'
 
@@ -52,10 +52,11 @@ export type MockupState = {
   textVerticalAlign: TextVerticalAlign
   /** Width of the block in % of the canvas, or null to fit its content. */
   textWidth: number | null
-  /** Space between text and mockup, 100 = the default gap. */
-  textMockupGap: number
-  /** Shares the canvas out evenly instead of keeping text and mockup together. */
-  textSpread: boolean
+  /**
+   * Space between text and mockup, in % of the margins around them: 50 keeps
+   * them together and 100 shares the canvas out evenly.
+   */
+  gapToMockup: number
   // Frame tab
   sizeId: string
   width: number
@@ -123,6 +124,9 @@ export type MockupState = {
   exportFormat: ExportFormat
 } & Placement
 
+/** What `gapToMockup` can be. */
+export const GAP_RANGE = { min: 25, max: 150 } as const
+
 /** Placement of a mockup nobody has moved. */
 const FLAT: Placement = { zoom: 100, offsetX: 0, offsetY: 0, rotateX: 0, rotateY: 0, rotateZ: 0 }
 
@@ -153,8 +157,7 @@ export const DEFAULT_MOCKUP_STATE: MockupState = {
   textAlign: 'center',
   textVerticalAlign: 'center',
   textWidth: null,
-  textMockupGap: 100,
-  textSpread: false,
+  gapToMockup: 50,
   sizeId: '4:3',
   width: 1920,
   height: 1440,
@@ -249,8 +252,13 @@ const placed = (home: Placement) => ({ ...home, home })
 /** Makes the place where the mockup is its own. */
 export const settled = (state: MockupState): MockupState => ({ ...state, home: placementOf(state) })
 
-/** Whether the mockup has left the place that its layout, look or template gave it. */
-export const isMoved = (state: MockupState): boolean => !samePlacement(state, state.home)
+/** Takes the mockup back to its place, as close and as turned as it is now. */
+export const tidied = (state: MockupState): MockupState => ({ ...state, ...roundPlacement(placeAt(state.home, state.zoom)) })
+
+const OPPOSITE: Record<TextPosition, TextPosition> = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' }
+
+/** Side of the mockup the text goes to: the other one when the layout runs off the chosen one. */
+export const textSide = ({ textPosition, home }: Pick<MockupState, 'textPosition' | 'home'>): TextPosition => (takenSides(home).includes(textPosition) ? OPPOSITE[textPosition] : textPosition)
 
 /** Placing a mockup that was hidden or removed brings it back. */
 const SHOWN = { hasMockup: true, hideMockup: false }
@@ -266,7 +274,7 @@ export function deviceForSlot(state: Pick<MockupState, 'deviceId' | 'variantId' 
 export function slideFamilies(state: MockupState, count: DeviceCount = state.count): Family[] {
   const refs = Array.from({ length: count }, (_, i) => deviceForSlot(state, i))
   const kinds = refs.map((ref) => findDevice(ref.deviceId).kind)
-  const written = !state.hideText && state.texts.length > 0 && state.textPosition === 'bottom'
+  const written = !state.hideText && state.texts.length > 0 && textSide(state) === 'bottom'
   const resting = !written && count < 3 && kinds.every((kind) => kind === 'resting')
   return kinds.map((kind, i) => (kind === 'resting' && !resting ? 'capture' : familyOf(kind, refs[i].landscape)))
 }
@@ -301,7 +309,7 @@ function followDevice(before: MockupState, after: MockupState): MockupState {
   const [to] = slideFamilies(after)
   if (from === to) return after
   if (layoutsFor(from).some((layout) => samePlacement(before, layout))) return { ...after, ...placed(firstPlace(after)) }
-  return isMoved(before) ? { ...after, home: firstPlace(after) } : after
+  return samePlacement(before, before.home) ? after : { ...after, home: firstPlace(after) }
 }
 
 /** Changes the device of one slot; with a single device it is the main one. */

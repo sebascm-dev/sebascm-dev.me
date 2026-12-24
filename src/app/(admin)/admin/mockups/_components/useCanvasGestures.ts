@@ -4,13 +4,13 @@
 // them takes the mockup is decided in lib/mockup/interaction.
 
 import { useEffect, useRef, useState, type DragEvent, type PointerEvent, type RefObject } from 'react'
-import { applyDrag, applyPinch, applyWheel, isTap, placementOf, roundPlacement, type Placement } from '@/lib/mockup'
+import { applyDrag, applyPinch, applyWheel, isTap, placementOf, roundPlacement, type Placed } from '@/lib/mockup'
 import { useStudio } from './useStudio'
 
 type Point = { x: number; y: number }
 
 type Press = {
-  start: Placement
+  start: Placed
   /** Middle of the fingers, and the distance between them: zero for a single one. */
   middle: Point
   spread: number
@@ -45,7 +45,7 @@ export function useCanvasGestures(area: RefObject<HTMLElement | null>, { width, 
   const press = useRef<Press | null>(null)
   const fingers = useRef(new Map<number, Point>())
   /** Where the wheel has taken the mockup so far, unrounded; null while it is still. */
-  const turned = useRef<Placement | null>(null)
+  const turned = useRef<Placed | null>(null)
   const rest = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(rest.current), [])
 
@@ -64,12 +64,12 @@ export function useCanvasGestures(area: RefObject<HTMLElement | null>, { width, 
       const sideways = e.shiftKey && e.deltaX === 0
       const next = applyWheel(
         dragMode,
-        turned.current ?? placementOf(state),
+        turned.current ?? state,
         { dx: (sideways ? e.deltaY : e.deltaX) * unit, dy: sideways ? 0 : e.deltaY * unit, zooming: e.ctrlKey || e.metaKey },
         { width, height },
       )
       turned.current = next
-      update(roundPlacement(next))
+      update(roundPlacement(placementOf(next)))
       clearTimeout(rest.current)
       rest.current = setTimeout(() => {
         turned.current = null
@@ -81,7 +81,7 @@ export function useCanvasGestures(area: RefObject<HTMLElement | null>, { width, 
   }, [area, wheel, width, height, dragMode, state, update])
 
   const begin = (moved: boolean) => {
-    press.current = { start: placementOf(state), ...measure(fingers.current), moved }
+    press.current = { start: state, ...measure(fingers.current), moved }
     setBusy(moved)
   }
 
