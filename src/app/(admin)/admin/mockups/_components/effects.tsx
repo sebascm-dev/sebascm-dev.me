@@ -3,7 +3,7 @@
 // The four effect tiles of the Slide tab, each with its floating window.
 
 import { useDeferredValue, useRef, useState, type ReactNode } from 'react'
-import { IconChevronLeft, IconChevronRight, IconCircleOff, IconDeviceTv, IconDroplet, IconFocusCentered, IconPhoto, IconShadow, IconTrash, IconUserSquareRounded } from '@tabler/icons-react'
+import { IconAperture, IconChevronLeft, IconChevronRight, IconCircleOff, IconDropletFilled, IconFocusCentered, IconPhoto, IconSparkleFilled, IconTrash } from '@tabler/icons-react'
 import {
   PORTRAIT_CONTROLS,
   PORTRAIT_MODES,
@@ -22,6 +22,7 @@ import {
   type SceneBlend,
 } from '@/lib/mockup'
 import { toast } from '@/lib/toast'
+import { IconScene } from './icons'
 import { readImage } from './media'
 import { Preview } from './Preview'
 import { ShapeOptions } from './Shapes'
@@ -31,14 +32,14 @@ import { Watermark } from './Watermark'
 
 /** Width of these windows, and what is left inside once padded. */
 const WINDOW = 220
-const INSIDE = 196
-const PICTURE = { width: 62, height: 42 }
+const INSIDE = 200
+const PICTURE = { width: 62, height: 41 }
 const TRIGGER = { width: 96, height: 40 }
 
 /** Three options per row, each one a picture with its name. */
 function Options<T extends string>({ label, options, value, onPick, picture }: { label: string; options: { id: T; label: string }[]; value: T; onPick: (id: T) => void; picture: (id: T) => ReactNode }) {
   return (
-    <div role="group" aria-label={label} className="grid grid-cols-3 gap-x-[5px] gap-y-2">
+    <div role="group" aria-label={label} className="grid grid-cols-3 gap-x-2 gap-y-[7px]">
       {options.map((option) => (
         <Tile key={option.id} label={option.label} active={value === option.id} onClick={() => onPick(option.id)} height={PICTURE.height}>
           {picture(option.id)}
@@ -59,10 +60,10 @@ export function VfxTile() {
   const on = state.vfx !== 'none'
   return (
     <>
-      <EffectTile buttonRef={ref} label="VFX" icon={<IconDeviceTv size={18} />} current={on ? VFX_OPTIONS.find((o) => o.id === state.vfx)!.label : null} onClick={toggle}>
+      <EffectTile buttonRef={ref} label="VFX" icon={<IconSparkleFilled size={19} />} current={on ? VFX_OPTIONS.find((o) => o.id === state.vfx)!.label : null} onClick={toggle}>
         <Preview slide={shown} {...TRIGGER} cover />
       </EffectTile>
-      <Popover open={open} onClose={close} anchor={ref} side="under" width={WINDOW} title="VFX" icon={<IconDeviceTv size={17} />}>
+      <Popover open={open} onClose={close} anchor={ref} side="under" width={WINDOW} title="VFX" icon={<IconSparkleFilled size={18} />}>
         <Options label="Efectos" options={VFX_OPTIONS} value={state.vfx} onPick={(vfx) => update({ vfx })} picture={(vfx) => <Preview slide={shown} patch={{ vfx, vfxIntensity: 80, portraitMode: 'none', watermarkEnabled: false }} {...PICTURE} cover />} />
         <Slider label="Intensidad" min={0} max={100} value={state.vfxIntensity} reset={50} format={percent} disabled={!on} onChange={(vfxIntensity) => update({ vfxIntensity })} />
       </Popover>
@@ -114,10 +115,10 @@ export function PortraitTile() {
   const edited = Object.keys(state.portraitTuning).length > 0
   return (
     <>
-      <EffectTile buttonRef={ref} label="Portrait" icon={<IconUserSquareRounded size={18} />} current={on ? PORTRAIT_MODES.find((o) => o.id === state.portraitMode)!.label : null} onClick={toggle}>
+      <EffectTile buttonRef={ref} label="Portrait" icon={<IconAperture size={19} />} current={on ? PORTRAIT_MODES.find((o) => o.id === state.portraitMode)!.label : null} onClick={toggle}>
         <Preview slide={shown} patch={portraitPicture(state.portraitMode)} {...TRIGGER} cover optics />
       </EffectTile>
-      <Popover open={open} onClose={close} anchor={ref} side="under" width={WINDOW} title="Portrait" icon={<IconUserSquareRounded size={17} />}>
+      <Popover open={open} onClose={close} anchor={ref} side="under" width={WINDOW} title="Portrait" icon={<IconAperture size={18} />}>
         <Options label="Modos" options={PORTRAIT_MODES} value={state.portraitMode} onPick={(mode) => update(portraitPatch(state, mode))} picture={(mode) => <Preview slide={shown} patch={portraitPicture(mode)} {...PICTURE} cover optics />} />
         {on && (
           <>
@@ -274,7 +275,7 @@ export function WatermarkTile() {
   return (
     <>
       {logo.input}
-      <EffectTile buttonRef={ref} label="Marca de agua" icon={<IconDroplet size={18} />} current={state.watermarkEnabled ? WATERMARK_STYLES.find((s) => s.id === state.watermarkStyle)!.label : null} onClick={toggle}>
+      <EffectTile buttonRef={ref} label="Marca de agua" icon={<IconDropletFilled size={18} />} current={state.watermarkEnabled ? WATERMARK_STYLES.find((s) => s.id === state.watermarkStyle)!.label : null} onClick={toggle}>
         <span className="absolute inset-0" style={{ background: STYLE_STAGE }} />
       </EffectTile>
       <Popover
@@ -284,7 +285,7 @@ export function WatermarkTile() {
         side="under"
         width={WINDOW}
         title="Marca de agua"
-        icon={<IconDroplet size={17} />}
+        icon={<IconDropletFilled size={17} />}
         action={<Toggle bare label="Mostrar la marca de agua" checked={state.watermarkEnabled} onChange={(watermarkEnabled) => update({ watermarkEnabled })} />}
       >
         <KindCarousel />
@@ -382,10 +383,10 @@ export function SceneTile() {
   const shadow = <span className="absolute inset-0" style={{ background: `url("${shadowPicture(state.sceneShadowId, true)}") center / cover` }} />
   return (
     <>
-      <EffectTile buttonRef={ref} label="Escena" icon={<IconShadow size={18} />} current={on ? SCENES.find((s) => s.id === state.sceneId)!.label : null} onClick={toggle}>
+      <EffectTile buttonRef={ref} label="Escena" icon={<IconScene size={19} />} current={on ? SCENES.find((s) => s.id === state.sceneId)!.label : null} onClick={toggle}>
         {state.sceneId === 'shadow' ? shadow : <Preview slide={shown} patch={{ hideMockup: true, hideText: true, watermarkEnabled: false }} {...TRIGGER} cover />}
       </EffectTile>
-      <Popover open={open} onClose={close} anchor={ref} side="under" width={WINDOW} title="Escena" icon={<IconShadow size={17} />}>
+      <Popover open={open} onClose={close} anchor={ref} side="under" width={WINDOW} title="Escena" icon={<IconScene size={18} />}>
         <Options
           label="Tipo de escena"
           options={SCENES}

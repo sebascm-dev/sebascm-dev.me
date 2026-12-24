@@ -1,15 +1,17 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { IconAdjustmentsHorizontal, IconArrowBackUp, IconCircleHalf2, IconCirclePlusFilled, IconPhoto, IconPhotoSearch, IconSparkles } from '@tabler/icons-react'
-import { BACKGROUND_CATEGORIES, CUSTOM_GRADIENT_ID, MAGIC_FAMILIES, NOISE_KINDS, analysePalette, backgroundSort, currentBackground, gradientFrom, type BackgroundPreset } from '@/lib/mockup'
+import { IconArrowBackUp, IconCirclePlusFilled, IconPhotoFilled, IconPhotoSearch, IconSparklesFilled } from '@tabler/icons-react'
+import { BACKGROUND_CATEGORIES, CUSTOM_GRADIENT_ID, MAGIC_FAMILIES, analysePalette, backgroundSort, currentBackground, gradientFrom, type BackgroundPreset } from '@/lib/mockup'
 import { ColorPicker } from './ColorPicker'
+import { BackgroundEffects } from './BackgroundEffects'
 import { GradientPicker } from './GradientPicker'
+import { IconSettings } from './icons'
 import { magicBackgroundsFor } from './MockupCanvas'
 import { PhotoSearch } from './Photos'
 import { PortraitTile, SceneTile, VfxTile, WatermarkTile } from './effects'
 import { canPaint, swatch } from './painter'
-import { MoreButton, Popover, Section, Segmented, Slider, SwatchGrid, Tile, WideButton, cx, useFilePicker, usePopover } from './ui'
+import { Popover, Section, Segmented, SwatchGrid, Tile, WideButton, cx, useFilePicker, usePopover } from './ui'
 import { useStudio } from './useStudio'
 
 /** A family of backgrounds, three of them in sight. */
@@ -40,6 +42,7 @@ function ImageTile() {
       {picker.input}
       <Tile
         label="Imagen"
+        height={41}
         active={backgroundSort(state.backgroundId) === 'image'}
         onClick={() => {
           toggle()
@@ -47,7 +50,7 @@ function ImageTile() {
         }}
       >
         <span className="absolute inset-0 grid place-items-center text-[var(--ink-2)]" style={slide.backgroundImage ? { background: `url("${slide.backgroundImage}") center / cover` } : undefined}>
-          {!slide.backgroundImage && <IconPhoto size={18} />}
+          {!slide.backgroundImage && <IconPhotoFilled size={24} className="text-[var(--ink)]" />}
         </span>
       </Tile>
       <Popover open={open} onClose={close} anchor={ref} side="under" width={228} title="Imagen de fondo">
@@ -110,6 +113,7 @@ function ColorTile() {
     <div ref={ref}>
       <Tile
         label="Color"
+        height={41}
         active={active}
         onClick={() => {
           if (!active) update({ backgroundId: 'color' })
@@ -117,7 +121,7 @@ function ColorTile() {
         }}
       >
         <span className="absolute inset-0 grid place-items-center">
-          <span className="size-[22px] rounded-full shadow-[inset_0_0_0_1px_rgba(255,255,255,0.15)]" style={{ background: active && preset ? swatch(preset) : state.customColor }} />
+          <span className="size-7 rounded-full shadow-[inset_0_0_0_1px_rgba(255,255,255,0.15)]" style={{ background: active && preset ? swatch(preset) : state.customColor }} />
         </span>
       </Tile>
       <Popover open={open} onClose={close} anchor={ref} side="under" width={220} title="Color de fondo" bare>
@@ -176,9 +180,9 @@ function PaletteStrip() {
           aria-label="Cambiar los colores"
           aria-expanded={editing}
           onClick={() => setEditing((e) => !e)}
-          className={cx('ml-auto -mr-1 size-6 grid place-items-center rounded-full transition-colors hover:bg-[#2c2c2c] hover:text-[var(--ink)]', editing ? 'bg-[#2c2c2c] text-[var(--ink)]' : 'text-[var(--ink-2)]')}
+          className={cx('ml-auto -mr-0.5 size-6 grid place-items-center rounded-full transition-colors hover:bg-[#2c2c2c] hover:text-[var(--ink)]', editing ? 'bg-[#2c2c2c] text-[var(--ink)]' : 'text-[var(--ink-2)]')}
         >
-          <IconAdjustmentsHorizontal size={15} />
+          <IconSettings size={19} />
         </button>
       </div>
       {editing && (
@@ -248,7 +252,7 @@ function Magic({ open, onToggle }: { open: string | null; onToggle: (id: string)
       title={
         <span className="flex items-center gap-1">
           Magic
-          <IconSparkles size={13} className="text-[#ff6b8b]" />
+          <IconSparklesFilled size={13} className="text-[#ff6b8b]" />
         </span>
       }
     >
@@ -268,7 +272,7 @@ export function SlidePanel() {
   const toggle = (id: string) => setOpen((current) => (current === id ? null : id))
   return (
     <div className="grid grid-cols-1 gap-5">
-      <div className="grid grid-cols-2 gap-x-2 gap-y-2.5">
+      <div className="grid grid-cols-2 gap-2">
         <VfxTile />
         <PortraitTile />
         <WatermarkTile />
@@ -277,28 +281,12 @@ export function SlidePanel() {
 
       <Section
         title="Fondo"
-        action={
-          <MoreButton title="Efectos de fondo" width={240} icon={<IconCircleHalf2 size={16} />}>
-            <Section title="Ruido">
-              <Segmented
-                label="Tipo de ruido"
-                options={[{ id: 'none' as const, label: 'None' }, ...NOISE_KINDS.map(({ id, label }) => ({ id, label }))]}
-                value={state.noise === 0 ? 'none' : state.noiseKind}
-                onChange={(id) => update(id === 'none' ? { noise: 0 } : { noiseKind: id, noise: state.noise || 35 })}
-              />
-              <Slider label="Intensidad" min={0} max={100} value={state.noise} reset={0} onChange={(noise) => update({ noise })} />
-            </Section>
-            <Section title="Filtro">
-              <Slider label="Desenfoque" min={0} max={80} value={state.bgBlur} reset={0} onChange={(bgBlur) => update({ bgBlur })} />
-              <Slider label="Viñeta" min={0} max={100} value={state.vignette} reset={0} onChange={(vignette) => update({ vignette })} />
-            </Section>
-          </MoreButton>
-        }
+        action={<BackgroundEffects />}
       >
         <div className="grid grid-cols-3 gap-2">
-          <Tile label="Sin fondo" active={state.backgroundId === 'transparent'} onClick={() => update({ backgroundId: 'transparent' })}>
+          <Tile label="Sin fondo" height={41} active={state.backgroundId === 'transparent'} onClick={() => update({ backgroundId: 'transparent' })}>
             <span className="absolute inset-0 grid place-items-center">
-              <span className="size-[22px] rounded-[6px]" style={{ background: 'repeating-conic-gradient(#0e0e0e 0% 25%, #f0f0f0 0% 50%) 0 0 / 11px 11px' }} />
+              <span className="size-6 rounded-[6px]" style={{ background: 'repeating-conic-gradient(#0e0e0e 0% 25%, #f0f0f0 0% 50%) 0 0 / 12px 12px' }} />
             </span>
           </Tile>
           <ColorTile />

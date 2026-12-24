@@ -7,7 +7,7 @@
   --active: #2c2c2c;
   --ink: #f0f0f0;
   --ink-2: rgba(240, 240, 240, 0.6);
-  --ink-3: rgba(240, 240, 240, 0.4);
+  --ink-3: rgba(240, 240, 240, 0.36);
   --slide: #ff9f1c;
   --mockup: #3b7bff;
   --text: #ff35dc;
@@ -17,7 +17,7 @@
   z-index: 50;
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr) 220px;
-  gap: 6px;
+  gap: 3px;
   padding: 6px;
   background: #0d0d0d;
   color: var(--ink);
@@ -243,7 +243,8 @@
 }
 
 /* The pad and its slider shrink to make room for the cards that scroll by,
-   which then pass behind them. The row above them, 44 px, scrolls away. */
+   which then pass behind them. The row above them, 44 px and the 10 of the
+   column, scrolls away. */
 .veil {
   opacity: 0.12;
 }
@@ -256,7 +257,7 @@
     transform-origin: 50% 44px;
     animation: shrink linear both;
     animation-timeline: scroll(nearest block);
-    animation-range: 44px 150px;
+    animation-range: 54px 160px;
   }
 
   .shrinks::before {
@@ -267,13 +268,13 @@
     background: linear-gradient(var(--panel) calc(100% - 40px), transparent);
     animation: appear linear both;
     animation-timeline: scroll(nearest block);
-    animation-range: 100px 150px;
+    animation-range: 110px 160px;
   }
 
   .veil {
     animation: darken linear both;
     animation-timeline: scroll(nearest block);
-    animation-range: 44px 150px;
+    animation-range: 54px 160px;
   }
 }
 

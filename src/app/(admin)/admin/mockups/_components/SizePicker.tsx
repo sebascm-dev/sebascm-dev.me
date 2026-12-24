@@ -14,6 +14,12 @@ function Shape({ size, box }: { size: Pick<SizePreset, 'width' | 'height'>; box:
   return <span aria-hidden className="block rounded-[3px] border-[1.5px] border-current" style={{ width: Math.max(5, size.width * scale), height: Math.max(5, size.height * scale) }} />
 }
 
+/** The canvas in small, no larger than 26 × 22. */
+function swatchSize({ width, height }: Pick<SizePreset, 'width' | 'height'>) {
+  const scale = Math.min(26 / width, 22 / height)
+  return { width: Math.max(5, width * scale), height: Math.max(5, height * scale) }
+}
+
 function Dimension({ label, value, onCommit }: { label: string; value: number; onCommit: (value: number) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
   const apply = () => {
@@ -45,8 +51,8 @@ export function SizePicker() {
 
   return (
     <>
-      <button ref={ref} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} title="Tamaño del lienzo" className={cx('h-11 px-3.5 flex items-center gap-2 rounded-[14px] text-[13px] whitespace-nowrap transition-colors hover:bg-[#222]', open && 'bg-[#222]')}>
-        <Shape size={state} box={16} />
+      <button ref={ref} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} title="Tamaño del lienzo" className={cx('h-11 px-3 flex items-center gap-2.5 rounded-full text-[14px] whitespace-nowrap transition-colors hover:bg-[#222]', open && 'bg-[#222]')}>
+        <span aria-hidden className="block rounded-[3px] bg-[rgba(240,240,240,0.36)]" style={swatchSize(state)} />
         {current ? (current.hint ? `${current.label} ${current.hint}` : current.label) : `${state.width} × ${state.height}`}
       </button>
       <Popover open={open} onClose={close} anchor={ref} side="top" width={328} title="Tamaño" align="start">

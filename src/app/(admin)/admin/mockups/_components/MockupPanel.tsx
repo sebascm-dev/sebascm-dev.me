@@ -259,7 +259,7 @@ function TileGrid<Option extends { id: string; label: string }>({ options, value
   const forced = options.findIndex((o) => o.id === value) >= preview
   const unfolded = !folds || all || forced
   return (
-    <div className="grid grid-cols-3 items-start gap-x-2 gap-y-2.5">
+    <div className="grid grid-cols-3 items-start gap-x-2 gap-y-[7px]">
       {(unfolded ? options : options.slice(0, preview)).map((option) => (
         <Tile key={option.id} label={option.label} active={option.id === value} onClick={() => onPick(option)}>
           {children(option)}
@@ -383,9 +383,9 @@ function MockupSettings() {
             </MoreButton>
           }
         >
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-4 gap-[7px]">
             {shadowModesFor(kind).map((mode) => (
-              <Tile key={mode.id} label={mode.label} active={shadowMode === mode.id} onClick={() => update({ shadowMode: mode.id })}>
+              <Tile key={mode.id} label={mode.label} height={45} active={shadowMode === mode.id} onClick={() => update({ shadowMode: mode.id })}>
                 <ShadowPicture mode={mode.id} />
               </Tile>
             ))}
