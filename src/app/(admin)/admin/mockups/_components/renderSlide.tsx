@@ -10,12 +10,15 @@ import { MockupCanvas } from './MockupCanvas'
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
 
+/** The photo of the backdrop, which comes from another site, has not arrived. */
+export class PhotoUnavailable extends Error {}
+
 /** Backgrounds and masks are not <img> elements: they have to be fetched by hand. */
 async function waitForImages(node: HTMLElement) {
   const urls = new Set<string>()
   for (const element of node.querySelectorAll<HTMLElement>('*')) {
     for (const css of [element.style.background, element.style.maskImage]) {
-      for (const [, url] of css.matchAll(/url\("(\/[^"]+)"\)/g)) urls.add(url)
+      for (const [, url] of css.matchAll(/url\("((?:\/|https:)[^"]+)"\)/g)) urls.add(url)
     }
   }
   await Promise.all([
@@ -23,7 +26,9 @@ async function waitForImages(node: HTMLElement) {
     ...Array.from(urls, (url) => {
       const img = new Image()
       img.src = url
-      return img.decode()
+      return img.decode().catch((error) => {
+        throw url.startsWith('https:') ? new PhotoUnavailable(url) : error
+      })
     }),
   ])
 }

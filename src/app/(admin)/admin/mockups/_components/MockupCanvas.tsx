@@ -14,6 +14,7 @@ import {
   findDevice,
   mockupEm,
   perspectiveLength,
+  photoBackdrop,
   picturePlace,
   placeDevices,
   radiusLength,
@@ -253,6 +254,7 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
   const pixels = paintWidth ?? (preview ? PREVIEW_PAINT_WIDTH : Math.min(state.width, STAGE_PAINT_WIDTH))
   const background =
     (preset?.painting && paint(preset.painting, state, pixels)) ??
+    (preset?.photo && photoBackdrop(preset.photo, { width: pixels, height: (pixels * state.height) / state.width }, preset.css)) ??
     preset?.css ??
     resolveBackground(state.backgroundId, { customColor: state.customColor, imageUrl: slide.backgroundImage, magic })
   const portrait = buildPortrait(state, state, preview ? 3 : 5)

@@ -310,4 +310,5 @@ def main():
             bpy.data.objects.remove(piece)
 
 
-main()
+if __name__ == "__main__":
+    main()

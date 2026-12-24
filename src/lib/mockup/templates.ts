@@ -69,7 +69,7 @@ export const TEMPLATES: Template[] = [
     id: 'launch-top',
     label: 'Título y navegador',
     category: 'launch',
-    patch: { deviceId: 'browser', variantId: 'safari-dark', backgroundId: 'glass-1', texts: lines('two-classic'), textPosition: 'top', shadowMode: 'realistic', shadowOpacity: 55 },
+    patch: { deviceId: 'browser', variantId: 'safari-dark', backgroundId: 'desktop-28', texts: lines('two-classic'), textPosition: 'top', shadowMode: 'realistic', shadowOpacity: 55 },
   },
   {
     id: 'launch-side',

@@ -35,7 +35,7 @@ import {
 } from '@/lib/mockup'
 import { magicBackgroundsFor } from './MockupCanvas'
 import { captionOf, readImage, readScreenshot } from './media'
-import { renderSlide } from './renderSlide'
+import { PhotoUnavailable, renderSlide } from './renderSlide'
 import { deleteCaptures, listCaptures, listDocs, readCapture, saveCapture, saveDoc, type Capture } from './storage'
 import type { TextRange } from './TextView'
 
@@ -121,6 +121,8 @@ const isImage = (file: File) => {
   toast.error('Ese archivo no es una imagen.')
   return false
 }
+
+const NO_PHOTO = 'No se ha podido traer la foto de fondo. Comprueba la conexión.'
 
 const pause = () => new Promise((resolve) => setTimeout(resolve))
 
@@ -389,7 +391,7 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
         return true
       } catch (error) {
         console.error('Mockup export failed', error)
-        toast.error('No se ha podido generar la imagen.')
+        toast.error(error instanceof PhotoUnavailable ? NO_PHOTO : 'No se ha podido generar la imagen.')
         return false
       } finally {
         setExporting(false)
@@ -418,7 +420,7 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       return true
     } catch (error) {
       console.error('Mockup copy failed', error)
-      toast.error('No se ha podido copiar la imagen.')
+      toast.error(error instanceof PhotoUnavailable ? NO_PHOTO : 'No se ha podido copiar la imagen.')
       return false
     } finally {
       setExporting(false)
