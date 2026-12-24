@@ -24,6 +24,7 @@ import {
   readableOver,
   textReferenceWidth,
   textRuns,
+  textSide,
   trackingOf,
   wordStyle,
   type BackgroundPreset,
@@ -187,6 +188,12 @@ function restoreRange(root: HTMLElement, { from, to }: TextRange) {
   selection.setBaseAndExtent(...pointAt(root, from), ...pointAt(root, to))
 }
 
+/** Puts the caret, or a selection, in a line of the canvas being edited. */
+export function focusLine(canvas: HTMLElement | null, range: TextRange) {
+  const root = canvas?.querySelector<HTMLElement>(`[data-text-line="${range.id}"]`)
+  if (root) restoreRange(root, range)
+}
+
 const signatureOf = ({ content, marks }: Pick<TextItem, 'content' | 'marks'>, line: LineContext) => JSON.stringify([content, marks, line])
 
 /**
@@ -235,14 +242,13 @@ function EditableLine({ item, line, style, handlers }: { item: TextItem; line: L
       <div
         ref={page}
         data-keep-popover
-        data-text-line
+        data-text-line={item.id}
         role="textbox"
         aria-label="Texto de la diapositiva"
         contentEditable="plaintext-only"
         suppressContentEditableWarning
         spellCheck={false}
-        className="pointer-events-auto cursor-text select-text rounded-[0.12em] outline-offset-4 outline-white/60 hover:outline hover:outline-1 data-[selected=true]:outline data-[selected=true]:outline-1"
-        data-selected={handlers.selectedTextId === item.id}
+        className={`pointer-events-auto cursor-text select-text rounded-[0.12em] ${handlers.selectedTextId === item.id ? 'outline-none' : 'outline-offset-4 outline-white/60 hover:outline hover:outline-1'}`}
         style={{ ...style, minWidth: '0.5em' }}
         onPointerDown={(e) => e.stopPropagation()}
         onFocus={() => handlers.onTextSelect(item.id)}
@@ -394,9 +400,8 @@ export const TextBlock = memo(function TextBlock({
   palette,
   paintWidth,
   handlers,
-  marginStart,
-  marginEnd,
   ghost = false,
+  follows = false,
 }: {
   state: MockupState
   width: number
@@ -405,12 +410,12 @@ export const TextBlock = memo(function TextBlock({
   handlers?: TextHandlers
   /** Takes its place without being seen. */
   ghost?: boolean
-  /** Side of the block that pushes it towards the mockup, if any. */
-  marginStart?: 'marginLeft' | 'marginRight' | 'marginTop' | 'marginBottom'
-  marginEnd?: 'marginLeft' | 'marginRight' | 'marginTop' | 'marginBottom'
+  /** Goes after a mockup that has been moved, as far as the canvas says. */
+  follows?: boolean
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  const side = state.textPosition === 'left' || state.textPosition === 'right'
+  const position = textSide(state)
+  const side = position === 'left' || position === 'right'
   const alignment = { left: 'flex-start', center: 'center', right: 'flex-end' }[state.textAlign]
   const maxWidth = side ? TEXT_MAX_WIDTH.side : TEXT_MAX_WIDTH.stacked
   const height = (width * state.height) / state.width
@@ -428,12 +433,12 @@ export const TextBlock = memo(function TextBlock({
   return (
     <div
       ref={ref}
+      data-text-block
       aria-hidden={ghost || undefined}
       className="relative flex flex-col shrink-0"
       style={{
         visibility: ghost ? 'hidden' : undefined,
-        ...(marginStart ? { [marginStart]: 'auto' } : null),
-        ...(marginEnd ? { [marginEnd]: 'auto' } : null),
+        transform: follows ? `translate${side ? 'X' : 'Y'}(var(--text-shift, 0px))` : undefined,
         zIndex: 10,
         gap: (state.textGap / 1000) * width,
         width: state.textWidth === null ? 'max-content' : (state.textWidth / 100) * width,

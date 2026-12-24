@@ -2,6 +2,7 @@
 
 import { forwardRef, memo, useId, useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react'
 import {
+  LAPTOP_LID,
   NOISE_KINDS,
   buildLightOverlay,
   buildMagicBackgrounds,
@@ -18,6 +19,7 @@ import {
   perspectiveLength,
   photoBackdrop,
   picturePlace,
+  placeAt,
   placeDevices,
   radiusLength,
   resolveBackground,
@@ -30,13 +32,17 @@ import {
   slidePalette,
   slotAspect,
   splitShadow,
+  strayOf,
+  textSide,
   watermarkParts,
   watermarkPlacement,
   windowOptions,
   windowRadius,
   type BackgroundPreset,
   type PlacedDevice,
+  type Point,
   type Slide,
+  type TextPosition,
   type VfxLayer,
 } from '@/lib/mockup'
 import { DeviceFrame, type EmptyScreen } from './DeviceFrame'
@@ -54,10 +60,8 @@ const STAGE_PAINT_WIDTH = 1920
 /** Part of the canvas a title takes, for the inks that fill its letters. */
 const INK_SHARE = 0.5
 
-/** Margin around the text, and its distance to the mockup, in canvas widths. */
-const TEXT_MARGIN = 0.09
-/** Part of the canvas a page that stands on its lower edge fills. */
-const RESTING_SHARE = 0.88
+/** Least room around the text, and over a page that stands on the lower edge, in shorter sides of the canvas. */
+export const MARGIN = 0.12
 
 export type CanvasHandlers = TextHandlers & {
   /** Files dropped straight onto one of the devices. */
@@ -135,7 +139,7 @@ function DeviceView({ slide, index, place, width, density, preview, empty, backg
   const deviceWidth = place.width * unit
   const deviceHeight = deviceWidth / aspect
   /** Height of it that a page standing on the edge shows. */
-  const inSight = Math.min(deviceHeight, height * RESTING_SHARE)
+  const inSight = Math.min(deviceHeight, height - MARGIN * Math.min(width, height))
   // Most of a long page standing on the edge is out of sight: it does not count.
   const em = mockupEm(deviceWidth, resting ? Math.max(1, aspect) : aspect)
   // Styles wrap the screenshot; every other device keeps its own body.
@@ -255,25 +259,80 @@ function DeviceView({ slide, index, place, width, density, preview, empty, backg
   )
 }
 
+type Line = {
+  width: number
+  height: number
+  /** Side of the canvas with the text, when there is a mockup next to it. */
+  side: TextPosition | null
+  margin: number
+  /** How far the mockup has been moved from the text, in px, and what the text follows it. */
+  away: number
+  share: number
+  /** What is left out of the offset of the mockup, in px. */
+  dropped: Point
+  /** Height of the mockup when it stands on the lower edge of the canvas. */
+  standing: number | null
+}
+
 /**
- * Publishes where the centre of `cell` falls on the canvas as CSS variables,
- * so the glass frames can line their backdrop up when a text pushes them off
- * the middle. Straight to the DOM: it is layout, and needs no second render.
+ * Publishes on the canvas, as CSS variables in px, what is only known once the
+ * text has taken its place:
+ *
+ * --cell      middle of the mockup, for the glass of the frames to line up its backdrop
+ * --anchor    where the mockup is before its offset is added; it grows from there
+ * --scene     middle of what is seen of a mockup with a text, which the shapes go around
+ * --text-shift  what the text moves to stay in the middle of the room the mockup leaves
+ *
+ * Straight to the DOM: it is layout, and needs no second render.
  */
-function usePublishedCentre(cell: RefObject<HTMLDivElement | null>) {
+function usePublishedLine({ width, height, side, margin, away, share, dropped, standing }: Line) {
+  const cell = useRef<HTMLDivElement>(null)
+  /** The room before the text. */
+  const start = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const node = cell.current
-    if (!node) return
-    node.style.setProperty('--cell-x', `${node.offsetLeft + node.offsetWidth / 2}px`)
-    node.style.setProperty('--cell-y', `${node.offsetTop + node.offsetHeight / 2}px`)
+    const canvas = node?.closest<HTMLElement>('[data-canvas]')
+    const frame = canvas?.getBoundingClientRect()
+    if (!node || !canvas || !frame?.width) return
+    // A window that is opening is seen smaller than it is.
+    const scale = width / frame.width
+    const box = node.getBoundingClientRect()
+    const left = (box.left - frame.left) * scale
+    const top = (box.top - frame.top) * scale
+    const middle = { x: left + (box.width * scale) / 2, y: top + (box.height * scale) / 2 }
+
+    const publish = (name: string, value: number) => canvas.style.setProperty(name, `${Math.round(value * 100) / 100}px`)
+    publish('--cell-x', middle.x)
+    publish('--cell-y', middle.y)
+    publish('--anchor-x', middle.x - dropped.x)
+    publish('--anchor-y', (standing === null ? middle.y : Math.max(top, height - standing)) - dropped.y)
+
+    const beside = side === 'left' || side === 'right'
+    const inSight = (from: number, size: number, length: number) => (Math.max(0, from) + Math.min(length, from + size)) / 2
+    publish('--scene-x', side && beside ? inSight(left, box.width * scale, width) : width / 2)
+    publish('--scene-y', side && !beside ? inSight(top, box.height * scale, height) : height / 2)
+
+    const room = start.current?.getBoundingClientRect()
+    const taken = room ? (beside ? room.width : room.height) * scale : margin
+    const shift = away === 0 ? 0 : Math.max(margin - taken, away * share)
+    publish('--text-shift', side === 'left' || side === 'top' ? shift : -shift)
   })
+  return { cell, start }
 }
+
+/** Where a canvas has its mockup, from its middle, before the offset is added. */
+export function anchorOf(canvas: HTMLElement | null): Point {
+  if (!canvas) return { x: 0, y: 0 }
+  const read = (name: string, length: number) => parseFloat(canvas.style.getPropertyValue(name)) / length - 0.5 || 0
+  return { x: read('--anchor-x', canvas.offsetWidth), y: read('--anchor-y', canvas.offsetHeight) }
+}
+
+const DIRECTION = { left: 'row', right: 'row-reverse', top: 'column', bottom: 'column-reverse' } as const
 
 const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, width, preview = false, optics = !preview, paintWidth, empty = 'prompt', handlers }, ref) {
   const { state } = slide
   const unit = width / state.width
   const height = state.height * unit
-  const cellRef = useRef<HTMLDivElement>(null)
 
   const palette = slidePalette(slide)
   const magic = magicBackgroundsFor(palette, state.magicSeed)
@@ -297,46 +356,49 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
   const showText = !state.hideText && state.texts.length > 0
   const hasShapes = state.sceneId === 'shapes'
 
-  // The devices take their own space next to the text. Zoom is left out, so
-  // zooming never pushes the text.
   const group = placeDevices(state, slide.media.map((m) => m.aspect))
   /** Fills the canvas from the text down to the lower edge, at its real size. */
   const resting = restsOnEdge(state)
-  const spreadOfShapes = shapeSpread(state, (group.width * state.zoom) / 100)
-  const cellUnit = (width / 100) * (resting ? state.zoom / 100 : 1)
-  const cellWidth = group.width * cellUnit
-  const cellHeight = group.height * cellUnit
-  usePublishedCentre(cellRef)
+  const margin = MARGIN * Math.min(width, height)
+  const side = textSide(state)
+  const beside = side === 'left' || side === 'right'
+  const paired = showText && showMockup
+  /** The text goes over a resting mockup, in the middle of the room it leaves. */
+  const crowned = paired && resting && !beside
 
-  const offsetX = (state.offsetX / 100) * width
-  const offsetY = (state.offsetY / 100) * height
+  // The devices take their own space next to the text.
+  const groupWidth = group.width * (width / 100) * (state.zoom / 100)
+  const groupHeight = group.height * (width / 100) * (state.zoom / 100)
+  // The lid of a laptop is as close to the text as anything else would be: its base reaches further, below.
+  const hug = beside && state.count === 1 && findDevice(state.deviceId).kind === 'laptop' ? LAPTOP_LID : 1
+
+  // The layout says how far off the middle the mockup is, but not along the
+  // line it shares with the text: there it goes right after it.
+  const place = placeAt(state.home, state.zoom)
+  const dropped = { x: paired && beside ? (place.offsetX / 100) * width : 0, y: paired && !beside ? (place.offsetY / 100) * height : 0 }
+  const offset = { x: (state.offsetX / 100) * width - dropped.x, y: (state.offsetY / 100) * height - dropped.y }
+  const moved = strayOf(state)
+  /** Rounding aside, how far it has been moved from the text. */
+  const away = !paired ? 0 : side === 'left' ? moved.offsetX * (width / 100) : side === 'right' ? -moved.offsetX * (width / 100) : (side === 'top' ? moved.offsetY : -moved.offsetY) * (height / 100)
+  const gap = crowned ? 1 : state.gapToMockup / 100
+  const { cell: cellRef, start: startRef } = usePublishedLine({ width, height, side: paired ? side : null, margin, away, share: 1 / (1 + gap), dropped, standing: resting ? groupHeight : null })
+
   const groupTransform = [
-    offsetX || offsetY ? `translate(${offsetX}px, ${offsetY}px)` : null,
-    state.count > 1 ? buildTransform({ ...state, perspective: perspectiveLength(state.perspective, mockupEm(group.width * (width / 100), group.width / group.height)) }) : null,
+    offset.x || offset.y ? `translate(${offset.x}px, ${offset.y}px)` : null,
+    state.count > 1 ? buildTransform({ ...state, perspective: perspectiveLength(state.perspective, mockupEm(groupWidth, group.width / group.height)) }) : null,
   ].filter((t) => t && t !== 'none')
 
+  const shapes = { state, width, spread: shapeSpread(state, (group.width * state.home.zoom) / 100), paired, mini: preview }
   const shadow = state.sceneId === 'shadow' && <div className="absolute inset-0 pointer-events-none" style={shadowLayer(state.sceneShadowId, state.sceneBlend, state.sceneOpacity, preview && width < 160)} />
 
-  // The text always comes first, whichever edge the line starts from.
-  const [direction, start, end] = (
-    {
-      left: ['row', 'marginLeft', 'marginRight'],
-      right: ['row-reverse', 'marginRight', 'marginLeft'],
-      top: ['column', 'marginTop', 'marginBottom'],
-      bottom: ['column-reverse', 'marginBottom', 'marginTop'],
-    } as const
-  )[state.textPosition]
-  /** The text goes over a resting mockup, in the middle of the room it leaves. */
-  const crowned = resting && direction === 'column'
-  /** Text and mockup share the canvas out instead of standing together. */
-  const spread = state.textSpread && showText && showMockup && !crowned
-  const margin = showText ? TEXT_MARGIN * width * (spread ? 0.4 : 1) : 0
+  /** Room that grows with what is left of the line. */
+  const room = (grow: number, least = 0, ref?: RefObject<HTMLDivElement | null>) => <div ref={ref} style={{ flex: `${grow} 0 0px`, [beside ? 'minWidth' : 'minHeight']: least }} />
 
   /**
-   * Text and mockup share a flex line. The outer auto margins centre the pair
-   * while it fits; once it does not, they collapse and the text stays put at
-   * its margin while the mockup runs off the canvas. Spread out, each one is
-   * centred in its own share instead.
+   * Text and mockup share a line, and what they leave of it is dealt out in
+   * proportion: as much before the text as after the mockup, and `gapToMockup`
+   * of that between them. Once they do not fit, the text stays at its margin
+   * and the mockup runs off the canvas.
    *
    * Under a portrait there are two of them, alike to the pixel: the scene keeps
    * the mockup and the other one the text, which the lens must not touch. The
@@ -346,39 +408,41 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
     <div
       className="absolute inset-0 flex pointer-events-none"
       style={{
-        flexDirection: showText ? direction : 'column',
+        // The text always comes first, whichever edge the line starts from.
+        flexDirection: showText ? DIRECTION[side] : 'column',
         alignItems: 'center',
-        justifyContent: spread ? 'space-evenly' : showText ? 'flex-start' : resting ? 'flex-end' : 'center',
-        padding: margin,
-        gap: showText && showMockup ? (TEXT_MARGIN * width * state.textMockupGap) / 100 : 0,
+        justifyContent: showText ? undefined : resting ? 'flex-end' : 'center',
+        padding: !showText ? 0 : beside ? `${margin}px 0` : `0 ${margin}px`,
       }}
     >
       {showText && (
-        <TextBlock
-          state={state}
-          width={width}
-          palette={palette}
-          paintWidth={pixels * INK_SHARE}
-          ghost={part === 'mockup'}
-          handlers={part === 'mockup' ? undefined : handlers}
-          marginStart={spread ? undefined : start}
-          marginEnd={showMockup && !crowned ? undefined : end}
-        />
+        <>
+          {room(1, margin, part === 'text' ? undefined : startRef)}
+          <TextBlock
+            state={state}
+            width={width}
+            palette={palette}
+            paintWidth={pixels * INK_SHARE}
+            ghost={part === 'mockup'}
+            follows={away !== 0}
+            handlers={part === 'mockup' ? undefined : handlers}
+          />
+          {room(showMockup ? gap : 1, margin * (showMockup ? state.gapToMockup / 100 : 1))}
+        </>
       )}
       {showMockup && (
         <div
           ref={part === 'text' ? undefined : cellRef}
           className="relative shrink-0"
           style={{
-            width: cellWidth,
-            height: cellHeight,
-            ...(showText && !spread && !crowned ? { [end]: 'auto' } : null),
+            width: groupWidth * hug,
+            height: groupHeight,
             // Reaches the edge through the padding, and gives way to the text.
-            ...(resting ? { flexShrink: showText && !crowned ? 0 : 1, minHeight: 0, maxHeight: height - TEXT_MARGIN * width, marginBottom: -margin, alignSelf: showText && !crowned ? 'flex-end' : undefined } : null),
+            ...(resting ? { flexShrink: 1, minHeight: 0, maxHeight: height - margin, ...(paired && beside ? { flexShrink: 0, alignSelf: 'flex-end', marginBottom: -margin } : null) } : null),
           }}
         >
           {part !== 'text' && (
-            <div className="absolute inset-0" style={{ transform: groupTransform.join(' ') || undefined }}>
+            <div data-mockup className="absolute inset-0" style={{ transform: groupTransform.join(' ') || undefined }}>
               {group.devices.map((place, index) => (
                 <DeviceView
                   key={index}
@@ -390,7 +454,7 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
                   preview={preview}
                   empty={empty}
                   background={background}
-                  offset={{ x: offsetX, y: offsetY }}
+                  offset={offset}
                   handlers={handlers}
                 />
               ))}
@@ -398,13 +462,14 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
           )}
         </div>
       )}
+      {paired && !crowned && room(1)}
     </div>
   )
 
   return (
     // Clipped rather than hidden, which would make it a scroller: the browser
     // gives those a layer of their own, and the lens gets ten times slower.
-    <div ref={ref} className="relative overflow-clip" style={{ width, height, contain: 'strict', fontFamily: 'var(--font-studio), system-ui, sans-serif' }}>
+    <div ref={ref} data-canvas className="relative overflow-clip" style={{ width, height, contain: 'strict', fontFamily: 'var(--font-studio), system-ui, sans-serif' }}>
       {portrait && optics && <LensFilter id={lensId} focus={portrait.focus} lens={portrait.lens} size={state} unit={unit} opaque={background !== 'transparent'} />}
 
       {/* Everything the lens looks at */}
@@ -429,12 +494,12 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
           />
         )}
 
-        {hasShapes && <ShapesLayer state={state} width={width} spread={spreadOfShapes} side="back" mini={preview} />}
+        {hasShapes && <ShapesLayer {...shapes} side="back" />}
 
         {state.sceneLayer === 'underlay' && shadow}
 
         {line(portrait || hasShapes ? 'mockup' : 'both')}
-        {hasShapes && <ShapesLayer state={state} width={width} spread={spreadOfShapes} side="front" mini={preview} />}
+        {hasShapes && <ShapesLayer {...shapes} side="front" />}
         {hasShapes && !portrait && showText && line('text')}
 
         {state.sceneLayer === 'overlay' && shadow}

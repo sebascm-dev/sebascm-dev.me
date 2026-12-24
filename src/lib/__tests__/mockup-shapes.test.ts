@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_MOCKUP_STATE, SHAPE_COMPOSITIONS, SHAPE_SETS, composeShapes, createRandom, placeShapes, putShape, shapeBlur, shapePicture, shapeReach, shapesFor, shuffleShapes, type MockupState } from '../mockup'
+import { DEFAULT_MOCKUP_STATE, SHAPE_COMPOSITIONS, SHAPE_SETS, composeShapes, createRandom, placeShapes, putShape, shapeBlur, shapePicture, shapeReach, shapeSpread, shapeView, shapesFor, shuffleShapes, type MockupState } from '../mockup'
 
 const state = (patch: Partial<MockupState> = {}): MockupState => ({ ...DEFAULT_MOCKUP_STATE, sceneId: 'shapes', ...patch })
 const names = (s: MockupState) => [...placeShapes(s)].sort((a, b) => a.slot - b.slot).map((p) => p.piece.id)
@@ -113,6 +113,33 @@ describe('size and focus', () => {
     expect(shapeBlur(-0.1)).toBe(0)
     expect(shapeBlur(0.9)).toBeGreaterThan(shapeBlur(0.5))
     expect(shapeBlur(-0.6)).toBeCloseTo(shapeBlur(0.6))
+  })
+})
+
+describe('around the mockup', () => {
+  it('closes in on a narrow one, and goes to the edges without any', () => {
+    const shown = { hasMockup: true, hideMockup: false }
+    expect(shapeSpread(shown, 18)).toBeLessThan(shapeSpread(shown, 45))
+    expect(shapeSpread(shown, 82)).toBe(1)
+    expect(shapeSpread({ ...shown, hideMockup: true }, 18)).toBe(1)
+  })
+
+  it('is as composed until the camera moves', () => {
+    for (const depth of [-0.8, 0, 0.8]) expect(shapeView(depth, 1)).toMatchObject({ scale: 1, opacity: 1 })
+  })
+
+  it('goes by faster the nearer it is', () => {
+    const [far, near] = [shapeView(-0.6, 2), shapeView(0.6, 2)]
+    expect(near.scale).toBeGreaterThan(far.scale)
+    expect(near.slide).toBeGreaterThan(far.slide)
+    expect(far.scale).toBeGreaterThan(1)
+  })
+
+  it('leaves the scene before its picture is seen too close', () => {
+    const steps = [1, 2, 3, 4, 6].map((closer) => shapeView(0.4, closer).opacity)
+    expect(steps).toEqual([...steps].sort((a, b) => b - a))
+    expect(steps[0]).toBe(1)
+    expect(steps.at(-1)).toBe(0)
   })
 })
 

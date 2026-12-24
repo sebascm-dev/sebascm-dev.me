@@ -1,9 +1,9 @@
 'use client'
 
-// Style of a line of text, or of the words of it that are selected.
+// Style of a line of text, or of some of its words.
 
-import { createElement, useEffect, useRef, useState, type ReactNode } from 'react'
-import { IconBold, IconDots, IconHighlight, IconItalic, IconMoodPlus, IconPhotoPlus, IconSearch, IconSelector, IconSparkles, IconTexture } from '@tabler/icons-react'
+import { createElement, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { IconBold, IconDots, IconHighlight, IconItalic, IconPhotoPlus, IconSearch, IconSelector, IconSparkles, IconSquareRoundedPlus } from '@tabler/icons-react'
 import {
   HIGHLIGHTS,
   HIGHLIGHT_COLORS,
@@ -23,18 +23,20 @@ import {
   isInk,
   labelOf,
   lineHeightOf,
-  rangeStyle,
   readableOver,
-  styleRange,
+  sharedStyle,
+  styleSpans,
   toggledBold,
   trackingOf,
   trimRange,
   wholeWords,
+  wordsOf,
   type FontId,
   type Highlight,
   type RunStyle,
   type TextIcon,
   type TextItem,
+  type TextSpan,
 } from '@/lib/mockup'
 import { toast } from '@/lib/toast'
 import css from './studio.module.css'
@@ -43,7 +45,7 @@ import { highlightColor, magicInksFor } from './TextView'
 import { readIcon } from './media'
 import { canPaint, swatch } from './painter'
 import { searchIcons } from './textIcons'
-import { Popover, RING, Section, Segmented, Slider, SwatchGrid, Toggle, WideButton, cx, useFilePicker, usePopover } from './ui'
+import { Divider, MoreButton, Popover, RING, Section, Segmented, Slider, SwatchGrid, Tile, Toggle, cx, useFilePicker, usePopover } from './ui'
 import { useStudio } from './useStudio'
 
 type Paint = { id: string; label: string }
@@ -57,14 +59,23 @@ const itself = ({ id }: Paint) => id
 
 const WHEEL = 'conic-gradient(from 90deg, #ff5b5b, #ffd34f, #5bff8f, #4fd8ff, #8f5bff, #ff5bd0, #ff5b5b)'
 
-/** First tile of a row of colours: any other one. */
+/** Letters of the panel dressed like those of the canvas. */
+export const lettersOf = (item: TextItem): CSSProperties => ({
+  fontFamily: fontFamily(item.fontId),
+  fontWeight: fontWeight(item.fontId, item.weight),
+  fontStyle: item.italic ? 'italic' : undefined,
+  textTransform: item.uppercase ? 'uppercase' : undefined,
+  letterSpacing: `${trackingOf(item)}em`,
+})
+
+/** First of a row of colours: any other one. */
 function CustomColor({ label, value, active, onChange }: { label: string; value: string; active: boolean; onChange: (hex: string) => void }) {
   const { ref, open, toggle, close } = usePopover()
   const { palette } = useStudio()
   return (
     <>
-      <button ref={ref} type="button" title="Color a medida" aria-label="Color a medida" aria-expanded={open} onClick={toggle} className={cx('relative h-9 rounded-[10px] transition-transform hover:scale-[1.06]', active && RING)} style={{ background: WHEEL }}>
-        {active && <span className="absolute inset-[7px] rounded-[5px] shadow-[0_0_0_1.5px_#fff]" style={{ background: value }} />}
+      <button ref={ref} type="button" title="Color a medida" aria-label="Color a medida" aria-expanded={open} onClick={toggle} className={cx('relative rounded-full transition-transform hover:scale-[1.06]', active && RING)} style={{ background: WHEEL }}>
+        {active && <span className="absolute inset-[7px] rounded-full shadow-[0_0_0_1.5px_#fff]" style={{ background: value }} />}
       </button>
       <Popover open={open} onClose={close} anchor={ref} side="right" width={220} title={label}>
         <ColorPicker label={label} value={value} onChange={onChange} swatches={palette} />
@@ -73,16 +84,85 @@ function CustomColor({ label, value, active, onChange }: { label: string; value:
   )
 }
 
+// ─── Words ──────────────────────────────────────────────────────────────────
+
+/**
+ * The words that the settings change: some picked in the panel, or what is
+ * selected on the canvas. None of them stands for the whole line.
+ */
+function useWords(item: TextItem) {
+  const { textRange, setTextRange } = useStudio()
+  const [picked, setPicked] = useState<number[]>([])
+  const words = wordsOf(item.content)
+  const onCanvas = textRange?.id === item.id
+  // Going back to the canvas lets go of the words picked here.
+  if (onCanvas && picked.length > 0) setPicked([])
+
+  const [from, to] = onCanvas ? trimRange(item.content, textRange.from, textRange.to) : [0, 0]
+  const [start, end] = trimRange(item.content, 0, item.content.length)
+  const selected = from < to && (from > start || to < end)
+  const isOn = (index: number) => (selected ? words[index].from < to && words[index].to > from : picked.includes(index))
+  const on = words.flatMap((_, index) => (isOn(index) ? [index] : []))
+  const spans: TextSpan[] = selected ? [{ from, to }] : on.map((index) => words[index])
+
+  const pick = (next: number[]) => {
+    setPicked(next)
+    setTextRange(null)
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  }
+  return { words, on, spans, pick }
+}
+
+/** One button per word, to dress some of them apart. */
+function Words({ item, words, on, onPick }: { item: TextItem; words: TextSpan[]; on: number[]; onPick: (words: number[]) => void }) {
+  return (
+    <div className="grid gap-2">
+      <div className="h-5 flex items-center justify-between font-medium text-[var(--ink-2)]">
+        <h2 className="text-[14px]">{on.length === 0 ? 'Estilo de todo' : on.length === 1 ? 'Estilo de 1 palabra' : `Estilo de ${on.length} palabras`}</h2>
+        {on.length > 0 && (
+          <button type="button" onClick={() => onPick([])} className="h-5 px-1.5 rounded-[6px] bg-[rgba(240,240,240,0.06)] text-[12px] leading-5 hover:text-[var(--ink)]">
+            Todo
+          </button>
+        )}
+      </div>
+      <div role="group" aria-label="Palabras" className={cx(css.thinScroll, 'max-h-[116px] flex flex-wrap gap-1')}>
+        {words.map(({ from, to }, index) => {
+          const active = on.includes(index)
+          return (
+            <button
+              key={from}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onPick(active ? on.filter((i) => i !== index) : [...on, index])}
+              className={cx('max-w-full h-[26px] px-1.5 truncate rounded-[8px] text-[17px] leading-[26px] shadow-[inset_0_0_0_1px_rgba(240,240,240,0.1)] transition-colors', active ? 'bg-[#575757]' : 'hover:bg-[#2c2c2c]')}
+              style={lettersOf(item)}
+            >
+              {labelOf(item.content.slice(from, to))}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 // ─── Font ───────────────────────────────────────────────────────────────────
+
+const weightLabel = (id: number) => TEXT_WEIGHTS.find((weight) => weight.id === id)?.label
+/** The weights a font comes in, from the lightest to the boldest. */
+const weightsLabel = (weights: readonly number[]) => [...new Set([weights[0], weights[weights.length - 1]])].map(weightLabel).join(' – ')
 
 function FontList({ value, onPick }: { value: FontId; onPick: (id: FontId) => void }) {
   const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => ref.current?.querySelector('[aria-checked="true"]')?.scrollIntoView({ block: 'center' }), [])
+  useEffect(() => {
+    // Not returned: browsers have begun to answer with a promise, which React would take for the clean-up.
+    ref.current?.querySelector('[aria-checked="true"]')?.scrollIntoView({ block: 'center' })
+  }, [])
   return (
-    <div ref={ref} role="radiogroup" aria-label="Fuente" className={cx(css.thinScroll, 'max-h-[min(460px,60vh)] -mr-2 pr-2 grid gap-px')}>
+    <div ref={ref} role="radiogroup" aria-label="Fuente" className={cx(css.thinScroll, 'max-h-[440px] p-1.5 grid gap-1')}>
       {FONT_GROUPS.map((group) => (
-        <div key={group} className="grid gap-px">
-          <p className="px-2.5 pt-2 pb-1 text-[11px] text-[var(--ink-3)]">{group}</p>
+        <div key={group} className="grid gap-[3px]">
+          <p className="px-2 pt-2 pb-0.5 text-[14px] leading-[18px] font-medium text-[var(--ink-2)]">{group}</p>
           {TEXT_FONTS.filter((font) => font.group === group).map((font) => (
             <button
               key={font.id}
@@ -90,10 +170,12 @@ function FontList({ value, onPick }: { value: FontId; onPick: (id: FontId) => vo
               role="radio"
               aria-checked={value === font.id}
               onClick={() => onPick(font.id)}
-              className={cx('h-9 px-2.5 text-left text-[17px] font-normal truncate rounded-[10px] hover:bg-[#222]', value === font.id && 'bg-[var(--active)]')}
-              style={{ fontFamily: fontFamily(font.id) }}
+              className={cx('h-[59px] px-2.5 min-w-0 grid content-center gap-[3px] text-left rounded-[10px] hover:bg-[#222]', value === font.id && 'bg-[var(--active)]')}
             >
-              {font.label}
+              <span className="truncate text-[19px] leading-[26px]" style={{ fontFamily: fontFamily(font.id), fontWeight: fontWeight(font.id, 500) }}>
+                {font.label}
+              </span>
+              <span className="text-[11px] leading-[14px] font-normal text-[var(--ink-3)]">{weightsLabel(font.weights)}</span>
             </button>
           ))}
         </div>
@@ -106,14 +188,17 @@ function FontButton({ value, onPick }: { value: FontId; onPick: (id: FontId) => 
   const { ref, open, toggle, close } = usePopover()
   return (
     <>
-      <button ref={ref} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} className="w-full h-11 pl-1.5 pr-2.5 flex items-center gap-2.5 rounded-[13px] bg-[var(--control)] text-left transition-colors hover:bg-[#141414]">
-        <span className="size-8 shrink-0 grid place-items-center rounded-[9px] bg-[var(--active)] text-[16px] leading-none font-normal" style={{ fontFamily: fontFamily(value) }} aria-hidden>
+      <button ref={ref} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} className="w-full h-12 px-3.5 flex items-center gap-3 rounded-[13px] bg-[var(--control)] text-left transition-colors hover:bg-[#141414]">
+        <span className="w-7 shrink-0 text-center text-[24px] leading-none font-normal" style={{ fontFamily: fontFamily(value) }} aria-hidden>
           Aa
         </span>
-        <span className="min-w-0 flex-1 truncate text-[14px]">{findFont(value).label}</span>
-        <IconSelector size={15} className="shrink-0 text-[var(--ink-3)]" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14px] leading-[18px] font-medium">Fuente</span>
+          <span className="block truncate text-[10px] leading-[14px] text-[var(--ink-3)]">{findFont(value).label}</span>
+        </span>
+        <IconSelector size={18} className="-mr-1 shrink-0 text-[var(--ink-2)]" />
       </button>
-      <Popover open={open} onClose={close} anchor={ref} side="right" align="start" width={248} title="Fuente">
+      <Popover open={open} onClose={close} anchor={ref} side="under" width={248} title="Fuente" bare>
         <FontList value={value} onPick={onPick} />
       </Popover>
     </>
@@ -123,7 +208,7 @@ function FontButton({ value, onPick }: { value: FontId; onPick: (id: FontId) => 
 // ─── Format ─────────────────────────────────────────────────────────────────
 
 function FormatButton({ label, active, className, ...props }: { label: string; active: boolean } & React.ComponentProps<'button'>) {
-  return <button type="button" title={label} aria-label={label} aria-pressed={active} className={cx('h-7 grid place-items-center rounded-[9px] transition-colors enabled:hover:text-[var(--ink)] disabled:opacity-30', active ? 'bg-[var(--active)]' : 'text-[var(--ink-2)]', className)} {...props} />
+  return <button type="button" title={label} aria-label={label} aria-pressed={active} className={cx('h-8 grid place-items-center rounded-[13px] transition-colors active:scale-95 disabled:opacity-40', active ? 'bg-[#f0f0f0] text-black' : 'bg-[var(--control)] text-[var(--ink-2)] enabled:hover:bg-[#222] enabled:hover:text-[var(--ink)]', className)} {...props} />
 }
 
 /** A word with the highlight behind, as it will look on the canvas. */
@@ -147,32 +232,36 @@ function HighlightButton({ value, onChange }: { value: Highlight | undefined; on
   return (
     <>
       <FormatButton ref={ref} label="Resaltar" active={open || value !== undefined} onClick={toggle} aria-haspopup="dialog">
-        <IconHighlight size={16} />
+        <IconHighlight size={18} />
       </FormatButton>
-      <Popover open={open} onClose={close} anchor={ref} side="right" width={220} title="Resaltar">
-        <div className="grid grid-cols-3 gap-2">
-          {HIGHLIGHTS.map(({ id, label }) => {
-            const active = value?.id === id
-            return (
-              <button key={id} type="button" title={active ? `Quitar ${label.toLowerCase()}` : label} aria-label={label} aria-pressed={active} onClick={() => onChange(active ? undefined : { id, color })} className="group text-center">
-                <span className={cx('relative block h-[42px] overflow-hidden rounded-[12px] bg-[var(--control)] transition group-hover:brightness-125 group-active:scale-[0.97]', active && RING)}>
-                  <HighlightSample id={id} color={color ?? brand} />
-                </span>
-                <span className={cx('mt-1 block text-[11px] leading-[14px]', active ? 'text-[var(--ink)]' : 'text-[var(--ink-2)]')}>{label}</span>
-              </button>
-            )
-          })}
+      <Popover open={open} onClose={close} anchor={ref} side="corner" width={220} title="Resaltar" bare>
+        <div className="p-2.5 grid gap-3">
+          <Section title="Resaltar">
+            <div className="grid grid-cols-3 gap-2">
+              {HIGHLIGHTS.map(({ id, label }) => {
+                const active = value?.id === id
+                return (
+                  <Tile key={id} label={label} title={active ? `Quitar ${label.toLowerCase()}` : label} height={44} active={active} onClick={() => onChange(active ? undefined : { id, color })}>
+                    <HighlightSample id={id} color={color ?? brand} />
+                  </Tile>
+                )
+              })}
+            </div>
+          </Section>
+          <Section title="Color" strong>
+            <SwatchGrid
+              round
+              label="Color del resaltado"
+              options={paints}
+              value={value && (color === null || HIGHLIGHT_COLORS.includes(color)) ? (color ?? 'auto') : null}
+              picture={({ id }) => (id === 'auto' ? brand : id)}
+              onPick={({ id }) => onChange({ id: value?.id ?? 'marker', color: id === 'auto' ? null : id })}
+              open={unfolded}
+              onToggle={() => setUnfolded((o) => !o)}
+              lead={<CustomColor label="Color del resaltado" value={color ?? brand} active={color !== null && !HIGHLIGHT_COLORS.includes(color)} onChange={(hex) => onChange({ id: value?.id ?? 'marker', color: hex })} />}
+            />
+          </Section>
         </div>
-        <SwatchGrid
-          label="Color del resaltado"
-          options={paints}
-          value={value && (color === null || HIGHLIGHT_COLORS.includes(color)) ? (color ?? 'auto') : null}
-          picture={({ id }) => (id === 'auto' ? brand : id)}
-          onPick={({ id }) => onChange({ id: value?.id ?? 'marker', color: id === 'auto' ? null : id })}
-          open={unfolded}
-          onToggle={() => setUnfolded((o) => !o)}
-          lead={<CustomColor label="Color del resaltado" value={color ?? brand} active={color !== null && !HIGHLIGHT_COLORS.includes(color)} onChange={(hex) => onChange({ id: value?.id ?? 'marker', color: hex })} />}
-        />
       </Popover>
     </>
   )
@@ -181,67 +270,34 @@ function HighlightButton({ value, onChange }: { value: Highlight | undefined; on
 function FineSettings({ item, onChange }: { item: TextItem; onChange: (patch: Partial<TextItem>) => void }) {
   const { ref, open, toggle, close } = usePopover()
   const { weights } = findFont(item.fontId)
+  const weight = fontWeight(item.fontId, item.weight)
   return (
     <>
       <FormatButton ref={ref} label="Más ajustes" active={open} onClick={toggle} aria-haspopup="dialog">
-        <IconDots size={16} />
+        <IconDots size={18} />
       </FormatButton>
-      <Popover open={open} onClose={close} anchor={ref} side="right" width={220} title="Más ajustes">
-        {weights.length > 1 && <Segmented label="Grosor" options={TEXT_WEIGHTS.filter((w) => weights.includes(w.id)).map(({ id, label }) => ({ id, label }))} value={fontWeight(item.fontId, item.weight)} onChange={(weight) => onChange({ weight })} />}
-        <Slider label="Interlineado" {...TEXT_LIMITS.lineHeight} step={0.01} value={lineHeightOf(item)} reset={lineHeightOf({ ...item, lineHeight: null })} format={(v) => `${v.toFixed(2).replace('.', ',')} em`} onChange={(lineHeight) => onChange({ lineHeight })} />
-        <Slider label="Entre letras" {...TEXT_LIMITS.tracking} step={0.005} value={trackingOf(item)} reset={trackingOf({ ...item, tracking: null })} format={(v) => `${v.toFixed(3).replace('.', ',')} em`} onChange={(tracking) => onChange({ tracking })} />
-        <Slider label="Opacidad" min={0} max={100} value={item.opacity} reset={100} format={(v) => `${v} %`} onChange={(opacity) => onChange({ opacity })} />
-        <Toggle label="Mayúsculas" checked={item.uppercase} onChange={(uppercase) => onChange({ uppercase })} />
+      <Popover open={open} onClose={close} anchor={ref} side="corner" width={220} title="Más ajustes" bare>
+        <div className="p-2.5 grid gap-2.5">
+          {weights.length > 1 && (
+            <Section title="Grosor">
+              <div className="grid grid-cols-4 gap-[7px]">
+                {TEXT_WEIGHTS.filter(({ id }) => weights.includes(id)).map(({ id, label }) => (
+                  <Tile key={id} label={label} height={32} active={weight === id} onClick={() => onChange({ weight: id })}>
+                    <span className="absolute inset-0 grid place-items-center text-[15px]" style={{ fontFamily: fontFamily(item.fontId), fontWeight: id }}>
+                      Aa
+                    </span>
+                  </Tile>
+                ))}
+              </div>
+            </Section>
+          )}
+          <Slider label="Interlineado" {...TEXT_LIMITS.lineHeight} step={0.01} value={lineHeightOf(item)} reset={lineHeightOf({ ...item, lineHeight: null })} format={(v) => `${v.toFixed(2).replace('.', ',')} em`} onChange={(lineHeight) => onChange({ lineHeight })} />
+          <Slider label="Entre letras" {...TEXT_LIMITS.tracking} step={0.005} value={trackingOf(item)} reset={trackingOf({ ...item, tracking: null })} format={(v) => `${v.toFixed(3).replace('.', ',')} em`} onChange={(tracking) => onChange({ tracking })} />
+          <Slider label="Opacidad" min={0} max={100} value={item.opacity} reset={100} format={(v) => `${v} %`} onChange={(opacity) => onChange({ opacity })} />
+          <Toggle label="Mayúsculas" checked={item.uppercase} onChange={(uppercase) => onChange({ uppercase })} />
+        </div>
       </Popover>
     </>
-  )
-}
-
-// ─── Magic ──────────────────────────────────────────────────────────────────
-
-/** Fills painted with the colours of the screenshot: gradients and textures. */
-function MagicInks({ item, onChange }: { item: TextItem; onChange: (patch: Pick<TextItem, 'fill' | 'depth'>) => void }) {
-  const { palette } = useStudio()
-  const { ref, open, toggle, close } = usePopover()
-  const inks = magicInksFor(palette)
-  const gradients = inks.slice(0, INK_GRADIENTS)
-  const textures = inks.slice(INK_GRADIENTS)
-  const chosen = textures.find((ink) => ink.id === item.fill)
-  const tile = 'relative h-9 rounded-[10px] transition-transform hover:scale-[1.06] active:scale-95'
-  return (
-    <Section
-      title={
-        <span className="flex items-center gap-1">
-          Magic
-          <IconSparkles size={13} className="text-[#ff6b8b]" />
-        </span>
-      }
-    >
-      <div className="grid grid-cols-5 gap-1.5">
-        {gradients.map((ink) => (
-          <button key={ink.id} type="button" title={ink.label} aria-label={ink.label} aria-pressed={item.fill === ink.id} onClick={() => onChange({ fill: ink.id, depth: 0 })} className={cx(tile, item.fill === ink.id && RING)} style={{ background: swatch(ink) }} />
-        ))}
-        {canPaint() && (
-          <button ref={ref} type="button" title="Texturas" aria-label="Texturas" aria-haspopup="dialog" aria-expanded={open} onClick={toggle} className={cx(tile, 'grid place-items-center text-white', chosen && RING)} style={{ background: swatch(chosen ?? textures[0]) }}>
-            <IconTexture size={16} className="drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]" />
-          </button>
-        )}
-      </div>
-      <Popover open={open} onClose={close} anchor={ref} side="right" width={220} title="Texturas">
-        <div className="grid grid-cols-3 gap-2">
-          {textures.map((ink) => {
-            const active = item.fill === ink.id
-            return (
-              <button key={ink.id} type="button" aria-label={ink.label} aria-pressed={active} onClick={() => onChange({ fill: ink.id, depth: chosen ? item.depth : 50 })} className="group text-center">
-                <span className={cx('block h-[42px] rounded-[12px] transition group-hover:brightness-110 group-active:scale-[0.97]', active && RING)} style={{ background: swatch(ink) }} />
-                <span className={cx('mt-1 block truncate text-[11px] leading-[14px]', active ? 'text-[var(--ink)]' : 'text-[var(--ink-2)]')}>{ink.label}</span>
-              </button>
-            )
-          })}
-        </div>
-        <Slider label="Relieve" min={0} max={100} value={chosen ? item.depth : 50} reset={50} onChange={(depth) => onChange({ fill: chosen?.id ?? textures[0].id, depth })} />
-      </Popover>
-    </Section>
   )
 }
 
@@ -262,10 +318,10 @@ function IconPicker({ onPick }: { onPick: (icon: TextIcon) => void }) {
   return (
     <>
       {picker.input}
-      <WideButton ref={ref} onClick={toggle} active={open} aria-haspopup="dialog">
-        <IconMoodPlus size={15} />
+      <button ref={ref} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} className={cx('w-full h-[34px] flex items-center justify-center gap-1.5 rounded-full text-[14px] transition-colors hover:bg-[#222] active:scale-[0.98]', open ? 'bg-[#222]' : 'bg-[var(--control)]')}>
+        <IconSquareRoundedPlus size={18} />
         Insertar icono
-      </WideButton>
+      </button>
       <Popover open={open} onClose={close} anchor={ref} side="right" align="end" width={280} title="Insertar icono">
         <Segmented
           label="Qué insertar"
@@ -316,40 +372,29 @@ function IconPicker({ onPick }: { onPick: (icon: TextIcon) => void }) {
 
 // ─── Panel ──────────────────────────────────────────────────────────────────
 
-/** What the settings change of the selected words, or of a whole line. */
-export type TextPart = { from: number; to: number } | null
-
-/** Words selected inside a line, if any. */
-export function usePart(item: TextItem | undefined): TextPart {
-  const { textRange } = useStudio()
-  if (!item || textRange?.id !== item.id) return null
-  const [from, to] = trimRange(item.content, textRange.from, textRange.to)
-  return from < to ? { from, to } : null
-}
-
-export const partTitle = (item: TextItem, part: TextPart) => (part ? `«${labelOf(item.content.slice(part.from, part.to))}»` : 'Estilo del texto')
-
-function PaintRow({ label, paints, value, onPick, lead }: { label: string; paints: Paint[]; value: string; onPick: (fill: string) => void; lead?: ReactNode }) {
+function PaintRow<T extends Paint>({ picture, ...row }: Omit<Parameters<typeof SwatchGrid<T>>[0], 'open' | 'onToggle' | 'round'>) {
   const [open, setOpen] = useState(false)
-  return <SwatchGrid label={label} options={paints} value={value} picture={itself} onPick={({ id }) => onPick(id)} open={open} onToggle={() => setOpen((o) => !o)} lead={lead} />
+  return <SwatchGrid round picture={picture} open={open} onToggle={() => setOpen((o) => !o)} {...row} />
 }
 
 export function TextSettings({ item }: { item: TextItem }) {
   const { changeText, updateText, palette, textRangeRef, setTextRange } = useStudio()
-  const part = usePart(item)
-  const own = rangeStyle(item, part?.from ?? 0, part?.to ?? item.content.length)
-  const { fontId, weight, italic, fill }: Required<Pick<RunStyle, 'fontId' | 'weight' | 'italic' | 'fill'>> = part ? { ...item, ...own } : item
+  const { words, on, spans, pick } = useWords(item)
+  const whole = spans.length === 0
+  const line: TextSpan = { from: 0, to: item.content.length }
+  const own = sharedStyle(item, whole ? [line] : spans)
+  const { fontId, weight, italic, fill }: Required<Pick<RunStyle, 'fontId' | 'weight' | 'italic' | 'fill'>> = whole ? item : { ...item, ...own }
 
-  /** Restyles the selected words. Without any, the whole line, all alike. */
-  const dress = (patch: Partial<Pick<TextItem, 'fontId' | 'weight' | 'italic' | 'fill' | 'depth'>>) =>
-    changeText(item.id, (t) => (part ? styleRange(t, part.from, part.to, patch) : { ...clearStyles(t, Object.keys(patch) as (keyof RunStyle)[]), ...patch }), Object.keys(patch).join())
+  /** Restyles the chosen words. Without any, the whole line, all alike. */
+  const dress = (patch: Partial<Pick<TextItem, 'fontId' | 'weight' | 'italic' | 'fill'>>) =>
+    changeText(item.id, (t) => (whole ? { ...clearStyles(t, Object.keys(patch) as (keyof RunStyle)[]), ...patch } : styleSpans(t, spans, patch)), Object.keys(patch).join())
 
   const setHighlight = (highlight: Highlight | undefined) =>
     changeText(
       item.id,
       (t) => {
-        const [from, to] = part ? wholeWords(t.content, part.from, part.to) : [0, t.content.length]
-        return styleRange(t, from, to, { highlight })
+        const grown = spans.map(({ from, to }) => wholeWords(t.content, from, to)).map(([from, to]) => ({ from, to }))
+        return styleSpans(t, whole ? [line] : grown, { highlight })
       },
       'highlight',
     )
@@ -362,35 +407,65 @@ export function TextSettings({ item }: { item: TextItem }) {
   }
 
   const bold = toggledBold(fontId, weight)
+  const inks = canPaint() ? magicInksFor(palette) : magicInksFor(palette).slice(0, INK_GRADIENTS)
   const paints = palette.map(plain)
+  const colors = whole ? COLORS_AND_GRADIENTS : COLORS
   const listed = palette.includes(fill) || COLORS_AND_GRADIENTS.some((paint) => paint.id === fill)
+  const paint = ({ id }: Paint) => dress({ fill: id })
   return (
-    <>
+    <div className="p-2.5 grid grid-cols-1 gap-2.5">
+      {words.length > 1 && (
+        <>
+          <Words item={item} words={words} on={on} onPick={pick} />
+          <Divider />
+        </>
+      )}
       <FontButton value={fontId} onPick={(id) => dress({ fontId: id })} />
-      {!part && <Slider label="Tamaño" {...TEXT_LIMITS.size} step={0.1} value={item.size} reset={5.2} format={(v) => v.toFixed(1).replace('.', ',')} onChange={(size) => updateText(item.id, { size })} />}
-      <div className={cx('grid gap-0.5 p-[3px] rounded-[12px] bg-[var(--control)]', part ? 'grid-cols-3' : 'grid-cols-4')}>
+      {whole && <Slider label="Tamaño" {...TEXT_LIMITS.size} step={0.1} value={item.size} reset={5.2} format={(v) => v.toFixed(1).replace('.', ',')} onChange={(size) => updateText(item.id, { size })} />}
+      <div className={cx('grid gap-[7px]', whole ? 'grid-cols-4' : 'grid-cols-3')}>
         <HighlightButton value={own.highlight} onChange={setHighlight} />
         <FormatButton label={bold === null ? 'Esta fuente no tiene negrita' : 'Negrita'} active={fontWeight(fontId, weight) === 700 && bold !== null} disabled={bold === null} onClick={() => dress({ weight: bold ?? undefined })}>
-          <IconBold size={16} />
+          <IconBold size={18} stroke={2.8} />
         </FormatButton>
         <FormatButton label="Cursiva" active={italic} onClick={() => dress({ italic: !italic })}>
-          <IconItalic size={16} />
+          <IconItalic size={18} />
         </FormatButton>
-        {!part && <FineSettings item={item} onChange={(patch) => (patch.weight ? dress({ weight: patch.weight }) : updateText(item.id, patch))} />}
+        {whole && <FineSettings item={item} onChange={(patch) => (patch.weight ? dress({ weight: patch.weight }) : updateText(item.id, patch))} />}
       </div>
+      <Divider />
 
-      {!part && <MagicInks item={item} onChange={dress} />}
-      <Section title="Color">
-        {paints.length > 0 && <PaintRow label="Colores de la captura" paints={paints} value={fill} onPick={(id) => dress({ fill: id })} />}
+      {(whole || paints.length > 0) && (
+        <Section
+          strong
+          title={
+            <span className="flex items-center gap-1">
+              Magic
+              <IconSparkles size={13} className="text-[#ff6b8b]" />
+            </span>
+          }
+          action={
+            whole && (
+              <MoreButton plain title="Relieve de Magic">
+                <Slider label="Relieve" min={0} max={100} value={item.depth} reset={50} disabled={!isInk(item.fill)} onChange={(depth) => updateText(item.id, { depth })} />
+              </MoreButton>
+            )
+          }
+        >
+          {whole && <PaintRow label="Degradados y texturas" options={inks} value={fill} picture={swatch} onPick={paint} />}
+          {paints.length > 0 && <PaintRow label="Colores de la captura" options={paints} value={fill} picture={itself} onPick={paint} />}
+        </Section>
+      )}
+      <Section title="Colores" strong>
         <PaintRow
           label="Colores"
-          paints={part ? COLORS : COLORS_AND_GRADIENTS}
+          options={colors}
           value={fill}
-          onPick={(id) => dress({ fill: id })}
+          picture={itself}
+          onPick={paint}
           lead={<CustomColor label="Color del texto" value={isFlat(fill) ? fill : '#ffffff'} active={!listed && !isInk(fill)} onChange={(hex) => dress({ fill: hex })} />}
         />
       </Section>
       <IconPicker onPick={insert} />
-    </>
+    </div>
   )
 }

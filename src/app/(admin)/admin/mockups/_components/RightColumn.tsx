@@ -4,7 +4,7 @@
 // or typographic templates, depending on the tab on the left.
 
 import { memo, useCallback, useDeferredValue, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { IconRotate3d, IconWand, IconZoomIn } from '@tabler/icons-react'
+import { IconRotate3d, IconZoomIn } from '@tabler/icons-react'
 import {
   ZOOM_RANGE,
   applyLook,
@@ -13,17 +13,14 @@ import {
   buildMagicLooks,
   currentArrangement,
   groupPatch,
-  isMoved,
   layoutsFor,
   lonePatch,
-  offsetFromPad,
-  padFromOffset,
-  padFromTilt,
+  roundPlacement,
   samePlacement,
   shuffleLooks,
   slideFamilies,
   textTemplatesFor,
-  tiltFromPad,
+  zoomTo,
   type DeviceCount,
   type Family,
   type MockupState,
@@ -35,8 +32,9 @@ import css from './studio.module.css'
 import { IconDice } from './icons'
 import { Preview, previewHeight } from './Preview'
 import { TextLine } from './TextView'
-import { MoreButton, Pad, RING, Segmented, Slider, WideButton, cx } from './ui'
+import { MoreButton, RING, Segmented, Slider, WideButton, cx } from './ui'
 import { useStudio } from './useStudio'
+import { TiltPad, Viewfinder } from './Viewfinder'
 
 const WIDTH = 200
 
@@ -85,11 +83,8 @@ const degrees = (value: number) => `${Math.round(value)}°`
 
 /** Moves, zooms and tilts the mockup from the column. */
 function Handling() {
-  const { slide, state, update, tidy, dragMode, setDragMode } = useStudio()
+  const { state, update, dragMode, setDragMode } = useStudio()
   const { home } = state
-  const shown = useDeferredValue(slide)
-  const zooming = dragMode === 'zoom'
-  const handle = zooming ? padFromOffset(state.offsetX, state.offsetY) : padFromTilt(state.rotateX, state.rotateY)
   return (
     <div className={cx(css.shrinks, 'grid gap-2')}>
       <div className="flex items-center gap-1.5">
@@ -111,24 +106,16 @@ function Handling() {
           <WideButton onClick={() => update({ ...home, perspective: 100 })}>Restablecer</WideButton>
         </MoreButton>
       </div>
-      <Pad
-        label={zooming ? 'Posición del mockup' : 'Inclinación del mockup'}
-        x={handle.x}
-        y={handle.y}
-        onMove={(x, y) => update(zooming ? offsetFromPad(x, y) : tiltFromPad(x, y))}
-        onReset={tidy}
-        resetIcon={<IconWand size={14} />}
-        resetLabel="Ordenar"
-        moved={isMoved(state)}
-        className="h-[150px] rounded-[14px] grid place-items-center"
-      >
-        <Preview slide={shown} width={WIDTH} height={150} />
-        <span aria-hidden className={cx(css.veil, 'absolute inset-0 bg-black')} />
-      </Pad>
-      {zooming ? (
-        <Slider label="Zoom" min={ZOOM_RANGE.min} max={ZOOM_RANGE.max} value={state.zoom} reset={home.zoom} format={percent} onChange={(zoom) => update({ zoom })} />
+      {dragMode === 'zoom' ? (
+        <>
+          <Viewfinder />
+          <Slider label="Zoom" min={ZOOM_RANGE.min} max={ZOOM_RANGE.max} value={state.zoom} reset={home.zoom} format={percent} onChange={(zoom) => update(roundPlacement(zoomTo(state, zoom)))} />
+        </>
       ) : (
-        <Slider label="Rotación" min={-180} max={180} value={state.rotateZ} reset={home.rotateZ} format={degrees} onChange={(rotateZ) => update({ rotateZ })} />
+        <>
+          <TiltPad />
+          <Slider label="Rotación" min={-180} max={180} value={state.rotateZ} reset={home.rotateZ} format={degrees} onChange={(rotateZ) => update({ rotateZ })} />
+        </>
       )}
     </div>
   )
@@ -148,7 +135,7 @@ function MockupColumn() {
     const kinds = families.split(' ') as Family[]
     return kinds.length === 1
       ? layoutsFor(kinds[0]).map((layout) => ({ id: layout.id, label: layout.label, patch: lonePatch(layout) as Partial<MockupState>, isOn: (s: MockupState) => s.count === 1 && samePlacement(s, layout) }))
-      : arrangementsFor(kinds).map(({ id, label }) => ({ id, label, patch: groupPatch(kinds.length as DeviceCount, id) as Partial<MockupState>, isOn: (s: MockupState) => s.count === kinds.length && currentArrangement(s)?.id === id && !isMoved(s) }))
+      : arrangementsFor(kinds).map(({ id, label }) => ({ id, label, patch: groupPatch(kinds.length as DeviceCount, id) as Partial<MockupState>, isOn: (s: MockupState) => s.count === kinds.length && currentArrangement(s)?.id === id && samePlacement(s, s.home) }))
   }, [families])
 
   return (

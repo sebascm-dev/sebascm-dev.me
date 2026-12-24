@@ -245,10 +245,6 @@
 /* The pad and its slider shrink to make room for the cards that scroll by,
    which then pass behind them. The row above them, 44 px and the 10 of the
    column, scrolls away. */
-.veil {
-  opacity: 0.12;
-}
-
 @supports (animation-timeline: scroll()) {
   .shrinks {
     position: sticky;
@@ -270,12 +266,6 @@
     animation-timeline: scroll(nearest block);
     animation-range: 110px 160px;
   }
-
-  .veil {
-    animation: darken linear both;
-    animation-timeline: scroll(nearest block);
-    animation-range: 54px 160px;
-  }
 }
 
 @keyframes shrink {
@@ -287,12 +277,6 @@
 @keyframes appear {
   from {
     opacity: 0;
-  }
-}
-
-@keyframes darken {
-  to {
-    opacity: 0.45;
   }
 }
 
@@ -356,10 +340,6 @@
     content: none;
   }
 
-  .veil {
-    animation: none;
-  }
-
   .exportBar {
     position: fixed;
     top: 14px;
@@ -394,8 +374,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* None at all, rather than a very short one: that would still go through the
+     old value, and the canvas would measure its texts before they get there. */
   .root * {
-    transition-duration: 0.01ms !important;
+    transition: none !important;
   }
 
   .sway,

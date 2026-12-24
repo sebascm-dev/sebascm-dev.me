@@ -6,6 +6,7 @@ import { IconArrowBackUp, IconArrowForwardUp, IconCommand } from '@tabler/icons-
 import css from './studio.module.css'
 import { BottomBar } from './BottomBar'
 import { CanvasControls } from './CanvasControls'
+import { SpacingGuides, TextOutline } from './CanvasGuides'
 import { MockupCanvas, type CanvasHandlers } from './MockupCanvas'
 import { EASE } from './motion'
 import { IconButton, Pill, Popover, cx, useFilesPicker, usePopover } from './ui'
@@ -34,13 +35,11 @@ const SHORTCUTS: { group: string; keys: [keys: string, action: string][] }[] = [
     ],
   },
   {
-    group: 'Lienzo',
+    group: 'Paneles',
     keys: [
-      ['Rueda', 'Mover el mockup'],
-      ['Ctrl rueda', 'Acercarlo o alejarlo'],
-      ['⇧ al arrastrar', 'Más precisión'],
-      ['Z', 'Alternar zoom e inclinación'],
-      ['Intro', 'Ordenar'],
+      ['S', 'Diapositiva'],
+      ['M', 'Mockup'],
+      ['T', 'Texto'],
     ],
   },
   {
@@ -48,12 +47,18 @@ const SHORTCUTS: { group: string; keys: [keys: string, action: string][] }[] = [
     keys: [
       ['N', 'Nueva'],
       ['Ctrl D', 'Duplicar'],
-      ['← →', 'Cambiar de una a otra'],
+      ['← →', 'Anterior o siguiente'],
     ],
   },
   {
-    group: 'Paneles',
-    keys: [['S  M  T', 'Diapositiva, Mockup o Texto']],
+    group: 'Lienzo',
+    keys: [
+      ['Rueda', 'Mover el mockup'],
+      ['Ctrl Rueda', 'Acercar o alejar'],
+      ['⇧ Arrastrar', 'Más precisión'],
+      ['Z', 'Zoom o inclinación'],
+      ['Intro', 'Ordenar'],
+    ],
   },
 ]
 
@@ -64,22 +69,28 @@ function ShortcutsButton() {
       <IconButton ref={ref} title="Atajos de teclado" active={open} onClick={toggle}>
         <IconCommand size={18} />
       </IconButton>
-      <Popover open={open} onClose={close} anchor={ref} side="bottom" width={286} title="Atajos" align="end">
-        {SHORTCUTS.map(({ group, keys }) => (
-          <section key={group} className="grid gap-0.5">
-            <h3 className="text-[11px] text-[var(--ink-3)]">{group}</h3>
-            <dl className="grid text-[12px]">
-              {keys.map(([combo, action]) => (
-                <div key={combo} className="h-7 flex items-center justify-between">
-                  <dt className="text-[var(--ink-2)]">{action}</dt>
-                  <dd>
-                    <kbd className="px-2 py-1 rounded-[7px] bg-[#2c2c2c] font-[inherit] text-[11px] whitespace-pre">{combo}</kbd>
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        ))}
+      <Popover open={open} onClose={close} anchor={ref} side="bottom" width={280} title="Atajos" align="end" bare>
+        <div className={cx(css.thinScroll, 'max-h-[420px] p-4 grid gap-5')}>
+          {SHORTCUTS.map(({ group, keys }) => (
+            <section key={group}>
+              <h3 className="mb-0.5 text-[14px] text-[var(--ink-2)]">{group}</h3>
+              <dl className="text-[14px]">
+                {keys.map(([combo, action]) => (
+                  <div key={combo} className="h-[37px] flex items-center justify-between border-b border-white/[0.06] last:border-0">
+                    <dt>{action}</dt>
+                    <dd className="flex gap-[5px]">
+                      {combo.split(' ').map((key) => (
+                        <kbd key={key} className="h-5 min-w-5 px-[5px] grid place-items-center rounded-[6px] bg-[#f0f0f0] font-[inherit] text-[12px] font-medium leading-none text-black shadow-[0_1.5px_0_#8a8a8a]">
+                          {key}
+                        </kbd>
+                      ))}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ))}
+        </div>
       </Popover>
     </>
   )
@@ -96,12 +107,16 @@ export function useFittedWidth(aspect: number) {
     observer.observe(node)
     return () => observer.disconnect()
   }, [])
-  return { ref, width: Math.floor(Math.min(box.width, box.height * aspect)) }
+  const width = Math.floor(Math.min(box.width, box.height * aspect))
+  // Centred on whole pixels: half of one is enough to soften every line of it.
+  const centred = { marginLeft: Math.round((box.width - width) / 2), marginTop: Math.round((box.height - width / aspect) / 2) }
+  return { ref, width, centred }
 }
 
 export function Stage({ onAddSlide }: { onAddSlide: () => void }) {
-  const { slide, state, dragMode, wheel, tab, setTab, activeSlot, setActiveSlot, loadScreenshots, captures, setLibraryOpen, updateText, selectedTextId, selectText, setTextRange, textRangeRef, setTextOverflow, undo, redo, canUndo, canRedo } = useStudio()
-  const { ref: boxRef, width } = useFittedWidth(state.width / state.height)
+  const { slide, state, dragMode, wheel, canvasRef, tab, setTab, activeSlot, setActiveSlot, loadScreenshots, captures, setLibraryOpen, updateText, selectedTextId, selectText, setTextRange, textRangeRef, setTextOverflow, undo, redo, canUndo, canRedo } = useStudio()
+  const { ref: boxRef, width, centred } = useFittedWidth(state.width / state.height)
+  const height = (width * state.height) / state.width
   /** The mockup is being placed, and the canvas says how. */
   const placing = tab === 'mockup' && state.hasMockup && !state.hideMockup
   const [asked, setHelping] = useState(false)
@@ -145,7 +160,7 @@ export function Stage({ onAddSlide }: { onAddSlide: () => void }) {
     else picker.open()
   }
 
-  const { busy, canvas } = useCanvasGestures(boxRef, { width, height: (width * state.height) / state.width, wheel: placing && wheel, onTap: handleTap })
+  const { busy, canvas } = useCanvasGestures(boxRef, { width, height, wheel: placing && wheel, onTap: handleTap })
 
   return (
     // Raised by hand: on narrow windows the stage has an order of its own.
@@ -153,10 +168,10 @@ export function Stage({ onAddSlide }: { onAddSlide: () => void }) {
       {picker.input}
       <div className="absolute right-1.5 top-1.5 z-20 flex gap-2">
         <Pill>
-          <IconButton title="Deshacer (Ctrl+Z)" disabled={!canUndo} onClick={undo} className="w-[38px]">
+          <IconButton data-keep-popover title="Deshacer (Ctrl+Z)" disabled={!canUndo} onClick={undo} className="w-[38px]">
             <IconArrowBackUp size={18} />
           </IconButton>
-          <IconButton title="Rehacer (Ctrl+Mayús+Z)" disabled={!canRedo} onClick={redo} className="w-[38px]">
+          <IconButton data-keep-popover title="Rehacer (Ctrl+Mayús+Z)" disabled={!canRedo} onClick={redo} className="w-[38px]">
             <IconArrowForwardUp size={18} />
           </IconButton>
         </Pill>
@@ -170,9 +185,10 @@ export function Stage({ onAddSlide }: { onAddSlide: () => void }) {
       </AnimatePresence>
 
       <div className="w-full flex-1 min-h-0 px-3 pt-[54px] pb-[88px]">
-        <div ref={boxRef} className="w-full h-full grid place-items-center">
+        <div ref={boxRef} className="w-full h-full grid place-items-start">
           {width > 0 && (
             <div
+              style={centred}
               className={cx(
                 'relative rounded-[14px] overflow-clip touch-none cursor-grab active:cursor-grabbing transition-shadow',
                 // A white line around the canvas while the wheel works on it.
@@ -184,8 +200,10 @@ export function Stage({ onAddSlide }: { onAddSlide: () => void }) {
               data-active-slot={activeSlot}
               data-busy={busy || undefined}
             >
-              <MockupCanvas slide={slide} width={width} handlers={handlers} />
+              <MockupCanvas ref={canvasRef} slide={slide} width={width} handlers={handlers} />
               {busy && dragMode === 'zoom' && <div className="absolute inset-0 pointer-events-none mix-blend-difference" style={{ background: DRAG_GRID }} />}
+              <TextOutline width={width} height={height} />
+              <SpacingGuides width={width} height={height} />
               {placing && <CanvasControls width={width} helping={helping} onHelp={setHelping} />}
             </div>
           )}

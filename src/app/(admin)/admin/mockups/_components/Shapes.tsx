@@ -6,25 +6,56 @@
 
 import { useCallback, useRef, useState } from 'react'
 import { IconChevronLeft, IconChevronRight } from '@tabler/icons-react'
-import { SHAPE_COMPOSITIONS, SHAPE_SETS, composeShapes, findShapeSet, placeShapes, putShape, shapeBlur, shapePicture, shapeReach, shuffleShapes, type MockupState, type ShapePiece, type ShapeSetId } from '@/lib/mockup'
+import { SHAPE_COMPOSITIONS, SHAPE_SETS, composeShapes, findShapeSet, placeShapes, putShape, shapeBlur, shapePicture, shapeReach, shapeView, shuffleShapes, strayOf, type MockupState, type ShapePiece, type ShapeSetId } from '@/lib/mockup'
 import { IconDice } from './icons'
 import { Divider, Popover, Slider, Tile, WideButton, cx } from './ui'
 import { useStudio } from './useStudio'
 
+type ShapesLayerProps = {
+  state: MockupState
+  width: number
+  /** How far from the mockup they go; see `shapeSpread`. */
+  spread: number
+  side: 'back' | 'front'
+  /** Whether a text takes the mockup off the middle of the canvas, and the pieces with it. */
+  paired: boolean
+  mini?: boolean
+}
+
 /** The pieces on one side of the mockup, `front` being the camera's. */
-export function ShapesLayer({ state, width, spread, side, mini = false }: { state: MockupState; width: number; spread: number; side: 'back' | 'front'; mini?: boolean }) {
-  const reach = shapeReach(width, (width * state.height) / state.width)
+export function ShapesLayer({ state, width, spread, side, paired, mini = false }: ShapesLayerProps) {
+  const height = (width * state.height) / state.width
+  const reach = shapeReach(width, height)
+  const closer = state.zoom / state.home.zoom
+  const stray = strayOf(state)
+
+  /**
+   * CSS length of a coordinate. The canvas publishes where the mockup ends up
+   * next to the text; on the side it leaves smaller, the pieces keep to the
+   * edge of the canvas.
+   */
+  const along = (axis: 'x' | 'y', at: number, length: number, spread: number, scale: number, slid: number) => {
+    const from = (at - 50) / 100
+    if (!paired) return length / 2 + from * spread * length * scale + slid
+    const middle = `var(--scene-${axis}, ${length / 2}px)`
+    const room = from > 0 ? `${length}px - ${middle}` : middle
+    return `calc(${middle} + ${Math.sign(from) * scale} * min(${Math.abs(from) * spread * length}px, (${room}) * ${Math.abs(from) * 2}) + ${slid}px)`
+  }
+
   return (
     <div className="absolute inset-0 pointer-events-none">
-      {placeShapes(state, spread)
+      {placeShapes(state)
         .filter(({ depth }) => depth > 0 === (side === 'front'))
         .map(({ slot, piece, x, y, size, rotate, depth }) => {
-          const blur = shapeBlur(depth) * reach
+          const { scale, slide, opacity } = shapeView(depth, closer)
+          if (opacity === 0) return null
+          const px = reach * scale
+          const blur = shapeBlur(depth) * px
           const filters = [
             state.shapesHue && `hue-rotate(${state.shapesHue}deg)`,
             blur && `blur(${blur}px)`,
             // What is in front of the mockup casts its shadow on it.
-            depth > 0 && `drop-shadow(0 ${0.012 * reach}px ${0.02 * reach}px rgba(0, 0, 0, 0.32))`,
+            depth > 0 && `drop-shadow(0 ${0.012 * px}px ${0.02 * px}px rgba(0, 0, 0, 0.32))`,
           ]
           return (
             <img
@@ -33,7 +64,14 @@ export function ShapesLayer({ state, width, spread, side, mini = false }: { stat
               alt=""
               draggable={false}
               className="absolute max-w-none aspect-square"
-              style={{ left: `${x}%`, top: `${y}%`, width: (size / 100) * reach, transform: `translate(-50%, -50%) rotate(${rotate}deg)`, filter: filters.filter(Boolean).join(' ') || undefined }}
+              style={{
+                left: along('x', x, width, spread, scale, (stray.offsetX / 100) * width * slide),
+                top: along('y', y, height, 1, scale, (stray.offsetY / 100) * height * slide),
+                width: (size / 100) * px,
+                opacity: opacity < 1 ? opacity : undefined,
+                transform: `translate(-50%, -50%) rotate(${rotate}deg)`,
+                filter: filters.filter(Boolean).join(' ') || undefined,
+              }}
             />
           )
         })}

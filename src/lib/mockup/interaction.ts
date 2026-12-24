@@ -1,15 +1,15 @@
 // Drags, turns of the wheel and pinches mapped onto the editor state. Pure, so
 // the feel of them (sensitivity, limits, direction) is pinned down by tests.
 
-import type { Placement } from './layouts'
+import { placeAt, roundPlacement, strayOf, type Offset, type Placed, type Placement } from './layouts'
 import { clampNumber } from './render'
 
 export type DragMode = 'zoom' | 'tilt'
 
-type DragStart = Pick<Placement, 'offsetX' | 'offsetY' | 'rotateX' | 'rotateY'>
+type Turn = Pick<Placement, 'rotateX' | 'rotateY'>
 type Size = { width: number; height: number }
 
-/** Largest offset from the centre, in % of the canvas: enough to show the end of a phone up close. */
+/** Largest offset from the centre at zoom 100, in % of the canvas: enough to show the end of a phone up close. */
 export const OFFSET_LIMIT = 60
 /** Largest tilt around X or Y, in degrees. */
 export const TILT_LIMIT = 60
@@ -19,19 +19,17 @@ const TILT_PER_CANVAS = 120
 /** Share of the normal sensitivity used while Shift is held. */
 const PRECISION_FACTOR = 0.25
 
-// A tenth is under a pixel of the canvas: whole numbers would move the mockup in
-// steps that can be seen. The `|| 0` gets rid of negative zeros.
-const round = (value: number) => Math.round(value * 10) / 10 || 0
 const within = (value: number, limit: number) => clampNumber(value, -limit, limit)
 
+/** Keeps the mockup within reach: the closer the camera, the longer the way to its ends. */
+export function reachable({ offsetX, offsetY }: Offset, zoom: number): Offset {
+  const limit = OFFSET_LIMIT * Math.max(1, zoom / 100)
+  return { offsetX: within(offsetX, limit), offsetY: within(offsetY, limit) }
+}
+
 /** Where a drag of (dx, dy) px leaves the mockup, unrounded. */
-function dragged(mode: DragMode, start: DragStart, dx: number, dy: number, size: Size): Partial<DragStart> {
-  if (mode === 'zoom') {
-    return {
-      offsetX: within(start.offsetX + (dx / size.width) * 100, OFFSET_LIMIT),
-      offsetY: within(start.offsetY + (dy / size.height) * 100, OFFSET_LIMIT),
-    }
-  }
+function dragged(mode: DragMode, start: Placement, dx: number, dy: number, size: Size): Offset | Turn {
+  if (mode === 'zoom') return reachable({ offsetX: start.offsetX + (dx / size.width) * 100, offsetY: start.offsetY + (dy / size.height) * 100 }, start.zoom)
   // Dragging right turns the face to the right (+Y); dragging up tips the top
   // edge away from the viewer (+X), which is why dy is inverted.
   return {
@@ -40,20 +38,15 @@ function dragged(mode: DragMode, start: DragStart, dx: number, dy: number, size:
   }
 }
 
-/** A placement as the state keeps it. */
-export function roundPlacement<T extends Partial<Placement>>(placement: T): T {
-  return Object.fromEntries(Object.entries(placement).map(([key, value]) => [key, round(value as number)])) as T
-}
-
 /**
  * @param dx Horizontal pointer travel since the gesture started, in px.
  * @param dy Vertical pointer travel since the gesture started, in px.
  * @param size On-screen size of the canvas, in px.
  * @param precision Fine control while Shift is held: a quarter of the travel.
  */
-export function applyDrag(mode: DragMode, start: DragStart, dx: number, dy: number, size: Size, { precision = false }: { precision?: boolean } = {}): Partial<DragStart> {
+export function applyDrag(mode: DragMode, start: Placement, dx: number, dy: number, size: Size, { precision = false }: { precision?: boolean } = {}): Partial<Placement> {
   const factor = precision ? PRECISION_FACTOR : 1
-  return roundPlacement(dragged(mode, start, dx * factor, dy * factor, size))
+  return roundPlacement<Partial<Placement>>(dragged(mode, start, dx * factor, dy * factor, size))
 }
 
 /** Pointer travel, in px, below which a press counts as a click rather than a drag. */
@@ -62,6 +55,20 @@ const TAP_TOLERANCE = 4
 /** Whether a press that travelled (dx, dy) px was a tap rather than a drag. */
 export function isTap(dx: number, dy: number): boolean {
   return Math.hypot(dx, dy) < TAP_TOLERANCE
+}
+
+// ─── Zoom ───────────────────────────────────────────────────────────────────
+
+/**
+ * Brings the camera closer, or takes it away. The middle of the canvas stays
+ * where it is, and a mockup that is in its place does not leave it.
+ */
+export function zoomTo(from: Placed, zoom: number): Offset & Pick<Placement, 'zoom'> {
+  const next = clampNumber(zoom, ZOOM_RANGE.min, ZOOM_RANGE.max)
+  const place = placeAt(from.home, next)
+  const stray = strayOf(from)
+  const closer = next / from.zoom
+  return { zoom: next, ...reachable({ offsetX: place.offsetX + stray.offsetX * closer, offsetY: place.offsetY + stray.offsetY * closer }, next) }
 }
 
 // ─── Wheel, trackpad and fingers ────────────────────────────────────────────
@@ -86,21 +93,22 @@ export type WheelTurn = {
  * Where a turn of the wheel leaves the mockup, unrounded: the next turn starts
  * from there, so that the slow ones add up as well.
  */
-export function applyWheel(mode: DragMode, from: Placement, { dx, dy, zooming }: WheelTurn, size: Size): Placement {
-  if (zooming) return { ...from, zoom: clampNumber(from.zoom * Math.exp(-within(dy, ZOOM_STEP) / 100), ZOOM_RANGE.min, ZOOM_RANGE.max) }
+export function applyWheel(mode: DragMode, from: Placed, { dx, dy, zooming }: WheelTurn, size: Size): Placed {
+  if (zooming) return { ...from, ...zoomTo(from, from.zoom * Math.exp(-within(dy, ZOOM_STEP) / 100)) }
   // The content goes the way it does on a page: up when scrolling down.
   return { ...from, ...dragged(mode, from, -within(dx, WHEEL_STEP), -within(dy, WHEEL_STEP), size) }
 }
 
 /** Where two fingers leave the mockup: `spread` times as far apart, their middle (dx, dy) px away. */
-export function applyPinch(start: Placement, spread: number, dx: number, dy: number, size: Size): Partial<Placement> {
-  return roundPlacement({ ...dragged('zoom', start, dx, dy, size), zoom: clampNumber(start.zoom * spread, ZOOM_RANGE.min, ZOOM_RANGE.max) })
+export function applyPinch(start: Placed, spread: number, dx: number, dy: number, size: Size): Partial<Placement> {
+  const near = zoomTo(start, start.zoom * spread)
+  return roundPlacement<Partial<Placement>>({ zoom: near.zoom, ...dragged('zoom', { ...start, ...near }, dx, dy, size) })
 }
 
-// ─── Pads ───────────────────────────────────────────────────────────────────
+// ─── Tilt pad ───────────────────────────────────────────────────────────────
 
 /** A point on the tilt pad (0-1 on each axis, origin top-left) as a rotation. */
-export function tiltFromPad(x: number, y: number): { rotateX: number; rotateY: number } {
+export function tiltFromPad(x: number, y: number): Turn {
   return roundPlacement({ rotateX: within(-(y - 0.5) * 2 * TILT_LIMIT, TILT_LIMIT), rotateY: within((x - 0.5) * 2 * TILT_LIMIT, TILT_LIMIT) })
 }
 
@@ -110,13 +118,4 @@ export function padFromTilt(rotateX: number, rotateY: number): { x: number; y: n
     x: 0.5 + rotateY / (2 * TILT_LIMIT),
     y: 0.5 - rotateX / (2 * TILT_LIMIT),
   }
-}
-
-/** A point on the position pad as an offset from the centre, in % of the canvas. */
-export function offsetFromPad(x: number, y: number): { offsetX: number; offsetY: number } {
-  return roundPlacement({ offsetX: within((x - 0.5) * 2 * OFFSET_LIMIT, OFFSET_LIMIT), offsetY: within((y - 0.5) * 2 * OFFSET_LIMIT, OFFSET_LIMIT) })
-}
-
-export function padFromOffset(offsetX: number, offsetY: number): { x: number; y: number } {
-  return { x: 0.5 + offsetX / (2 * OFFSET_LIMIT), y: 0.5 + offsetY / (2 * OFFSET_LIMIT) }
 }
