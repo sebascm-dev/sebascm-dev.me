@@ -1,6 +1,6 @@
 'use client'
 
-import { arePickedHidden, arrivalOf, copyPicked, duplicatePicked, hidePicked, packClips, pastePicked, removePicked, spanOf, unpackClips, type Added } from '@/lib/mockup'
+import { arePickedHidden, arrivalOf, copyPicked, duplicatePicked, filmSpan, hidePicked, momentAt, packClips, pastePicked, removePicked, scenesOf, unpackClips, type Added } from '@/lib/mockup'
 import { toast } from '@/lib/toast'
 import { useClockHandle } from './player'
 import { useStudio } from './useStudio'
@@ -16,9 +16,8 @@ export function useClips() {
     changeDoc(() => added.doc)
     const [only, another] = added.picks
     if (another) return setPicks(added.picks)
-    const slide = added.doc.slides.find(({ id }) => id === only.slideId)!
-    const move = only.kind === 'move' ? slide.animation.moves.find(({ id }) => id === only.id) : null
-    seek({ slideId: slide.id, at: move ? arrivalOf(move) : spanOf(slide, only)!.start })
+    const move = only.kind === 'move' ? added.doc.slides.find(({ id }) => id === only.slideId)!.animation.moves.find(({ id }) => id === only.id) : null
+    seek(only.kind === 'move' && move ? { slideId: only.slideId, at: arrivalOf(move) } : momentAt(scenesOf(added.doc), filmSpan(added.doc, only)!.start))
     pick(only)
   }
 

@@ -4,15 +4,16 @@
 // other, what moves in each of them and where the film is.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { IconCopy, IconCopyPlus, IconEye, IconEyeOff, IconKeyframes, IconScissors, IconTrash } from '@tabler/icons-react'
-import { SCALE, TRANSITIONS, filmLength, getActiveSlide, markName, onTrack, pickedKey, removePicked, rulerStep, scenesOf, timeOf, type Scene as SceneTimes, type Slide } from '@/lib/mockup'
+import { IconCopy, IconCopyPlus, IconKeyframes, IconMusicOff, IconScissors, IconTrash, IconVolumeOff } from '@tabler/icons-react'
+import { SCALE, TRANSITIONS, filmLength, getActiveSlide, isSound, markName, onTrack, pickedKey, removePicked, rulerStep, scenesOf, silence, soundsOn, timeOf, type Picked, type Scene as SceneTimes, type Slide, type SoundKind } from '@/lib/mockup'
 import { toast } from '@/lib/toast'
 import css from './studio.module.css'
 import { BottomBar } from './BottomBar'
 import { createGestures } from './gestures'
 import { useClockHandle } from './player'
-import { SIZES, Scene, type MenuTarget } from './Tracks'
-import { Divider, MenuItem, Popover, Segmented, cx, usePopover } from './ui'
+import { SOUND_KINDS, SoundTracks, soundTracks } from './SoundTracks'
+import { SIZES, Scene, px, type MenuTarget } from './Tracks'
+import { Divider, MenuItem, Popover, Segmented, cx, hiding, usePopover } from './ui'
 import { useClips } from './useClips'
 import { useStudio } from './useStudio'
 import { VideoSettings } from './VideoSettings'
@@ -23,8 +24,6 @@ const TAIL = 220
 const RULER = 32
 /** Under the tracks: the bar of slides and the room around it. */
 const FOOT = 88
-
-const px = (ms: number, scale: number) => (ms * scale) / 1_000
 
 // ─── The ruler ──────────────────────────────────────────────────────────────
 
@@ -151,6 +150,7 @@ function BlockMenu({ target, open, anchor, onClose }: { target: MenuTarget | nul
   const block = target !== null && 'id' in target
   const video = media && doc.slides.find(({ id }) => id === media.slideId)?.media[media.slot].video
   const name = video ? 'Vídeo' : 'Imagen'
+  const { label: putAway, icon: PutAway } = hiding(hidden, target !== null && 'kind' in target && isSound(target))
   return (
     <Popover open={open} onClose={onClose} anchor={anchor} at={target && (media ? `${media.slideId}/${media.slot}` : pickedKey(target as Exclude<MenuTarget, { slot: number }>))} side="top" width={video ? 236 : 174} title={media ? name : 'Bloque'} bare>
       <div className="p-1.5">
@@ -172,7 +172,7 @@ function BlockMenu({ target, open, anchor, onClose }: { target: MenuTarget | nul
               <IconCopyPlus size={16} /> Duplicar
             </MenuItem>
             <MenuItem onClick={act(toggle)}>
-              {hidden ? <IconEye size={16} /> : <IconEyeOff size={16} />} {hidden ? 'Mostrar' : 'Ocultar'}
+              <PutAway size={16} /> {putAway}
             </MenuItem>
           </>
         )}
@@ -184,31 +184,19 @@ function BlockMenu({ target, open, anchor, onClose }: { target: MenuTarget | nul
   )
 }
 
-/** A track as a whole: empties it in this slide, or in all of them. */
-function TrackButton({ kind, name, children }: { kind: 'text' | 'move'; name: string; children: ReactNode }) {
-  const { doc, changeDoc } = useStudio()
+/** A track as a whole: what can be done to it, and to all the blocks it has. */
+function TrackButton({ name, icon, blocks, children }: { name: string; icon: ReactNode; blocks: Picked[]; children: ReactNode }) {
+  const { changeDoc } = useStudio()
   const { ref, open, toggle, close } = usePopover()
-  const [everywhere, setEverywhere] = useState(false)
-  const active = getActiveSlide(doc)
-  const blocks = (everywhere ? doc.slides : [active]).flatMap((slide) => onTrack(slide, kind))
   return (
     <>
       <button ref={ref} type="button" title={name} aria-label={name} aria-haspopup="dialog" aria-expanded={open} onClick={toggle} className={cx('size-9 grid place-items-center rounded-full transition-colors hover:bg-[#222]', open && 'bg-[#222]')}>
-        {children}
+        {icon}
       </button>
       <Popover open={open} onClose={close} anchor={ref} side="right" width={236} title={name} bare>
         <div className="p-2 grid gap-2">
           <h2 className="px-1.5 pt-1 text-[14px]">{name}</h2>
-          <Segmented
-            raised
-            label="De qué diapositivas"
-            options={[
-              { id: 'this', label: `Diapositiva ${doc.slides.indexOf(active) + 1}` },
-              { id: 'all', label: 'Todas' },
-            ]}
-            value={everywhere ? 'all' : 'this'}
-            onChange={(id) => setEverywhere(id === 'all')}
-          />
+          {children}
           <Divider />
           <MenuItem
             danger
@@ -226,15 +214,51 @@ function TrackButton({ kind, name, children }: { kind: 'text' | 'move'; name: st
   )
 }
 
-function Rail() {
+/** The one of a kind of block, in this slide or in all of them. */
+function SlideTrackButton({ kind, name, icon }: { kind: 'text' | 'move'; name: string; icon: ReactNode }) {
+  const { doc } = useStudio()
+  const [everywhere, setEverywhere] = useState(false)
+  const active = getActiveSlide(doc)
+  return (
+    <TrackButton name={name} icon={icon} blocks={(everywhere ? doc.slides : [active]).flatMap((slide) => onTrack(slide, kind))}>
+      <Segmented
+        raised
+        label="De qué diapositivas"
+        options={[
+          { id: 'this', label: `Diapositiva ${doc.slides.indexOf(active) + 1}` },
+          { id: 'all', label: 'Todas' },
+        ]}
+        value={everywhere ? 'all' : 'this'}
+        onChange={(id) => setEverywhere(id === 'all')}
+      />
+    </TrackButton>
+  )
+}
+
+/** The one of a kind of sound, that can be left in silence. */
+function SoundTrackButton({ kind }: { kind: SoundKind }) {
+  const { doc, changeDoc } = useStudio()
+  const silent = doc.silent.includes(kind)
+  const { name, icon } = SOUND_KINDS[kind]
+  const { label, icon: PutAway } = hiding(silent, true)
+  const Icon = !silent ? icon : kind === 'music' ? IconMusicOff : IconVolumeOff
+  return (
+    <TrackButton name={`Pista de ${name.toLowerCase()}`} icon={<Icon size={19} className={silent ? 'text-[var(--ink-3)]' : 'text-[var(--sound)]'} />} blocks={soundsOn(doc, kind).map(({ id }) => ({ kind, id }))}>
+      <MenuItem onClick={() => changeDoc((d) => silence(d, kind, !silent))}>
+        <PutAway size={16} /> {label} la pista
+      </MenuItem>
+    </TrackButton>
+  )
+}
+
+function Rail({ sounds }: { /** The tracks of sounds in sight. */ sounds: SoundKind[] }) {
   return (
     <div className="absolute left-[14px] top-1/2 z-20 -translate-y-1/2 p-0.5 grid gap-0 rounded-full bg-[#0e0e0e] [&>button]:my-0">
-      <TrackButton kind="text" name="Pista de texto">
-        <span className="text-[15px] font-normal text-[#ff00e1]">Aa</span>
-      </TrackButton>
-      <TrackButton kind="move" name="Pista de animación">
-        <IconKeyframes size={19} className="text-[#2f6bff]" />
-      </TrackButton>
+      <SlideTrackButton kind="text" name="Pista de texto" icon={<span className="text-[15px] font-normal text-[#ff00e1]">Aa</span>} />
+      <SlideTrackButton kind="move" name="Pista de animación" icon={<IconKeyframes size={19} className="text-[#2f6bff]" />} />
+      {sounds.map((kind) => (
+        <SoundTrackButton key={kind} kind={kind} />
+      ))}
     </div>
   )
 }
@@ -314,7 +338,7 @@ function useScroll(scenes: SceneTimes[], scale: number) {
 
 export function Timeline({ onAdd }: { onAdd: () => void }) {
   const studio = useStudio()
-  const { doc, picks, timeline, selectedTextId } = studio
+  const { doc, picks, timeline, selectedTextId, tab, track } = studio
   const { scale, compact, careful } = timeline
   const clock = useClockHandle()
   const scenes = useMemo(() => scenesOf(doc), [doc])
@@ -342,7 +366,9 @@ export function Timeline({ onAdd }: { onAdd: () => void }) {
   const sizes = SIZES[compact ? 'compact' : 'normal']
   /** Rows that the slide with the most devices in sight takes. */
   const rows = Math.max(1, ...doc.slides.map(({ id, state }) => (unfolded.includes(id) ? state.count : 1)))
-  const height = RULER + sizes.track.text + sizes.track.move + rows * sizes.track.media + FOOT
+  const seen = RULER + sizes.track.text + sizes.track.move + rows * sizes.track.media
+  const tracks = useMemo(() => soundTracks(doc, tab === 'sound' ? track : null), [doc, tab, track])
+  const height = seen + tracks.length * sizes.track.sound + FOOT
   return (
     <section aria-label="Línea de tiempo" className={cx(css.panel, css.edge, css.timeline)} style={{ height }}>
       <div ref={scroller} className={cx(css.row, 'absolute inset-0 overflow-x-auto overflow-y-hidden rounded-[inherit]')}>
@@ -372,6 +398,7 @@ export function Timeline({ onAdd }: { onAdd: () => void }) {
                 gestures={hands.gestures}
               />
             ))}
+            <SoundTracks doc={doc} tracks={tracks} top={seen} scale={scale} sizes={sizes} chosen={picks.filter(isSound).map(pickedKey).join(' ')} careful={careful} gestures={hands.gestures} />
             <Ruler scroller={scroller} scale={scale} total={total} />
             {scenes.slice(0, -1).map(({ slide, end }) => (
               <Joint key={slide.id} slide={slide} end={end} scale={scale} />
@@ -380,7 +407,7 @@ export function Timeline({ onAdd }: { onAdd: () => void }) {
           </div>
         </div>
       </div>
-      <Rail />
+      <Rail sounds={tracks.map(({ kind }) => kind)} />
       <div className="absolute inset-x-3 bottom-3 z-20 flex justify-center pointer-events-none [&>*]:pointer-events-auto">
         <BottomBar onAdd={onAdd} />
       </div>

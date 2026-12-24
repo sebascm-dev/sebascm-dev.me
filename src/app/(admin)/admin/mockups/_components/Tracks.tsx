@@ -33,6 +33,7 @@ import {
   type MoveChange,
   type Picked,
   type Slide,
+  type SoundKind,
   type Span,
 } from '@/lib/mockup'
 import css from './studio.module.css'
@@ -42,10 +43,10 @@ import { cx } from './ui'
 
 /** Heights of the tracks and of what goes in them, in px. */
 export type Sizes = { track: Record<TrackKind, number>; block: Record<TrackKind, number>; /** Whether there is room for a picture of what the camera sees. */ pictures: boolean }
-type TrackKind = 'text' | 'move' | 'media'
+type TrackKind = 'text' | 'move' | 'media' | 'sound'
 export const SIZES: Record<'normal' | 'compact', Sizes> = {
-  normal: { track: { text: 42, move: 56, media: 56 }, block: { text: 30, move: 44, media: 44 }, pictures: true },
-  compact: { track: { text: 30, move: 32, media: 56 }, block: { text: 24, move: 24, media: 44 }, pictures: false },
+  normal: { track: { text: 42, move: 56, media: 56, sound: 42 }, block: { text: 30, move: 44, media: 44, sound: 30 }, pictures: true },
+  compact: { track: { text: 30, move: 32, media: 56, sound: 30 }, block: { text: 24, move: 24, media: 44, sound: 24 }, pictures: false },
 }
 
 /** What a menu is about: a block, or the screen of a device. */
@@ -66,21 +67,24 @@ export type Gestures = {
   pressMedia: (e: PointerEvent, slideId: string, slot: number) => void
   /** Takes the video of a device, or one of its ends. */
   takeVideo: (e: PointerEvent, slideId: string, slot: number, edge?: 'start' | 'end') => void
+  /** A press where nothing is heard: chooses where the next sound goes, unless it goes somewhere. */
+  pressSound: (e: PointerEvent, kind: SoundKind) => void
   /** Opens the settings of how the mockup comes. */
   askEntrance: () => void
   showMenu: (anchor: HTMLElement, target: MenuTarget) => void
   /** Shows a track for each device of a slide, or only one for all of them. */
   unfold: (slideId: string) => void
-  /** Time of a slide under a point of the window. */
+  /** Time of a slide, or of the whole film, under a point of the window. */
   timeIn: (slideId: string, x: number) => number
+  timeAt: (x: number) => number
 }
 
-const px = (ms: number, scale: number) => (ms * scale) / 1_000
-/** Triplets of the two colours, to be used at any strength. */
-const TONE = { text: '255 0 225', move: '0 90 255' }
+export const px = (ms: number, scale: number) => (ms * scale) / 1_000
+/** Triplets of the colours of the tracks, to be used at any strength. */
+export const TONE = { text: '255 0 225', move: '0 90 255', sound: '255 50 60' }
 
 /** What stays in sight while a block goes by, in its middle or as close to it as it can. */
-const IN_SIGHT = 'sticky left-[76px] right-3 min-w-0'
+export const IN_SIGHT = 'sticky left-[76px] right-3 min-w-0'
 
 /** Black capsule that hangs from what the pointer is over, and opens its menu. */
 function Dots({ label, onOpen }: { label: string; onOpen: (anchor: HTMLElement) => void }) {
@@ -108,6 +112,8 @@ type BlockProps = {
   span: Span
   scale: number
   height: number
+  /** The least it takes, in px, however short it is. */
+  least?: number
   /** Whether it is chosen. */
   on: boolean
   hidden?: boolean
@@ -117,11 +123,16 @@ type BlockProps = {
   children?: ReactNode
 }
 
-function Block({ picked, name, tone, span, scale, height, on, hidden = false, ends = ['start', 'end'], gestures, children }: BlockProps) {
-  const width = Math.max(4, px(span.end - span.start, scale) - 1)
+export function Block({ picked, name, tone, span, scale, height, least = 4, on, hidden = false, ends = ['start', 'end'], gestures, children }: BlockProps) {
+  const width = Math.max(least, px(span.end - span.start, scale) - 1)
+  const Hidden = tone === 'sound' ? IconVolumeOff : IconEyeOff
   return (
     <div
       data-block={pickedKey(picked)}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        gestures.showMenu(e.currentTarget, picked)
+      }}
       className={cx('group/block absolute top-1/2 -translate-y-1/2 hover:z-10', on && 'z-10')}
       style={{ left: px(span.start, scale) + 0.5, width, height }}
     >
@@ -132,16 +143,12 @@ function Block({ picked, name, tone, span, scale, height, on, hidden = false, en
         aria-label={`${name}, ${secondsName(span.start)} – ${secondsName(span.end)}`}
         onPointerDown={(e) => gestures.take(e, picked)}
         onKeyDown={(e) => e.key === 'Enter' && gestures.choose(picked)}
-        onContextMenu={(e) => {
-          e.preventDefault()
-          gestures.showMenu(e.currentTarget, picked)
-        }}
         className={cx('absolute inset-0 overflow-clip rounded-[12px] touch-none cursor-pointer transition-[background-color,box-shadow]', hidden && 'opacity-45')}
         style={{ '--tone': TONE[tone], background: `rgb(var(--tone) / ${on ? 0.8 : 0.22})`, boxShadow: `inset 0 0 0 1px ${on ? 'rgba(240,240,240,0.85)' : 'rgb(var(--tone) / 0.12)'}` } as CSSProperties}
       >
         <span className="absolute inset-0 px-3 flex items-center justify-center">
           {children}
-          {hidden && <IconEyeOff size={14} className="ml-1.5 shrink-0" />}
+          {hidden && <Hidden size={14} className="relative ml-1.5 shrink-0" />}
         </span>
       </div>
       {ends.map((edge) => (

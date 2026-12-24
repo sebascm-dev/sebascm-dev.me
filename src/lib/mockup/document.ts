@@ -10,6 +10,7 @@ import { playedSpan, type Footage } from './footage'
 import type { Framing } from './framing'
 import { migrateMagicId } from './magic-backgrounds'
 import { placementOf } from './layouts'
+import type { SoundClip, SoundKind } from './sound'
 import { DEFAULT_MOCKUP_STATE, GAP_RANGE, applyCombo, deviceForSlot, removeSlotDevice, resizePatch, type DeviceCombo, type DeviceRef, type MockupState } from './state'
 import { createId, createText, reviveText } from './text'
 
@@ -54,6 +55,9 @@ export type StudioDoc = {
   activeId: string
   /** Whether it is a film rather than some pictures. */
   animated: boolean
+  /** What is heard in it, and the tracks that are not to be. */
+  sounds: SoundClip[]
+  silent: SoundKind[]
 }
 
 export const EMPTY_MEDIA: SlotMedia = { image: null, thumb: null, aspect: null, palette: [] }
@@ -73,7 +77,7 @@ export function createSlide(state: MockupState = DEFAULT_MOCKUP_STATE): Slide {
 }
 
 export function createDoc(slide: Slide = createSlide()): StudioDoc {
-  return { id: createId('doc'), slides: [slide], activeId: slide.id, animated: false }
+  return { id: createId('doc'), slides: [slide], activeId: slide.id, animated: false, sounds: [], silent: [] }
 }
 
 export function getActiveSlide(doc: StudioDoc): Slide {
@@ -281,6 +285,8 @@ export function reviveDoc(doc: StudioDoc): StudioDoc {
   return {
     ...doc,
     animated: doc.animated ?? false,
+    sounds: doc.sounds ?? [],
+    silent: doc.silent ?? [],
     slides: doc.slides.map((slide) => ({
       ...slide,
       state: {

@@ -7,6 +7,12 @@ import { useStudio } from './useStudio'
 
 type Group = { group: string; keys: [keys: string, action: string][]; /** In pictures or in a film only; in both, by default. */ of?: 'pictures' | 'film' }
 
+const PANELS: Group['keys'] = [
+  ['S', 'Diapositiva'],
+  ['M', 'Mockup'],
+  ['T', 'Texto'],
+]
+
 /** Handled by the editor, except for those of the pointer; see useCanvasGestures and Timeline. */
 const SHORTCUTS: Group[] = [
   {
@@ -43,14 +49,8 @@ const SHORTCUTS: Group[] = [
       ['Supr', 'Eliminar'],
     ],
   },
-  {
-    group: 'Paneles',
-    keys: [
-      ['S', 'Diapositiva'],
-      ['M', 'Mockup'],
-      ['T', 'Texto'],
-    ],
-  },
+  { group: 'Paneles', of: 'pictures', keys: PANELS },
+  { group: 'Paneles', of: 'film', keys: [...PANELS, ['A', 'Música y efectos']] },
   {
     group: 'Diapositivas',
     of: 'pictures',

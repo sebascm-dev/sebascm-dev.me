@@ -3,10 +3,10 @@
 // The mockup studio: a full-window editor modelled on shots.so. This file is
 // the frame — columns, tabs, shortcuts and drops; each region has its own file.
 
-import { useCallback, useState } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, MotionConfig } from 'framer-motion'
-import { IconDevices } from '@tabler/icons-react'
+import { IconDevices, IconMusic } from '@tabler/icons-react'
 import css from './studio.module.css'
 import { AnimatePanel, ModeSwitch, SeveralPicked } from './AnimatePanel'
 import { AddSlideDialog } from './BottomBar'
@@ -18,48 +18,88 @@ import { Library } from './Library'
 import { Presentation } from './Presentation'
 import { RightColumn } from './RightColumn'
 import { SlidePanel } from './SlidePanel'
+import { SoundPanel } from './SoundPanel'
 import { Stage } from './Stage'
 import { TextPanel } from './TextPanel'
 import { Timeline } from './Timeline'
 import { PortalContext, cx } from './ui'
 import { useKeyboard } from './useKeyboard'
-import type { Tab } from './usePanels'
+import type { SeenTab } from './usePanels'
 import { StudioProvider, useStudio } from './useStudio'
 
-const TABS: { id: Tab; label: string; color: string }[] = [
+const TABS: { id: SeenTab; label: string; color: string }[] = [
   { id: 'slide', label: 'Diapositiva', color: 'var(--slide)' },
   { id: 'mockup', label: 'Mockup', color: 'var(--mockup)' },
   { id: 'text', label: 'Texto', color: 'var(--text)' },
 ]
 
-function TabIcon({ id, slide }: { id: Tab; slide: number }) {
+function TabIcon({ id, slide }: { id: SeenTab; slide: number }) {
   if (id === 'slide') return <IconSlideNumber value={slide} size={21} />
   if (id === 'mockup') return <IconDevices size={21} />
   return <span className="h-[21px] grid place-items-center text-[17px] leading-none font-normal">Aa</span>
 }
 
+const BAR = 'h-[52px] rounded-[26px] bg-[var(--control)]'
+
+/** Goes from what is seen of a film to what is heard in it, and back. */
+const Across = ({ name, onClick, children }: { name: string; onClick: () => void; children: ReactNode }) => (
+  <button type="button" title={name} aria-label={name} onClick={onClick} className={cx(css.edge, BAR, 'w-[52px] shrink-0 grid place-items-center transition-colors hover:bg-[#1c1c1c] active:scale-95')}>
+    {children}
+  </button>
+)
+
 function Tabs() {
   const { doc, slide, tab, setTab } = useStudio()
   const number = doc.slides.findIndex((s) => s.id === slide.id) + 1
+  if (tab === 'sound')
+    return (
+      <div className="shrink-0 mx-1.5 flex gap-1.5">
+        <Across name="Volver a la imagen (M)" onClick={() => setTab('mockup')}>
+          <IconDevices size={21} className="text-[var(--mockup)]" />
+        </Across>
+        <h2 className={cx(css.edge, BAR, 'flex-1 flex items-center justify-center gap-2.5')}>
+          <IconMusic size={21} className="text-[var(--sound)]" />
+          <span className="text-[14px] leading-[17px]">
+            <span className="block text-[11px] leading-[13px] text-[var(--ink-3)]">Vídeo</span>
+            Audio
+          </span>
+        </h2>
+      </div>
+    )
   return (
-    <div role="tablist" aria-label="Qué editas" className={cx(css.edge, 'shrink-0 mx-1.5 h-[52px] p-0.5 flex rounded-[26px] bg-[var(--control)]')}>
-      {TABS.map(({ id, label, color }) => {
-        const active = tab === id
-        return (
-          <button key={id} type="button" role="tab" aria-selected={active} onClick={() => setTab(id)} className={cx('relative flex-1 grid place-content-center justify-items-center gap-0.5 rounded-[24px] text-[11px] transition-colors', active ? 'text-[var(--ink)]' : 'text-[var(--ink-3)] hover:text-[var(--ink-2)]')}>
-            <span className="relative transition-colors" style={{ color: active ? color : undefined }}>
-              <TabIcon id={id} slide={number} />
-            </span>
-            <span className="relative">{label}</span>
-          </button>
-        )
-      })}
+    <div className="shrink-0 mx-1.5 flex gap-1.5">
+      <div role="tablist" aria-label="Qué editas" className={cx(css.edge, BAR, 'flex-1 min-w-0 p-0.5 flex')}>
+        {TABS.map(({ id, label, color }) => {
+          const active = tab === id
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setTab(id)}
+              // Beside another button there is only room for each one to take what its name needs.
+              className={cx('relative grid place-content-center justify-items-center gap-0.5 rounded-[24px] text-[11px] transition-colors', doc.animated ? 'flex-auto' : 'flex-1', active ? 'text-[var(--ink)]' : 'text-[var(--ink-3)] hover:text-[var(--ink-2)]')}
+            >
+              <span className="relative transition-colors" style={{ color: active ? color : undefined }}>
+                <TabIcon id={id} slide={number} />
+              </span>
+              <span className="relative">{label}</span>
+            </button>
+          )
+        })}
+      </div>
+      {doc.animated && (
+        <Across name="Música y efectos (A)" onClick={() => setTab('sound')}>
+          <IconMusic size={21} className="text-[var(--sound)]" />
+        </Across>
+      )}
     </div>
   )
 }
 
 function Workspace() {
-  const { doc, tab, mode, picks, loadScreenshots } = useStudio()
+  const { doc, tab, mode, track, picks, loadFiles } = useStudio()
   const [adding, setAdding] = useState(false)
   const [presenting, setPresenting] = useState(false)
   const [focused, setFocused] = useState(false)
@@ -86,7 +126,7 @@ function Workspace() {
       onDropCapture={() => setDropping(false)}
       onDrop={(e) => {
         e.preventDefault()
-        loadScreenshots(Array.from(e.dataTransfer.files))
+        loadFiles(Array.from(e.dataTransfer.files))
       }}
     >
       {!focused && (
@@ -94,8 +134,8 @@ function Workspace() {
           <LeftHeader />
           <Tabs />
           <ModeSwitch />
-          <div key={`${tab}-${mode}`} role="tabpanel" className={cx(css.scroll, 'min-h-0 flex-1 px-[10px] pt-1.5', doc.animated ? 'pb-16 max-[980px]:pb-8' : 'pb-8')}>
-            {picks.length > 1 ? <SeveralPicked /> : mode === 'animate' ? <AnimatePanel /> : tab === 'slide' ? <SlidePanel /> : tab === 'mockup' ? <MockupPanel /> : <TextPanel />}
+          <div key={`${tab}-${tab === 'sound' ? track : mode}`} role="tabpanel" className={cx(css.scroll, 'min-h-0 flex-1 px-[10px] pt-1.5', doc.animated ? 'pb-16 max-[980px]:pb-8' : 'pb-8')}>
+            {picks.length > 1 ? <SeveralPicked /> : tab === 'sound' ? <SoundPanel /> : mode === 'animate' ? <AnimatePanel /> : tab === 'slide' ? <SlidePanel /> : tab === 'mockup' ? <MockupPanel /> : <TextPanel />}
           </div>
         </aside>
       )}

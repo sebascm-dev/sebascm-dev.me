@@ -15,6 +15,8 @@ import {
   createMove,
   createTextClip,
   dragPicked,
+  filmMarks,
+  filmSpan,
   freshWords,
   marksOf,
   mockupTrack,
@@ -27,7 +29,6 @@ import {
   roomAt,
   snapSpan,
   snapTime,
-  spanOf,
   textClips,
   timeOf,
   trimFootage,
@@ -108,7 +109,8 @@ export function createGestures() {
   const seekTo = (x: number) => now.studio.seek(momentUnder(x))
   /** The same closeness on screen, however close the film is seen. */
   const reach = () => (STICKY / now.scale) * 1_000
-  const playheadIn = (slideId: string) => timeOf(now.scenes, now.clock.get().moment) - sceneOf(slideId).start
+  const playhead = () => timeOf(now.scenes, now.clock.get().moment)
+  const startOf = (picked: Picked) => momentAt(now.scenes, filmSpan(now.studio.doc, picked)?.start ?? 0)
   /** With a button down, what the pointer goes over is not what it looks at. */
   const follow = (e: PointerEvent, press: Press) => {
     now.clock.peek(null)
@@ -140,6 +142,7 @@ export function createGestures() {
 
   const gestures: Gestures = {
     timeIn,
+    timeAt,
 
     take(e, picked, edge) {
       if (e.button !== 0) return
@@ -147,29 +150,31 @@ export function createGestures() {
       const { slideId } = picked
       if (!edge && (e.shiftKey || e.ctrlKey || e.metaKey)) return now.studio.pick(picked, true)
       const among = now.studio.picks.some((other) => pickedKey(other) === pickedKey(picked))
-      const from = timeIn(slideId, e.clientX)
-      const gesture = `drag:${e.timeStamp}`
       const { clientX } = e
+      const from = timeAt(clientX)
+      const gesture = `drag:${e.timeStamp}`
       let start: { doc: Showing['studio']['doc']; picks: Picked[]; marks: number[] } | null = null
-      const block = spanOf(sceneOf(slideId).slide, picked)!
+      const block = filmSpan(now.studio.doc, picked)!
+      // What is in a slide counts its time from there.
+      const since = slideId === undefined ? 0 : sceneOf(slideId).start
       follow(e, {
         onStart() {
           // Once they are on the page, the document is the one to start from.
           flushSync(() => {
             if (!among || edge) now.studio.pick(picked)
-            if (slideId !== now.studio.doc.activeId) seekTo(clientX)
+            if (slideId !== undefined && slideId !== now.studio.doc.activeId) seekTo(clientX)
           })
           const { doc, picks } = now.studio
           const taken = edge ? [picked] : picks
-          start = { doc, picks: taken, marks: [...marksOf(sceneOf(slideId).slide, taken), playheadIn(slideId)] }
+          start = { doc, picks: taken, marks: [...filmMarks(doc, taken), playhead()] }
         },
         onMove(x) {
           if (!start) return
           const { doc, picks, marks } = start
-          const by = timeIn(slideId, x) - from
+          const by = timeAt(x) - from
           if (edge) {
             const to = snapTime(block[edge] + by, marks, reach())
-            now.studio.changeDoc(() => resizePicked(doc, picked, edge, to), gesture)
+            now.studio.changeDoc(() => resizePicked(doc, picked, edge, to - since), gesture)
           } else {
             const to = snapSpan(block, block.start + by, marks, reach())
             now.studio.changeDoc(() => dragPicked(doc, picks, to - block.start), gesture)
@@ -177,15 +182,14 @@ export function createGestures() {
         },
         onTap() {
           now.studio.pick(picked)
-          now.studio.seek({ slideId, at: Math.min(block.end - 1, Math.max(block.start, from)) })
+          now.studio.seek(momentAt(now.scenes, Math.min(block.end - 1, Math.max(block.start, from))))
         },
       })
     },
 
     choose(picked) {
-      const { slide } = sceneOf(picked.slideId)
       now.studio.pick(picked)
-      now.studio.seek({ slideId: picked.slideId, at: spanOf(slide, picked)?.start ?? 0 })
+      now.studio.seek(startOf(picked))
     },
 
     stretch(e, slideId) {
@@ -240,7 +244,7 @@ export function createGestures() {
       const from = timeIn(slideId, clientX)
       const gesture = `drag:${e.timeStamp}`
       // It does not stick to itself.
-      const marks = [...marksOf({ ...slide, media: slide.media.map((m, i) => (i === slot ? EMPTY_MEDIA : m)) }), playheadIn(slideId)]
+      const marks = [...marksOf({ ...slide, media: slide.media.map((m, i) => (i === slot ? EMPTY_MEDIA : m)) }), playhead() - sceneOf(slideId).start]
       follow(e, {
         onStart: () => flushSync(() => showDevice(slot, clientX)),
         onMove(x) {
@@ -255,12 +259,27 @@ export function createGestures() {
       })
     },
 
+    pressSound(e, kind) {
+      if (e.button !== 0) return
+      e.stopPropagation()
+      const { clientX } = e
+      const offered = !now.studio.timeline.careful || e.altKey
+      follow(e, {
+        onMove: seekTo,
+        onTap() {
+          seekTo(clientX)
+          // The next sound that is chosen will go there.
+          if (offered) now.studio.openSounds(kind, true)
+        },
+      })
+    },
+
     askEntrance: () => now.studio.openMotion('mockup', 'enter'),
 
     showMenu(anchor, target) {
       const { studio } = now
       const { slideId } = target
-      if (slideId !== studio.doc.activeId) studio.seek({ slideId, at: 'kind' in target ? spanOf(sceneOf(slideId).slide, target)!.start : 0 })
+      if (slideId !== undefined && slideId !== studio.doc.activeId) studio.seek('kind' in target ? startOf(target) : { slideId, at: 0 })
       if ('kind' in target && !studio.picks.some((other) => pickedKey(other) === pickedKey(target))) studio.pick(target)
       now.openMenu(anchor, target)
     },

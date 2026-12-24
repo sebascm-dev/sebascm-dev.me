@@ -35,6 +35,7 @@ import { IconDice } from './icons'
 import { MotionColumn } from './MotionCards'
 import { Preview, previewHeight } from './Preview'
 import { TextLine } from './TextView'
+import { SoundGallery } from './SoundGallery'
 import { MoreButton, RING, Segmented, Slider, WideButton, cx } from './ui'
 import { useStudio } from './useStudio'
 import { TiltPad, Viewfinder } from './Viewfinder'
@@ -245,8 +246,9 @@ const Empty = ({ icon: Icon }: { icon: typeof IconStack2 }) => (
 )
 
 export function RightColumn() {
-  const { doc, slide, state, tab, mode, phase, picks, move } = useStudio()
+  const { doc, slide, state, tab, mode, phase, track, picks, move } = useStudio()
   if (picks.length > 1) return <Empty icon={IconStack2} />
+  if (tab === 'sound') return <SoundGallery key={track} />
   if (mode === 'animate') {
     const last = doc.slides[doc.slides.length - 1].id === slide.id
     const nothing = { slide: last, mockup: !state.hasMockup || (phase === 'middle' && !move), text: state.texts.length === 0 }[tab]

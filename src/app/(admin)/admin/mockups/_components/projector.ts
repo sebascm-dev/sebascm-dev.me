@@ -7,7 +7,7 @@ import { createContext } from 'react'
 import { frameAt, isPlaying, type Footage, type Slide, type StudioDoc } from '@/lib/mockup'
 import { closeVideo, openVideo } from './media'
 import { shownMoment, type Clock } from './player'
-import { videoUrl } from './videoFiles'
+import { fileUrl } from './files'
 
 /** Whoever draws the videos of the slide in sight. Without one, a video is its first frame. */
 export type Projector = {
@@ -106,7 +106,7 @@ export function createLiveProjector(clock: Clock) {
     }
     const reel: Reel = { video: null, wanted: 0, hushed: false, slow: 0, rested: 0 }
     reels.set(key, reel)
-    void videoUrl(file)
+    void fileUrl(file)
       .then((url) => (url ? openVideo(url) : null))
       .then((video) => {
         if (!video) return
@@ -125,11 +125,11 @@ export function createLiveProjector(clock: Clock) {
   }
 
   /** Has a video where the film wants it, and going at its pace. */
-  const follow = (reel: Reel, footage: Footage, at: number, rate: number) => {
+  const follow = (reel: Reel, footage: Footage, at: number, rate: number, quiet: boolean) => {
     const { video } = reel
     const time = frameAt(footage, at) / 1_000
     if (!video) return
-    video.muted = !footage.sound || reel.hushed
+    video.muted = !footage.sound || reel.hushed || quiet
     if (rate === 0 || !isPlaying(footage, at)) {
       if (!video.paused) video.pause()
       return goTo(reel, time)
@@ -148,14 +148,14 @@ export function createLiveProjector(clock: Clock) {
     })
   }
 
-  const cue = (slide: Slide, at: number, rate: number) => {
+  const cue = (slide: Slide, at: number, rate: number, quiet = true) => {
     const found = new Map<number, Reel>()
     if (!slide.state.hasMockup) return found
     slide.media.slice(0, slide.state.count).forEach(({ video: footage }, slot) => {
       if (!footage) return
       const reel = reelFor([slide.id, slot, footage.file].join('/'), footage.file)
       found.set(slot, reel)
-      follow(reel, footage, at, rate)
+      follow(reel, footage, at, rate, quiet)
     })
     return found
   }
@@ -166,7 +166,7 @@ export function createLiveProjector(clock: Clock) {
     const state = clock.get()
     const { slideId, at } = shownMoment(state)
     const index = slides.findIndex(({ id }) => id === slideId)
-    inSight = animated && index >= 0 ? cue(slides[index], at, state.playing ? state.rate : 0) : new Map()
+    inSight = animated && index >= 0 ? cue(slides[index], at, state.playing ? state.rate : 0, state.quiet) : new Map()
     // Those of the next slide wait for it on their first frame.
     const next = slides[(index + 1) % slides.length]
     const ready = animated && state.playing && next.id !== slideId ? cue(next, 0, 0) : new Map<number, Reel>()

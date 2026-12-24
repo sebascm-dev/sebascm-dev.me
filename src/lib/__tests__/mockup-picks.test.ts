@@ -8,10 +8,13 @@ import {
   createMockupMotion,
   createMove,
   createSlide,
+  createSoundClip,
   createText,
   createTextClip,
   dragPicked,
   duplicatePicked,
+  filmMarks,
+  filmSpan,
   hidePicked,
   insertSlide,
   isThere,
@@ -31,6 +34,7 @@ import {
   unpackClips,
   type Picked,
   type Slide,
+  type Sound,
   type StudioDoc,
 } from '../mockup'
 
@@ -192,6 +196,55 @@ describe('the clipboard', () => {
 
   it('leaves any other text alone', () => {
     for (const text of ['Hola', '', 'mockup-clips:', 'mockup-clips:[]', 'mockup-clips:{}', 'mockup-clips:[null]', 'mockup-clips:[{"kind":"move","after":0,"block":{"start":2,"end":1}}]', 'mockup-clips:[{"kind":"text","after":0,"block":{"start":0,"end":1}}]']) expect(unpackClips(text)).toBeNull()
+  })
+})
+
+describe('what is heard', () => {
+  const sound: Sound = { id: 'pop', own: false, label: 'Pop', duration: 2_000 }
+  /** The same film with music from 3 s on, and an effect at 5 s. */
+  function heard() {
+    const base = film()
+    const [music, pop] = [createSoundClip('music', { ...sound, id: 'song', duration: 30_000 }, { start: 3_000 }), createSoundClip('effect', sound, { start: 5_000 })]
+    const picks: Picked[] = [music, pop].map(({ kind, id }) => ({ kind, id }))
+    return { ...base, doc: { ...base.doc, sounds: [music, pop] }, music: picks[0], pop: picks[1] }
+  }
+  const startsOf = ({ sounds }: StudioDoc) => sounds.map(({ start }) => start)
+
+  it('has its place in the film', () => {
+    const { doc, music, pop, one } = heard()
+    expect([music, pop].map((picked) => filmSpan(doc, picked))).toEqual([span(3_000, 20_000), span(5_000, 7_000)])
+    expect(filmMarks(doc, [music])).toEqual(expect.arrayContaining([5_000, 7_000, 10_000, 20_000]))
+    expect(filmMarks(doc, [music])).not.toContain(3_000)
+    expect(isThere(removePicked(doc, [pop]), pop)).toBe(false)
+    expect(arePickedHidden(hidePicked(doc, [pop, one], true), [pop, one])).toBe(true)
+  })
+
+  it('moves with blocks of the slides, as far as all of them can go', () => {
+    const { doc, pop, one } = heard()
+    const both = dragPicked(doc, [one, pop], 5_000)
+    // The move runs into the one that starts at 4 s.
+    expect(movesOf(both)[0]).toEqual([3_000, 4_000])
+    expect(startsOf(both)).toEqual([3_000, 7_000])
+    expect(startsOf(dragPicked(doc, [pop], 50_000))).toEqual([3_000, 18_000])
+  })
+
+  it('gives and takes from its ends', () => {
+    const { doc, music, pop } = heard()
+    expect(filmSpan(resizePicked(doc, pop, 'end', 6_000), pop)).toEqual(span(5_000, 6_000))
+    expect(filmSpan(resizePicked(doc, music, 'start', 1_000), music)).toEqual(span(1_000, 20_000))
+  })
+
+  it('is copied after itself, and from one film to another', () => {
+    const { doc, music, pop } = heard()
+    const twice = duplicatePicked(doc, [pop])!
+    expect(startsOf(twice.doc)).toEqual([3_000, 5_000, 7_000])
+    expect(duplicatePicked(doc, [music])).toBeNull()
+
+    const copied = unpackClips(packClips(copyPicked(doc, [music, pop])))!
+    const other = setAnimated(createDoc(createSlide()), true)
+    const pasted = pastePicked(other, copied, { slideId: other.slides[0].id, at: 1_000 })!
+    expect(startsOf(pasted.doc)).toEqual([1_000, 3_000])
+    expect(pasted.picks.map((picked) => isThere(pasted.doc, picked))).toEqual([true, true])
   })
 })
 

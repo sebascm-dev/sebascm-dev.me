@@ -25,21 +25,27 @@ import {
   type TextClip,
 } from './animation'
 import type { Slide, StudioDoc } from './document'
-import { scenesOf } from './film'
+import { filmLength, scenesOf } from './film'
 import { playedSpan } from './footage'
+import { SOUND_TIMES, changeSound, moveSound, soundSpan, trimSound, type SoundClip, type SoundKind } from './sound'
 import { createId } from './text'
 import { momentAt, timeOf, type Moment } from './timeline'
 
 type BlockKind = 'move' | 'text'
 /** A block of one of the tracks of a slide. */
 type PickedBlock = { slideId: string; kind: BlockKind; id: string }
-/** Something with a place on the timeline. How a mockup comes and goes, and how a slide gives way, are the only ones of their kind in it. */
-export type Picked = PickedBlock | { slideId: string; kind: 'enter' | 'exit' | 'transition' }
+/** Something of a slide. How a mockup comes and goes, and how a slide gives way, are the only ones of their kind in it. */
+export type SlidePicked = PickedBlock | { slideId: string; kind: 'enter' | 'exit' | 'transition' }
+/** What is heard belongs to the whole film. */
+export type PickedSound = { slideId?: undefined; kind: SoundKind; id: string }
+/** Something with a place on the timeline. */
+export type Picked = SlidePicked | PickedSound
 
-const isBlock = (picked: Picked): picked is PickedBlock => 'id' in picked
+const isBlock = (picked: Picked): picked is PickedBlock => picked.kind === 'move' || picked.kind === 'text'
+export const isSound = (picked: Picked): picked is PickedSound => picked.kind === 'music' || picked.kind === 'effect'
 
 /** What tells it from everything else. */
-export const pickedKey = (picked: Picked): string => [picked.slideId, picked.kind, isBlock(picked) ? picked.id : ''].join('/')
+export const pickedKey = (picked: Picked): string => [picked.slideId, picked.kind, 'id' in picked ? picked.id : ''].join('/')
 
 /** The same choice with one more thing or, if it was already there, with one less. */
 export function togglePicked(picks: Picked[], picked: Picked): Picked[] {
@@ -50,9 +56,10 @@ export function togglePicked(picks: Picked[], picked: Picked): Picked[] {
 const blocksOf = (slide: Slide, kind: BlockKind): (Move | TextClip)[] => (kind === 'text' ? textClips(slide) : slide.animation.moves)
 const trackOf = (slide: Slide, kind: BlockKind, except: string[] = []): Span[] => (kind === 'text' ? textClips(slide).filter(({ id }) => !except.includes(id)) : mockupTrack(slide.animation, except))
 const slideOf = ({ slides }: StudioDoc, id: string) => slides.find((slide) => slide.id === id)
+const soundsOf = ({ sounds }: StudioDoc, picks: Picked[]) => picks.filter(isSound).flatMap(({ id }) => sounds.find((clip) => clip.id === id) ?? [])
 
-/** When something of a slide begins and ends, or null when it is not there. */
-export function spanOf(slide: Slide, picked: Picked): Span | null {
+/** When something of a slide begins and ends in it, or null when it is not there. */
+export function spanOf(slide: Slide, picked: SlidePicked): Span | null {
   if (isBlock(picked)) return blocksOf(slide, picked.kind).find(({ id }) => id === picked.id) ?? null
   const { duration, enter, exit, transition } = slide.animation
   if (picked.kind === 'enter') return enter && { start: 0, end: enter.duration }
@@ -70,11 +77,20 @@ export function onTrack(slide: Slide, kind: BlockKind): Picked[] {
   return [...(enter ? [{ slideId, kind: 'enter' } as const] : []), ...blocks, ...(exit ? [{ slideId, kind: 'exit' } as const] : [])]
 }
 
-/** Whether what was picked is still there. */
-export function isThere(doc: StudioDoc, picked: Picked): boolean {
-  const slide = slideOf(doc, picked.slideId)
-  return Boolean(slide && spanOf(slide, picked))
+/** When something begins and ends in the film, or null when it is not there. */
+export function filmSpan(doc: StudioDoc, picked: Picked): Span | null {
+  if (isSound(picked)) {
+    const [clip] = soundsOf(doc, [picked])
+    const total = filmLength(doc)
+    return clip && clip.start < total ? { start: clip.start, end: Math.min(total, soundSpan(clip, total).end) } : null
+  }
+  const scene = scenesOf(doc).find(({ slide }) => slide.id === picked.slideId)
+  const span = scene && spanOf(scene.slide, picked)
+  return span ? { start: scene.start + span.start, end: scene.start + span.end } : null
 }
+
+/** Whether what was picked is still there. */
+export const isThere = (doc: StudioDoc, picked: Picked): boolean => filmSpan(doc, picked) !== null
 
 /** The same document with a slide changed, or the very same one if it stays as it was. */
 export function changeSlide(doc: StudioDoc, id: string, change: (slide: Slide) => Slide): StudioDoc {
@@ -91,26 +107,35 @@ function changeBlocks(slide: Slide, kind: BlockKind, ids: string[], change: <T e
 }
 
 export const removePicked = (doc: StudioDoc, picks: Picked[]): StudioDoc =>
-  picks.reduce(
-    (now, picked) =>
-      changeSlide(now, picked.slideId, (slide) => {
-        const { animation } = slide
-        if (!isBlock(picked)) return animation[picked.kind] ? { ...slide, animation: { ...animation, [picked.kind]: null } } : slide
-        if (picked.kind === 'text') return removeTextClip(slide, picked.id)
-        const moves = animation.moves.filter(({ id }) => id !== picked.id)
-        return moves.length === animation.moves.length ? slide : { ...slide, animation: { ...animation, moves } }
-      }),
-    doc,
-  )
+  picks.reduce((now, picked) => {
+    if (isSound(picked)) {
+      const sounds = now.sounds.filter(({ id }) => id !== picked.id)
+      return sounds.length === now.sounds.length ? now : { ...now, sounds }
+    }
+    return changeSlide(now, picked.slideId, (slide) => {
+      const { animation } = slide
+      if (!isBlock(picked)) return animation[picked.kind] ? { ...slide, animation: { ...animation, [picked.kind]: null } } : slide
+      if (picked.kind === 'text') return removeTextClip(slide, picked.id)
+      const moves = animation.moves.filter(({ id }) => id !== picked.id)
+      return moves.length === animation.moves.length ? slide : { ...slide, animation: { ...animation, moves } }
+    })
+  }, doc)
 
 /** Whether everything picked that can be hidden already is. */
 export function arePickedHidden(doc: StudioDoc, picks: Picked[]): boolean {
   const blocks = picks.filter(isBlock).map(({ slideId, kind, id }) => blocksOf(slideOf(doc, slideId)!, kind).find((block) => block.id === id))
-  return blocks.length > 0 && blocks.every((block) => block?.hidden)
+  const all = [...blocks, ...soundsOf(doc, picks)]
+  return all.length > 0 && all.every((block) => block?.hidden)
 }
 
-export const hidePicked = (doc: StudioDoc, picks: Picked[], hidden: boolean): StudioDoc =>
-  picks.filter(isBlock).reduce((now, { slideId, kind, id }) => changeSlide(now, slideId, (slide) => changeBlocks(slide, kind, [id], (block) => (block.hidden === hidden ? block : { ...block, hidden }))), doc)
+/** Has something be there without being seen, or heard. */
+export function hidePicked(doc: StudioDoc, picks: Picked[], hidden: boolean): StudioDoc {
+  const change = <T extends { hidden: boolean }>(block: T): T => (block.hidden === hidden ? block : { ...block, hidden })
+  return picks.reduce((now, picked) => {
+    if (isSound(picked)) return changeSound(now, picked.id, change)
+    return isBlock(picked) ? changeSlide(now, picked.slideId, (slide) => changeBlocks(slide, picked.kind, [picked.id], change)) : now
+  }, doc)
+}
 
 // ─── Moving ─────────────────────────────────────────────────────────────────
 
@@ -136,9 +161,16 @@ export function dragPicked(doc: StudioDoc, picks: Picked[], by: number): StudioD
       return mine.length > 0 ? [{ slide, kind, ids, mine, others: trackOf(slide, kind, ids) }] : []
     }),
   )
-  const alone = tracks.length === 1 && tracks[0].mine.length === 1
-  const reaches = tracks.map(({ slide, mine, others }) => reachOf(mine, others, slide.animation.duration))
+  const sounds = soundsOf(doc, picks)
+  const total = filmLength(doc)
+  const alone = sounds.length + tracks.reduce((sum, { mine }) => sum + mine.length, 0) === 1
+  const reaches = [
+    ...tracks.map(({ slide, mine, others }) => reachOf(mine, others, slide.animation.duration)),
+    // There is nothing for them to run into.
+    ...sounds.map((clip) => [-Infinity, Infinity].map((to) => moveSound(clip, to, total).start - clip.start)),
+  ]
   const step = Math.min(Math.max(by, ...reaches.map(([back]) => back)), ...reaches.map(([, forth]) => forth))
+  const moved = sounds.reduce((now, { id }) => changeSound(now, id, (clip) => moveSound(clip, clip.start + step, total)), doc)
   return tracks.reduce(
     (now, { slide, kind, ids, others }) =>
       changeSlide(now, slide.id, (own) =>
@@ -147,13 +179,14 @@ export function dragPicked(doc: StudioDoc, picks: Picked[], by: number): StudioD
           return start === block.start ? block : { ...block, start, end }
         }),
       ),
-    doc,
+    moved,
   )
 }
 
-/** Takes one end of something to another time of its slide, as far as there is room for it. */
-export const resizePicked = (doc: StudioDoc, picked: Picked, edge: 'start' | 'end', to: number): StudioDoc =>
-  changeSlide(doc, picked.slideId, (slide) => {
+/** Takes one end of something to another time, of its slide or of the film, as far as there is room for it. */
+export function resizePicked(doc: StudioDoc, picked: Picked, edge: 'start' | 'end', to: number): StudioDoc {
+  if (isSound(picked)) return changeSound(doc, picked.id, (clip) => trimSound(clip, edge, to, filmLength(doc)))
+  return changeSlide(doc, picked.slideId, (slide) => {
     const { animation } = slide
     if (isBlock(picked)) {
       const others = trackOf(slide, picked.kind, [picked.id])
@@ -168,6 +201,7 @@ export const resizePicked = (doc: StudioDoc, picked: Picked, edge: 'start' | 'en
     const duration = Math.max(TIMES.motion.min, Math.min(wanted, roomToPass(animation, picked.kind)))
     return duration === motion.duration ? slide : { ...slide, animation: withPassing(animation, picked.kind, { ...motion, duration }) }
   })
+}
 
 /** Makes a slide last something else. */
 export const resizeSlide = (doc: StudioDoc, id: string, duration: number): StudioDoc =>
@@ -183,15 +217,24 @@ export function marksOf(slide: Slide, except: Picked[] = []): number[] {
   return [0, slide.animation.duration, ...[...mockupTrack(slide.animation, ids), ...trackOf(slide, 'text', ids), ...videos].flatMap(({ start, end }) => [start, end])]
 }
 
+/** The same for all of the film, with what is heard in it. */
+export function filmMarks(doc: StudioDoc, except: Picked[] = []): number[] {
+  const total = filmLength(doc)
+  const taken = soundsOf(doc, except)
+  const sounds = doc.sounds.filter((clip) => !taken.includes(clip)).map((clip) => soundSpan(clip, total))
+  const slides = scenesOf(doc).flatMap(({ slide, start }) => marksOf(slide, except).map((at) => start + at))
+  return [...new Set([...slides, ...sounds.flatMap(({ start, end }) => [start, end])])]
+}
+
 // ─── Copying ────────────────────────────────────────────────────────────────
 
 type WrittenClip = TextClip & { block: TextBlockState }
-type Copy = { kind: 'move'; block: Move } | { kind: 'text'; block: WrittenClip }
-/** Blocks that can be put anywhere else, with everything they need. */
-export type Copied = (Copy & { /** Time since the first of them. */ after: number })[]
+type BlockCopy = { kind: 'move'; block: Move } | { kind: 'text'; block: WrittenClip }
+/** Things that can be put anywhere else, with everything they need. */
+export type Copied = ((BlockCopy | { kind: 'sound'; block: SoundClip }) & { /** Time since the first of them. */ after: number })[]
 
 /** A block as it is copied: the words of the text in hand are those of its slide. */
-function copyOf(slide: Slide, { kind, id }: PickedBlock): Copy | null {
+function copyOf(slide: Slide, { kind, id }: PickedBlock): BlockCopy | null {
   if (kind === 'move') {
     const move = slide.animation.moves.find((m) => m.id === id)
     return move ? { kind, block: move } : null
@@ -201,12 +244,13 @@ function copyOf(slide: Slide, { kind, id }: PickedBlock): Copy | null {
 }
 
 export function copyPicked(doc: StudioDoc, picks: Picked[]): Copied {
-  const found = scenesOf(doc).flatMap(({ slide, start }) =>
+  const blocks = scenesOf(doc).flatMap(({ slide, start }) =>
     picks.filter(isBlock).flatMap((picked) => {
       const copy = picked.slideId === slide.id ? copyOf(slide, picked) : null
       return copy ? [{ ...copy, after: start + copy.block.start }] : []
     }),
   )
+  const found: Copied = [...blocks, ...soundsOf(doc, picks).map((block) => ({ kind: 'sound' as const, block, after: block.start }))]
   const first = Math.min(...found.map(({ after }) => after))
   return found.map((copy) => ({ ...copy, after: copy.after - first }))
 }
@@ -215,9 +259,11 @@ export function copyPicked(doc: StudioDoc, picks: Picked[]): Copied {
 const PARCEL = 'mockup-clips:'
 export const packClips = (copied: Copied): string => PARCEL + JSON.stringify(copied)
 
-const isSpan = (block: unknown): block is Span => {
-  const { start, end } = (block ?? {}) as Partial<Span>
-  return Number.isFinite(start) && Number.isFinite(end) && end! > start!
+/** Whether it has what it takes to be a copy: it may have been written by anyone. */
+function isCopy({ kind, after, block }: Copied[number]): boolean {
+  if (!Number.isFinite(after) || !block) return false
+  if (kind === 'sound') return typeof block.sound?.id === 'string' && block.sound.duration > 0 && Number.isFinite(block.from) && (block.length === null || block.length > 0)
+  return block.end > block.start && (kind === 'move' ? Number.isFinite(block.zoom) && Boolean(block.home) : kind === 'text' && Array.isArray(block.block.texts))
 }
 
 /** The blocks in a text, or null when it is any other text. */
@@ -225,8 +271,7 @@ export function unpackClips(text: string): Copied | null {
   if (!text.startsWith(PARCEL)) return null
   try {
     const copied = JSON.parse(text.slice(PARCEL.length)) as Copied
-    const sound = copied.every(({ kind, after, block }) => Number.isFinite(after) && isSpan(block) && (kind === 'move' ? Number.isFinite(block.zoom) && Boolean(block.home) : Array.isArray(block.block.texts)))
-    return sound && copied.length > 0 ? copied : null
+    return copied.length > 0 && copied.every(isCopy) ? copied : null
   } catch {
     return null
   }
@@ -235,7 +280,12 @@ export function unpackClips(text: string): Copied | null {
 /** What comes of adding blocks: the document, and those that are new. */
 export type Added = { doc: StudioDoc; picks: Picked[] }
 
-function addCopy({ doc, picks }: Added, slide: Slide, copy: Copy, { start, end }: Span): Added {
+function addSound({ doc, picks }: Added, clip: SoundClip, start: number): Added {
+  const id = createId('sound')
+  return { doc: { ...doc, sounds: [...doc.sounds, { ...clip, id, start }] }, picks: [...picks, { kind: clip.kind, id }] }
+}
+
+function addCopy({ doc, picks }: Added, slide: Slide, copy: BlockCopy, { start, end }: Span): Added {
   const id = createId(copy.kind === 'text' ? 'clip' : 'move')
   const added = changeSlide(doc, slide.id, (own) =>
     copy.kind === 'text' ? addTextClip(own, { ...copy.block, id, start, end }) : { ...own, animation: { ...own.animation, moves: withClip(own.animation.moves, { ...copy.block, id, start, end }) } },
@@ -249,6 +299,7 @@ export function pastePicked(doc: StudioDoc, copied: Copied, moment: Moment): Add
   const from = timeOf(scenes, moment)
   const added = copied.reduce<Added>(
     (now, copy) => {
+      if (copy.kind === 'sound') return addSound(now, copy.block, moveSound(copy.block, from + copy.after, filmLength(doc)).start)
       const { slideId, at } = momentAt(scenes, from + copy.after)
       const slide = slideOf(now.doc, slideId)!
       const track = trackOf(slide, copy.kind)
@@ -262,10 +313,17 @@ export function pastePicked(doc: StudioDoc, copied: Copied, moment: Moment): Add
   return added.picks.length > 0 ? added : null
 }
 
-/** A copy of each block after it, in its same slide. Null when there is no room for any. */
+/** A copy of each thing after it, in its same slide. Null when there is no room for any. */
 export function duplicatePicked(doc: StudioDoc, picks: Picked[]): Added | null {
-  const added = picks.filter(isBlock).reduce<Added>(
+  const total = filmLength(doc)
+  const added = picks.reduce<Added>(
     (now, picked) => {
+      if (isSound(picked)) {
+        const [clip] = soundsOf(now.doc, [picked])
+        const start = clip ? soundSpan(clip, total).end : total
+        return start <= total - SOUND_TIMES.min ? addSound(now, clip, start) : now
+      }
+      if (!isBlock(picked)) return now
       const slide = slideOf(now.doc, picked.slideId)
       const copy = slide && copyOf(slide, picked)
       const place = copy && duplicateClip<Move | TextClip>(copy.block, trackOf(slide, picked.kind), slide.animation.duration)

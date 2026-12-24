@@ -11,6 +11,7 @@
   --slide: #ff9f1c;
   --mockup: #3b7bff;
   --text: #ff35dc;
+  --sound: #ff323c;
 
   position: fixed;
   inset: 0;
@@ -238,6 +239,18 @@
   }
 }
 
+/* How much of a sound has been heard, over as long as it lasts. */
+.heard {
+  transform-origin: left;
+  animation: heard linear both;
+}
+
+@keyframes heard {
+  from {
+    transform: scaleX(0);
+  }
+}
+
 .checker {
   background: repeating-conic-gradient(#2a2a2a 0% 25%, #1a1a1a 0% 50%) 0 0 / 12px 12px;
 }
@@ -413,5 +426,9 @@
   .apart,
   .apartBack {
     animation: none;
+  }
+
+  .heard {
+    display: none;
   }
 }
