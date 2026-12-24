@@ -42,6 +42,12 @@
   outline-offset: 2px;
 }
 
+/* The words being styled keep their own colour while they are selected. */
+.root ::selection {
+  background: rgba(88, 140, 255, 0.45);
+  color: currentColor;
+}
+
 /* A hairline of light along the top and bottom of every raised surface. */
 .edge {
   position: relative;

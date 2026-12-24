@@ -80,9 +80,9 @@ const cache = new Map<string, string>()
 /**
  * @param size Canvas the picture belongs to; it decides its proportions.
  * @param outputWidth Pixels it is drawn with.
- * @returns A CSS background, or null when the browser cannot paint it.
+ * @returns A CSS image, or null when the browser cannot paint it.
  */
-export function paint(painting: Painting, size: { width: number; height: number }, outputWidth: number): string | null {
+export function paintImage(painting: Painting, size: { width: number; height: number }, outputWidth: number): string | null {
   const key = JSON.stringify([painting, size.width, size.height, Math.round(outputWidth)])
   const ready = cache.get(key)
   if (ready) {
@@ -94,7 +94,7 @@ export function paint(painting: Painting, size: { width: number; height: number 
   try {
     const canvas = draw(painting, size, outputWidth)
     if (!canvas) return null
-    const css = `url("${canvas.toDataURL('image/jpeg', outputWidth > 600 ? 0.94 : 0.86)}") center / 100% 100% no-repeat`
+    const css = `url("${canvas.toDataURL('image/jpeg', outputWidth > 600 ? 0.94 : 0.86)}")`
     cache.set(key, css)
     if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value!)
     return css
@@ -102,6 +102,12 @@ export function paint(painting: Painting, size: { width: number; height: number 
     console.error('Painting failed', painting.program, error)
     return null
   }
+}
+
+/** The same picture as a background that fills its box. */
+export function paint(...args: Parameters<typeof paintImage>): string | null {
+  const image = paintImage(...args)
+  return image && `${image} center / 100% 100% no-repeat`
 }
 
 /** Tiles show the whole composition whatever the shape of the canvas. */

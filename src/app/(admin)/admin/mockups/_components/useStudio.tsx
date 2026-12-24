@@ -3,7 +3,7 @@
 // State of the studio: the document with its undo history, what is selected,
 // autosave and export. Panels read it through `useStudio()`.
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type SetStateAction } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject, type SetStateAction } from 'react'
 import { toast } from '@/lib/toast'
 import {
   EMPTY_MEDIA,
@@ -34,6 +34,7 @@ import { magicBackgroundsFor } from './MockupCanvas'
 import { readImage, readScreenshot } from './media'
 import { renderSlide } from './renderSlide'
 import { listDocs, saveDoc } from './storage'
+import type { TextRange } from './TextView'
 
 export type Tab = 'slide' | 'mockup' | 'text'
 export type SaveStatus = 'empty' | 'pending' | 'saved' | 'error'
@@ -59,6 +60,14 @@ type Studio = {
   setActiveSlot: (slot: number) => void
   selectedTextId: string | null
   selectText: (id: string | null) => void
+  /** Caret or selection inside the selected line. */
+  textRange: TextRange | null
+  setTextRange: (range: TextRange | null) => void
+  /** The same, for whoever needs it outside of a render. */
+  textRangeRef: RefObject<TextRange | null>
+  /** Whether the text runs past the edges of the canvas. */
+  textOverflow: boolean
+  setTextOverflow: (overflows: boolean) => void
 
   /** Merges a patch into the active slide. */
   update: (patch: Partial<MockupState>) => void
@@ -66,6 +75,7 @@ type Studio = {
   setState: (action: SetStateAction<MockupState>, kind?: string) => void
   updateSlide: (change: (slide: Slide) => Slide, kind?: string) => void
   updateText: (id: string, patch: Partial<TextItem>) => void
+  changeText: (id: string, change: (item: TextItem) => TextItem, kind?: string) => void
   changeDoc: (change: (doc: StudioDoc) => StudioDoc, kind?: string) => void
   goToSlide: (id: string) => void
 
@@ -121,16 +131,32 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
   const [tab, showTab] = useState<Tab>('mockup')
   const [dragMode, setDragMode] = useState<DragMode>('zoom')
   const [chosenSlot, setActiveSlot] = useState(0)
-  const [chosenText, selectText] = useState<string | null>(null)
+  const [chosenText, chooseText] = useState<string | null>(null)
+  const [textRange, storeTextRange] = useState<TextRange | null>(null)
+  const textRangeRef = useRef<TextRange | null>(null)
+  const [textOverflow, setTextOverflow] = useState(false)
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('empty')
   const [restored, setRestored] = useState(false)
   const [exporting, setExporting] = useState(false)
+
+  const setTextRange = useCallback((range: TextRange | null) => {
+    textRangeRef.current = range
+    storeTextRange((r) => (r?.id === range?.id && r?.from === range?.from && r?.to === range?.to ? r : range))
+  }, [])
+
+  const selectText = useCallback(
+    (id: string | null) => {
+      chooseText(id)
+      if (textRangeRef.current && textRangeRef.current.id !== id) setTextRange(null)
+    },
+    [setTextRange],
+  )
 
   const setTab = useCallback((next: Tab) => {
     showTab(next)
     // The settings of a line live in the Text tab: leaving it lets go of them.
     if (next !== 'text') selectText(null)
-  }, [])
+  }, [selectText])
 
   const doc = history.present
   const slide = getActiveSlide(doc)
@@ -170,11 +196,11 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
     [setState],
   )
 
-  const updateText = useCallback(
-    (id: string, patch: Partial<TextItem>) =>
-      setState((s) => ({ ...s, texts: s.texts.map((t) => (t.id === id ? { ...t, ...patch } : t)) }), `text:${id}:${Object.keys(patch).join()}`),
+  const changeText = useCallback(
+    (id: string, change: (item: TextItem) => TextItem, kind = '') => setState((s) => ({ ...s, texts: s.texts.map((t) => (t.id === id ? change(t) : t)) }), kind && `text:${id}:${kind}`),
     [setState],
   )
+  const updateText = useCallback((id: string, patch: Partial<TextItem>) => changeText(id, (t) => ({ ...t, ...patch }), Object.keys(patch).join()), [changeText])
 
   // Looking at another slide is navigation, not an edit: it leaves no undo step.
   const goToSlide = useCallback((id: string) => {
@@ -240,7 +266,7 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
     setActiveSlot(0)
     selectText(null)
     setSaveStatus(status)
-  }, [])
+  }, [selectText])
 
   // Picks up where the last visit left off.
   useEffect(() => {
@@ -373,10 +399,16 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       setActiveSlot,
       selectedTextId,
       selectText,
+      textRange,
+      setTextRange,
+      textRangeRef,
+      textOverflow,
+      setTextOverflow,
       update,
       setState,
       updateSlide,
       updateText,
+      changeText,
       changeDoc,
       goToSlide,
       canUndo: canUndo(history),
@@ -394,7 +426,7 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       copy,
     }),
     [
-      doc, slide, state, palette, magic, tab, setTab, dragMode, activeSlot, selectedTextId, update, setState, updateSlide, updateText, changeDoc, goToSlide,
+      doc, slide, state, palette, magic, tab, setTab, dragMode, activeSlot, selectedTextId, selectText, textRange, setTextRange, textOverflow, update, setState, updateSlide, updateText, changeText, changeDoc, goToSlide,
       history, handleUndo, handleRedo, loadScreenshot, clearScreenshot, loadBackground, saveStatus, newDoc, openDoc, exporting, download, copy,
     ],
   )

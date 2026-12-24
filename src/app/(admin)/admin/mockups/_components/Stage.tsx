@@ -79,7 +79,7 @@ export function useFittedWidth(aspect: number) {
 }
 
 export function Stage({ onAddSlide }: { onAddSlide: () => void }) {
-  const { slide, state, update, dragMode, activeSlot, setActiveSlot, loadScreenshot, updateText, selectedTextId, selectText, setTab, undo, redo, canUndo, canRedo } = useStudio()
+  const { slide, state, update, dragMode, activeSlot, setActiveSlot, loadScreenshot, updateText, selectedTextId, selectText, setTextRange, textRangeRef, setTextOverflow, setTab, undo, redo, canUndo, canRedo } = useStudio()
   const { ref: boxRef, width } = useFittedWidth(state.width / state.height)
   const [dragging, setDragging] = useState(false)
   const gesture = useRef<Gesture | null>(null)
@@ -90,14 +90,17 @@ export function Stage({ onAddSlide }: { onAddSlide: () => void }) {
   const handlers = useMemo<CanvasHandlers>(
     () => ({
       onDropSlot: (slot, file) => loadScreenshot(file, slot),
-      onTextChange: (id, content) => updateText(id, { content }),
+      onTextChange: (id, change) => updateText(id, change),
       onTextSelect: (id) => {
         setTab('text')
         selectText(id)
       },
+      onTextRange: setTextRange,
+      onTextOverflow: setTextOverflow,
+      range: textRangeRef,
       selectedTextId,
     }),
-    [loadScreenshot, updateText, selectText, setTab, selectedTextId],
+    [loadScreenshot, updateText, selectText, setTextRange, setTextOverflow, textRangeRef, setTab, selectedTextId],
   )
 
   /**

@@ -20,9 +20,6 @@ import {
   findDevice,
   findShadowScene,
   fitMockupWidth,
-  fontFamily,
-  isGradient,
-  textReferenceWidth,
   mockupAspect,
   mockupEm,
   perspectiveLength,
@@ -36,29 +33,26 @@ import {
   type MockupState,
   type Slide,
   type SlotPlacement,
-  type TextItem,
   type VfxLayer,
 } from '@/lib/mockup'
 import { DeviceFrame, type EmptyScreen } from './DeviceFrame'
 import { paint } from './painter'
 import { SHAPE_COLORS, ShapeView } from './Shapes'
 import { buildShell } from './shells'
+import { TextBlock, type TextHandlers } from './TextView'
 
 /** Pixels a painted background is drawn with while editing. */
 const PREVIEW_PAINT_WIDTH = 420
 const STAGE_PAINT_WIDTH = 1920
+/** Part of the canvas a title takes, for the inks that fill its letters. */
+const INK_SHARE = 0.5
 
 /** Margin around the text, and its distance to the mockup, in canvas widths. */
 const TEXT_MARGIN = 0.09
-/** Widest an automatic text block grows, in % of the canvas. */
-const TEXT_MAX_WIDTH = { side: 42, stacked: 82 }
 
-export type CanvasHandlers = {
+export type CanvasHandlers = TextHandlers & {
   /** A file dropped straight onto one of the devices. */
   onDropSlot: (slot: number, file: File) => void
-  onTextChange: (id: string, content: string) => void
-  onTextSelect: (id: string) => void
-  selectedTextId: string | null
 }
 
 type Props = {
@@ -127,92 +121,6 @@ function watermarkStyle(state: MockupState, unit: number): CSSProperties {
     default:
       return { ...base, opacity: 0.85 }
   }
-}
-
-function TextLine({ item, fontSize, textAlign, handlers }: { item: TextItem; fontSize: number; textAlign: MockupState['textAlign']; handlers?: CanvasHandlers }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const editable = Boolean(handlers)
-
-  // The browser owns the text while it is being typed: writing it back on every
-  // keystroke would send the caret to the start.
-  useLayoutEffect(() => {
-    if (ref.current && ref.current.textContent !== item.content) ref.current.textContent = item.content
-  }, [item.content, editable])
-
-  const gradient = isGradient(item.fill)
-  const style: CSSProperties = {
-    fontFamily: fontFamily(item.fontId),
-    fontSize,
-    fontWeight: item.bold ? 700 : 400,
-    fontStyle: item.italic ? 'italic' : 'normal',
-    textTransform: item.uppercase ? 'uppercase' : 'none',
-    lineHeight: fontSize > 0 && item.size >= 3.5 ? 1.08 : 1.35,
-    letterSpacing: item.size >= 3.5 ? '-0.03em' : '-0.01em',
-    textAlign,
-    opacity: item.opacity / 100,
-    whiteSpace: 'pre-wrap',
-    maxWidth: '100%',
-    overflowWrap: 'break-word',
-    // Letter widths that scale exactly: the same slide is drawn at many sizes
-    // (stage, thumbnails, export) and must break its lines in the same place.
-    textRendering: 'geometricPrecision',
-    // Descenders of a clipped gradient need the box to reach below them.
-    paddingBottom: gradient ? '0.12em' : undefined,
-    marginBottom: gradient ? '-0.12em' : undefined,
-    ...(gradient
-      ? { backgroundImage: item.fill, WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', WebkitTextFillColor: 'transparent', caretColor: '#ffffff' }
-      : { color: item.fill }),
-  }
-
-  if (!handlers) return <div style={style}>{item.content}</div>
-
-  return (
-    <div
-      ref={ref}
-      data-keep-popover
-      role="textbox"
-      aria-label="Texto de la diapositiva"
-      contentEditable="plaintext-only"
-      suppressContentEditableWarning
-      spellCheck={false}
-      className="pointer-events-auto cursor-text rounded-[0.12em] outline-offset-4 outline-white/60 hover:outline hover:outline-1 data-[selected=true]:outline data-[selected=true]:outline-1"
-      data-selected={handlers.selectedTextId === item.id}
-      style={{ ...style, minWidth: '0.5em' }}
-      onPointerDown={(e) => e.stopPropagation()}
-      onFocus={() => handlers.onTextSelect(item.id)}
-      onClick={() => handlers.onTextSelect(item.id)}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') e.currentTarget.blur()
-      }}
-      onInput={(e) => handlers.onTextChange(item.id, e.currentTarget.textContent ?? '')}
-    />
-  )
-}
-
-function TextBlock({ state, width, margin, handlers }: { state: MockupState; width: number; margin: CSSProperties; handlers?: CanvasHandlers }) {
-  const side = state.textPosition === 'left' || state.textPosition === 'right'
-  const alignment = { left: 'flex-start', center: 'center', right: 'flex-end' }[state.textAlign]
-  const maxWidth = side ? TEXT_MAX_WIDTH.side : TEXT_MAX_WIDTH.stacked
-  const reference = textReferenceWidth(width, (width * state.height) / state.width)
-  return (
-    <div
-      className="relative flex flex-col shrink-0"
-      style={{
-        ...margin,
-        zIndex: 10,
-        gap: (state.textGap / 1000) * width,
-        width: state.textWidth === null ? 'max-content' : (state.textWidth / 100) * width,
-        maxWidth: state.textWidth === null ? (maxWidth / 100) * width : undefined,
-        alignItems: state.textWidth === null ? alignment : 'stretch',
-        // On the cross axis the block goes where its alignment says.
-        alignSelf: side ? { start: 'flex-start', center: 'center', end: 'flex-end' }[state.textVerticalAlign] : alignment,
-      }}
-    >
-      {state.texts.map((item) => (
-        <TextLine key={item.id} item={item} textAlign={state.textAlign} fontSize={(item.size / 100) * reference * (state.textSize / 50)} handlers={handlers} />
-      ))}
-    </div>
-  )
 }
 
 type DeviceViewProps = {
@@ -356,8 +264,9 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
   const palette = slidePalette(slide)
   const magic = magicBackgroundsFor(palette, state.magicSeed)
   const painting = (magic.find((m) => m.id === state.backgroundId) ?? findBackground(state.backgroundId))?.painting
+  const pixels = paintWidth ?? (preview ? PREVIEW_PAINT_WIDTH : Math.min(state.width, STAGE_PAINT_WIDTH))
   const background =
-    (painting && paint(painting, state, paintWidth ?? (preview ? PREVIEW_PAINT_WIDTH : Math.min(state.width, STAGE_PAINT_WIDTH)))) ??
+    (painting && paint(painting, state, pixels)) ??
     resolveBackground(state.backgroundId, { customColor: state.customColor, imageUrl: slide.backgroundImage, magic })
   const portrait = buildPortrait(state.portraitMode, state.portraitIntensity)
   const backgroundBlur = portrait.blur + state.bgBlur
@@ -369,6 +278,8 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
   const placements = resolveSlots(state.count, state.arrangementId)
   const showMockup = state.hasMockup && !state.hideMockup
   const showText = !state.hideText && state.texts.length > 0
+  /** Text and mockup share the canvas out instead of standing together. */
+  const spread = state.textSpread && showText && showMockup
 
   // A lone device takes its own space next to the text; a group takes the box
   // it is arranged in. Zoom is left out, so zooming never pushes the text.
@@ -441,22 +352,23 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
 
       {/* Text and mockup share a flex line. The outer auto margins centre the
           pair while it fits; once it does not, they collapse and the text stays
-          put at its margin while the mockup runs off the canvas. */}
+          put at its margin while the mockup runs off the canvas. Spread out,
+          each one is centred in its own share instead. */}
       <div
         className="absolute inset-0 flex pointer-events-none"
         style={{
           flexDirection: direction,
           alignItems: 'center',
-          justifyContent: showText ? 'flex-start' : 'center',
-          padding: showText ? TEXT_MARGIN * width : 0,
+          justifyContent: spread ? 'space-evenly' : showText ? 'flex-start' : 'center',
+          padding: showText ? TEXT_MARGIN * width * (spread ? 0.4 : 1) : 0,
           gap: showText && showMockup ? (TEXT_MARGIN * width * state.textMockupGap) / 100 : 0,
         }}
       >
         {showText && (
-          <TextBlock state={state} width={width} handlers={handlers} margin={{ [start]: 'auto', ...(showMockup ? null : { [end]: 'auto' }) }} />
+          <TextBlock state={state} width={width} palette={palette} paintWidth={pixels * INK_SHARE} handlers={handlers} marginStart={spread ? undefined : start} marginEnd={showMockup ? undefined : end} />
         )}
         {showMockup && (
-          <div ref={cellRef} className="relative shrink-0" style={{ width: cellWidth, height: cellHeight, ...(showText ? { [end]: 'auto' } : null) }}>
+          <div ref={cellRef} className="relative shrink-0" style={{ width: cellWidth, height: cellHeight, ...(showText && !spread ? { [end]: 'auto' } : null) }}>
             <div className="absolute inset-0" style={{ transform: offsetX || offsetY ? `translate(${offsetX}px, ${offsetY}px)` : undefined }}>
               {placements.map((placement, index) => (
                 <DeviceView

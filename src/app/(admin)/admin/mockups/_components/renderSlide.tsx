@@ -31,31 +31,40 @@ async function waitForImages(node: HTMLElement) {
  * font sizes down, enough to pull a word up a line; this way it cannot.
  */
 function freezeLines(node: HTMLElement) {
-  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
-  const texts: Text[] = []
-  while (walker.nextNode()) texts.push(walker.currentNode as Text)
-  for (const text of texts) {
-    const parent = text.parentElement!
-    if (getComputedStyle(parent).whiteSpace !== 'pre-wrap') continue
-    const range = document.createRange()
-    const { data } = text
-    let frozen = ''
-    let lineTop: number | null = null
-    // A line starts at the start of a word or right after a hyphen.
-    for (const { 0: chunk, index } of data.matchAll(/\s+|[^\s-]*-+|[^\s-]+/g)) {
-      if (chunk.trim()) {
-        range.setStart(text, index)
-        range.setEnd(text, index + 1)
-        const { top, height } = range.getBoundingClientRect()
-        if (lineTop !== null && top - lineTop > height / 2 && !/\n\s*$/.test(frozen)) frozen = `${frozen.trimEnd()}\n`
-        lineTop = top
-      }
-      frozen += chunk
-    }
+  const range = document.createRange()
+  for (const block of node.querySelectorAll<HTMLElement>('[data-text-line]')) {
     // A single word wider than the block still needs the browser to split it.
-    if (parent.scrollWidth > parent.clientWidth + 1 || data.split(/\s+/).some((word) => word.length > 24)) continue
-    text.data = frozen
-    parent.style.whiteSpace = 'pre'
+    if (block.scrollWidth > block.clientWidth + 1 || (block.textContent ?? '').split(/\s+/).some((word) => word.length > 24)) continue
+
+    const texts: { node: Text; frozen: string }[] = []
+    let lineTop: number | null = null
+    /** Called for each thing on the line; breaks where the browser did. */
+    const place = ({ top, height }: DOMRect) => {
+      const last = texts.findLast((text) => text.frozen)
+      if (lineTop !== null && top - lineTop > height / 2 && last && !/\n\s*$/.test(last.frozen)) last.frozen = `${last.frozen.trimEnd()}\n`
+      lineTop = top
+    }
+
+    // Styled words are elements of their own, so the walk crosses them all.
+    const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT)
+    while (walker.nextNode()) {
+      const current = walker.currentNode
+      if (current instanceof HTMLElement && current.dataset.icon !== undefined) place(current.getBoundingClientRect())
+      if (!(current instanceof Text)) continue
+      const text = { node: current, frozen: '' }
+      texts.push(text)
+      // A line starts at the start of a word or right after a hyphen.
+      for (const { 0: chunk, index } of current.data.matchAll(/\s+|[^\s-]*-+|[^\s-]+/g)) {
+        if (chunk.trim()) {
+          range.setStart(current, index)
+          range.setEnd(current, index + 1)
+          place(range.getBoundingClientRect())
+        }
+        text.frozen += chunk
+      }
+    }
+    for (const text of texts) text.node.data = text.frozen
+    block.style.whiteSpace = 'pre'
   }
 }
 

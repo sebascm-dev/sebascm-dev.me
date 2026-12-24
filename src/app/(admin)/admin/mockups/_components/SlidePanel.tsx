@@ -1,75 +1,30 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { IconAdjustmentsHorizontal, IconArrowBackUp, IconArrowsShuffle, IconChevronDown, IconPhoto, IconSparkles } from '@tabler/icons-react'
+import { IconAdjustmentsHorizontal, IconArrowBackUp, IconPhoto, IconSparkles } from '@tabler/icons-react'
 import { BACKGROUND_CATEGORIES, MAGIC_FAMILIES, NOISE_KINDS, analysePalette, type BackgroundPreset } from '@/lib/mockup'
 import css from './studio.module.css'
 import { ColorPicker } from './ColorPicker'
 import { magicBackgroundsFor } from './MockupCanvas'
 import { PortraitTile, SceneTile, VfxTile, WatermarkTile } from './effects'
 import { canPaint, swatch } from './painter'
-import { MoreButton, Popover, RING, Section, Segmented, Slider, Tile, WideButton, cx, useFilePicker, usePopover } from './ui'
+import { MoreButton, Popover, Section, Segmented, Slider, SwatchGrid, Tile, WideButton, cx, useFilePicker, usePopover } from './ui'
 import { useStudio } from './useStudio'
 
-function Swatch({ preset, active, onPick, again }: { preset: BackgroundPreset; active: boolean; onPick: () => void; again?: boolean }) {
-  return (
-    <button
-      type="button"
-      title={active && again ? `${preset.label}: otra versión` : preset.label}
-      aria-label={active && again ? `${preset.label}: otra versión` : preset.label}
-      aria-pressed={active}
-      onClick={onPick}
-      className={cx('relative h-9 rounded-[10px] transition-transform hover:scale-[1.06] active:scale-95', active && RING)}
-      style={{ background: swatch(preset) }}
-    >
-      {active && again && (
-        <span className="absolute inset-0 grid place-items-center text-white">
-          <IconArrowsShuffle size={15} className="drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]" />
-        </span>
-      )}
-    </button>
-  )
-}
-
-/**
- * Three backgrounds and a tile that fans out the rest.
- *
- * @param shuffle Picking the chosen one again asks for another version of it.
- */
-function SwatchGrid({ label, presets, open, onToggle, shuffle }: { label: string; presets: BackgroundPreset[]; open: boolean; onToggle: () => void; shuffle?: boolean }) {
+/** A family of backgrounds, three of them in sight. */
+function Backgrounds({ label, presets, open, onToggle, versions }: { label: string; presets: BackgroundPreset[]; open: boolean; onToggle: () => void; versions?: boolean }) {
   const { state, update } = useStudio()
-  const chosen = presets.findIndex((p) => p.id === state.backgroundId)
-  // The chosen background is always in sight, even when it is not one of the first.
-  const folded = chosen >= 3 ? [...presets.slice(0, 2), presets[chosen]] : presets.slice(0, 3)
-  const hidden = presets.filter((p) => !folded.includes(p))
   return (
-    <div className="grid grid-cols-4 gap-2">
-      {(open ? presets : folded).map((preset) => {
-        const active = preset.id === state.backgroundId
-        return (
-          <Swatch
-            key={preset.id}
-            preset={preset}
-            active={active}
-            again={shuffle}
-            onPick={() => update(active && shuffle ? { magicSeed: state.magicSeed + 1 } : { backgroundId: preset.id, magicSeed: 0 })}
-          />
-        )
-      })}
-      {hidden.length > 0 && (
-        <button
-          type="button"
-          aria-expanded={open}
-          title={open ? 'Ver menos' : `Ver los ${presets.length}`}
-          aria-label={open ? `${label}: ver menos` : `${label}: ver los ${presets.length}`}
-          onClick={onToggle}
-          className={cx('relative h-9 grid place-items-center rounded-[10px]', open ? 'bg-[#222] hover:bg-[#2c2c2c]' : css.deck)}
-        >
-          {!open && [hidden[1] ?? hidden[0], hidden[0]].map((preset, i) => <span key={i} style={{ background: swatch(preset) }} />)}
-          <IconChevronDown size={15} className={cx('relative transition-transform drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]', open && 'rotate-180')} />
-        </button>
-      )}
-    </div>
+    <SwatchGrid
+      label={label}
+      options={presets}
+      value={state.backgroundId}
+      picture={swatch}
+      versions={versions}
+      open={open}
+      onToggle={onToggle}
+      onPick={({ id }, again) => update(again && versions ? { magicSeed: state.magicSeed + 1 } : { backgroundId: id, magicSeed: 0 })}
+    />
   )
 }
 
@@ -264,7 +219,7 @@ function Magic({ open, onToggle }: { open: string | null; onToggle: (id: string)
       <PaletteStrip />
       {!analysePalette(palette).vivid && <p className="text-[11px] leading-4 text-[var(--ink-3)]">La captura casi no tiene color. Cambia alguno para dar vida a los fondos.</p>}
       {families.map(({ id, label, presets }) => (
-        <SwatchGrid key={id} label={label} presets={presets} shuffle={id !== 'color'} open={open === `magic-${id}`} onToggle={() => onToggle(`magic-${id}`)} />
+        <Backgrounds key={id} label={label} presets={presets} versions={id !== 'color'} open={open === `magic-${id}`} onToggle={() => onToggle(`magic-${id}`)} />
       ))}
     </Section>
   )
@@ -313,7 +268,7 @@ export function SlidePanel() {
       <Magic open={open} onToggle={toggle} />
       {BACKGROUND_CATEGORIES.map((category) => (
         <Section key={category.id} title={category.label}>
-          <SwatchGrid label={category.label} presets={category.presets} open={open === category.id} onToggle={() => toggle(category.id)} />
+          <Backgrounds label={category.label} presets={category.presets} open={open === category.id} onToggle={() => toggle(category.id)} />
         </Section>
       ))}
     </div>

@@ -190,6 +190,39 @@ function textures({ a, b, c, night, deep, mid, soft, pale, paper, deepB, softB, 
   ]
 }
 
+/** Colours of the inks on a slide without a screenshot. */
+const DEFAULT_INKS = ['#ff6432', '#7b2eff', '#22d3ee']
+/** Gradients that open the list of inks; the rest are textures. */
+export const INK_GRADIENTS = 4
+
+/**
+ * Fills for the letters, ids `ink-<n>`: the same painting as the backgrounds,
+ * with brighter mixes and smaller patterns, since they show through a word.
+ */
+export function buildMagicInks(palette: string[]): BackgroundPreset[] {
+  const { a, b, c, night, deep, mid, soft, pale, softB, paleB } = cast(palette.length > 0 ? palette : DEFAULT_INKS, 0)
+  const make = (program: Painting['program'], colors: string[], params: number[], seed = 0, grain = 0): Painting => ({ program, colors, params, seed, grain })
+  const inks: [label: string, painting: Painting][] = [
+    ['Mezcla', bands([[a, 0.05], [b, 0.5], [c, 0.95]], { angle: 62, length: 2.4 }, 0)],
+    ['Brillo', bands([[pale, 0.1], [soft, 0.38], [a, 0.66], [mid, 1]], { length: 0.9 }, 0)],
+    ['Reflejo', bands([[a, 0.08], [paleB, 0.42], [b, 0.6], [soft, 0.95]], { angle: 74, bend: 0.1, waves: 3, length: 2.4 }, 0)],
+    ['Espectro', bands([[softB, 0], [a, 0.3], [c, 0.55], [b, 0.78], [pale, 1]], { angle: 84, length: 2.6 }, 0)],
+    ['Cromo', make('silk', ['#3a3d45', '#c9ced8', '#ffffff', '#8b919e'], [3.2, 0.7, 0.62, 0.2, 0.6, 1.1], 1.4)],
+    ['Metal', make('silk', [deep, soft, '#ffffff', a], [3, 0.7, 0.6, 0.2, 0.6, 1.1], 2.6)],
+    ['Líquido', make('ink', [night, a, soft, pale], [1.3, 2.1, 1.2, 0.08], 0.7)],
+    ['Nube', mesh([[a, -0.45, -0.3], [pale, -0.1, 0.35], [b, 0.2, -0.35], [softB, 0.45, 0.3]], 0.5, 0)],
+    ['Grano', make('grain', [pale, soft, a, deep], [1, 1.1, 0.3, 0.3], 0.3)],
+    ['Lamas', make('fluted', [pale, a, softB, b, soft], [26, 0.2, 0, 1.9, 0.16, 0], 0.5)],
+    ['Pliegue', make('fold', [pale, a, b, deep], [0.8, 3.4, 1.0, 1.1, 0.9, 0.08], 0.2)],
+    ['Rayos', make('rays', [mid, a, pale, '#ffffff'], [0, -0.9, 1.1, 1.3], 1.3)],
+    ['Camuflaje', make('cells', [deep, a, b, soft, mid, c], [9, 0.0, 0.1, 0.1], 0.3)],
+    ['Mosaico', make('cells', [night, a, b, soft, mid, c], [13, 0.05, 0.34, 0.3], 1.1)],
+    ['Orbe', glows(a, [{ color: pale, x: -0.3, y: -0.3, rx: 0.5, ry: 0.7 }, { color: b, x: 0.35, y: 0.3, rx: 0.6, ry: 0.8 }], 0)],
+    ['Semitono', make('halftone', [pale, a, deep, mid], [70, 0.4, 3.6, 1.05], 0.6)],
+  ]
+  return inks.map(([label, painting], i) => ({ id: `ink-${i}`, label, css: paintingFallback(painting), painting }))
+}
+
 /** How a background reads, judged by the colour that covers most of it. */
 function toneOf(base: string): BackgroundTone {
   const { lightness, chroma } = lightnessAndChroma(base)
