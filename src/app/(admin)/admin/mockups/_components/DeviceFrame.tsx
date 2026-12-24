@@ -5,7 +5,7 @@
 // html-to-image needs the plain <img> it serialises, not Next's optimiser.
 
 import type { CSSProperties, ReactNode } from 'react'
-import { BARE_FINISH, DEFAULT_WINDOW, PLACEHOLDER_ASPECT, deviceArt, deviceArtUrl, mockupAspect, wallpaperUrl, windowRatio, type DevicePreset, type DeviceVariant, type WindowOptions } from '@/lib/mockup'
+import { BARE_FINISH, DEFAULT_WINDOW, PLACEHOLDER_ASPECT, deviceArt, deviceArtUrl, mockupAspect, wallpaperUrl, windowRatio, type Area, type DevicePreset, type DeviceVariant, type WindowOptions } from '@/lib/mockup'
 import { BrowserFrame } from './devices/BrowserFrame'
 
 export type EmptyScreen = 'prompt' | 'wallpaper' | 'blank'
@@ -17,6 +17,10 @@ type Props = {
   landscape?: boolean
   /** Data URL of the screenshot, or null to draw a placeholder screen. */
   image: string | null
+  /** Where the screenshot goes on a screen with a shape of its own; it fills it from its top by default. */
+  place?: Area | null
+  /** Colour of what the screenshot does not cover. */
+  matte?: string
   /** Corner radius in on-screen px, for the devices without a body. */
   radius: number | string
   /** Size of one mockup em in on-screen px. */
@@ -68,13 +72,14 @@ function Prompt({ em }: { em: number }) {
 
 function Screen({
   image,
+  place,
+  matte,
   fixed,
   light,
   em,
   empty,
   backdrop,
-}: {
-  image: string | null
+}: Pick<Props, 'image' | 'place' | 'matte'> & {
   /** True when the screen has a shape of its own: the image then fills it. */
   fixed: boolean
   light: string
@@ -89,7 +94,13 @@ function Screen({
   if (image) {
     return fixed ? (
       <>
-        <img src={image} alt="" className="absolute inset-0 w-full h-full object-cover object-top" />
+        {place ? (
+          <div className="absolute inset-0 overflow-clip" style={{ background: matte }}>
+            <img src={image} alt="" className="absolute max-w-none" style={{ left: `${place.left}%`, top: `${place.top}%`, width: `${place.width}%`, height: `${place.height}%` }} />
+          </div>
+        ) : (
+          <img src={image} alt="" className="absolute inset-0 w-full h-full object-cover object-top" />
+        )}
         {overlay}
       </>
     ) : (
@@ -178,9 +189,9 @@ function DrawnFrame({ device, variant, shadow, children }: Pick<Props, 'device' 
   )
 }
 
-function UprightFrame({ turned, device, variant, image, radius, em, shadow, light, empty = 'prompt', look = DEFAULT_WINDOW, url = '' }: Omit<Props, 'landscape'> & { turned: boolean }) {
+function UprightFrame({ turned, device, variant, image, place, matte, radius, em, shadow, light, empty = 'prompt', look = DEFAULT_WINDOW, url = '' }: Omit<Props, 'landscape'> & { turned: boolean }) {
   const fixed = Boolean(device.screen) || (device.kind === 'browser' && windowRatio(look.ratio) !== null)
-  const picture = <Screen image={image} fixed={fixed} light={light} em={em} empty={empty} backdrop={empty === 'wallpaper' ? wallpaperFor(device, variant) : '#0e0e0e'} />
+  const picture = <Screen image={image} place={place} matte={matte} fixed={fixed} light={light} em={em} empty={empty} backdrop={empty === 'wallpaper' ? wallpaperFor(device, variant) : '#0e0e0e'} />
   const sides = device.screen ? device.screen.width / device.screen.height : 1
   const screen = turned ? (
     <div className="absolute left-1/2 top-1/2" style={{ width: `${100 / sides}%`, height: `${100 * sides}%`, transform: 'translate(-50%, -50%) rotate(90deg)' }}>

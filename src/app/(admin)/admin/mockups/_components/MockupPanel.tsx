@@ -26,6 +26,7 @@ import {
 } from '@/lib/mockup'
 import { DevicePicker } from './DevicePicker'
 import { DeviceThumb, FinishPicture } from './DeviceThumb'
+import { FramingButton } from './Framing'
 import { MockupCanvas } from './MockupCanvas'
 import { Corner, StylePicture } from './pictures'
 import { Divider, HideDelete, MenuItem, MoreButton, Pad, Popover, RING, Section, Segmented, Slider, Tile, Veiled, WideButton, cx, useFilePicker, usePopover } from './ui'
@@ -330,7 +331,7 @@ function MockupSettings() {
       <Section title="Dispositivo">
         <DeviceButton />
       </Section>
-      <Section title="Captura">
+      <Section title="Captura" action={<FramingButton />}>
         <MediaField />
       </Section>
 
