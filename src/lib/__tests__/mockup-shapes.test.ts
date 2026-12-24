@@ -16,8 +16,8 @@ describe('shape sets', () => {
   })
 
   // A composition holds places in the set, so all of them need the same amount.
-  it('gives every set the same number of pieces', () => {
-    expect(new Set(SHAPE_SETS.map((s) => s.pieces.length)).size).toBe(1)
+  it('gives every set twelve different pieces', () => {
+    for (const { pieces } of SHAPE_SETS) expect(new Set(pieces.map((p) => p.id)).size).toBe(12)
   })
 })
 

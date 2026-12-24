@@ -14,15 +14,39 @@ const set = (id: ShapeSetId, label: string, pieces: Record<string, string>): Sha
   pieces: Object.entries(pieces).map(([piece, name]) => ({ id: piece, label: name })),
 })
 
-/** Every set has six pieces, from the one that stands out the most to the plainest. */
+/**
+ * Every set has twelve pieces: the six the compositions start with, from the
+ * one that stands out the most to the plainest, and six more to choose from.
+ */
 export const SHAPE_SETS: ShapeSet[] = [
-  set('glass', 'Cristal', { cube: 'Cubo', spring: 'Muelle', pipe: 'Tubo', gem: 'Gema', prism: 'Prisma', ring: 'Aro' }),
-  set('pearl', 'Nácar', { trefoil: 'Lazo', geode: 'Geoda', drop: 'Gota', hook: 'Gancho', lens: 'Lente', capsule: 'Cápsula' }),
-  set('clay', 'Plastilina', { knot: 'Nudo', twist: 'Rosca', daisy: 'Flor', snail: 'Caracol', plus: 'Cruz', pebble: 'Canto rodado' }),
-  set('hologram', 'Holograma', { ribbon: 'Cinta', pleats: 'Abanico', sparkle: 'Destello', polyhedron: 'Poliedro', spindle: 'Peonza', cone: 'Cono' }),
-  set('tubes', 'Tubos', { links: 'Eslabones', ess: 'Ese', wave: 'Onda', arch: 'Arco', frame: 'Marco', triangle: 'Triángulo' }),
-  set('inflated', 'Inflado', { star: 'Estrella', heart: 'Corazón', pumpkin: 'Calabaza', cloud: 'Nube', bolt: 'Rayo', cushion: 'Cojín' }),
-  set('chrome', 'Cromo', { mercury: 'Mercurio', crossing: 'Cruce', asterisk: 'Asterisco', blossom: 'Flor', moon: 'Luna', sphere: 'Esfera' }),
+  set('glass', 'Cristal', {
+    ...{ cube: 'Cubo', spring: 'Muelle', pipe: 'Tubo', gem: 'Gema', prism: 'Prisma', ring: 'Aro' },
+    ...{ diamond: 'Diamante', column: 'Columna', bowl: 'Cuenco', bubbles: 'Burbujas', pyramid: 'Pirámide', dodecahedron: 'Dodecaedro' },
+  }),
+  set('pearl', 'Nácar', {
+    ...{ trefoil: 'Lazo', geode: 'Geoda', drop: 'Gota', hook: 'Gancho', lens: 'Lente', capsule: 'Cápsula' },
+    ...{ infinity: 'Infinito', clover: 'Trébol', planet: 'Planeta', ripple: 'Ondas', hourglass: 'Diábolo', bead: 'Perla' },
+  }),
+  set('clay', 'Plastilina', {
+    ...{ knot: 'Nudo', twist: 'Rosca', daisy: 'Flor', snail: 'Caracol', plus: 'Cruz', pebble: 'Canto rodado' },
+    ...{ cursor: 'Cursor', dice: 'Dado', meringue: 'Merengue', mushroom: 'Seta', rainbow: 'Arcoíris', cairn: 'Piedras' },
+  }),
+  set('hologram', 'Holograma', {
+    ...{ ribbon: 'Cinta', pleats: 'Abanico', sparkle: 'Destello', polyhedron: 'Poliedro', spindle: 'Peonza', cone: 'Cono' },
+    ...{ lotus: 'Loto', stellation: 'Estrella', gyroscope: 'Giróscopo', corkscrew: 'Tirabuzón', foil: 'Lámina', tower: 'Torre' },
+  }),
+  set('tubes', 'Tubos', {
+    ...{ links: 'Eslabones', ess: 'Ese', wave: 'Onda', arch: 'Arco', frame: 'Marco', triangle: 'Triángulo' },
+    ...{ pretzel: 'Pretzel', tangle: 'Ovillo', lasso: 'Lazada', spiral: 'Espiral', clip: 'Clip', zigzag: 'Zigzag' },
+  }),
+  set('inflated', 'Inflado', {
+    ...{ star: 'Estrella', heart: 'Corazón', pumpkin: 'Calabaza', cloud: 'Nube', bolt: 'Rayo', cushion: 'Cojín' },
+    ...{ float: 'Flotador', flower: 'Flor', balloon: 'Globo', crown: 'Corona', bubble: 'Bocadillo', candy: 'Caramelo' },
+  }),
+  set('chrome', 'Cromo', {
+    ...{ mercury: 'Mercurio', crossing: 'Cruce', asterisk: 'Asterisco', blossom: 'Flor', moon: 'Luna', sphere: 'Esfera' },
+    ...{ spikes: 'Erizo', butterfly: 'Mariposa', gyroid: 'Giroide', torque: 'Aro torcido', chain: 'Cadena', jack: 'Taba' },
+  }),
 ]
 
 export const findShapeSet = (id: string): ShapeSet => SHAPE_SETS.find((s) => s.id === id) ?? SHAPE_SETS[0]

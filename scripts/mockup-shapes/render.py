@@ -1,4 +1,4 @@
-"""Luz, materiales y render de las 42 formas 3D del estudio de mockups.
+"""Luz, materiales y render de las 84 formas 3D del estudio de mockups.
 
 La geometría está en ``models.py``. Se lanza con Blender, sin ventana:
 
@@ -173,7 +173,20 @@ def pearl(name):
     return Paint(name, Base_Color="#ffe6f0", Roughness=0.07, IOR=1.36, Transmission_Weight=1.0, Transmission_Dispersion_Scale=1.0, Transmission_Dispersion_Abbe_Number=9.0, Thin_Film_Thickness=640.0, Thin_Film_IOR=1.9, Coat_Weight=1.0, Coat_Roughness=0.02)
 
 
-CLAY = {"knot": "#ff9db4", "twist": "#ffc85a", "daisy": "#b79cff", "snail": "#7fd8c0", "plus": "#7fb2ff", "pebble": "#ffa983"}
+CLAY = {
+    "knot": "#ff9db4",
+    "twist": "#ffc85a",
+    "daisy": "#b79cff",
+    "snail": "#7fd8c0",
+    "plus": "#7fb2ff",
+    "pebble": "#ffa983",
+    "cursor": "#ff8d8d",
+    "dice": "#8cc8ff",
+    "meringue": "#ffc2dc",
+    "mushroom": "#ffb36b",
+    "rainbow": "#c6a3ff",
+    "cairn": "#9fd8a4",
+}
 
 
 def clay(name):
