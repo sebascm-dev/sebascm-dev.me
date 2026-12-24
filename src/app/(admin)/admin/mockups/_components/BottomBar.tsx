@@ -4,7 +4,7 @@ import { useContext, useDeferredValue, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, Reorder, motion } from 'framer-motion'
 import { IconCopy, IconDevices, IconDots, IconKeyframes, IconPhoto, IconPlus, IconTrash } from '@tabler/icons-react'
-import { MAX_SLIDES, TEMPLATES, TEMPLATE_CATEGORIES, applyTemplate, createSlide, duplicateSlide, insertSlide, removeSlide, reorderSlides, setAnimated, slideOfKind, type Slide, type SlideKind } from '@/lib/mockup'
+import { MAX_SLIDES, TEMPLATES, TEMPLATE_CATEGORIES, applyTemplate, createSlide, duplicateSlide, hasVideo, insertSlide, removeSlide, reorderSlides, setAnimated, slideOfKind, type Slide, type SlideKind } from '@/lib/mockup'
 import css from './studio.module.css'
 import { popover } from './motion'
 import { useClock } from './player'
@@ -187,6 +187,7 @@ function KindPicture({ kind }: { kind: SlideKind }) {
 function AnimateButton() {
   const { doc, changeDoc } = useStudio()
   const { ref, open, toggle, close } = usePopover()
+  const filmed = hasVideo(doc)
   if (!doc.animated) {
     return (
       <button type="button" onClick={() => changeDoc((d) => setAnimated(d, true))} className="shrink-0 h-11 px-4 flex items-center gap-2 rounded-full bg-[#222] text-[14px] transition-colors hover:bg-[#2c2c2c]">
@@ -203,6 +204,7 @@ function AnimateButton() {
       <Popover open={open} onClose={close} anchor={ref} side="top" width={224} title="Más opciones" bare>
         <div className="p-1.5">
           <MenuItem
+            disabled={filmed}
             onClick={() => {
               close()
               changeDoc((d) => setAnimated(d, false))
@@ -210,6 +212,7 @@ function AnimateButton() {
           >
             <IconPhoto size={16} /> Desactivar la animación
           </MenuItem>
+          {filmed && <p className="px-3 pb-2 text-[11.5px] leading-4 text-[var(--ink-3)]">Los vídeos la necesitan.</p>}
         </div>
       </Popover>
     </>

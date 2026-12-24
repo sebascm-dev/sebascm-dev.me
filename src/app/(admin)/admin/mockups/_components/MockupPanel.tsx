@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState, type ReactNode } from 'react'
-import { IconChevronUp, IconDots, IconLayoutGridFilled, IconPhotoPlus, IconPlus, IconSelector, IconTrash } from '@tabler/icons-react'
+import { IconChevronUp, IconDots, IconLayoutGridFilled, IconPhotoPlus, IconPlus, IconSelector, IconTrash, IconVideoFilled } from '@tabler/icons-react'
 import {
   BORDERS,
   DEVICE_COMBOS,
@@ -29,8 +29,9 @@ import { DeviceThumb, FinishPicture } from './DeviceThumb'
 import { FramingButton } from './Framing'
 import { MockupCanvas } from './MockupCanvas'
 import { Corner, StylePicture } from './pictures'
-import { Divider, HideDelete, MenuItem, MoreButton, Pad, Popover, RING, Section, Segmented, Slider, Tile, Veiled, WideButton, cx, useFilesPicker, usePopover } from './ui'
+import { Divider, HideDelete, MenuItem, MoreButton, Pad, Popover, RING, SCREEN_FILES, Section, Segmented, Slider, Tile, Veiled, WideButton, cx, useFilesPicker, usePopover } from './ui'
 import { useStudio } from './useStudio'
+import { VideoSettings } from './VideoSettings'
 import { WindowSettings } from './WindowSettings'
 
 /** Tiles visible before asking for the rest; the last seat unfolds them. */
@@ -167,25 +168,27 @@ function DeviceButton() {
 
 function MediaField() {
   const { slide, activeSlot, loadScreenshots, clearScreenshot, captures, setLibraryOpen } = useStudio()
-  const { input, open } = useFilesPicker((files) => loadScreenshots(files))
+  const { input, open } = useFilesPicker((files) => loadScreenshots(files), { accept: SCREEN_FILES })
   const media = slide.media[activeSlot]
+  const kind = media.video ? 'el vídeo' : 'la captura'
   return (
     <div className="relative group">
       {input}
       <button type="button" onClick={captures.length > 0 ? () => setLibraryOpen(true) : open} className="w-full h-[100px] grid place-items-center rounded-[13px] bg-[var(--control)] transition-colors hover:bg-[#141414]">
         {media.thumb ? (
           // eslint-disable-next-line @next/next/no-img-element -- in-memory data URL
-          <img src={media.thumb} alt="Captura elegida" className="max-w-[130px] max-h-[80px] rounded-[5px] shadow-[0_4px_14px_rgba(0,0,0,0.5)]" />
+          <img src={media.thumb} alt={media.video ? 'Vídeo elegido' : 'Captura elegida'} className="max-w-[130px] max-h-[80px] rounded-[5px] shadow-[0_4px_14px_rgba(0,0,0,0.5)]" />
         ) : (
           <span className="w-[101px] h-[76px] grid place-items-center rounded-[5px] bg-[var(--active)] text-[var(--ink-2)]">
             <IconPlus size={20} />
           </span>
         )}
-        <span className="sr-only">{media.thumb ? 'Cambiar la captura' : 'Elegir una captura'}</span>
+        <span className="sr-only">{media.thumb ? `Cambiar ${kind}` : 'Elegir una captura o un vídeo'}</span>
       </button>
+      {media.video && <IconVideoFilled aria-hidden size={14} className="absolute right-2 bottom-2 pointer-events-none" />}
       {media.thumb && (
         <div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-          <button type="button" title="Quitar la captura" aria-label="Quitar la captura" onClick={() => clearScreenshot(activeSlot)} className="size-7 grid place-items-center rounded-full bg-black/70 hover:bg-[#ff4444]">
+          <button type="button" title={`Quitar ${kind}`} aria-label={`Quitar ${kind}`} onClick={() => clearScreenshot(activeSlot)} className="size-7 grid place-items-center rounded-full bg-black/70 hover:bg-[#ff4444]">
             <IconTrash size={14} />
           </button>
         </div>
@@ -310,7 +313,7 @@ export function MockupPanel() {
 }
 
 function MockupSettings() {
-  const { state, update, activeSlot } = useStudio()
+  const { slide, state, update, activeSlot } = useStudio()
   const { deviceId, variantId } = deviceForSlot(state, activeSlot)
   const device = findDevice(deviceId)
   const { kind } = device
@@ -331,8 +334,9 @@ function MockupSettings() {
       <Section title="Dispositivo">
         <DeviceButton />
       </Section>
-      <Section title="Captura" action={<FramingButton />}>
+      <Section title={slide.media[activeSlot].video ? 'Vídeo' : 'Captura'} action={<FramingButton />}>
         <MediaField />
+        <VideoSettings slideId={slide.id} slot={activeSlot} />
       </Section>
 
       {kind === 'browser' && <WindowSettings />}

@@ -110,9 +110,9 @@ export const TRANSITIONS: { id: TransitionId; label: string; short: string }[] =
 
 /** Longest and shortest of everything that has a length. */
 export const TIMES = {
-  slide: { min: 1_000, max: 120_000 },
+  slide: { min: 1_000, max: 600_000 },
   /** Of a block of the timeline. */
-  clip: { min: 200, max: 120_000 },
+  clip: { min: 200, max: 600_000 },
   /** Of an entrance, an exit, a transition or the way of the camera. */
   motion: { min: 100, max: 4_000 },
   period: { min: 300, max: 6_000 },
@@ -190,7 +190,7 @@ export function roomInClip({ start, end, enter, exit, mirror }: TextClip, passin
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 /** Times are kept to the hundredth of a second. */
-const toCentiseconds = (time: number) => Math.round(time / 10) * 10
+export const toCentiseconds = (time: number) => Math.round(time / 10) * 10
 
 /** The room left between some blocks, in order. */
 export function gapsBetween(spans: Span[], total: number): Span[] {

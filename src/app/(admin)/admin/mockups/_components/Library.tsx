@@ -4,12 +4,13 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { IconAlignCenter, IconCheck, IconDots, IconEye, IconEyeOff, IconPhotoPlus, IconPlus, IconSquare, IconTrash, IconX } from '@tabler/icons-react'
+import { IconAlignCenter, IconCheck, IconDots, IconEye, IconEyeOff, IconPhotoPlus, IconPlus, IconSquare, IconTrash, IconVideoFilled, IconX } from '@tabler/icons-react'
+import { clockTime } from '@/lib/mockup'
 import { ago } from './ago'
 import css from './studio.module.css'
 import { EASE } from './motion'
 import type { Capture } from './storage'
-import { MenuItem, Popover, RING, Section, Segmented, cx, useFilesPicker, usePopover } from './ui'
+import { MenuItem, Popover, RING, SCREEN_FILES, Section, Segmented, cx, useFilesPicker, usePopover } from './ui'
 import { useStudio } from './useStudio'
 
 type Order = 'recent' | 'name'
@@ -75,6 +76,17 @@ type CardProps = {
   onDelete: () => void
 }
 
+/** How long a video lasts, on the corner of its picture, that takes as much as it can of a square. */
+function VideoBadge({ video: { duration, width, height }, square }: { video: NonNullable<Capture['video']>; square: boolean }) {
+  const inset = (part: number) => `calc(${50 - 50 * (square ? 1 : Math.min(1, part))}% + 8px)`
+  return (
+    <span className="absolute h-[18px] px-1.5 flex items-center gap-1 rounded-full bg-black/70 text-[10.5px] tabular-nums pointer-events-none" style={{ right: inset(width / height), bottom: inset(height / width) }}>
+      <IconVideoFilled aria-label="Vídeo," size={11} />
+      {clockTime(duration)}
+    </span>
+  )
+}
+
 function CaptureCard({ capture, view, used, chosen, onClick, onDelete }: CardProps) {
   const { ref, open, toggle, close } = usePopover()
   return (
@@ -82,11 +94,12 @@ function CaptureCard({ capture, view, used, chosen, onClick, onDelete }: CardPro
       <button type="button" onClick={onClick} aria-pressed={chosen ?? used} title={capture.name} className="block w-full text-center">
         <span
           className={cx(
-            'grid place-items-center aspect-square w-full rounded-[16px] p-1 transition-shadow',
+            'relative grid place-items-center aspect-square w-full rounded-[16px] p-1 transition-shadow',
             chosen ? 'shadow-[0_0_0_2px_#2f8bff]' : used ? 'shadow-[0_0_0_1.5px_#f0f0f0]' : 'group-hover:shadow-[0_0_0_1px_rgba(240,240,240,0.25)]',
           )}
         >
           <img src={capture.thumb ?? ''} alt="" draggable={false} className={cx('rounded-[12px]', view.square ? 'w-full h-full object-cover object-top' : 'max-w-full max-h-full')} style={{ maxHeight: 108 }} />
+          {capture.video && <VideoBadge video={capture.video} square={view.square} />}
         </span>
         {!view.bare && (
           <span className="mt-1 block">
@@ -132,7 +145,7 @@ export function Library() {
 
 function LibraryPanel() {
   const { captures, slide, activeSlot, setLibraryOpen, loadScreenshots, pickCapture, removeCaptures } = useStudio()
-  const { input, open } = useFilesPicker((files) => loadScreenshots(files))
+  const { input, open } = useFilesPicker((files) => loadScreenshots(files), { accept: SCREEN_FILES })
   const [view, setView] = useState(lastView)
   const [chosen, setChosen] = useState<string[] | null>(null)
   const close = useCallback(() => setLibraryOpen(false), [setLibraryOpen])

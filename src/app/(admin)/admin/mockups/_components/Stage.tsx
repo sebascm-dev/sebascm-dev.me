@@ -14,7 +14,7 @@ import { useClock, useClockHandle } from './player'
 import { HistoryButtons, ShortcutsButton } from './Shortcuts'
 import { focusLine } from './TextView'
 import { Transport } from './Transport'
-import { Pill, cx, useFilesPicker } from './ui'
+import { Pill, SCREEN_FILES, cx, useFilesPicker } from './ui'
 import { useCanvasGestures } from './useCanvasGestures'
 import { useStudio } from './useStudio'
 
@@ -56,7 +56,7 @@ export function Stage({ onAddSlide, covered }: { onAddSlide: () => void; covered
   const helping = asked && placing
   /** Device the file dialog will fill. */
   const target = useRef(0)
-  const picker = useFilesPicker((files) => loadScreenshots(files, target.current))
+  const picker = useFilesPicker((files) => loadScreenshots(files, target.current), { accept: SCREEN_FILES })
   const stocked = captures.length > 0
   const { held } = slide.animation
 

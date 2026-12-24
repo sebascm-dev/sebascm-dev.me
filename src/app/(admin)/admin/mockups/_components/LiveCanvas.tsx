@@ -7,11 +7,12 @@ import { useMemo, type Ref } from 'react'
 import { poseAt } from '@/lib/mockup'
 import { MockupCanvas, type CanvasHandlers } from './MockupCanvas'
 import { shownMoment, useClock } from './player'
+import { ProjectorContext } from './projector'
 import { useStudio } from './useStudio'
 
 /** The film at the moment that is on screen. Without anything to handle, it is only there to be seen. */
 export function FilmCanvas({ width, handlers, ref }: { width: number; handlers?: CanvasHandlers; ref?: Ref<HTMLDivElement> }) {
-  const { doc, selectedTextId } = useStudio()
+  const { doc, selectedTextId, projector } = useStudio()
   const { slideId, at } = useClock(shownMoment)
   const still = useClock(({ playing, peek }) => !playing && !peek)
   // One that has just been taken away is on for as long as the clock takes to hear about it.
@@ -20,7 +21,11 @@ export function FilmCanvas({ width, handlers, ref }: { width: number; handlers?:
   const writing = handlers !== undefined && still && selectedTextId !== null
   // Words being written stand still, and whole.
   const shown = useMemo(() => (writing ? { ...pose, text: null } : pose), [writing, pose])
-  return <MockupCanvas ref={ref} slide={doc.slides[index]} width={width} pose={shown} handlers={still ? handlers : undefined} empty={handlers ? undefined : 'blank'} />
+  return (
+    <ProjectorContext.Provider value={projector}>
+      <MockupCanvas ref={ref} slide={doc.slides[index]} width={width} pose={shown} handlers={still ? handlers : undefined} empty={handlers ? undefined : 'blank'} />
+    </ProjectorContext.Provider>
+  )
 }
 
 export function LiveCanvas(props: { width: number; handlers: CanvasHandlers }) {

@@ -9,6 +9,8 @@ import { isOver, momentAt, playFrom, scenesOf, type Glimpse, type Moment, type S
 export type ClockState = {
   moment: Moment
   playing: boolean
+  /** Times as fast as it is that it is being played. */
+  rate: number
   /** What the pointer looks at on the timeline, while the film is still. */
   peek: Moment | null
 }
@@ -19,11 +21,10 @@ export type Clock = ReturnType<typeof createClock>
 const LONGEST_FRAME = 250
 
 export function createClock(doc: StudioDoc) {
-  let state: ClockState = { moment: { slideId: doc.activeId, at: 0 }, playing: false, peek: null }
+  let state: ClockState = { moment: { slideId: doc.activeId, at: 0 }, playing: false, rate: 1, peek: null }
   let scenes = scenesOf(doc)
   /** Slide being edited, which is not always the one on screen while the film is on. */
   let edited = doc.activeId
-  let speed = 1
   /** The stretch being played on its own, if there is one, and how far it has got. */
   let once: { glimpse: Glimpse; time: number } | null = null
   /** What will play the next one, unless something else happens before. */
@@ -41,7 +42,7 @@ export function createClock(doc: StudioDoc) {
     // The first frame may carry a time from before it was asked for.
     const passed = Math.min(LONGEST_FRAME, Math.max(0, now - last))
     last = Math.max(now, last)
-    if (!once) return set({ moment: playFrom(scenes, state.moment, passed * speed) })
+    if (!once) return set({ moment: playFrom(scenes, state.moment, passed * state.rate) })
     const { glimpse } = once
     once.time += passed
     if (once.time < glimpse.to) return set({ moment: within(glimpse.slideId, once.time) })
@@ -94,11 +95,10 @@ export function createClock(doc: StudioDoc) {
     peek(moment: Moment | null) {
       if (!state.playing && moment !== state.peek) set({ peek: moment })
     },
-    /** @param rate Times as fast as it is. */
     play(rate = 1) {
       forget()
-      speed = rate
-      if (!state.playing) start({ moment: isOver(scenes, state.moment) ? momentAt(scenes, 0) : state.moment })
+      if (state.playing) set({ rate })
+      else start({ rate, moment: isOver(scenes, state.moment) ? momentAt(scenes, 0) : state.moment })
     },
     /**
      * Plays a stretch once, and leaves the film where it says. Asked for
@@ -110,7 +110,7 @@ export function createClock(doc: StudioDoc) {
       forget()
       const go = () => {
         once = { glimpse, time: glimpse.from }
-        start({ moment: within(glimpse.slideId, glimpse.from) })
+        start({ rate: 1, moment: within(glimpse.slideId, glimpse.from) })
       }
       if (wait > 0) timer = window.setTimeout(go, wait)
       else go()

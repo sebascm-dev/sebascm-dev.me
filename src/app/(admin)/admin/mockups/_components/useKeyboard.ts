@@ -4,6 +4,7 @@
 
 import { useEffect, useRef } from 'react'
 import { cutAfter, cutBefore, duplicateSlide, momentAt, scenesOf, timeOf, type StudioDoc } from '@/lib/mockup'
+import { isPictureFile, isVideoFile } from './media'
 import { useClockHandle } from './player'
 import { useTogglePlay } from './Transport'
 import { useClips } from './useClips'
@@ -162,7 +163,7 @@ export function useKeyboard({ asleep, presenting, setPresenting, addSlide, toggl
     }
     const onPaste = (event: ClipboardEvent) => {
       // Pasting straight from the clipboard is how a screenshot usually arrives.
-      const files = Array.from(event.clipboardData?.files ?? []).filter((f) => f.type.startsWith('image/'))
+      const files = Array.from(event.clipboardData?.files ?? []).filter((file) => isPictureFile(file) || isVideoFile(file))
       if (files.length > 0) studio.loadScreenshots(files)
       else if (!studio.doc.animated || isTyping(event) || !clips.paste(event.clipboardData?.getData('text/plain') ?? '')) return
       event.preventDefault()

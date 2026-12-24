@@ -4,7 +4,7 @@
 // and what its devices show, one track under the other.
 
 import { memo, useMemo, useState, type ComponentType, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
-import { IconAperture, IconArrowsMove, IconChevronRight, IconDots, IconEyeOff, IconKeyframes, IconLayoutGrid, IconPhotoFilled, IconPhotoOff, IconRotate3d, IconZoomIn } from '@tabler/icons-react'
+import { IconAperture, IconArrowsMove, IconChevronRight, IconDots, IconEyeOff, IconGauge, IconKeyframes, IconLayoutGrid, IconPhotoFilled, IconPhotoOff, IconRotate3d, IconVideoFilled, IconVolumeOff, IconZoomIn } from '@tabler/icons-react'
 import {
   NEW_CLIP,
   TIMES,
@@ -13,16 +13,21 @@ import {
   deviceForSlot,
   duringMove,
   findDevice,
+  frameAt,
   labelOf,
   mockupTrack,
+  overrun,
   pickedKey,
+  playedSpan,
   rampOf,
   roomAt,
   roomToPass,
   secondsName,
+  speedName,
   textClips,
   wordsOfClip,
   type CurveId,
+  type Footage,
   type MockupMotion,
   type Move,
   type MoveChange,
@@ -31,6 +36,7 @@ import {
   type Span,
 } from '@/lib/mockup'
 import css from './studio.module.css'
+import { useFilmstrip } from './filmstrip'
 import { Preview } from './Preview'
 import { cx } from './ui'
 
@@ -58,6 +64,8 @@ export type Gestures = {
   /** A press where there is nothing: adds a block, unless it goes somewhere. */
   press: (e: PointerEvent, slideId: string, kind: 'text' | 'move') => void
   pressMedia: (e: PointerEvent, slideId: string, slot: number) => void
+  /** Takes the video of a device, or one of its ends. */
+  takeVideo: (e: PointerEvent, slideId: string, slot: number, edge?: 'start' | 'end') => void
   /** Opens the settings of how the mockup comes. */
   askEntrance: () => void
   showMenu: (anchor: HTMLElement, target: MenuTarget) => void
@@ -339,12 +347,92 @@ const leadSlot = ({ state, media }: Slide) => {
   return Math.max(0, first)
 }
 
-function MediaBlock({ slide, slot, active, height, gestures, children }: { slide: Slide; slot: number; active: boolean; height: number; gestures: Gestures; children?: ReactNode }) {
+/** What a device shows, over whatever is behind. */
+function MediaName({ device, icon: Glyph, veiled, children }: { device: string; icon: ComponentType<{ size?: number; className?: string }>; veiled: boolean; children: ReactNode }) {
+  return (
+    <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
+      <span className={cx(IN_SIGHT, 'px-16 h-full flex items-center gap-2', veiled && 'bg-[linear-gradient(90deg,transparent,rgba(14,14,14,0.86)_30%,rgba(14,14,14,0.86)_70%,transparent)]')}>
+        <Glyph size={17} className="shrink-0" />
+        <span className="min-w-0 text-[11px] leading-[14px] [text-shadow:0_1px_3px_rgba(0,0,0,0.6)]">
+          <span className="block truncate font-normal text-[var(--ink-2)]">{device}</span>
+          <span className="mt-[3px] flex items-center gap-1 whitespace-nowrap">{children}</span>
+        </span>
+      </span>
+    </span>
+  )
+}
+
+/** Most pictures in a row; from there on, each one is repeated. */
+const MOST_FRAMES = 160
+/** Px it takes to say that a video stands still, by itself or beside a button. */
+const PAUSE = 74
+const PAUSE_BESIDE = 176
+
+/** The one asked for or, until it comes, the closest there is. */
+function closestFrame(frames: (string | null)[], at: number, fallback: string | null): string | null {
+  for (let away = 0; away < frames.length; away++) {
+    const found = frames[at - away] ?? frames[at + away]
+    if (found) return found
+  }
+  return fallback
+}
+
+/** The part of a video that is played, frame by frame. Before and after, it stands still. */
+function VideoClip({ slide, slot, footage, device, scale, height, active, beside, gestures }: { slide: Slide; slot: number; footage: Footage; device: string; scale: number; height: number; active: boolean; /** Whether there is a button at the start of the track. */ beside: boolean; gestures: Gestures }) {
+  const frames = useFilmstrip(footage)
+  const total = px(slide.animation.duration, scale) - 1
+  const { start, end } = playedSpan(footage)
+  const left = px(start, scale)
+  const width = Math.max(4, px(end - start, scale))
+  const right = Math.min(total, left + width)
+  const each = Math.max((height * footage.width) / footage.height, width / MOST_FRAMES)
+  const pause = 'absolute inset-y-0 flex items-center text-[11px] text-[var(--ink-3)] pointer-events-none'
+  return (
+    <>
+      {left > (beside ? PAUSE_BESIDE : PAUSE) && (
+        <span className={cx(pause, 'left-0 justify-end pr-3')} style={{ width: left }}>
+          En pausa
+        </span>
+      )}
+      {total - right > PAUSE && (
+        <span className={cx(pause, 'right-0 pl-3')} style={{ width: total - right }}>
+          En pausa
+        </span>
+      )}
+      <div onPointerDown={(e) => gestures.takeVideo(e, slide.id, slot)} className="absolute inset-y-0 overflow-clip rounded-[12px] bg-[#0e0e0e] touch-none" style={{ left, width: right - left }}>
+        <span aria-hidden className="absolute inset-0 flex">
+          {Array.from({ length: Math.ceil((right - left) / each) }, (_, i) => {
+            const at = frameAt(footage, start + ((i + 0.5) * each * 1_000) / scale)
+            const frame = closestFrame(frames, Math.min(frames.length - 1, Math.floor((at / footage.duration) * frames.length)), slide.media[slot].thumb)
+            return <span key={i} className="shrink-0 h-full" style={{ width: each, background: `url("${frame}") 0 0 / auto 100% repeat-x` }} />
+          })}
+        </span>
+        <MediaName device={device} icon={IconVideoFilled} veiled>
+          Vídeo
+          <IconGauge size={13} className="ml-1" />
+          {speedName(footage.speed)}
+          <span className="ml-1">{secondsName(end - start)}</span>
+          {!footage.sound && <IconVolumeOff size={13} className="ml-1" />}
+        </MediaName>
+        {active &&
+          (['start', 'end'] as const).map((edge) =>
+            edge === 'end' && left + width > total + 1 ? null : (
+              <span key={edge} aria-hidden onPointerDown={(e) => gestures.takeVideo(e, slide.id, slot, edge)} className={cx('absolute inset-y-0 w-3 max-w-[34%] cursor-ew-resize touch-none', edge === 'start' ? 'left-0' : 'right-0')}>
+                <span className={cx('absolute inset-y-[7px] w-[2.5px] rounded-full bg-white/90 shadow-[0_0_4px_rgba(0,0,0,0.6)]', edge === 'start' ? 'left-[6px]' : 'right-[6px]')} />
+              </span>
+            ),
+          )}
+      </div>
+    </>
+  )
+}
+
+function MediaBlock({ slide, slot, scale, active, height, gestures, children }: { slide: Slide; slot: number; scale: number; active: boolean; height: number; gestures: Gestures; children?: ReactNode }) {
   const { state, media, animation } = slide
-  const { thumb, image } = media[slot]
-  const device = findDevice(deviceForSlot(state, slot).deviceId)
-  const Glyph = image ? IconPhotoFilled : IconPhotoOff
-  const name = `${device.label}: ${image ? 'imagen' : 'sin captura'}`
+  const { thumb, image, video } = media[slot]
+  const device = findDevice(deviceForSlot(state, slot).deviceId).label
+  const name = `${device}: ${video ? 'vídeo' : image ? 'imagen' : 'sin captura'}`
+  const missing = video ? overrun(slide) : 0
   return (
     <div className="group/block absolute inset-x-[0.5px] top-1/2 -translate-y-1/2" style={{ height }}>
       <div
@@ -352,28 +440,40 @@ function MediaBlock({ slide, slot, active, height, gestures, children }: { slide
         tabIndex={0}
         aria-label={name}
         onPointerDown={(e) => gestures.pressMedia(e, slide.id, slot)}
-        className="absolute inset-0 overflow-clip rounded-[12px] cursor-pointer bg-[rgb(0_90_255/0.14)]"
+        className={cx('absolute inset-0 overflow-clip rounded-[12px] cursor-pointer', video ? 'bg-[#161616]' : 'bg-[rgb(0_90_255/0.14)]')}
         // As many times as they fit, like the frames of a film.
-        style={image ? { background: `url("${thumb ?? image}") 0 0 / auto 100% repeat-x #0e0e0e` } : undefined}
+        style={image && !video ? { background: `url("${thumb ?? image}") 0 0 / auto 100% repeat-x #0e0e0e` } : undefined}
       >
-        <span className="absolute inset-0 flex items-center justify-center">
-          <span className={cx(IN_SIGHT, 'px-16 h-full flex items-center gap-2', image && 'bg-[linear-gradient(90deg,transparent,rgba(14,14,14,0.86)_30%,rgba(14,14,14,0.86)_70%,transparent)]')}>
-            <Glyph size={17} className="shrink-0" />
-            <span className="min-w-0 text-[11px] leading-[14px] [text-shadow:0_1px_3px_rgba(0,0,0,0.6)]">
-              <span className="block truncate font-normal text-[var(--ink-2)]">{device.label}</span>
-              <span className="mt-[3px] block truncate">{image ? `Imagen  ${secondsName(animation.duration)}` : 'Sin captura'}</span>
-            </span>
-          </span>
-        </span>
-        {active && <span aria-hidden className="absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_rgba(240,240,240,0.9)]" />}
+        {video ? (
+          <VideoClip slide={slide} slot={slot} footage={video} device={device} scale={scale} height={height} active={active} beside={Boolean(children)} gestures={gestures} />
+        ) : (
+          <MediaName device={device} icon={image ? IconPhotoFilled : IconPhotoOff} veiled={image !== null}>
+            {image ? `Imagen  ${secondsName(animation.duration)}` : 'Sin captura'}
+          </MediaName>
+        )}
+        {active && <span aria-hidden className="absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_rgba(240,240,240,0.9)] pointer-events-none" />}
       </div>
       {children}
+      {missing > 0 && (
+        <span className="absolute inset-0 px-2 flex items-center justify-end pointer-events-none">
+          <button
+            type="button"
+            title="Alargar la diapositiva para que quepa el vídeo entero"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => gestures.lengthen(slide.id, missing)}
+            className="sticky right-2 h-8 pl-3 pr-1.5 flex items-center gap-1 rounded-full bg-[#0e0e0e] text-[14px] pointer-events-auto transition-colors hover:bg-[#222]"
+          >
+            +{secondsName(missing)}
+            <IconChevronRight size={16} />
+          </button>
+        </span>
+      )}
       {image && <Dots label={`Opciones: ${name}`} onOpen={(anchor) => gestures.showMenu(anchor, { slideId: slide.id, slot })} />}
     </div>
   )
 }
 
-function Media({ slide, sizes, active, unfolded, gestures }: SceneParts) {
+function Media({ slide, scale, sizes, active, unfolded, gestures }: SceneParts) {
   const { state } = slide
   const height = sizes.block.media
   if (!state.hasMockup) return <div style={{ height: sizes.track.media }} />
@@ -382,7 +482,7 @@ function Media({ slide, sizes, active, unfolded, gestures }: SceneParts) {
     <div className={state.hideMockup ? 'opacity-40' : undefined}>
       {slots.map((slot, i) => (
         <div key={slot} className="relative" style={{ height: sizes.track.media }}>
-          <MediaBlock slide={slide} slot={slot} active={active} height={height} gestures={gestures}>
+          <MediaBlock slide={slide} slot={slot} scale={scale} active={active} height={height} gestures={gestures}>
             {state.count > 1 && i === 0 && (
               <span className="absolute inset-0 px-2 flex items-center pointer-events-none">
                 <button

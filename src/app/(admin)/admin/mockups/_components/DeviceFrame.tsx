@@ -8,7 +8,9 @@ import type { CSSProperties, ReactNode } from 'react'
 import { IconPhotoPlus } from '@tabler/icons-react'
 import { BARE_FINISH, DEFAULT_WINDOW, PLACEHOLDER_ASPECT, deviceArt, deviceArtUrl, mockupAspect, wallpaperUrl, windowRatio, type Area, type DevicePreset, type DeviceVariant, type WindowOptions } from '@/lib/mockup'
 import { BrowserFrame } from './devices/BrowserFrame'
+import { Projection, type Film } from './Projection'
 import css from './studio.module.css'
+import { cx } from './ui'
 
 export type EmptyScreen = 'prompt' | 'wallpaper' | 'blank'
 
@@ -27,6 +29,8 @@ type Props = {
   landscape?: boolean
   /** Data URL of the screenshot, or null to draw a placeholder screen. */
   image: string | null
+  /** The video whose first frame it is, if it is one. */
+  film?: Film
   /** Where the screenshot goes on a screen with a shape of its own; it fills it from its top by default. */
   place?: Area | null
   /** Colour of what the screenshot does not cover. */
@@ -59,9 +63,9 @@ function Prompt({ em }: { em: number }) {
     <div className="absolute inset-0 flex flex-col items-center justify-center text-center leading-tight" style={{ background: '#0e0e0e', gap: em * 0.5 }}>
       <div className="relative" style={{ width: em * 5.6, height: em * 4, marginBottom: em * 0.4 }}>
         <span className={tile} style={{ width: em * 3, height: em * 3, left: 0, top: em * 0.2, transform: 'rotate(-10deg)', background: 'linear-gradient(160deg, #4b4b4e, #262628)' }}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="#8c8c90" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ width: '56%' }}>
-            <rect x="4" y="5" width="16" height="14" rx="2.5" />
-            <path d="M8 3v2M16 3v2M4 9h16" />
+          <svg viewBox="0 0 24 24" fill="#8c8c90" style={{ width: '60%' }}>
+            <rect x="2.5" y="6" width="13" height="12" rx="3" />
+            <path d="M17 10.6l3.4-2.3a.7.7 0 011.1.6v6.2a.7.7 0 01-1.1.6L17 13.4z" />
           </svg>
         </span>
         <span className={tile} style={{ width: em * 3.2, height: em * 3.2, right: 0, top: em * 0.1, transform: 'rotate(8deg)', background: 'linear-gradient(160deg, #77777b, #3c3c3f)', boxShadow: `0 ${em * 0.2}px ${em * 0.7}px rgba(0, 0, 0, 0.5)` }}>
@@ -77,7 +81,7 @@ function Prompt({ em }: { em: number }) {
         </span>
       </div>
       <span style={{ fontSize: em * 2, fontWeight: 500, letterSpacing: '-0.02em', color: 'rgba(240, 240, 240, 0.42)' }}>Suelta o pega</span>
-      <span style={{ fontSize: em, fontWeight: 500, color: 'rgba(240, 240, 240, 0.3)' }}>tu captura</span>
+      <span style={{ fontSize: em, fontWeight: 500, color: 'rgba(240, 240, 240, 0.3)' }}>tu captura o tu vídeo</span>
     </div>
   )
 }
@@ -97,6 +101,7 @@ function Hint({ label, detail, middle, em, veil }: ScreenHint & { em: number; ve
 
 function Screen({
   image,
+  film,
   place,
   matte,
   fixed,
@@ -105,7 +110,7 @@ function Screen({
   empty,
   backdrop,
   hint,
-}: Pick<Props, 'image' | 'place' | 'matte' | 'hint'> & {
+}: Pick<Props, 'image' | 'film' | 'place' | 'matte' | 'hint'> & {
   /** True when the screen has a shape of its own: the image then fills it. */
   fixed: boolean
   light: string
@@ -122,20 +127,27 @@ function Screen({
   )
 
   if (image) {
+    /** The picture and, over it, what moves in it. */
+    const picture = (className: string, style?: CSSProperties, over = className) => (
+      <>
+        <img src={image} alt="" className={cx(className, film && css.poster)} style={style} />
+        {film && <Projection key={`${film.slideId}/${film.footage.file}`} film={film} className={over} style={style} />}
+      </>
+    )
     return fixed ? (
       <>
         {place ? (
           <div className="absolute inset-0 overflow-clip" style={{ background: matte }}>
-            <img src={image} alt="" className="absolute max-w-none" style={{ left: `${place.left}%`, top: `${place.top}%`, width: `${place.width}%`, height: `${place.height}%` }} />
+            {picture('absolute max-w-none', { left: `${place.left}%`, top: `${place.top}%`, width: `${place.width}%`, height: `${place.height}%` })}
           </div>
         ) : (
-          <img src={image} alt="" className="absolute inset-0 w-full h-full object-cover object-top" />
+          picture('absolute inset-0 w-full h-full object-cover object-top')
         )}
         {overlay}
       </>
     ) : (
       <div className="relative">
-        <img src={image} alt="" className="block w-full h-auto" />
+        {picture('block w-full h-auto', undefined, 'absolute inset-0 w-full h-full')}
         {overlay}
       </div>
     )
@@ -219,9 +231,9 @@ function DrawnFrame({ device, variant, shadow, children }: Pick<Props, 'device' 
   )
 }
 
-function UprightFrame({ turned, device, variant, image, place, matte, radius, em, shadow, light, empty = 'prompt', look = DEFAULT_WINDOW, url = '', hint }: Omit<Props, 'landscape'> & { turned: boolean }) {
+function UprightFrame({ turned, device, variant, image, film, place, matte, radius, em, shadow, light, empty = 'prompt', look = DEFAULT_WINDOW, url = '', hint }: Omit<Props, 'landscape'> & { turned: boolean }) {
   const fixed = Boolean(device.screen) || (device.kind === 'browser' && windowRatio(look.ratio) !== null)
-  const picture = <Screen image={image} place={place} matte={matte} fixed={fixed} light={light} em={em} empty={empty} backdrop={empty === 'wallpaper' ? wallpaperFor(device, variant) : '#0e0e0e'} hint={hint} />
+  const picture = <Screen image={image} film={film} place={place} matte={matte} fixed={fixed} light={light} em={em} empty={empty} backdrop={empty === 'wallpaper' ? wallpaperFor(device, variant) : '#0e0e0e'} hint={hint} />
   const sides = device.screen ? device.screen.width / device.screen.height : 1
   const screen = turned ? (
     <div className="absolute left-1/2 top-1/2" style={{ width: `${100 / sides}%`, height: `${100 * sides}%`, transform: 'translate(-50%, -50%) rotate(90deg)' }}>

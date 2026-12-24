@@ -6,9 +6,11 @@
 import type { PointerEvent } from 'react'
 import { flushSync } from 'react-dom'
 import {
+  EMPTY_MEDIA,
   NEW_CLIP,
   addTextClip,
   arrivalOf,
+  changeFootage,
   changeSlide,
   createMove,
   createTextClip,
@@ -17,7 +19,9 @@ import {
   marksOf,
   mockupTrack,
   momentAt,
+  moveFootage,
   pickedKey,
+  playedSpan,
   resizePicked,
   resizeSlide,
   roomAt,
@@ -26,6 +30,7 @@ import {
   spanOf,
   textClips,
   timeOf,
+  trimFootage,
   withClip,
   type Picked,
   type Scene,
@@ -53,8 +58,11 @@ type Showing = {
   unfold: (slideId: string) => void
 }
 
+/** What a press does, from when it goes somewhere until it is let go. */
+type Press = { onStart?: () => void; onMove: (x: number) => void; onEnd?: () => void; /** It went nowhere. */ onTap?: () => void }
+
 /** Goes after a press until it is let go, wherever it goes. */
-function follow({ currentTarget, pointerId, clientX }: PointerEvent, { onStart, onMove, onTap }: { onStart?: () => void; onMove: (x: number) => void; onTap?: () => void }) {
+function pursue({ currentTarget, pointerId, clientX }: PointerEvent, { onStart, onMove, onEnd, onTap }: Press) {
   const letGo = new AbortController()
   let moved = false
   const move = (e: globalThis.PointerEvent) => {
@@ -69,7 +77,8 @@ function follow({ currentTarget, pointerId, clientX }: PointerEvent, { onStart, 
   const end = (e: globalThis.PointerEvent) => {
     if (e.pointerId !== pointerId) return
     letGo.abort()
-    if (!moved && e.type === 'pointerup') onTap?.()
+    if (moved) onEnd?.()
+    else if (e.type === 'pointerup') onTap?.()
   }
   currentTarget.setPointerCapture(pointerId)
   window.addEventListener('pointermove', move, { signal: letGo.signal })
@@ -100,6 +109,18 @@ export function createGestures() {
   /** The same closeness on screen, however close the film is seen. */
   const reach = () => (STICKY / now.scale) * 1_000
   const playheadIn = (slideId: string) => timeOf(now.scenes, now.clock.get().moment) - sceneOf(slideId).start
+  /** With a button down, what the pointer goes over is not what it looks at. */
+  const follow = (e: PointerEvent, press: Press) => {
+    now.clock.peek(null)
+    pursue(e, press)
+  }
+  /** Takes the film to a device, and its settings with it. */
+  const showDevice = (slot: number, x: number) => {
+    const { setTab, setActiveSlot } = now.studio
+    seekTo(x)
+    setTab('mockup', 'style')
+    setActiveSlot(slot)
+  }
 
   /** Adds a block where it was offered; false when there is no room for it. */
   const add = (slideId: string, kind: 'text' | 'move', at: number): boolean => {
@@ -204,14 +225,33 @@ export function createGestures() {
       if (e.button !== 0) return
       e.stopPropagation()
       const { clientX } = e
+      follow(e, { onMove: seekTo, onTap: () => showDevice(slot, clientX) })
+    },
+
+    takeVideo(e, slideId, slot, edge) {
+      if (e.button !== 0) return
+      e.stopPropagation()
+      const { doc } = now.studio
+      const { slide } = sceneOf(slideId)
+      const video = slide.media[slot].video!
+      const total = slide.animation.duration
+      const block = playedSpan(video)
+      const { clientX } = e
+      const from = timeIn(slideId, clientX)
+      const gesture = `drag:${e.timeStamp}`
+      // It does not stick to itself.
+      const marks = [...marksOf({ ...slide, media: slide.media.map((m, i) => (i === slot ? EMPTY_MEDIA : m)) }), playheadIn(slideId)]
       follow(e, {
-        onMove: seekTo,
-        onTap() {
-          const { setTab, setActiveSlot } = now.studio
-          seekTo(clientX)
-          setTab('mockup', 'style')
-          setActiveSlot(slot)
+        onStart: () => flushSync(() => showDevice(slot, clientX)),
+        onMove(x) {
+          const by = timeIn(slideId, x) - from
+          const next = edge ? trimFootage(video, edge, snapTime(block[edge] + by, marks, reach())) : moveFootage(video, snapSpan(block, block.start + by, marks, reach()), total)
+          now.studio.changeDoc(() => changeSlide(doc, slideId, (s) => changeFootage(s, slot, () => next)), gesture)
+          // Where it is being cut is what there is to see.
+          if (edge) now.clock.peek({ slideId, at: edge === 'start' ? next.start : Math.min(total, playedSpan(next).end) - 1 })
         },
+        onEnd: () => now.clock.peek(null),
+        onTap: () => showDevice(slot, clientX),
       })
     },
 

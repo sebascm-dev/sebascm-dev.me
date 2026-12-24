@@ -2,9 +2,11 @@
 // Pure functions over immutable data, so the undo history can hold whole
 // documents and share everything that did not change.
 
-import { DEFAULT_ANIMATION, patchSlide, renewed, reviveAnimation, type SlideAnimation } from './animation'
+import { DEFAULT_ANIMATION, lasting, patchSlide, renewed, reviveAnimation, type SlideAnimation } from './animation'
 import { migrateWindowId } from './browser'
 import { findDevice, type DeviceKind } from './catalog'
+import { isStill } from './film'
+import { playedSpan, type Footage } from './footage'
 import type { Framing } from './framing'
 import { migrateMagicId } from './magic-backgrounds'
 import { placementOf } from './layouts'
@@ -18,7 +20,7 @@ export const MAX_SLIDES = 20
 export type SlotMedia = {
   /** The one it has in the library of screenshots, if it is there. */
   id?: string
-  /** Data URL of the screenshot at full size. */
+  /** Data URL of the screenshot at full size; of a video, its first frame. */
   image: string | null
   /** Reduced copy for thumbnails and previews. */
   thumb: string | null
@@ -28,6 +30,8 @@ export type SlotMedia = {
   palette: string[]
   /** Part of it to show; without one, it fills the screen from its top. */
   framing?: Framing
+  /** What moves in it, when it is a video. */
+  video?: Footage
 }
 
 export type Slide = {
@@ -146,9 +150,21 @@ export function resizeDoc(doc: StudioDoc, size: Pick<MockupState, 'sizeId' | 'wi
   return slides.every((slide, i) => slide === doc.slides[i]) ? doc : { ...doc, slides }
 }
 
+/** The videos that a slide has in sight. */
+const videosOf = ({ state, media }: Slide): Footage[] => (state.hasMockup ? media.slice(0, state.count).flatMap(({ video }) => video ?? []) : [])
+
+/** When the last of its videos is over, counted from the start of the slide. */
+const lastFrameOf = (slide: Slide) => Math.ceil(Math.max(0, ...videosOf(slide).map((video) => playedSpan(video).end)) / 10) * 10
+
+/** What is left of the videos of a slide when it is over, in ms. */
+export const overrun = (slide: Slide): number => Math.max(0, lastFrameOf(slide) - slide.animation.duration)
+
+/** Whether there is some video in it: it can only be a film. */
+export const hasVideo = (doc: StudioDoc): boolean => doc.slides.some((slide) => videosOf(slide).length > 0)
+
 /** Makes a film out of the slides, or goes back to pictures. These keep all that moved in them, for when it is wanted again. */
 export function setAnimated(doc: StudioDoc, animated: boolean): StudioDoc {
-  if (doc.animated === animated) return doc
+  if (doc.animated === animated || (!animated && hasVideo(doc))) return doc
   return resizeDoc({ ...doc, animated }, getActiveSlide(doc).state)
 }
 
@@ -192,19 +208,38 @@ export function removeDevice(slide: Slide, slot: number): Slide {
 
 /**
  * Puts screenshots on the devices: the first one where asked, and the rest on
- * the ones that are still empty.
+ * the ones that are still empty. A slide in which nothing else moves lasts as
+ * long as its videos, and any other one, long enough for them.
  */
 export function fillSlots(slide: Slide, shots: SlotMedia[], slot: number): Slide {
   const free = Array.from({ length: slide.state.count }, (_, i) => i).filter((i) => i !== slot && !slide.media[i].image)
   const seats = [slot, ...free].slice(0, shots.length)
   const media = slide.media.map((m, i) => (seats.includes(i) ? shots[seats.indexOf(i)] : m))
-  return {
+  const filled: Slide = {
     ...slide,
     media,
     // Colours fixed by hand belonged to the previous screenshot.
     customPalette: seats.includes(slide.paletteSlot) ? null : slide.customPalette,
     state: slide.state.hasMockup ? slide.state : { ...slide.state, hasMockup: true, hideMockup: false },
   }
+  if (!seats.some((i) => media[i].video)) return filled
+  const { animation } = slide
+  const alone = isStill(animation) && !animation.transition && slide.media.slice(0, slide.state.count).every((m, i) => seats.includes(i) || !m.video)
+  const length = lastFrameOf(filled)
+  return { ...filled, animation: lasting(animation, alone ? length : Math.max(animation.duration, length)) }
+}
+
+/** The same in the slide being edited. A video makes a film out of the whole document. */
+export function fillDoc(doc: StudioDoc, shots: SlotMedia[], slot: number): StudioDoc {
+  const filled = updateActiveSlide(doc, (slide) => fillSlots(slide, shots, slot))
+  return getActiveSlide(filled).media.some(({ video }) => video) ? setAnimated(filled, true) : filled
+}
+
+/** Changes the video of a device; the same slide when it stays as it was. */
+export function changeFootage(slide: Slide, slot: number, change: (footage: Footage) => Footage): Slide {
+  const video = slide.media[slot]?.video
+  const next = video && change(video)
+  return !next || next === video ? slide : { ...slide, media: slide.media.map((m, i) => (i === slot ? { ...m, video: next } : m)) }
 }
 
 /** The next device to fill, or the same one when none is empty. */

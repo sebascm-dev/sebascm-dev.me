@@ -26,6 +26,7 @@ import {
 } from './animation'
 import type { Slide, StudioDoc } from './document'
 import { scenesOf } from './film'
+import { playedSpan } from './footage'
 import { createId } from './text'
 import { momentAt, timeOf, type Moment } from './timeline'
 
@@ -178,7 +179,8 @@ export const resizeSlide = (doc: StudioDoc, id: string, duration: number): Studi
 /** Times of a slide where something begins or ends, for what is dragged to stick to. */
 export function marksOf(slide: Slide, except: Picked[] = []): number[] {
   const ids = except.filter(isBlock).map(({ id }) => id)
-  return [0, slide.animation.duration, ...[...mockupTrack(slide.animation, ids), ...trackOf(slide, 'text', ids)].flatMap(({ start, end }) => [start, end])]
+  const videos = slide.media.slice(0, slide.state.count).flatMap(({ video }) => (video ? [playedSpan(video)] : []))
+  return [0, slide.animation.duration, ...[...mockupTrack(slide.animation, ids), ...trackOf(slide, 'text', ids), ...videos].flatMap(({ start, end }) => [start, end])]
 }
 
 // ─── Copying ────────────────────────────────────────────────────────────────
