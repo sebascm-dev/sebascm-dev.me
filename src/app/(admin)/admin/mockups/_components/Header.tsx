@@ -2,14 +2,14 @@
 
 import { useCallback, useState } from 'react'
 import Link from 'next/link'
-import { IconArrowsDiagonal, IconCheck, IconChevronLeft, IconCopy, IconDownload, IconHistory, IconLoader2, IconPlus, IconTrash, IconUpload } from '@tabler/icons-react'
+import { IconArrowsDiagonal, IconCheck, IconChevronLeft, IconCircleArrowDown, IconCopy, IconHistory, IconLoader2, IconPlus, IconTrash, IconUpload, type Icon } from '@tabler/icons-react'
 import { EXPORT_FORMATS, EXPORT_SCALES, formatResolution, getActiveSlide, qualityLabel, resolveOutputSize, slideHasContent } from '@/lib/mockup'
 import { toast } from '@/lib/toast'
 import { ago } from './ago'
 import css from './studio.module.css'
 import { Preview } from './Preview'
 import { deleteDoc, listDocs, type SavedDoc } from './storage'
-import { IconButton, Pill, Popover, Section, Segmented, WideButton, cx, usePopover } from './ui'
+import { Divider, IconButton, Pill, Popover, Section, Segmented, cx, usePopover } from './ui'
 import { useStudio, type SaveStatus } from './useStudio'
 
 const STATUS: Record<SaveStatus, { label: string; color: string; hint: string }> = {
@@ -110,12 +110,26 @@ function Recents() {
   )
 }
 
+/** What there is to export: every slide with something in it, or the one on the canvas. */
+type Scope = 'all' | 'one'
+
+function ExportButton({ icon: Glyph, busy = false, disabled, onClick, children }: { icon: Icon; busy?: boolean; disabled: boolean; onClick: () => void; children: string }) {
+  return (
+    <button type="button" disabled={disabled} onClick={onClick} className="h-10 flex items-center justify-center gap-2 rounded-full bg-white/[0.12] text-[15px] font-medium transition hover:bg-white/[0.2] active:scale-[0.98] disabled:opacity-60">
+      {busy ? <IconLoader2 size={18} className="animate-spin" /> : <Glyph size={18} />}
+      {children}
+    </button>
+  )
+}
+
 function ExportMenu() {
   const { doc, slide, state, changeDoc, exporting, download, copy } = useStudio()
   const { ref, open, toggle, close } = usePopover()
   const [done, setDone] = useState<'copy' | 'download' | null>(null)
+  const [chosen, setScope] = useState<Scope>('all')
   const output = resolveOutputSize(state.width, state.height, state.exportScale)
   const ready = doc.slides.filter(slideHasContent)
+  const scope = ready.length > 1 ? chosen : 'one'
   // Format and quality belong to the whole document: exporting several slides
   // each in its own format would only be confusing.
   const set = (patch: Partial<Pick<typeof state, 'exportFormat' | 'exportScale'>>) =>
@@ -133,44 +147,61 @@ function ExportMenu() {
         {exporting ? <IconLoader2 size={17} className="animate-spin" /> : <IconUpload size={17} />}
         Exportar
       </button>
-      <Popover open={open} onClose={close} anchor={ref} side="bottom" width={264} title="Exportar" align="end">
-        <Section title="Formato">
-          <Segmented label="Formato" options={EXPORT_FORMATS} value={state.exportFormat} onChange={(exportFormat) => set({ exportFormat })} />
-        </Section>
-        <Section title="Calidad">
-          <Segmented
-            label="Calidad"
-            height={44}
-            options={EXPORT_SCALES.map((scale) => ({
-              id: scale,
-              title: `${scale}x`,
-              label: (
-                <span className="block leading-4">
-                  {scale}x<span className="block text-[10px] text-[var(--ink-3)]">{qualityLabel(resolveOutputSize(state.width, state.height, scale).width)}</span>
-                </span>
-              ),
-            }))}
-            value={state.exportScale}
-            onChange={(exportScale) => set({ exportScale })}
-          />
-        </Section>
-        <div className="flex justify-between text-[12px] text-[var(--ink-3)]">
-          <span>Resolución final</span>
-          <span className="tabular-nums text-[var(--ink-2)]">{formatResolution(output)}</span>
-        </div>
-        <div className="grid gap-2">
-          <WideButton disabled={exporting} onClick={() => finish('copy', copy())} className="h-9 rounded-full">
-            {done === 'copy' ? <IconCheck size={15} /> : <IconCopy size={15} />}
-            {done === 'copy' ? 'Copiada' : 'Copiar al portapapeles'}
-          </WideButton>
-          <button type="button" disabled={exporting} onClick={() => finish('download', download([slide]))} className="h-9 flex items-center justify-center gap-1.5 rounded-full bg-[#f0f0f0] text-[13px] text-black transition hover:bg-white active:scale-[0.98] disabled:opacity-60">
-            {exporting ? <IconLoader2 size={15} className="animate-spin" /> : done === 'download' ? <IconCheck size={15} /> : <IconDownload size={15} />}
-            {exporting ? 'Generando…' : done === 'download' ? 'Descargada' : 'Descargar'}
-          </button>
+      <Popover open={open} onClose={close} anchor={ref} side="bottom" width={240} title="Exportar" align="end" bare dark>
+        <div className="p-3 grid grid-cols-1 gap-3">
           {ready.length > 1 && (
-            <WideButton disabled={exporting} onClick={() => finish('download', download(doc.slides))} className="h-9 rounded-full">
-              Descargar las {ready.length} diapositivas
-            </WideButton>
+            <Segmented
+              raised
+              label="Qué exportar"
+              options={[
+                { id: 'all' as Scope, label: 'Todas' },
+                { id: 'one' as Scope, label: `Diapositiva ${doc.slides.indexOf(slide) + 1}` },
+              ]}
+              value={scope}
+              onChange={setScope}
+            />
+          )}
+          <Section title="Formato">
+            <Segmented raised label="Formato" options={EXPORT_FORMATS} value={state.exportFormat} onChange={(exportFormat) => set({ exportFormat })} />
+          </Section>
+          <Section title="Calidad">
+            <Segmented
+              raised
+              label="Calidad"
+              height={56}
+              options={EXPORT_SCALES.map((scale) => ({
+                id: scale,
+                title: `${scale}x`,
+                label: (
+                  <span className="block text-[18px] leading-6">
+                    {scale}
+                    <span className="text-[15px]">×</span>
+                    <span className="block text-[11px] leading-[14px]">{qualityLabel(resolveOutputSize(state.width, state.height, scale).width)}</span>
+                  </span>
+                ),
+              }))}
+              value={state.exportScale}
+              onChange={(exportScale) => set({ exportScale })}
+            />
+          </Section>
+          <div className="h-[38px] px-3 flex items-center justify-between rounded-[14px] border border-white/[0.06] text-[11px] text-[var(--ink-3)]">
+            Resolución final
+            <span className="tabular-nums text-[var(--ink-2)]">{formatResolution(output)}</span>
+          </div>
+          <Divider />
+          {scope === 'all' ? (
+            <ExportButton icon={done === 'download' ? IconCheck : IconCircleArrowDown} busy={exporting} disabled={exporting} onClick={() => finish('download', download(doc.slides))}>
+              {exporting ? 'Generando…' : done === 'download' ? 'Descargadas' : `Descargar las ${ready.length}`}
+            </ExportButton>
+          ) : (
+            <>
+              <ExportButton icon={done === 'copy' ? IconCheck : IconCopy} disabled={exporting} onClick={() => finish('copy', copy())}>
+                {done === 'copy' ? 'Copiada' : 'Copiar imagen'}
+              </ExportButton>
+              <ExportButton icon={done === 'download' ? IconCheck : IconCircleArrowDown} busy={exporting} disabled={exporting} onClick={() => finish('download', download([slide]))}>
+                {exporting ? 'Generando…' : done === 'download' ? 'Descargada' : 'Descargar'}
+              </ExportButton>
+            </>
           )}
         </div>
       </Popover>
