@@ -1,6 +1,8 @@
 // Everything the editor can pick from. Plain data only — rendering decisions
 // live in render.ts and the React components.
 
+import type { Painting } from './painting'
+
 export type DeviceKind =
   | 'screenshot'
   | 'browser'
@@ -74,6 +76,8 @@ export type BackgroundPreset = {
   tone?: BackgroundTone
   /** Magic backgrounds only: the row they are listed under in the panel. */
   group?: string
+  /** Painted by the GPU; `css` is then only its stand-in. */
+  painting?: Painting
 }
 
 export type BackgroundCategory = {
@@ -533,6 +537,10 @@ export const BACKGROUND_CATEGORIES: BackgroundCategory[] = [
 ]
 
 export const BACKGROUNDS: BackgroundPreset[] = BACKGROUND_CATEGORIES.flatMap((c) => c.presets)
+
+export function findBackground(id: string): BackgroundPreset | undefined {
+  return BACKGROUNDS.find((b) => b.id === id)
+}
 
 export function findDevice(id: string): DevicePreset {
   return DEVICES.find((d) => d.id === id) ?? DEVICES[0]

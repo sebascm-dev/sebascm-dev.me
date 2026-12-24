@@ -111,6 +111,8 @@ describe('slide contents', () => {
     const two = { ...slide, media, state: { ...slide.state, count: 2 as const } }
     expect(slidePalette(two)).toEqual(['#111111'])
     expect(slidePalette({ ...two, customPalette: ['#ff0000'] })).toEqual(['#ff0000'])
+    // A device without a screenshot has no colours to lend.
+    expect(slidePalette({ ...two, paletteSlot: 2 })).toEqual(slidePalette(two))
   })
 
   it('counts a text as content, unless it is hidden or blank', () => {

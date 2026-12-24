@@ -16,6 +16,7 @@ import {
   buildTransform,
   buildVfxLayers,
   deviceForSlot,
+  findBackground,
   findDevice,
   findShadowScene,
   fitMockupWidth,
@@ -39,8 +40,13 @@ import {
   type VfxLayer,
 } from '@/lib/mockup'
 import { DeviceFrame, type EmptyScreen } from './DeviceFrame'
+import { paint } from './painter'
 import { SHAPE_COLORS, ShapeView } from './Shapes'
 import { buildShell } from './shells'
+
+/** Pixels a painted background is drawn with while editing. */
+const PREVIEW_PAINT_WIDTH = 420
+const STAGE_PAINT_WIDTH = 1920
 
 /** Margin around the text, and its distance to the mockup, in canvas widths. */
 const TEXT_MARGIN = 0.09
@@ -61,6 +67,8 @@ type Props = {
   width: number
   /** Uses the reduced copy of the screenshots. */
   preview?: boolean
+  /** Pixels painted backgrounds are drawn with; the canvas width by default. */
+  paintWidth?: number
   /** What devices without a screenshot show. */
   empty?: EmptyScreen
   /** Present only on the canvas being edited. */
@@ -68,13 +76,12 @@ type Props = {
 }
 
 /** One result per palette: every thumbnail of a slide asks for the same list. */
-const magicCache = new WeakMap<string[], BackgroundPreset[]>()
-export function magicBackgroundsFor(palette: string[]): BackgroundPreset[] {
-  let magic = magicCache.get(palette)
-  if (!magic) {
-    magic = buildMagicBackgrounds(palette)
-    magicCache.set(palette, magic)
-  }
+const magicCache = new WeakMap<string[], Map<number, BackgroundPreset[]>>()
+export function magicBackgroundsFor(palette: string[], seed = 0): BackgroundPreset[] {
+  let versions = magicCache.get(palette)
+  if (!versions) magicCache.set(palette, (versions = new Map()))
+  let magic = versions.get(seed)
+  if (!magic) versions.set(seed, (magic = buildMagicBackgrounds(palette, seed)))
   return magic
 }
 
@@ -340,18 +347,18 @@ function usePublishedCentre(cell: RefObject<HTMLDivElement | null>) {
   })
 }
 
-const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, width, preview = false, empty = 'prompt', handlers }, ref) {
+const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, width, preview = false, paintWidth, empty = 'prompt', handlers }, ref) {
   const { state } = slide
   const unit = width / state.width
   const height = state.height * unit
   const cellRef = useRef<HTMLDivElement>(null)
 
   const palette = slidePalette(slide)
-  const background = resolveBackground(state.backgroundId, {
-    customColor: state.customColor,
-    imageUrl: slide.backgroundImage,
-    magic: magicBackgroundsFor(palette),
-  })
+  const magic = magicBackgroundsFor(palette, state.magicSeed)
+  const painting = (magic.find((m) => m.id === state.backgroundId) ?? findBackground(state.backgroundId))?.painting
+  const background =
+    (painting && paint(painting, state, paintWidth ?? (preview ? PREVIEW_PAINT_WIDTH : Math.min(state.width, STAGE_PAINT_WIDTH)))) ??
+    resolveBackground(state.backgroundId, { customColor: state.customColor, imageUrl: slide.backgroundImage, magic })
   const portrait = buildPortrait(state.portraitMode, state.portraitIntensity)
   const backgroundBlur = portrait.blur + state.bgBlur
   const shadowScene = state.sceneId === 'shadow' ? findShadowScene(state.sceneShadowId) : null

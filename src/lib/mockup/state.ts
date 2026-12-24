@@ -45,8 +45,10 @@ export type MockupState = {
   sizeId: string
   width: number
   height: number
-  /** A catalogue preset id, or one of: transparent, color, image, magic-N. */
+  /** A catalogue preset id, or one of: transparent, color, image, magic-*. */
   backgroundId: string
+  /** Version of the Magic background; each one deals the colours again. */
+  magicSeed: number
   customColor: string
   portraitMode: PortraitMode
   /** Strength of the portrait effect, 0-100. */
@@ -123,6 +125,7 @@ export const DEFAULT_MOCKUP_STATE: MockupState = {
   width: 1920,
   height: 1440,
   backgroundId: 'gradient-sunset',
+  magicSeed: 0,
   customColor: '#22d3ee',
   portraitMode: 'none',
   portraitIntensity: 50,
@@ -172,6 +175,7 @@ type LookPatch = Partial<
     | 'lightIntensity'
     | 'lightAngle'
     | 'backgroundId'
+    | 'magicSeed'
     | 'sceneId'
     | 'sceneShadowId'
     | 'sceneOpacity'

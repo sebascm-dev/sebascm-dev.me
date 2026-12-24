@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildMagicBackgrounds } from '../mockup/palette'
+import { buildMagicBackgrounds } from '../mockup/magic-backgrounds'
 import { buildMagicLooks, shuffleLooks } from '../mockup/magic'
 import { BACKGROUNDS, DEFAULT_MOCKUP_STATE, applyLook } from '../mockup'
 
