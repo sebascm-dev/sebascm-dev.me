@@ -1,12 +1,12 @@
 // What there is to see at each moment of an animated document. Pure functions
 // of the time, so that the screen and the file show exactly the same.
 
-import { rampOf, textClips, type MockupMotion, type Move, type SlideAnimation, type TextClip, type TextMotion, type TransitionId, type Turns } from './animation'
+import { isOpening, passingTime, rampOf, textClips, type MockupMotion, type Move, type SlideAnimation, type Stand, type TextClip, type TextMotion, type TransitionId, type Turns } from './animation'
 import type { Slide, StudioDoc } from './document'
 import { placeAt, placementOf, type Offset, type Placed, type PlacedDevice, type Placement } from './layouts'
 import { PLAIN, STILL, TEXT_UNITS, blendLooks, clamp01, ease, emphasisLook, findEmphasis, inTurn, lerp, mockupLook, textLook, turnOf, type CurveId, type MockupLook, type TextLook, type TextUnit } from './motion'
 import { placeDevices } from './render'
-import { currentArrangement, type MockupState } from './state'
+import type { MockupState } from './state'
 
 // ─── The film ───────────────────────────────────────────────────────────────
 
@@ -65,9 +65,6 @@ const GLIDE_TIME = 1_250
 /** Size of the background at rest, and how much of the zoom of the camera it follows. */
 const PARALLAX = { rest: 1.12, share: 0.268 }
 
-/** Two motions that do not fit in their time take it in proportion. */
-const squeeze = (first: number, last: number, length: number) => Math.min(1, length / (first + last || 1))
-
 // ─── The camera ─────────────────────────────────────────────────────────────
 
 const cameraOf = (at: Placed): Camera => ({ ...placementOf(at), place: placeAt(at.home, at.zoom) })
@@ -98,12 +95,15 @@ type Cue = Turns & { at: number; ramp: number; curve: CurveId; camera: Camera; p
 /** Everything the camera is told to do, in order. It goes back on its own unless another move takes over. */
 function cuesOf(moves: Move[], base: Camera, duration: number, spotsOf: (arrangementId: string | null) => PlacedDevice[] | null): Cue[] {
   const shown = moves.filter((move) => !move.hidden)
+  const standing = (stand: Stand) => ({ camera: cameraOf(stand), portrait: stand.portrait ? 1 : 0, spots: spotsOf(stand.arrangementId) })
   return shown.flatMap((move, i) => {
-    const { ramp, curve, by, stagger } = move
-    const go: Cue = { at: move.start, ramp: rampOf(move), curve, by, stagger, camera: cameraOf(move), portrait: move.portrait ? 1 : 0, spots: spotsOf(move.arrangementId) }
+    const { ramp, curve, by, stagger, from } = move
+    const go: Cue = { at: move.start, ramp: rampOf(move), curve, by, stagger, ...standing(move) }
+    // It is already there when the slide comes.
+    const before = from && isOpening(move) ? [{ ...go, ramp: 0, ...standing(from) }] : []
     const followed = shown[i + 1] && shown[i + 1].start - move.end < 1
-    if (followed || move.end >= duration) return [go]
-    return [go, { ...go, at: move.end, ramp, camera: base, portrait: 0, spots: spotsOf(null) }]
+    if (followed || move.end >= duration) return [...before, go]
+    return [...before, go, { ...go, at: move.end, ramp, camera: base, portrait: 0, spots: spotsOf(null) }]
   })
 }
 
@@ -123,11 +123,11 @@ function follow<T>(cues: Cue[], time: number, seat: number, seats: number, base:
 
 /** The look of the mockup, or of one of its devices, between its entrance and its exit. */
 function lookAt({ enter, exit, duration }: SlideAnimation, time: number, by: Turns['by'], seat = 0, seats = 1): MockupLook {
-  const fit = squeeze(enter?.duration ?? 0, exit?.duration ?? 0, duration)
   const turn = ({ stagger }: MockupMotion, p: number) => inTurn(clamp01(p), seat, seats, by === 'device' ? stagger / 100 : 0)
-  if (enter?.by === by && time < enter.duration * fit) return mockupLook(enter.id, enter.curve, turn(enter, time / (enter.duration * fit)))
+  const [coming, going] = [passingTime(enter, duration), passingTime(exit, duration)]
+  if (enter?.by === by && time < coming) return mockupLook(enter.id, enter.curve, turn(enter, time / coming))
   const left = duration - time
-  if (exit?.by === by && left < exit.duration * fit) return mockupLook(exit.id, exit.curve, 1 - turn(exit, 1 - left / (exit.duration * fit)))
+  if (exit?.by === by && left < going) return mockupLook(exit.id, exit.curve, 1 - turn(exit, 1 - left / going))
   return STILL
 }
 
@@ -140,9 +140,8 @@ const DRIFT = { scale: 0.1, move: 0.5 }
 
 const isDrifting = ({ drift }: TextClip) => drift.scale !== 0 || drift.x !== 0 || drift.y !== 0
 
-/** Progress of a piece of text that goes in its turn. */
-function pieceProgress({ duration, stagger, order, unit }: TextMotion, fit: number, elapsed: number, index: number, count: number): number {
-  const total = duration * fit
+/** Progress of a piece of text that goes in its turn, of all that they take together. */
+function pieceProgress({ stagger, order, unit }: TextMotion, total: number, elapsed: number, index: number, count: number): number {
   const share = unit === 'block' || count < 2 ? 0 : stagger / 100
   const waited = elapsed - total * share * turnOf(order, index, count)
   // With all of the time dealt out, each piece is there at once.
@@ -156,14 +155,14 @@ export function textPose(clip: TextClip, time: number): TextPose | null {
   const { enter, exit, emphasis, drift } = clip
   const length = clip.end - clip.start
   const elapsed = time - clip.start
-  const fit = squeeze(enter?.duration ?? 0, exit?.duration ?? 0, length)
-  const entering = enter && elapsed < enter.duration * fit ? enter : null
+  const [coming, going] = [passingTime(enter, length), passingTime(exit, length)]
+  const entering = elapsed < coming ? enter : null
   const left = length - elapsed
-  const leaving = exit && left < exit.duration * fit ? exit : null
+  const leaving = left < going ? exit : null
   const drifting = isDrifting(clip)
   if (!entering && !leaving && !emphasis && !drifting) return null
 
-  const soft = emphasis && !findEmphasis(emphasis.id).whole ? clamp01(Math.min(elapsed - (enter?.duration ?? 0) * fit, left - (exit?.duration ?? 0) * fit) / SOFT) : 1
+  const soft = emphasis && !findEmphasis(emphasis.id).whole ? clamp01(Math.min(elapsed - coming, left - going) / SOFT) : 1
   const through = clamp01(elapsed / length)
   // As the text will be cut from its entrance to its exit, so that it is cut only once.
   const used = new Set([enter?.unit, exit?.unit, emphasis?.unit, drifting ? 'block' : undefined])
@@ -172,8 +171,8 @@ export function textPose(clip: TextClip, time: number): TextPose | null {
     units: UNITS.filter((unit) => used.has(unit)),
     look: (unit, index, count) => {
       let look = PLAIN
-      if (entering?.unit === unit) look = textLook(entering.id, pieceProgress(entering, fit, elapsed, index, count), index)
-      if (leaving?.unit === unit) look = blendLooks(look, textLook(leaving.id, 1 - pieceProgress(leaving, fit, leaving.duration * fit - left, index, count), index))
+      if (entering?.unit === unit) look = textLook(entering.id, pieceProgress(entering, coming, elapsed, index, count), index)
+      if (leaving?.unit === unit) look = blendLooks(look, textLook(leaving.id, 1 - pieceProgress(leaving, going, going - left, index, count), index))
       if (emphasis?.unit === unit) look = blendLooks(look, emphasisLook(emphasis.id, { turns: elapsed / emphasis.period, through, amount: emphasis.amount * soft, index, unit }))
       if (drifting && unit === 'block') {
         const force = drift.amount / 25
@@ -187,10 +186,7 @@ export function textPose(clip: TextClip, time: number): TextPose | null {
 }
 
 /** The first moment in which all of a text is in sight. */
-export function wholeAt({ start, end, enter, exit }: TextClip): number {
-  const arrival = enter?.duration ?? 0
-  return Math.min(end - 1, start + Math.ceil(arrival * squeeze(arrival, exit?.duration ?? 0, end - start)))
-}
+export const wholeAt = ({ start, end, enter }: TextClip): number => Math.min(end - 1, start + Math.ceil(passingTime(enter, end - start)))
 
 const isShown = (clip: TextClip) => !clip.hidden
 export const clipAt = (clips: TextClip[], time: number): TextClip | null => clips.find((clip) => isShown(clip) && time >= clip.start && time < clip.end) ?? null
@@ -243,8 +239,11 @@ function passageAt(slides: Slide[], index: number, time: number): Passage {
 
 // ─── All of it ──────────────────────────────────────────────────────────────
 
+/** What is to be seen as it ends up, though the film has it on its way: the mockup, when it comes or goes, and when it makes room for a text. */
+export type Settled = { whole?: boolean; placed?: boolean }
+
 /** Everything about a slide at a time, counted from its start. */
-export function poseAt(slides: Slide[], index: number, time: number): Pose {
+export function poseAt(slides: Slide[], index: number, time: number, { whole = false, placed = false }: Settled = {}): Pose {
   const slide = slides[index]
   const { state, animation } = slide
   const { moves, enter, exit, duration, parallax } = animation
@@ -253,14 +252,14 @@ export function poseAt(slides: Slide[], index: number, time: number): Pose {
 
   const base = cameraOf(state)
   const aspects = slide.media.map((m) => m.aspect)
-  const composed = state.count > 1 && moves.some((move) => move.arrangementId !== null)
+  const composed = state.count > 1 && moves.some(({ arrangementId, from }) => arrangementId !== null || (from && from.arrangementId !== null))
   const own = composed ? placeDevices(state, aspects).devices : null
   const cues = cuesOf(moves, base, duration, (arrangementId) => (!composed || arrangementId === null ? own : placeDevices({ ...state, arrangementId }, aspects).devices))
 
   const apart = state.count > 1 && [enter, exit, ...moves].some((motion) => motion?.by === 'device')
   const seats = Array.from({ length: apart ? state.count : 1 }, (_, i, count = apart ? state.count : 1) => ({
     camera: follow(cues, time, i, count, base, (cue) => cue.camera, mixCamera),
-    look: apart ? lookAt(animation, time, 'device', i, count) : STILL,
+    look: apart && !whole ? lookAt(animation, time, 'device', i, count) : STILL,
   }))
   const { backdrop, content, veil } = passageAt(slides, index, time)
   const zoom = seats.reduce((sum, seat) => sum + seat.camera.zoom, 0) / seats.length / 100
@@ -269,10 +268,10 @@ export function poseAt(slides: Slide[], index: number, time: number): Pose {
     at: time,
     clip,
     text: clip && textPose(clip, time),
-    look: lookAt(animation, time, 'all'),
+    look: whole ? STILL : lookAt(animation, time, 'all'),
     seats,
     spots: own && own.map((spot, i) => follow(cues, time, i, own.length, spot, (cue) => cue.spots![i], mixSpot)),
-    glide: glideAt(clips, time),
+    glide: placed ? [] : glideAt(clips, time),
     backdrop: { x: backdrop.x, scale: backdrop.scale * (parallax ? Math.max(1.02, PARALLAX.rest * (1 + PARALLAX.share * (zoom - 1))) : 1) },
     content,
     veil,
@@ -282,9 +281,6 @@ export function poseAt(slides: Slide[], index: number, time: number): Pose {
 
 /** Whether nothing of a slide ever moves on its own. */
 export const isStill = ({ enter, exit, moves, texts }: SlideAnimation): boolean => !enter && !exit && moves.length === 0 && texts.every((clip) => !clip.enter && !clip.exit && !clip.emphasis && !isDrifting(clip))
-
-/** Composition a move gives to the devices, or that of the slide. */
-export const arrangementDuring = (state: MockupState, move: Pick<Move, 'arrangementId'>): string => move.arrangementId ?? currentArrangement(state)?.id ?? ''
 
 // ─── What the canvas lays out ───────────────────────────────────────────────
 

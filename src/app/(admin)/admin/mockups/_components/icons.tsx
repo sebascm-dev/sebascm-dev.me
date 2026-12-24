@@ -51,6 +51,28 @@ export const IconTexture = (props: IconProps) => (
   </Drawing>
 )
 
+/** A single note: what is heard along the film. */
+export const IconNote = (props: IconProps) => (
+  <Drawing {...props}>
+    <ellipse cx="8.75" cy="17.75" rx="3.75" ry="3" transform="rotate(-18 8.75 17.75)" fill="currentColor" stroke="none" />
+    <path d="M11.75 17.25V3.5c.75 3.25 5.25 3.25 5.25 7.25" />
+  </Drawing>
+)
+
+/** A sound as its loudness: a short one. */
+export const IconEffect = (props: IconProps) => (
+  <Drawing {...props}>
+    <path d="M3 10.5v3M7.5 6v12M12 9v6M16.5 3.5v17M21 10v4" />
+  </Drawing>
+)
+
+/** Two triangles against a wall: back to the very beginning. */
+export const IconToStart = (props: IconProps) => (
+  <Drawing {...props}>
+    <path d="M2.5 6v12M12 6.5v11L5.5 12zM21.5 6.5v11L15 12z" />
+  </Drawing>
+)
+
 /** The number of the slide inside the corners of a frame. */
 export const IconSlideNumber = ({ value, size = 21 }: { value: number; size?: number }) => (
   <Drawing size={size}>

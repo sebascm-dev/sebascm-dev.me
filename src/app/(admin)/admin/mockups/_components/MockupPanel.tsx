@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState, type ReactNode } from 'react'
-import { IconChevronUp, IconDots, IconLayoutGridFilled, IconPhotoPlus, IconPlus, IconSelector, IconTrash, IconVideoFilled } from '@tabler/icons-react'
+import { IconChevronUp, IconDevices, IconDots, IconLayoutGridFilled, IconPlus, IconSelector, IconTrash, IconVideoFilled } from '@tabler/icons-react'
 import {
   BORDERS,
   DEVICE_COMBOS,
@@ -29,7 +29,7 @@ import { DeviceThumb, FinishPicture } from './DeviceThumb'
 import { FramingButton } from './Framing'
 import { MockupCanvas } from './MockupCanvas'
 import { Corner, StylePicture } from './pictures'
-import { Divider, HideDelete, MenuItem, MoreButton, Pad, Popover, RING, SCREEN_FILES, Section, Segmented, Slider, Tile, Veiled, WideButton, cx, useFilesPicker, usePopover } from './ui'
+import { Divider, HideDelete, MenuItem, MoreButton, Pad, Popover, RING, SCREEN_FILES, Section, Segmented, Slider, Tile, Vacant, Veiled, WideButton, cx, useFilesPicker, usePopover } from './ui'
 import { useStudio } from './useStudio'
 import { VideoSettings } from './VideoSettings'
 import { WindowSettings } from './WindowSettings'
@@ -293,18 +293,7 @@ function FinishSettings() {
 
 export function MockupPanel() {
   const { state, update } = useStudio()
-  if (!state.hasMockup) {
-    return (
-      <div className="h-full max-[980px]:h-72 min-h-72 grid place-content-center justify-items-center gap-2 text-center">
-        <IconPhotoPlus size={30} className="text-[var(--mockup)]" />
-        <p className="text-[14px]">Mockup</p>
-        <p className="max-w-40 text-[12px] leading-4 text-[var(--ink-3)]">Esta diapositiva solo lleva texto.</p>
-        <button type="button" onClick={() => update({ hasMockup: true, hideMockup: false })} className="mt-2 h-8 px-4 rounded-full bg-[var(--mockup)] text-[13px] text-white hover:brightness-110">
-          + Añadir
-        </button>
-      </div>
-    )
-  }
+  if (!state.hasMockup) return <Vacant icon={<IconDevices size={32} />} color="var(--mockup)" title="Mockup" hint="Aquí solo hay texto" onAdd={() => update({ hasMockup: true, hideMockup: false })} />
   return (
     <Veiled on={state.hideMockup} title="El mockup está oculto" onShow={() => update({ hideMockup: false })}>
       <MockupSettings />

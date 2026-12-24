@@ -17,15 +17,15 @@ import {
   createTextMotion,
   duplicateClip,
   duplicateSlide,
-  duringMove,
   gapsBetween,
   heldClip,
   holdTextClip,
+  isOpening,
   isSettled,
   lasting,
-  mockupTrack,
   movesCamera,
   nearestMove,
+  passingTime,
   patchHeldClip,
   patchSlide,
   patchTextClip,
@@ -35,16 +35,20 @@ import {
   reviveDoc,
   roomAt,
   roomForMove,
-  roomInClip,
+  roomNear,
+  roomToOpen,
   roomToPass,
+  seenFrom,
   slideSpan,
   snapTime,
+  standAt,
+  stopOf,
+  stopsOf,
   textClips,
-  withPassing,
+  withStand,
   withTextClips,
   DEFAULT_MOCKUP_STATE,
   type Slide,
-  type SlideAnimation,
   type StudioDoc,
 } from '../mockup'
 
@@ -67,6 +71,12 @@ describe('room on a track', () => {
     expect(roomAt([span(0, 2000), span(2600, 5000)], 2300, 1000, 10_000)).toEqual(span(2000, 2600))
     expect(roomAt([span(0, 2000), span(2100, 5000)], 2050, 1000, 10_000)).toBeNull()
     expect(roomAt([span(0, 2000)], 1000, 1000, 10_000)).toBeNull()
+  })
+
+  it('finds the first one when there is none where it would be best', () => {
+    expect(roomNear([span(0, 2000)], 4000, 10_000)).toEqual(span(4000, 5000))
+    expect(roomNear([span(0, 2000), span(4000, 6000)], 4500, 10_000)).toEqual(span(2000, 3000))
+    expect(roomNear([span(0, 10_000)], 4000, 10_000)).toBeNull()
   })
 
   it('drags a block past the others, to the nearest place it fits in', () => {
@@ -113,9 +123,9 @@ describe('camera in hand', () => {
   const slide: Slide = { ...createSlide(), animation: { ...DEFAULT_ANIMATION, moves: [move] } }
 
   it('shows the settings of the slide from where the move has the camera', () => {
-    const state = duringMove(slide.state, move)
+    const state = seenFrom(slide.state, move)
     expect(state).toMatchObject({ zoom: 180, home: move.home, backgroundId: slide.state.backgroundId, arrangementId: slide.state.arrangementId })
-    expect(duringMove(slide.state, { ...move, arrangementId: 'duo-fan' }).arrangementId).toBe('duo-fan')
+    expect(seenFrom(slide.state, { ...move, arrangementId: 'duo-fan' }).arrangementId).toBe('duo-fan')
   })
 
   it('gives the camera to the move, and the rest to the slide', () => {
@@ -138,6 +148,46 @@ describe('camera in hand', () => {
   it('is the same slide when nothing changes', () => {
     expect(patchSlide(slide, { zoom: slide.state.zoom })).toBe(slide)
     expect(patchSlide(slide, { zoom: 180, radius: slide.state.radius }, move.id)).toBe(slide)
+  })
+})
+
+describe('a move that opens a slide', () => {
+  const { state } = createSlide()
+  const opening = createMove({ ...state, zoom: 180 }, span(0, 1000))
+  const later = createMove(state, span(4000, 9000))
+  const slide: Slide = { ...createSlide(state), animation: { ...DEFAULT_ANIMATION, moves: [opening, later] } }
+
+  it('is the one that starts with it', () => {
+    expect([opening, later].map(isOpening)).toEqual([true, false])
+    expect(roomToOpen(DEFAULT_ANIMATION)).toEqual(span(0, 1000))
+    expect(roomToOpen({ ...DEFAULT_ANIMATION, moves: [createMove(state, span(400, 1000))] })).toEqual(span(0, 400))
+    expect(roomToOpen(slide.animation)).toBeNull()
+  })
+
+  it('sets off from where the slide has the camera, until told otherwise', () => {
+    expect(standAt(state, opening, 'start')).toMatchObject({ zoom: state.zoom, arrangementId: null, portrait: false })
+    expect(standAt(state, opening, 'end')).toBe(opening)
+    const moved = withStand(state, opening, 'start', { rotateY: 20 })
+    expect(standAt({ ...state, zoom: 50 }, moved, 'start')).toMatchObject({ zoom: state.zoom, rotateY: 20 })
+    expect(moved).toMatchObject({ zoom: 180, rotateY: opening.rotateY })
+    expect(withStand(state, opening, 'end', { portrait: true })).toMatchObject({ portrait: true, from: null })
+  })
+
+  it('has the camera changed at the end that is in hand', () => {
+    const next = patchSlide(slide, { zoom: 40, radius: 9 }, opening.id, 'start')
+    expect(next.animation.moves[0]).toMatchObject({ zoom: 180, from: { zoom: 40, home: state.home } })
+    expect(next.state).toMatchObject({ zoom: state.zoom, radius: 9 })
+    expect(patchSlide(slide, { zoom: state.zoom }, opening.id, 'start')).toBe(slide)
+    expect(patchSlide(slide, { zoom: 40 }, opening.id).animation.moves[0]).toMatchObject({ zoom: 40, from: null })
+  })
+
+  it('has two places to stop at, and the others one', () => {
+    expect(stopsOf(slide.animation).map(({ move, end }) => [move, end])).toEqual([
+      [opening, 'start'],
+      [opening, 'end'],
+      [later, 'end'],
+    ])
+    expect([stopOf(opening, 'start'), stopOf(opening, 'end'), stopOf(later, 'end')]).toEqual([0, 999, 5000])
   })
 })
 
@@ -215,28 +265,33 @@ describe('clips of text', () => {
     expect(textClips({ ...slide, state: { ...slide.state, texts: [] } })).toEqual([])
   })
 
-  it('leaves the way it came while they go together', () => {
+  it('leaves the way it came once they go together', () => {
     const clip = createTextClip(span(0, 1000))
     const [fade, pop] = [createTextMotion('fade'), createTextMotion('pop')]
     const back = { order: 'backward' }
-    expect(patchTextClip(clip, { enter: fade })).toMatchObject({ enter: fade, exit: { ...fade, ...back } })
-    expect(patchTextClip({ ...clip, mirror: false }, { enter: fade })).toMatchObject({ enter: fade, exit: null })
-    expect(patchTextClip({ ...clip, mirror: false, enter: fade, exit: pop }, { mirror: true })).toMatchObject({ exit: { ...fade, ...back } })
-    expect(patchTextClip(clip, { exit: { ...pop, order: 'random' } })).toMatchObject({ enter: { id: 'pop', order: 'random' }, exit: { id: 'pop', order: 'random' } })
-    expect(patchTextClip({ ...clip, enter: fade }, { enter: null })).toMatchObject({ enter: null, exit: null })
-    // Told which one to go by, it is that one.
-    expect(patchTextClip({ ...clip, mirror: false, enter: fade, exit: pop }, { mirror: true, exit: pop })).toMatchObject({ enter: { id: 'pop' }, exit: { id: 'pop' } })
+    expect(patchTextClip(clip, { enter: fade })).toMatchObject({ enter: fade, exit: null })
+    expect(patchTextClip({ ...clip, enter: fade, exit: pop }, { mirror: true })).toMatchObject({ enter: fade, exit: { ...fade, ...back } })
+    const mirrored = { ...clip, mirror: true }
+    expect(patchTextClip(mirrored, { enter: { ...pop, order: 'random' } })).toMatchObject({ exit: { id: 'pop', order: 'random' } })
+    expect(patchTextClip({ ...mirrored, enter: fade }, { enter: null })).toMatchObject({ enter: null, exit: null })
+    // On their own again, each stays as it was.
+    expect(patchTextClip({ ...mirrored, enter: fade, exit: fade }, { mirror: false })).toMatchObject({ enter: fade, exit: fade })
   })
 })
 
-describe('room to come and to go', () => {
-  const clip = { ...createTextClip(span(1000, 4000)), enter: createTextMotion('fade'), exit: createTextMotion('pop', { from: { ...createTextMotion('pop'), duration: 600 } }) }
+describe('coming and going', () => {
+  const fade = { ...createMockupMotion('fade'), duration: 1000 }
 
-  it('shares a text out between its entrance and its exit', () => {
-    expect(roomInClip({ ...clip, mirror: true }, 'enter')).toBe(1500)
-    expect(roomInClip({ ...clip, mirror: false }, 'enter')).toBe(2400)
-    expect(roomInClip({ ...clip, mirror: false }, 'exit')).toBe(2000)
-    expect(roomInClip({ ...clip, mirror: false, exit: null, end: 60_000 }, 'enter')).toBe(TIMES.motion.max)
+  it('takes no more than half of the stay', () => {
+    expect(passingTime(fade, 10_000)).toBe(1000)
+    expect(passingTime(fade, 1500)).toBe(750)
+    expect(passingTime(null, 1500)).toBe(0)
+    expect([roomToPass(3000), roomToPass(60_000)]).toEqual([1500, TIMES.motion.max])
+  })
+
+  it('leaves the moves where they are', () => {
+    const moves = [createMove(DEFAULT_MOCKUP_STATE, span(0, 4000)), createMove(DEFAULT_MOCKUP_STATE, span(8000, 10_000))]
+    expect(lasting({ ...DEFAULT_ANIMATION, enter: fade, exit: fade, moves }, 12_000).moves).toMatchObject([span(0, 4000), span(8000, 12_000)])
   })
 })
 
@@ -281,57 +336,23 @@ describe('motions', () => {
   })
 })
 
-describe('track of the mockup', () => {
+describe('where the camera is', () => {
   const move = (start: number, end: number) => createMove(DEFAULT_MOCKUP_STATE, span(start, end))
   const fade = { ...createMockupMotion('fade'), duration: 1000 }
-  const spans = (animation: SlideAnimation) => animation.moves.map(({ start, end }) => span(start, end))
+  const settledAt = (animation: Partial<typeof DEFAULT_ANIMATION>, of: Parameters<typeof isSettled>[1], ...times: number[]) => times.map((time) => isSettled({ ...DEFAULT_ANIMATION, ...animation }, of, time))
 
-  it('has the entrance and the exit at both ends', () => {
-    const animation = { ...DEFAULT_ANIMATION, enter: fade, exit: { ...fade, duration: 500 }, moves: [move(2000, 3000)] }
-    expect(mockupTrack(animation)).toMatchObject([span(0, 1000), span(2000, 3000), span(9500, 10_000)])
-    expect(mockupTrack(animation, [animation.moves[0].id])).toHaveLength(2)
-    expect(roomToPass(animation, 'enter')).toBe(2000)
-    expect(roomToPass(animation, 'exit')).toBe(TIMES.motion.max)
-  })
-
-  it('takes the room there is for an entrance, and makes some when there is none', () => {
-    expect(withPassing(DEFAULT_ANIMATION, 'enter', fade)).toMatchObject({ enter: fade })
-    const near = { ...DEFAULT_ANIMATION, moves: [move(700, 3000)] }
-    expect(withPassing(near, 'enter', fade)).toMatchObject({ enter: { duration: 700 }, moves: [span(700, 3000)] })
-    const against = withPassing({ ...DEFAULT_ANIMATION, moves: [move(0, 3000)] }, 'enter', fade)
-    expect(against).toMatchObject({ enter: { duration: 500 }, moves: [span(500, 3000)] })
-    // Short blocks in a row move along rather than disappear.
-    const row = withPassing({ ...DEFAULT_ANIMATION, moves: [move(0, 300), move(300, 600), move(5000, 6000)] }, 'enter', fade)
-    expect(spans(row)).toEqual([span(500, 700), span(700, 900), span(5000, 6000)])
-  })
-
-  it('does the same at the end for an exit', () => {
-    const against = withPassing({ ...DEFAULT_ANIMATION, moves: [move(1000, 2000), move(7000, 10_000)] }, 'exit', fade)
-    expect(against.exit).toMatchObject({ duration: 500 })
-    expect(spans(against)).toEqual([span(1000, 2000), span(7000, 9500)])
-    expect(against.moves[1].home).toEqual(createMove(DEFAULT_MOCKUP_STATE, span(0, 1)).home)
-  })
-
-  it('stays as it is when nothing can give way, or there is nothing to take away', () => {
-    const full = { ...DEFAULT_ANIMATION, duration: 1000, moves: [move(0, 250), move(250, 500), move(500, 750), move(750, 1000)] }
-    expect(withPassing(full, 'enter', fade)).toBe(full)
-    expect(withPassing(DEFAULT_ANIMATION, 'exit', null)).toBe(DEFAULT_ANIMATION)
-    expect(withPassing({ ...DEFAULT_ANIMATION, exit: fade }, 'exit', null).exit).toBeNull()
-  })
-
-  it('keeps the exit at the end, and the rest out of it, when the slide lasts something else', () => {
-    const animation = { ...DEFAULT_ANIMATION, exit: fade, moves: [move(1000, 4000), move(8000, 9000)] }
-    expect(spans(lasting(animation, 12_000))).toEqual([span(1000, 4000), span(8000, 11_000)])
-    expect(spans(lasting(animation, 4000))).toEqual([span(1000, 3000)])
-    const long = { ...DEFAULT_ANIMATION, enter: { ...fade, duration: 1500 }, exit: { ...fade, duration: 500 } }
-    expect(lasting(long, 1000)).toMatchObject({ enter: { duration: 750 }, exit: { duration: 250 } })
-  })
-
-  it('knows when a move has got there, and the nearest time without any', () => {
+  it('knows when a move has got there, with the mockup in its place', () => {
     const at = { ...move(2000, 5000), ramp: 1000 }
     expect(arrivalOf(at)).toBe(3000)
     expect(arrivalOf({ ...at, ramp: 9000 })).toBe(4999)
-    expect([2500, 3000, 5000, 5001].map((time) => isSettled(at, time))).toEqual([false, true, true, false])
+    expect(settledAt({}, at, 2500, 3000, 5000, 5001)).toEqual([false, true, true, false])
+    // It is on its way while the mockup still comes, or already goes.
+    expect(settledAt({ enter: { ...fade, duration: 4000 } }, at, 3500, 4000)).toEqual([false, true])
+    expect(settledAt({ exit: { ...fade, duration: 5000 } }, { ...at, end: 9000 }, 5000, 5500)).toEqual([true, false])
+  })
+
+  it('knows the nearest time without any move', () => {
+    const at = { ...move(2000, 5000), ramp: 1000 }
     const animation = { ...DEFAULT_ANIMATION, enter: fade, exit: fade, moves: [at] }
     expect(restNear(animation, 1500)).toBe(1500)
     expect(restNear(animation, 0)).toBe(1000)
@@ -349,7 +370,7 @@ describe('track of the mockup', () => {
 describe('a new move', () => {
   const move = (start: number, end: number) => createMove(DEFAULT_MOCKUP_STATE, span(start, end))
 
-  it('goes where the film is, and leaves time for an entrance', () => {
+  it('goes where the film is, and not at the very start', () => {
     expect(roomForMove(DEFAULT_ANIMATION, 0)).toEqual(span(1500, 2500))
     expect(roomForMove(DEFAULT_ANIMATION, 4000)).toEqual(span(4000, 5000))
     expect(roomForMove({ ...DEFAULT_ANIMATION, duration: 2000 }, 0)).toEqual(span(500, 1500))
@@ -369,7 +390,7 @@ describe('a new move', () => {
 
 describe('words in hand', () => {
   it('writes down how they move, even when they had no clip', () => {
-    const slide = patchHeldClip(written('Uno'), { enter: createTextMotion('pop') })
+    const slide = patchHeldClip(written('Uno'), { enter: createTextMotion('pop'), mirror: true })
     expect(slide.animation.texts).toHaveLength(1)
     expect(heldClip(slide)).toMatchObject({ enter: { id: 'pop' }, exit: { id: 'pop', order: 'backward' } })
     expect(wordsIn(slide)).toEqual(['Uno'])

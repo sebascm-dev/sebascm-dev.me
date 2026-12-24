@@ -4,8 +4,8 @@
 // mockup and the texts come, what they do meanwhile and how they go, and how a
 // slide gives way to the next one.
 
-import type { ReactNode } from 'react'
-import { IconAperture, IconArrowAutofitWidth, IconArrowsShuffle, IconArrowLeft, IconArrowRight, IconArrowsHorizontal, IconBrush, IconCircleOff, IconKeyframes, IconMusic, IconStack2, IconWaveSine } from '@tabler/icons-react'
+import type { CSSProperties, ReactNode } from 'react'
+import { IconAperture, IconArrowAutofitWidth, IconArrowsShuffle, IconArrowLeft, IconArrowRight, IconArrowsHorizontal, IconBrush, IconChevronLeft, IconChevronRight, IconCircleOff, IconKeyframes, IconStack2 } from '@tabler/icons-react'
 import {
   CURVES,
   DEFAULT_TRANSITION,
@@ -20,17 +20,22 @@ import {
   findEmphasis,
   getActiveSlide,
   heldClip,
+  isOpening,
   isSound,
   patchHeldClip,
   rampOf,
   roomForMove,
-  roomInClip,
   roomToPass,
   secondsName,
-  withPassing,
+  standAt,
+  stopOf,
+  stopsOf,
+  withStand,
   type CurveId,
   type MockupMotion,
+  type MockupState,
   type Move,
+  type MoveEnd,
   type Passing,
   type TextClip,
   type TextEmphasis,
@@ -40,12 +45,14 @@ import {
   type Turns,
 } from '@/lib/mockup'
 import { toast } from '@/lib/toast'
+import css from './studio.module.css'
 import { addMove } from './gestures'
+import { IconEffect, IconNote } from './icons'
 import { MockupPanel } from './MockupPanel'
 import { EMPHASIS_ICONS, mockupMotionIcon, textMotionIcon } from './motionIcons'
 import { useClockHandle } from './player'
 import { TextPanel } from './TextPanel'
-import { Divider, HideDelete, MoreButton, Section, Segmented, Slider, Tile, Toggle, Veiled, cx } from './ui'
+import { Divider, HideDelete, MoreButton, Section, Segmented, Slider, Tile, Toggle, Vacant, Veiled, cx } from './ui'
 import { useClips } from './useClips'
 import type { Phase } from './usePanels'
 import { useStudio } from './useStudio'
@@ -54,26 +61,58 @@ import { useStudio } from './useStudio'
 const SETTLED = 350
 const percent = (value: number) => `${Math.round(value)} %`
 
+const StopButton = ({ label, icon: Icon, disabled, onClick }: { label: string; icon: typeof IconChevronLeft; disabled: boolean; onClick: () => void }) => (
+  <button type="button" title={label} aria-label={label} disabled={disabled} onClick={onClick} className="h-7 shrink-0 grid place-items-center overflow-hidden rounded-full text-[var(--ink-2)] enabled:hover:bg-[#2c2c2c] enabled:hover:text-[var(--ink)] disabled:text-white/20">
+    <Icon size={17} />
+  </button>
+)
+
+/** As many places as are told with a dot each; any more, with a number. */
+const DOTS = 6
+
+/** Every place the camera is taken to, to go from one to the next. Out of the way until it is pointed at. */
+function Stops() {
+  const { slide, move, end, pick, seek } = useStudio()
+  const stops = stopsOf(slide.animation)
+  if (stops.length < 2) return null
+  const now = stops.findIndex((stop) => stop.move.id === move?.id && stop.end === end)
+  const go = (index: number) => {
+    const { move, end } = stops[index]
+    pick({ slideId: slide.id, kind: 'move', id: move.id }, false, end)
+    seek({ slideId: slide.id, at: stopOf(move, end) })
+  }
+  return (
+    <div role="group" aria-label="Recorrido de la cámara" className={css.stops} style={{ '--dots': Math.min(DOTS, stops.length) } as CSSProperties}>
+      <StopButton label="Movimiento anterior" icon={IconChevronLeft} disabled={now < 1} onClick={() => go(now - 1)} />
+      <span className="flex-1 flex items-center justify-center gap-[5px] text-[12.5px] leading-none tabular-nums text-[var(--ink-2)]">
+        {stops.length > DOTS ? `${now + 1} / ${stops.length}` : stops.map(({ move, end }, i) => <span key={`${move.id}-${end}`} className={cx('size-[5px] rounded-full transition-colors', i === now ? 'bg-[#f0f0f0]' : 'bg-white/25')} />)}
+      </span>
+      <StopButton label="Movimiento siguiente" icon={IconChevronRight} disabled={now === stops.length - 1} onClick={() => go(now + 1)} />
+    </div>
+  )
+}
+
 /** Whether the panels are about how things look or about how they move; and, of what is heard, about which of it. */
 export function ModeSwitch() {
-  const { doc, picks, tab, mode, phase, track, setTab, openMotion, openSounds } = useStudio()
-  if (!doc.animated || picks.length > 1) return null
+  const { doc, state, picks, tab, mode, phase, track, setTab, openMotion, openSounds } = useStudio()
+  if (!doc.animated || picks.length > 1 || (tab === 'text' && state.texts.length === 0)) return null
   const name = (icon: ReactNode, label: string) => (
     <span className="flex items-center gap-1.5">
       {icon}
       {label}
     </span>
   )
-  const look = { round: true, label: 'Qué ajustas', className: 'shadow-[0_8px_18px_rgba(0,0,0,0.55)] max-[980px]:shadow-none' }
+  const look = { round: true, bright: true, label: 'Qué ajustas', className: 'shadow-[0_8px_18px_rgba(0,0,0,0.55)] max-[980px]:shadow-none' }
   return (
-    <div className="absolute inset-x-3 bottom-3 z-10 max-[980px]:static max-[980px]:mx-1.5">
+    <div className="absolute inset-x-3 bottom-3 z-10 grid grid-cols-1 gap-2 max-[980px]:static max-[980px]:mx-1.5">
+      {tab === 'mockup' && mode === 'animate' && phase === 'middle' && <Stops />}
       {tab === 'sound' ? (
         <Segmented
           key="sound"
           {...look}
           options={[
-            { id: 'music', label: name(<IconMusic size={17} />, 'Música') },
-            { id: 'effect', label: name(<IconWaveSine size={17} />, 'Efectos') },
+            { id: 'music', label: name(<IconNote size={17} />, 'Música') },
+            { id: 'effect', label: name(<IconEffect size={17} />, 'Efectos') },
           ]}
           value={track}
           onChange={(kind) => openSounds(kind)}
@@ -101,7 +140,7 @@ function Phases({ options }: { options: Record<Phase, { label: string; picture: 
   const { tab, phase, openMotion } = useStudio()
   if (tab === 'sound') return null
   return (
-    <div role="radiogroup" aria-label="Momento" className="grid grid-cols-3">
+    <div role="radiogroup" aria-label="Momento" className="mb-[5px] grid grid-cols-3">
       {(['enter', 'middle', 'exit'] as const).map((id) => {
         const { label, picture } = options[id]
         const active = phase === id
@@ -162,20 +201,6 @@ function TurnsSettings({ value: { by, stagger }, onChange }: { value: Turns; onC
   )
 }
 
-/** Invites to add something where there is nothing. */
-function Nothing({ title, hint, onAdd }: { title: string; hint: string; onAdd: () => void }) {
-  return (
-    <div className="min-h-72 grid place-content-center justify-items-center gap-1 text-center">
-      <IconKeyframes size={30} className="text-[var(--mockup)]" />
-      <p className="mt-2 text-[14px]">{title}</p>
-      <p className="max-w-40 text-[12px] leading-4 text-[var(--ink-3)]">{hint}</p>
-      <button type="button" onClick={onAdd} className="mt-3 h-8 px-4 rounded-full bg-[var(--mockup)] text-[13px] text-white hover:brightness-110">
-        + Añadir
-      </button>
-    </div>
-  )
-}
-
 // ─── The mockup ─────────────────────────────────────────────────────────────
 
 /** How the mockup comes, or how it goes. */
@@ -188,7 +213,7 @@ function MockupPassing({ passing }: { passing: Passing }) {
     animate(
       (s) => {
         const own = s.animation[passing]
-        return own ? { ...s, animation: withPassing(s.animation, passing, { ...own, ...patch }) } : s
+        return own ? { ...s, animation: { ...s.animation, [passing]: { ...own, ...patch } } } : s
       },
       { slideId, kind: passing },
       { kind: Object.keys(patch).join(), wait },
@@ -197,7 +222,7 @@ function MockupPassing({ passing }: { passing: Passing }) {
     <>
       <Section title="Tiempo">
         <Dimmed on={!motion}>
-          <Lasting value={shown.duration} max={motion ? roomToPass(animation, passing) : TIMES.motion.max} reset={createMockupMotion('fade').duration} onChange={(duration) => change({ duration }, SETTLED)} />
+          <Lasting value={shown.duration} max={roomToPass(animation.duration)} reset={createMockupMotion('fade').duration} onChange={(duration) => change({ duration }, SETTLED)} />
           <Curves value={motion?.curve ?? null} onChange={(curve) => change({ curve })} />
         </Dimmed>
       </Section>
@@ -206,15 +231,51 @@ function MockupPassing({ passing }: { passing: Passing }) {
   )
 }
 
-/** Where the camera goes for a while: what it takes, and how. */
-function MoveSettings({ move }: { move: Move }) {
-  const { slide, state, animate } = useStudio()
+/** Where the camera goes for a while: what it takes, and how. With the one that opens a slide, also where from. */
+function MoveSettings({ move, end }: { move: Move; end: MoveEnd }) {
+  const { slide, state, animate, pick, seek } = useStudio()
   const clips = useClips()
-  const change = (patch: Partial<Move>, wait = 0) =>
-    animate((s) => ({ ...s, animation: { ...s.animation, moves: changeClip(s.animation.moves, move.id, (own) => ({ ...own, ...patch })) } }), { slideId: slide.id, kind: 'move', id: move.id }, { kind: Object.keys(patch).join(), wait })
+  const picked = { slideId: slide.id, kind: 'move', id: move.id } as const
+  const alter = (change: (own: Move, base: MockupState) => Move, kind: string, wait = 0) => animate((s) => ({ ...s, animation: { ...s.animation, moves: changeClip(s.animation.moves, move.id, (own) => change(own, s.state)) } }), picked, { part: end, kind, wait })
+  const change = (patch: Partial<Move>, wait = 0) => alter((own) => ({ ...own, ...patch }), Object.keys(patch).join(), wait)
+  const { portrait } = standAt(state, move, end)
+  const effects = (
+    <Section title="Efectos">
+      <Tile label="Retrato" title="Desenfocar lo que rodea al mockup" height={40} active={portrait} onClick={() => alter((own, base) => withStand(base, own, end, { portrait: !portrait }), `${end}:portrait`)}>
+        <span className="absolute inset-0 grid place-items-center text-[var(--ink-2)]">
+          <IconAperture size={19} />
+        </span>
+      </Tile>
+    </Section>
+  )
+  const ends = isOpening(move) && (
+    <Segmented
+      label="Qué extremo ajustas"
+      options={[
+        { id: 'start', label: 'Inicio', title: 'Desde dónde sale la cámara' },
+        { id: 'end', label: 'Final', title: 'Adónde llega la cámara' },
+      ]}
+      value={end}
+      onChange={(next) => {
+        pick(picked, false, next)
+        seek({ slideId: slide.id, at: stopOf(move, next) })
+      }}
+    />
+  )
+  if (end === 'start') {
+    return (
+      <Veiled on={move.hidden} title="El movimiento está oculto" onShow={clips.toggle}>
+        <div className="grid grid-cols-1 gap-5">
+          {ends}
+          {effects}
+        </div>
+      </Veiled>
+    )
+  }
   return (
     <Veiled on={move.hidden} title="El movimiento está oculto" onShow={clips.toggle}>
       <div className="grid grid-cols-1 gap-5">
+        {ends}
         <Section title="Tiempo">
           <div className="grid grid-cols-[minmax(0,1fr)_34px] gap-1.5">
             <Lasting value={rampOf(move)} max={Math.min(TIMES.motion.max, move.end - move.start)} reset={1_000} onChange={(ramp) => change({ ramp, fitted: false }, SETTLED)} />
@@ -232,13 +293,7 @@ function MoveSettings({ move }: { move: Move }) {
           <Curves value={move.curve} onChange={(curve) => change({ curve })} />
         </Section>
         {state.count > 1 && <TurnsSettings value={move} onChange={change} />}
-        <Section title="Efectos">
-          <Tile label="Retrato" title="Desenfocar lo que rodea al mockup" height={40} active={move.portrait} onClick={() => change({ portrait: !move.portrait })}>
-            <span className="absolute inset-0 grid place-items-center text-[var(--ink-2)]">
-              <IconAperture size={19} />
-            </span>
-          </Tile>
-        </Section>
+        {effects}
         <Divider />
         <HideDelete onHide={clips.toggle} onDelete={clips.remove} />
       </div>
@@ -248,7 +303,7 @@ function MoveSettings({ move }: { move: Move }) {
 
 function MockupMoving() {
   const studio = useStudio()
-  const { slide, phase, move } = studio
+  const { slide, phase, move, end } = studio
   const { enter, exit, moves } = slide.animation
   const clock = useClockHandle()
   const pictureOf = (passing: Passing, motion: MockupMotion | null) => {
@@ -273,9 +328,9 @@ function MockupMoving() {
       {phase !== 'middle' ? (
         <MockupPassing passing={phase} />
       ) : move ? (
-        <MoveSettings move={move} />
+        <MoveSettings move={move} end={end} />
       ) : (
-        <Nothing title="Animación" hint={moves.length > 0 ? 'Elige un movimiento en la línea de tiempo, o añade otro.' : 'Acerca, inclina y desplaza tu mockup.'} onAdd={add} />
+        <Vacant icon={<IconKeyframes size={32} />} color="var(--mockup)" title="Animación" hint={moves.length > 0 ? 'Elige un movimiento en la línea de tiempo, o añade otro' : 'Acerca, inclina y desplaza'} onAdd={add} />
       )}
     </>
   )
@@ -341,22 +396,24 @@ function Units({ value, onChange, disabled, action }: { value: TextUnit | null; 
 function TextPassing({ clip, passing, change }: { clip: TextClip; passing: Passing; change: ClipChange }) {
   const motion = clip[passing]
   const shown = motion ?? createTextMotion('fade')
+  // It goes as it came: there is nothing to say about it here.
+  const settled = passing === 'exit' && clip.mirror
   const set = (patch: Partial<TextMotion>, wait = 0) => change((own) => (own[passing] ? { [passing]: { ...own[passing], ...patch } } : {}), Object.keys(patch).join(), wait)
   return (
     <>
-      {/* The one in sight is the one that the other takes after. */}
-      <Toggle label="Igualar entrada y salida" checked={clip.mirror} onChange={(mirror) => change((own) => ({ mirror, ...(mirror && { [passing]: own[passing] }) }), 'mirror')} />
+      <Toggle label="Igualar entrada y salida" checked={clip.mirror} onChange={(mirror) => change(() => ({ mirror }), 'mirror')} />
       <Section title="Tiempo">
-        <Dimmed on={!motion}>
-          <Lasting value={shown.duration} max={motion ? roomInClip(clip, passing) : TIMES.motion.max} reset={1_000} onChange={(duration) => set({ duration }, SETTLED)} />
+        <Dimmed on={!motion || settled}>
+          <Lasting value={shown.duration} max={roomToPass(clip.end - clip.start)} reset={1_000} onChange={(duration) => set({ duration }, SETTLED)} />
         </Dimmed>
       </Section>
       <Units
         value={motion?.unit ?? null}
-        disabled={!motion}
+        disabled={!motion || settled}
         onChange={(unit) => set({ unit })}
         action={
-          motion && (
+          motion &&
+          !settled && (
             <MoreButton plain title="Orden">
               <Segmented label="Quién va primero" options={TEXT_ORDERS.map(({ id, label }) => ({ id, label: ORDER_ICONS[id], title: label }))} value={motion.order} onChange={(order) => set({ order })} />
               <Slider label="Desfase" min={0} max={100} value={motion.stagger} reset={createTextMotion(motion.id).stagger} format={percent} onChange={(stagger) => set({ stagger }, SETTLED)} />
@@ -378,7 +435,7 @@ function TextStanding({ clip: { emphasis }, change }: { clip: TextClip; change: 
       <Section title="Efecto">
         <Dimmed on={!emphasis}>
           <Slider label="Intensidad" min={5} max={100} value={shown.amount} reset={25} format={percent} onChange={(amount) => set({ amount }, SETTLED)} />
-          <Slider label="Periodo" {...TIMES.period} step={100} value={shown.period} reset={1_200} format={secondsName} disabled={Boolean(emphasis) && whole} onChange={(period) => set({ period }, SETTLED)} />
+          <Slider label="Periodo" {...TIMES.period} step={100} value={shown.period} reset={1_000} format={secondsName} disabled={Boolean(emphasis) && whole} onChange={(period) => set({ period }, SETTLED)} />
         </Dimmed>
       </Section>
       <Units value={emphasis?.unit ?? null} disabled={!emphasis} onChange={(unit) => set({ unit })} />
@@ -401,7 +458,7 @@ function TextMoving() {
         return own ? patchHeldClip(s, patchOf(own)) : s
       },
       { slideId: slide.id, kind: 'text', id: clip.id },
-      { phase, kind, wait },
+      { part: phase, kind, wait },
     )
   const pictureOf = (passing: Passing, motion: TextMotion | null) => {
     if (!motion) return NONE

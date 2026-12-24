@@ -4,10 +4,10 @@
 // of it the timeline shows.
 
 import { useMemo } from 'react'
-import { IconAlt, IconHandClick, IconPlayerPauseFilled, IconPlayerPlayFilled, IconPlayerSkipBack, IconPlayerSkipForward, IconPlayerTrackPrev, IconStack2, IconStackFront } from '@tabler/icons-react'
+import { IconAlt, IconHandClick, IconPlayerPauseFilled, IconPlayerPlayFilled, IconPlayerSkipBack, IconPlayerSkipForward, IconStack2, IconStackFront } from '@tabler/icons-react'
 import { clockTime, cutAfter, cutBefore, filmLength, momentAt, scaleFrom, scenesOf, timeOf, zoomFrom } from '@/lib/mockup'
 import css from './studio.module.css'
-import { IconSettings } from './icons'
+import { IconSettings, IconToStart } from './icons'
 import { useClock, useClockHandle } from './player'
 import { HistoryButtons, ShortcutsButton } from './Shortcuts'
 import { Divider, IconButton, Pill, Popover, cx, usePopover } from './ui'
@@ -98,7 +98,7 @@ function Player() {
     <div className="flex items-center gap-1.5">
       <Pill>
         <IconButton title="Al principio" onClick={jump(() => 0)} className="max-[560px]:hidden">
-          <IconPlayerTrackPrev size={17} />
+          <IconToStart size={18} />
         </IconButton>
         <IconButton title="Diapositiva anterior (Ctrl+←)" onClick={jump((time) => cutBefore(scenes, time))}>
           <IconPlayerSkipBack size={17} />

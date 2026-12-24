@@ -1,7 +1,7 @@
 // What there is to see of a motion: the stretch of the film in which it happens,
 // for the canvas to play it once, and a film with nothing else, for its card.
 
-import { DEFAULT_ANIMATION, arrivalOf, createTextClip, textClips, type MockupMotion, type Passing, type SlideAnimation, type TextClip, type TextEmphasis, type TextMotion } from './animation'
+import { DEFAULT_ANIMATION, arrivalOf, createTextClip, passingTime, stopOf, textClips, type MockupMotion, type MoveEnd, type Passing, type SlideAnimation, type TextClip, type TextEmphasis, type TextMotion } from './animation'
 import type { Slide, StudioDoc } from './document'
 import { filmLength, sceneAt, scenesOf, wholeAt } from './film'
 import { findEmphasis, findTextMotion, halfway } from './motion'
@@ -19,35 +19,35 @@ const LEAD = 300
 const ENOUGH = 2_600
 
 /** The last instant in which all of a text is in sight. */
-const lastWhole = (clip: TextClip) => Math.max(clip.start, clip.end - Math.round((clip.exit?.duration ?? 0) * squeezeOf(clip)) - 1)
-/** What is left of an entrance and an exit that do not fit together. */
-const squeezeOf = ({ start, end, enter, exit }: TextClip) => Math.min(1, (end - start) / ((enter?.duration ?? 0) + (exit?.duration ?? 0) || 1))
+const lastWhole = ({ start, end, exit }: TextClip) => Math.max(start, end - Math.round(passingTime(exit, end - start)) - 1)
+
+/** What is looked at of something: of a text, how it comes, stays or goes; of a move, one of its ends. */
+export type Part = Passing | 'middle' | MoveEnd
 
 /**
  * What there is to see of something on the timeline. Of what is not there, only
  * where it would be: a stretch without any length.
- *
- * @param phase Part of a text that is looked at.
  */
-export function glimpseOf(slide: Slide, picked: SlidePicked, phase: Passing | 'middle' = 'enter'): Glimpse | null {
+export function glimpseOf(slide: Slide, picked: SlidePicked, part?: Part): Glimpse | null {
   const { duration, enter, exit, transition, moves } = slide.animation
   const stretch = (from: number, to: number, rest: number): Glimpse => ({ slideId: slide.id, from: Math.max(0, from), to, rest: Math.min(duration - 1, Math.max(0, rest)) })
   if (picked.kind === 'text') {
     const clip = textClips(slide).find(({ id }) => id === picked.id)
     if (!clip) return null
     const [whole, last] = [wholeAt(clip), lastWhole(clip)]
-    if (phase === 'enter') return clip.enter ? stretch(clip.start, whole, whole) : stretch(clip.start, clip.start, clip.start)
-    if (phase === 'exit') return clip.exit ? stretch(last - LEAD, clip.end, last) : stretch(last, last, last)
+    if (part === 'exit') return clip.exit ? stretch(last - LEAD, clip.end, last) : stretch(last, last, last)
+    if (part !== 'middle') return clip.enter ? stretch(clip.start, whole, whole) : stretch(clip.start, clip.start, clip.start)
     const { emphasis } = clip
     const until = emphasis ? Math.min(last, whole + (findEmphasis(emphasis.id).whole ? ENOUGH : Math.min(ENOUGH, 2.5 * emphasis.period))) : whole
     return stretch(whole, until, until)
   }
   if (picked.kind === 'move') {
     const move = moves.find(({ id }) => id === picked.id)
-    return move ? stretch(move.start - LEAD, arrivalOf(move), arrivalOf(move)) : null
+    return move ? stretch(move.start - LEAD, arrivalOf(move), stopOf(move, part === 'start' ? 'start' : 'end')) : null
   }
-  if (picked.kind === 'enter') return stretch(0, enter?.duration ?? 0, enter?.duration ?? 0)
-  if (picked.kind === 'exit') return exit ? stretch(duration - exit.duration - LEAD, duration, duration - exit.duration - 1) : stretch(duration, duration, duration)
+  const [coming, going] = [passingTime(enter, duration), passingTime(exit, duration)]
+  if (picked.kind === 'enter') return stretch(0, coming, coming)
+  if (picked.kind === 'exit') return exit ? stretch(duration - going - LEAD, duration, duration - going - 1) : stretch(duration, duration, duration)
   const half = (transition?.duration ?? 0) / 2
   return half > 0 ? stretch(duration - half - LEAD, duration + half + LEAD, duration - half) : stretch(duration, duration, duration)
 }
@@ -72,12 +72,14 @@ export type TextDemo = Demo & { clip: TextClip }
 
 /** What things stay as they are before it starts again. */
 const STAY = 700
+/** How long a film with only an entrance or an exit is: neither takes more than half of it. */
+const lengthFor = (duration: number) => duration + Math.max(STAY, duration)
 
 const onlyWith = (slide: Slide, animation: Partial<SlideAnimation>): Slide => ({ ...slide, animation: { ...DEFAULT_ANIMATION, parallax: slide.animation.parallax, ...animation } })
 
 /** How a mockup comes, or goes. */
 export function passingDemo(slide: Slide, passing: Passing, motion: MockupMotion): SlideDemo {
-  const length = motion.duration + STAY
+  const length = lengthFor(motion.duration)
   const half = motion.duration * halfway(motion.curve)
   return { slides: [onlyWith(slide, { duration: length, [passing]: motion })], length, still: passing === 'enter' ? half : length - half }
 }
@@ -90,7 +92,7 @@ export function transitionDemo(slide: Slide, next: Slide, transition: NonNullabl
 
 /** How a text comes, or goes. */
 export function textDemo(passing: Passing, motion: TextMotion): TextDemo {
-  const length = motion.duration + STAY
+  const length = lengthFor(motion.duration)
   const half = motion.duration * (motion.unit === 'block' ? halfway(findTextMotion(motion.id).curve) : 0.5)
   return { clip: { ...createTextClip({ start: 0, end: length }), [passing]: motion }, length, still: passing === 'enter' ? half : length - half }
 }

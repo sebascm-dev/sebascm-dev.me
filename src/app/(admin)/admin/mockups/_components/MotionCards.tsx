@@ -28,7 +28,6 @@ import {
   textPose,
   textReferenceWidth,
   transitionDemo,
-  withPassing,
   type MockupMotion,
   type MockupState,
   type Passing,
@@ -38,7 +37,6 @@ import {
   type TextDemo,
   type TextDrift,
 } from '@/lib/mockup'
-import { toast } from '@/lib/toast'
 import { CARD_WIDTH, NamedList } from './cards'
 import { EMPHASIS_ICONS, TRANSITION_ICONS, mockupMotionIcon, textMotionIcon } from './motionIcons'
 import { Preview, previewHeight } from './Preview'
@@ -87,8 +85,8 @@ function MotionCard({ label, icon: Icon, active, height, onPick, picture }: { la
     >
       {/* What is in it has an order of its own, and stays under the name. */}
       <span className="absolute inset-0 isolate">{picture(on)}</span>
-      <span className={cx('absolute inset-0 grid place-content-center justify-items-center gap-[5px] bg-black/55 text-[11px] leading-[14px] font-semibold text-white transition-opacity duration-150', on && 'opacity-0')}>
-        <Icon size={18} />
+      <span className={cx('absolute inset-0 grid place-content-center justify-items-center gap-1 bg-black/50 text-[12.5px] leading-5 font-medium text-white transition-opacity duration-150', on && 'opacity-0')}>
+        <Icon size={24} />
         {label}
       </span>
     </button>
@@ -122,19 +120,11 @@ const PassingCard = memo(function PassingCard({ slide, passing, id, current, onP
   return <MotionCard label={preset[passing]} icon={mockupMotionIcon(id, passing)} active={active} height={height} onPick={() => onPick(motion)} picture={(on) => <SlideFilm demo={demo} on={on} height={height} />} />
 })
 
-const noRoom = () => toast.error('No queda sitio en la pista. Acorta o quita algún movimiento.')
-
 function MockupPassings({ passing }: { passing: Passing }) {
   const { slide, animate } = useStudio()
   const shown = useDeferredValue(slide)
   const current = slide.animation[passing]
-  const choose = (motion: MockupMotion | null) => {
-    const done = animate((s) => {
-      const animation = withPassing(s.animation, passing, motion)
-      return animation === s.animation ? s : { ...s, animation }
-    }, { slideId: slide.id, kind: passing })
-    if (motion && !done) noRoom()
-  }
+  const choose = (motion: MockupMotion | null) => animate((s) => (motion === s.animation[passing] ? s : { ...s, animation: { ...s.animation, [passing]: motion } }), { slideId: slide.id, kind: passing })
   return (
     <NamedList title={passing === 'enter' ? 'Animaciones de entrada' : 'Animaciones de salida'}>
       <NoneCard label="Sin animación" active={!current} onPick={() => choose(null)} />
@@ -215,7 +205,7 @@ const TextFilm = memo(function TextFilm({ demo, state, palette, on }: { demo: Te
 function useHeld(phase: Phase) {
   const { slide, animate } = useStudio()
   const clip = heldClip(slide)
-  const change = (patch: Partial<TextClip>, kind?: string, wait?: number) => clip && animate((s) => patchHeldClip(s, patch), { slideId: slide.id, kind: 'text', id: clip.id }, { phase, kind, wait })
+  const change = (patch: Partial<TextClip>, kind?: string, wait?: number) => clip && animate((s) => patchHeldClip(s, patch), { slideId: slide.id, kind: 'text', id: clip.id }, { part: phase, kind, wait })
   return { clip, change }
 }
 
@@ -243,12 +233,13 @@ const WAYS: { id: string; x: number; y: number; label: string; title: string }[]
 
 /** What the whole text drifts, slowly, while it is there. */
 function DriftButton({ drift, onChange }: { drift: TextDrift; onChange: (patch: Partial<TextDrift>, wait?: number) => void }) {
+  const still = drift.scale === 0 && drift.x === 0 && drift.y === 0
   return (
     <MoreButton plain side="left" title="Deriva del texto" width={212}>
       <p className="px-1 text-[12px] leading-4 text-[var(--ink-2)]">Deriva: se mueve poco a poco mientras está a la vista.</p>
       <Segmented label="Tamaño" options={SCALES} value={Math.sign(drift.scale)} onChange={(scale) => onChange({ scale })} />
       <Segmented label="Hacia dónde" options={WAYS} value={`${drift.x},${drift.y}`} onChange={(id) => onChange(WAYS.filter((way) => way.id === id).map(({ x, y }) => ({ x, y }))[0])} />
-      <Slider label="Intensidad" min={5} max={100} value={drift.amount} reset={25} format={(v) => `${v} %`} onChange={(amount) => onChange({ amount }, 350)} />
+      <Slider label="Intensidad" min={5} max={100} value={drift.amount} reset={25} format={(v) => `${v} %`} disabled={still} onChange={(amount) => onChange({ amount }, 350)} />
     </MoreButton>
   )
 }
@@ -266,9 +257,9 @@ function TextPassings({ passing }: { passing: Passing }) {
     [current, passing],
   )
   if (!clip) return null
-  const { drift } = clip
+  const { drift, mirror } = clip
   return (
-    <NamedList title={passing === 'enter' ? 'Animaciones de entrada' : 'Animaciones de salida'} action={<DriftButton drift={drift} onChange={(patch, wait) => change({ drift: { ...drift, ...patch } }, 'drift', wait)} />}>
+    <NamedList title={passing === 'enter' ? 'Animaciones de entrada' : 'Animaciones de salida'} note={passing === 'exit' && mirror ? 'Igual que la entrada' : undefined} action={<DriftButton drift={drift} onChange={(patch, wait) => change({ drift: { ...drift, ...patch } }, 'drift', wait)} />}>
       <NoneCard label="Sin animación" active={!current} onPick={() => change({ [passing]: null })} />
       {cards.map(({ preset, motion, demo }) => (
         <MotionCard key={preset.id} label={preset[passing]} icon={textMotionIcon(preset.id, passing)} active={current?.id === preset.id} height={TEXT_CARD.height} onPick={() => change({ [passing]: motion })} picture={(on) => <TextFilm demo={demo} state={state} palette={palette} on={on} />} />

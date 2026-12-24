@@ -105,15 +105,15 @@ describe('dragging', () => {
   it('takes one block to wherever it fits', () => {
     const { doc, one, two } = film()
     expect(movesOf(dragPicked(doc, [one], 500))).toEqual([[1500, 2500], [4000, 6000]])
-    // Over the next one, and never into the exit.
+    // Over the next one, and even while the mockup goes.
     expect(movesOf(dragPicked(doc, [one], 5100))).toEqual([[4000, 6000], [6100, 7100]])
-    expect(movesOf(dragPicked(doc, [two], 9000))).toEqual([[1000, 2000], [7000, 9000]])
+    expect(movesOf(dragPicked(doc, [two], 9000))).toEqual([[1000, 2000], [8000, 10_000]])
     expect(movesOf(dragPicked(doc, [one], -9000))).toEqual([[0, 1000], [4000, 6000]])
   })
 
   it('takes several together until one of them cannot go on', () => {
     const { doc, one, two, words } = film()
-    expect(movesOf(dragPicked(doc, [one, two], 9000))).toEqual([[4000, 5000], [7000, 9000]])
+    expect(movesOf(dragPicked(doc, [one, two], 9000))).toEqual([[5000, 6000], [8000, 10_000]])
     expect(movesOf(dragPicked(doc, [one, two], -9000))).toEqual([[0, 1000], [3000, 5000]])
     // A text as long as its slide has nowhere to go, and neither have the rest.
     expect(movesOf(dragPicked(doc, [one, words], 700))).toEqual(movesOf(doc))
@@ -129,12 +129,13 @@ describe('resizing', () => {
     expect(textsOf(resizePicked(doc, words, 'end', 5000))).toEqual([[0, 5000]])
   })
 
-  it('makes an entrance and an exit longer while there is room', () => {
+  it('makes an entrance and an exit longer, up to half of the slide', () => {
     const { doc, first } = film()
     const exit: Picked = { slideId: first.id, kind: 'exit' }
     const lengthOf = (d: StudioDoc) => d.slides[0].animation.exit?.duration
     expect(lengthOf(resizePicked(doc, exit, 'start', 8500))).toBe(1500)
-    expect(lengthOf(resizePicked(doc, exit, 'start', 3000))).toBe(4000)
+    expect(lengthOf(resizePicked(doc, exit, 'start', 3000))).toBe(5000)
+    expect(lengthOf(resizePicked(resizeSlide(doc, first.id, 6000), exit, 'start', 1000))).toBe(3000)
     expect(lengthOf(resizePicked(doc, exit, 'start', 9990))).toBe(100)
     // There is none to change.
     expect(resizePicked(doc, { slideId: first.id, kind: 'enter' }, 'end', 500)).toBe(doc)

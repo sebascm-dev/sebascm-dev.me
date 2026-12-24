@@ -6,7 +6,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useIsPresent } from 'framer-motion'
-import { IconArrowsShuffle, IconChevronDown, IconEye, IconEyeOff, IconTrash, IconVolume, IconVolumeOff, IconX } from '@tabler/icons-react'
+import { IconArrowsShuffle, IconChevronDown, IconEye, IconEyeOff, IconPlus, IconTrash, IconVolume, IconVolumeOff, IconX } from '@tabler/icons-react'
 import { IconSettings } from './icons'
 import css from './studio.module.css'
 import { EASE, SPRING, popover } from './motion'
@@ -60,6 +60,25 @@ export function WideButton({ active, className, ...props }: ButtonProps) {
 /** Row of a small menu, for a `bare` popover. */
 export function MenuItem({ danger, className, ...props }: ButtonProps & { danger?: boolean }) {
   return <button type="button" className={cx('w-full h-9 px-3 flex items-center gap-2 rounded-[10px] text-[13px] hover:bg-[#2c2c2c] disabled:opacity-40', danger && 'text-[#ff5a5a]', className)} {...props} />
+}
+
+/** What a column says, in the middle of it, while it has nothing to set, and the way to have something. */
+export function Vacant({ icon, color, title, hint, action = 'Añadir', onAdd }: { icon: ReactNode; color: string; title: string; hint: string; action?: string; onAdd: () => void }) {
+  return (
+    <div className="absolute inset-x-[10px] top-1/2 -translate-y-1/2 grid justify-items-center text-center max-[980px]:static max-[980px]:h-72 max-[980px]:translate-y-0 max-[980px]:place-content-center">
+      <span aria-hidden className="h-9 grid place-items-center" style={{ color }}>
+        {icon}
+      </span>
+      <div className="p-3 grid gap-1">
+        <h2 className="text-[17px] leading-6">{title}</h2>
+        <p className="text-[12.5px] leading-5 font-normal text-[var(--ink-2)]">{hint}</p>
+      </div>
+      <button type="button" onClick={onAdd} className="h-8 pl-2.5 pr-3.5 flex items-center gap-1 rounded-full text-[14px] text-white transition hover:brightness-110 active:scale-[0.97]" style={{ background: color }}>
+        <IconPlus size={18} />
+        {action}
+      </button>
+    </div>
+  )
 }
 
 /** What takes something out of the way without losing it, and what brings it back, for what is seen and for what is heard. */
@@ -327,6 +346,7 @@ export function Segmented<T extends string | number | null>({
   className,
   round = false,
   raised = false,
+  bright = false,
   height = round ? 32 : 28,
 }: {
   options: { id: T; label: ReactNode; title?: string }[]
@@ -338,6 +358,8 @@ export function Segmented<T extends string | number | null>({
   round?: boolean
   /** To be seen on a window that is as dark as itself. */
   raised?: boolean
+  /** What is not chosen reads as well as what is. */
+  bright?: boolean
 }) {
   const id = useId()
   return (
@@ -353,7 +375,7 @@ export function Segmented<T extends string | number | null>({
             title={option.title}
             aria-label={option.title}
             onClick={() => onChange(option.id)}
-            className={cx('relative flex-1 min-w-0 grid place-items-center transition-colors', round ? 'rounded-full text-[14px]' : 'rounded-[9px] text-[12px]', active ? 'text-[var(--ink)]' : 'text-[var(--ink-3)] hover:text-[var(--ink-2)]')}
+            className={cx('relative flex-1 min-w-0 grid place-items-center transition-colors', round ? 'rounded-full text-[14px]' : 'rounded-[9px] text-[12px]', active || bright ? 'text-[var(--ink)]' : 'text-[var(--ink-3)] hover:text-[var(--ink-2)]')}
             style={{ height }}
           >
             {active && <motion.span layoutId={id} transition={SPRING} className={cx('absolute inset-0', round ? 'rounded-full bg-[#222]' : 'rounded-[9px] bg-[var(--active)]')} />}
@@ -435,7 +457,7 @@ export const useFilePicker = (onPick: (file: File) => void) => useFilesPicker(([
 /** What is dragged over a pad: a disc of glass that lets the picture be seen, or a solid one. */
 const KNOBS = {
   glass: { size: 29, look: 'bg-white/60 shadow-[0_1px_8px_rgba(0,0,0,0.28)]' },
-  solid: { size: 34, look: 'bg-[#d4d4d4] shadow-[0_2px_6px_rgba(0,0,0,0.5)] group-active/pad:shadow-[0_0_0_2px_#0e0e0e,0_0_0_4px_#3b7bff]' },
+  solid: { size: 34, look: 'bg-[#d4d4d4] shadow-[0_2px_6px_rgba(0,0,0,0.5)] group-active/pad:shadow-[0_0_0_2px_#0e0e0e,0_0_0_4px_var(--mockup)]' },
 }
 
 /**

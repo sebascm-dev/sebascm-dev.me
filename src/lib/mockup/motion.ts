@@ -68,10 +68,10 @@ export function halfway(curve: CurveId): number {
 }
 
 /** SVG path of a curve in a box, for its button and for the blocks of the timeline. */
-export function curvePath(curve: CurveId, { width, height, from = 0 }: { width: number; height: number; from?: number }): string {
+export function curvePath(curve: CurveId, { width, height }: { width: number; height: number }): string {
   const points = Array.from({ length: 25 }, (_, i) => {
     const p = i / 24
-    return `${round(from + p * width)} ${round(height - ease(curve, p) * height)}`
+    return `${round(p * width)} ${round(height - ease(curve, p) * height)}`
   })
   return `M${points.join('L')}`
 }
@@ -228,11 +228,11 @@ export const TEXT_MOTIONS: TextMotionPreset[] = [
   { id: 'pop', enter: 'Saltar', exit: 'Encogerse', curve: 'bounce', unit: 'letter', from: { opacity: 0, scale: 0 } },
   { id: 'cascade', enter: 'Cascada', exit: 'Cascada', curve: 'glide', unit: 'letter', from: { opacity: 0, y: -0.7, rotate: -8 } },
   { id: 'scatter', enter: 'Reunirse', exit: 'Dispersarse', curve: 'glide', unit: 'letter', from: { opacity: 0, x: 1.6, y: 1.2, rotate: 45, scale: 0.4 } },
-  { id: 'reveal', enter: 'Descubrir', exit: 'Cubrir', curve: 'glide', unit: 'line', from: { wipe: 0 } },
+  { id: 'reveal', enter: 'Descubrir', exit: 'Cubrir', curve: 'glide', unit: 'block', from: { wipe: 0 } },
   { id: 'fade-up', enter: 'Subir', exit: 'Bajar', curve: 'glide', unit: 'block', from: { opacity: 0, y: 0.6 } },
   { id: 'fade-down', enter: 'Bajar', exit: 'Subir', curve: 'glide', unit: 'block', from: { opacity: 0, y: -0.6 } },
-  { id: 'slide-left', enter: 'Desde la derecha', exit: 'Hacia la derecha', curve: 'glide', unit: 'word', from: { opacity: 0, x: 1.2 } },
-  { id: 'slide-right', enter: 'Desde la izquierda', exit: 'Hacia la izquierda', curve: 'glide', unit: 'word', from: { opacity: 0, x: -1.2 } },
+  { id: 'slide-left', enter: 'Desde la derecha', exit: 'Hacia la derecha', curve: 'glide', unit: 'block', from: { opacity: 0, x: 1.2 } },
+  { id: 'slide-right', enter: 'Desde la izquierda', exit: 'Hacia la izquierda', curve: 'glide', unit: 'block', from: { opacity: 0, x: -1.2 } },
   { id: 'rise', enter: 'Emerger', exit: 'Hundirse', curve: 'spring', unit: 'word', from: { opacity: 0, y: 0.8, blur: 0.2 } },
   { id: 'drop', enter: 'Caer', exit: 'Elevarse', curve: 'spring', unit: 'word', from: { opacity: 0, y: -0.8 } },
   { id: 'zoom-in', enter: 'Acercar', exit: 'Alejar', curve: 'glide', unit: 'block', from: { opacity: 0, scale: 0.8 } },

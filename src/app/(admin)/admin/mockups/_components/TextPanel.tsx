@@ -16,10 +16,13 @@ import {
   IconPlus,
   IconTrash,
 } from '@tabler/icons-react'
-import { DEFAULT_MOCKUP_STATE, GAP_RANGE, TEXT_LIMITS, createText, heldClip, labelOf, lineHeightOf, patchHeldClip, takenSides, textSide, type TextAlign, type TextItem, type TextPosition, type TextVerticalAlign } from '@/lib/mockup'
+import { DEFAULT_MOCKUP_STATE, GAP_RANGE, TEXT_LIMITS, createText, heldClip, labelOf, lineHeightOf, patchHeldClip, roomNear, takenSides, textClips, textSide, type TextAlign, type TextItem, type TextPosition, type TextVerticalAlign } from '@/lib/mockup'
+import { toast } from '@/lib/toast'
+import { addText } from './gestures'
+import { useClockHandle } from './player'
 import { TextSettings, lettersOf } from './TextSettings'
 import { focusLine } from './TextView'
-import { Divider, HideDelete, MenuItem, MoreButton, Popover, RING, Section, Segmented, Slider, Tile, Veiled, cx, usePopover } from './ui'
+import { Divider, HideDelete, MenuItem, MoreButton, Popover, RING, Section, Segmented, Slider, Tile, Vacant, Veiled, cx, usePopover } from './ui'
 import { useClips } from './useClips'
 import { useStudio } from './useStudio'
 
@@ -215,26 +218,29 @@ function useAddText() {
   }
 }
 
+/** Adds the first text to a slide of a film, where the film is, and starts writing it. */
+function useAddClip() {
+  const studio = useStudio()
+  const clock = useClockHandle()
+  const write = useWrite()
+  return () => {
+    const { slide } = studio
+    const { moment } = clock.get()
+    const room = roomNear(textClips(slide), moment.slideId === slide.id ? moment.at : 0, slide.animation.duration)
+    if (!room) return toast.error('No queda sitio en la pista.')
+    const [first] = flushSync(() => addText(studio, slide, room))
+    write(first, true)
+  }
+}
+
 export function TextPanel() {
   const { doc, slide, state, update, updateSlide } = useStudio()
-  const add = useAddText()
+  const addLine = useAddText()
+  const addClip = useAddClip()
   // In an animated document each text comes and goes on its own.
   const clip = doc.animated ? heldClip(slide) : null
 
-  if (state.texts.length === 0) {
-    return (
-      <div className="h-full max-[980px]:h-72 min-h-72 grid place-content-center justify-items-center gap-1 text-center">
-        <span className="text-[30px] leading-none font-semibold text-[var(--text)]" aria-hidden>
-          Aa
-        </span>
-        <p className="mt-2 text-[14px]">Texto</p>
-        <p className="max-w-40 text-[12px] leading-4 text-[var(--ink-3)]">Escribe un título y dale estilo.</p>
-        <button type="button" onClick={add} className="mt-3 h-8 px-4 rounded-full bg-[var(--text)] text-[13px] text-black hover:brightness-110">
-          + Añadir
-        </button>
-      </div>
-    )
-  }
+  if (state.texts.length === 0) return <Vacant icon={<span className="text-[27px] font-normal">Aa</span>} color="var(--text)" title="Texto" hint={doc.animated ? 'Escribe y anima palabras' : 'Escribe un título con estilo'} onAdd={doc.animated ? addClip : addLine} />
   return (
     <Veiled
       on={state.hideText || Boolean(clip?.hidden)}
