@@ -2,6 +2,7 @@
 // live in render.ts and the React components.
 
 import type { Painting } from './painting'
+import { photoBackdrop, type PhotoSource } from './photos'
 
 export type DeviceKind =
   | 'screenshot'
@@ -73,6 +74,8 @@ export type BackgroundPreset = {
   group?: string
   /** Painted by the GPU; `css` is then only its stand-in. */
   painting?: Painting
+  /** Asked for at the size it is shown; `css` is what is seen until it arrives. */
+  photo?: PhotoSource
 }
 
 export type BackgroundCategory = {
@@ -380,9 +383,10 @@ export const SIZE_GROUPS: SizeGroup[] = [
 ]
 
 // ─── Backgrounds ────────────────────────────────────────────────────────────
-// Glass, Desktop, Abstract and Earth are images of our own, rendered by
-// scripts/mockup-backgrounds.mjs; everything else is layered CSS gradients and
-// inline SVG noise. Nothing here comes from shots.so.
+// Glass, Desktop, Abstract and part of Earth are images of our own, made by
+// scripts/mockup-backgrounds.mjs and mockup-shapes.mjs; the photos of Earth are
+// free to use and come from Unsplash; everything else is layered CSS gradients
+// and inline SVG noise. Nothing here comes from shots.so.
 
 const T = 'rgba(0, 0, 0, 0)'
 let seq = 0
@@ -407,6 +411,8 @@ const SOLIDS: [string, string][] = [
   ['Pistachio', '#bbf7d0'], ['Aqua', '#99f6e4'], ['Ice', '#a5f3fc'], ['Sky', '#67e8f9'],
   ['sebascm', '#22d3ee'], ['Azure', '#7dd3fc'], ['Cornflower', '#93c5fd'], ['Periwinkle', '#a5b4fc'],
   ['Lavender', '#c4b5fd'], ['Lilac', '#d8b4fe'], ['Orchid', '#f0abfc'], ['Pink', '#f9a8d4'],
+  ['Red', '#ef4444'], ['Tangerine', '#f97316'], ['Magenta', '#db2777'], ['Violet', '#7c3aed'],
+  ['Blue', '#2563eb'], ['Emerald', '#059669'], ['Forest', '#14532d'], ['Navy', '#0f1b4c'],
 ]
 
 const GRADIENTS: [string, string[], number?][] = [
@@ -481,25 +487,75 @@ const MYSTIC: [string, string][] = [
   ['Gold', ring('#fde68a', '#f59e0b')],
 ]
 
-/** Names of the image backgrounds, in the order the generator numbers them. */
-const IMAGE_FAMILIES = {
-  glass: ['Cobalt', 'Amber', 'Flare', 'Ocean', 'Neon', 'Chrome', 'Copper', 'Lava', 'Prism', 'Lagoon', 'Ember', 'Aurora'],
-  desktop: ['Sonoma', 'Ventura', 'Glacier', 'Dune', 'Big Sur', 'Monterey', 'Catalina', 'Sequoia', 'Meadow', 'Flux', 'Aqua', 'Orchard'],
-  abstract: ['Plum', 'Tide', 'Lava', 'Amber', 'Frost', 'Jade', 'Candy', 'Berry', 'Cobalt', 'Smoke', 'Peach', 'Citrus'],
-  earth: ['Alps', 'Forest', 'Sunset', 'Sea', 'Desert', 'Dunes', 'Fjord', 'Canyon', 'Tundra', 'Night', 'Highlands', 'Dusk'],
+/** Image backgrounds in the order they are offered: number of the file and name. */
+const IMAGE_FAMILIES: Record<'glass' | 'desktop' | 'abstract' | 'earth', [number, string][]> = {
+  glass: [[1, 'Cobalt'], [2, 'Amber'], [3, 'Flare'], [4, 'Ocean'], [5, 'Neon'], [6, 'Chrome'], [7, 'Copper'], [8, 'Rose'], [9, 'Prism'], [10, 'Fern'], [11, 'Pearl'], [12, 'Dusk']],
+  // Veils, waves, discs, petals and beams take turns.
+  desktop: [
+    [28, 'Nebula'], [1, 'Tide'], [19, 'Nightfall'], [13, 'Poppy'], [33, 'Lilac'], [24, 'Spotlight'],
+    [29, 'Abyss'], [3, 'Apricot'], [20, 'Lagoon'], [14, 'Iris'], [34, 'Coral'], [25, 'Ember'],
+    [31, 'Aurora'], [2, 'Indigo'], [21, 'Sunrise'], [17, 'Raven'], [35, 'Breeze'], [26, 'Emerald'],
+    [30, 'Amber'], [9, 'Reef'], [22, 'Eclipse'], [15, 'Orchid'], [36, 'Pearl'], [27, 'Violet'],
+    [32, 'Smoke'], [11, 'Dusk'], [23, 'Mint'], [16, 'Fern'], [18, 'Porcelain'], [4, 'Peony'],
+    [5, 'Jade'], [6, 'Magma'], [10, 'Meadow'], [7, 'Midnight'], [8, 'Snow'], [12, 'Graphite'],
+  ],
+  // The 3D ones first; from 1 to 12 they are soft flows of colour.
+  abstract: [
+    [14, 'Sapphire'], [22, 'Playdough'], [26, 'Foil'], [18, 'Topaz'], [32, 'Balloons'], [16, 'Amethyst'],
+    [29, 'Bubblegum'], [34, 'Steel'], [15, 'Emerald'], [19, 'Bubbles'], [23, 'Twist'], [28, 'Facets'],
+    [30, 'Grape'], [17, 'Honey'], [21, 'Moonstone'], [36, 'Gold'], [13, 'Lens'], [24, 'Garden'],
+    [31, 'Mint'], [20, 'Rosé'], [33, 'Sky'], [27, 'Prism'], [25, 'Knot'], [35, 'Chrome'],
+    [1, 'Plum'], [2, 'Reef'], [3, 'Lava'], [4, 'Amber'], [5, 'Frost'], [6, 'Jade'],
+    [7, 'Candy'], [8, 'Berry'], [9, 'Cobalt'], [10, 'Smoke'], [11, 'Peach'], [12, 'Citrus'],
+  ],
+  earth: [[1, 'Alps'], [2, 'Sunset Ridge'], [3, 'Dunes'], [4, 'Sea'], [5, 'Sunset Sea'], [6, 'Highlands'], [7, 'Sahara'], [8, 'Night'], [9, 'Tundra'], [10, 'Grey Sea'], [11, 'Rosewood'], [12, 'Jungle']],
 }
 
 const imageBackground = (file: string) => `url("/images/mockups/fondos/${file}.webp") center / cover no-repeat`
 
-function imageFamily(id: keyof typeof IMAGE_FAMILIES, label: string): BackgroundCategory {
-  return {
-    id,
-    label,
-    presets: IMAGE_FAMILIES[id].map((name, i) => {
-      const file = `${id}-${i + 1}`
-      return { id: file, label: name, css: imageBackground(file), thumb: imageBackground(`${file}-mini`) }
-    }),
-  }
+function imageFamily(id: keyof typeof IMAGE_FAMILIES, label: string, first: BackgroundPreset[] = []): BackgroundCategory {
+  const images = IMAGE_FAMILIES[id].map(([number, name]) => {
+    const file = `${id}-${number}`
+    return { id: file, label: name, css: imageBackground(file), thumb: imageBackground(`${file}-mini`) }
+  })
+  return { id, label, presets: [...first, ...images] }
+}
+
+/** Photos of the selection of `photos.json`, with their colours from top to bottom. */
+const EARTH_PHOTOS: [label: string, id: number, width: number, height: number, sky: string, middle: string, ground: string][] = [
+  ['Blue Ridge', 830, 5000, 3333, '#88a7d7', '#7797c7', '#040f36'],
+  ['Namib', 525, 5000, 3333, '#a1bff2', '#beb9c5', '#a75031'],
+  ['Blush', 213, 4928, 3264, '#dccfc2', '#c5b6b0', '#57667c'],
+  ['Matterhorn', 906, 3840, 2880, '#a2b5e9', '#a5b4cb', '#414754'],
+  ['Ember Peaks', 902, 3300, 2200, '#c1aea5', '#c07a50', '#c9590c'],
+  ['Pine Mist', 634, 2200, 1467, '#fef8f5', '#919c8d', '#19262f'],
+  ['Deep', 848, 4912, 3264, '#024c71', '#01638b', '#024458'],
+  ['Alpenglow', 866, 4704, 3136, '#b7a6b2', '#c3b3bc', '#243c59'],
+  ['Fjord', 1015, 5000, 3333, '#78b7ea', '#2f6ea3', '#577187'],
+  ['Crest', 261, 2200, 1650, '#b7bcb7', '#967b64', '#8f7059'],
+  ['Red Dusk', 715, 4272, 2848, '#a8899d', '#9d6a58', '#382324'],
+  ['Mirror Lake', 575, 2509, 1673, '#6d9cce', '#3b4f55', '#4b7999'],
+  ['Dolomites', 814, 5000, 3272, '#e2dde8', '#a296a5', '#483d49'],
+  ['Shoreline', 640, 2509, 1673, '#a9b5ba', '#958a7d', '#b28e6f'],
+  ['Night Dune', 184, 4288, 2848, '#170b1a', '#704541', '#481a05'],
+  ['Swell', 912, 5000, 3333, '#7aa8cf', '#537cb1', '#395a90'],
+  ['Cloud Sea', 583, 2509, 1673, '#a5afb0', '#ae9c8f', '#5f5954'],
+  ['Island', 472, 5000, 3333, '#3d453f', '#9b9c98', '#5a625c'],
+  ['Green Hills', 287, 4288, 2848, '#acb8c8', '#658654', '#babb6a'],
+  ['Twilight', 769, 5000, 3333, '#141e35', '#6a566c', '#09080a'],
+  ['Violet Bay', 950, 5000, 3333, '#d4d8fb', '#a492d1', '#7b65a1'],
+  ['Canyon', 564, 2000, 1333, '#642c1b', '#793c26', '#7c3d20'],
+  ['Cove', 851, 2592, 1565, '#1c7994', '#578784', '#937648'],
+  ['Palms', 108, 2000, 1333, '#ece9e9', '#ded7d3', '#d2c1b4'],
+]
+
+/** Pixels a tile of the panel is shown at on a sharp screen. */
+const TILE = { width: 132, height: 88 }
+
+const photoPreset = ([label, id, width, height, ...colors]: (typeof EARTH_PHOTOS)[number]): BackgroundPreset => {
+  const photo = { id, width, height }
+  const css = `linear-gradient(${colors.join(', ')})`
+  return { id: `photo-${id}`, label, css, photo, thumb: photoBackdrop(photo, TILE, css) }
 }
 
 const radiant = (c1: string, c2: string, a = '35% 40%', b = '65% 60%') =>
@@ -561,7 +617,7 @@ export const BACKGROUND_CATEGORIES: BackgroundCategory[] = [
   imageFamily('glass', 'Glass'),
   imageFamily('desktop', 'Desktop'),
   imageFamily('abstract', 'Abstract'),
-  imageFamily('earth', 'Earth'),
+  imageFamily('earth', 'Earth', EARTH_PHOTOS.map(photoPreset)),
   family('cosmic', 'Cosmic', COSMIC),
   family('mystic', 'Mystic', MYSTIC),
   family('radiant', 'Radiant', RADIANT),

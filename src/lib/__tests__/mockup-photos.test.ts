@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { PHOTO_THEMES, colorName, lightnessAndChroma, photoColors, photosLike, readPhotos, searchPhotos } from '../mockup'
+import { BACKGROUND_CATEGORIES, PHOTO_THEMES, backgroundSort, colorName, lightnessAndChroma, photoBackdrop, photoColors, photosLike, readPhotos, searchPhotos } from '../mockup'
 import index from '../mockup/photos.json'
 
 const photos = readPhotos(index)
@@ -16,9 +16,41 @@ describe('index of photos', () => {
   it('asks for a small picture to choose from, and for no more than the original for the canvas', () => {
     const [big, small] = readPhotos({ themes: ['sea'], photos: [[7, 'abc', 'Ana', 6000, 4000, '112233', 'a'], [8, 'def', 'Luis', 2500, 1667, '112233', 'a']] })
     expect(big.thumb).toBe('https://picsum.photos/id/7/160/107.webp')
-    expect(big.full).toBe('https://picsum.photos/id/7/3840/2560.webp')
-    expect(small.full).toBe('https://picsum.photos/id/8/2500/1667.webp')
+    expect(big.full).toBe('https://picsum.photos/id/7/3840/2560.jpg')
+    expect(small.full).toBe('https://picsum.photos/id/8/2500/1667.jpg')
     expect(small.link).toBe('https://unsplash.com/photos/def')
+  })
+})
+
+describe('photos of the catalogue', () => {
+  const presets = BACKGROUND_CATEGORIES.find((c) => c.id === 'earth')!.presets.filter((p) => p.photo)
+  const addresses = (css: string) => [...css.matchAll(/url\("(.+?)"\)/g)].map(([, url]) => url)
+
+  it('come from the selection, as it describes them', () => {
+    expect(presets.length).toBeGreaterThanOrEqual(22)
+    for (const { photo, label } of presets) expect(index.photos.find(([id]) => id === photo!.id)?.slice(3, 5), label).toEqual([photo!.width, photo!.height])
+  })
+
+  it('leave their colours in place of the photo until it arrives', () => {
+    for (const { id, css, thumb } of presets) {
+      expect(css).toMatch(/^linear-gradient\((#[0-9a-f]{6}(, )?){3}\)$/)
+      expect(thumb!.endsWith(`, ${css}`)).toBe(true)
+      expect(backgroundSort(id)).toBe('image')
+    }
+  })
+
+  it('are asked for with some pixels to spare, a small copy first', () => {
+    const photo = { id: 7, width: 6000, height: 4000 }
+    expect(photoBackdrop(photo, { width: 132, height: 88 }, 'red')).toBe('url("https://picsum.photos/id/7/160/107.webp") center / cover no-repeat, red')
+    expect(addresses(photoBackdrop(photo, { width: 420, height: 236 }, 'red'))).toEqual(['https://picsum.photos/id/7/480/320.webp'])
+    expect(addresses(photoBackdrop(photo, { width: 1920, height: 1080 }, 'red'))).toEqual(['https://picsum.photos/id/7/2880/1920.jpg', 'https://picsum.photos/id/7/480/320.webp'])
+    // Upright, it is the height that has to be covered.
+    expect(addresses(photoBackdrop(photo, { width: 1080, height: 1920 }, 'red'))[0]).toBe('https://picsum.photos/id/7/3840/2560.jpg')
+  })
+
+  it('never ask for more than the original has', () => {
+    expect(addresses(photoBackdrop({ id: 8, width: 2500, height: 1667 }, { width: 7680, height: 4320 }, 'red'))[0]).toBe('https://picsum.photos/id/8/2500/1667.jpg')
+    expect(addresses(photoBackdrop({ id: 7, width: 6000, height: 4000 }, { width: 7680, height: 4320 }, 'red'))[0]).toBe('https://picsum.photos/id/7/3840/2560.jpg')
   })
 })
 

@@ -15,9 +15,9 @@ import { fileURLToPath } from 'node:url'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
 import sharp from 'sharp'
 
-const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'images', 'mockups', 'fondos')
-const W = 1920
-const H = 1440
+const OUT = process.env.OUT ?? join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'images', 'mockups', 'fondos')
+const W = Number(process.env.WIDTH ?? 2560)
+const H = (W * 3) / 4
 
 // ─── Ruido ──────────────────────────────────────────────────────────────────
 
@@ -110,6 +110,7 @@ function ramp(hexes) {
 }
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v)
+const lerp = (a, b, t) => a + (b - a) * t
 const smooth = (a, b, v) => {
   const t = clamp01((v - a) / (b - a))
   return t * t * (3 - 2 * t)
@@ -200,6 +201,166 @@ function flow({ seed, colors, scale = 0.85, warp = 1.5, relief = 0.9 }) {
     const light = Math.tanh((dx * -0.55 + dy * -0.83) * relief * 0.55)
     const spec = Math.max(0, light - 0.45) ** 2 * 0.5
     for (let c = 0; c < 3; c++) out[c] = out[c] * (1 + light * 0.55) + spec
+  }
+}
+
+const TAU = Math.PI * 2
+/** Ancho de un píxel en la escala de `v`, para suavizar los bordes. */
+const PIXEL = 1 / H
+
+/** Pétalos: hojas que giran alrededor de un punto y se tapan unas a otras. */
+function petals({ seed, colors, count = 9, at = [0, 0.1], twist = 1.5 }) {
+  const noise = makeNoise(seed)
+  const color = ramp(colors)
+  const next = mulberry(seed + 5)
+  const starts = Array.from({ length: count }, (_, i) => ((i + (next() - 0.5) * 0.6) / count) * TAU)
+  const tones = Array.from({ length: count }, () => (next() - 0.5) * 0.24)
+  const under = [0, 0, 0]
+  return (u, v, out) => {
+    const x = (u - 0.5) * 1.333 - at[0]
+    const y = v - 0.5 - at[1]
+    const r = Math.hypot(x, y)
+    // Todas se tuercen a la vez: si cada una fuera por libre, se cruzarían.
+    const angle = Math.atan2(y, x) - twist * r ** 0.75 + noise(x * 1.5 + 4, y * 1.5 + 7) * Math.min(1, r * 2.2) * 0.85
+    // El borde que queda justo detrás es el de la hoja que se ve; el de
+    // delante, el de la que la tapa.
+    let behind = TAU
+    let ahead = TAU
+    let top = 0
+    for (let i = 0; i < count; i++) {
+      const gap = (((angle - starts[i]) % TAU) + TAU) % TAU
+      if (gap < behind) {
+        behind = gap
+        top = i
+      }
+      if (TAU - gap < ahead) ahead = TAU - gap
+    }
+    const from = behind * r
+    const to = ahead * r
+    const across = behind / (behind + ahead)
+    color(clamp01(0.1 + across * 0.66 + tones[top] + (r - 0.45) * 0.3), out)
+    const rim = Math.exp(-from * 110) * 0.42 + Math.exp(-from * 11) * 0.24
+    const shade = 1 - 0.36 * Math.exp(-to * 16) - 0.2 * Math.exp(-to * 4)
+    color(0.94, under)
+    const cover = smooth(0, PIXEL * 2, from)
+    for (let c = 0; c < 3; c++) {
+      const lit = (out[c] * (0.84 + rim * 1.1) + rim * 0.07) * shade
+      out[c] = under[c] * 0.4 + (lit - under[c] * 0.4) * cover
+    }
+  }
+}
+
+/** Discos enormes, cada uno por encima del anterior y con la luz de arriba. */
+function discs({ seed, colors, count = 7, from = [-0.25, 0.9], to = [0.35, 0.35], sizes = [1.25, 0.2] }) {
+  const color = ramp(colors)
+  const next = mulberry(seed)
+  const all = Array.from({ length: count }, (_, i) => {
+    const t = i / (count - 1)
+    return { x: lerp(from[0], to[0], t) + (next() - 0.5) * 0.12, y: lerp(from[1], to[1], t) + (next() - 0.5) * 0.08, r: lerp(sizes[0], sizes[1], t ** 0.85), t }
+  })
+  const above = [0, 0, 0]
+  return (u, v, out) => {
+    const x = (u - 0.5) * 1.333
+    const y = v - 0.5
+    color(0.02 + v * 0.1, out)
+    for (const disc of all) {
+      const dx = x - disc.x
+      const dy = y - disc.y
+      const far = Math.hypot(dx, dy)
+      const depth = disc.r - far
+      if (depth < 0) {
+        const shade = Math.exp(depth * 11) * 0.36
+        for (let c = 0; c < 3; c++) out[c] *= 1 - shade
+        continue
+      }
+      // La luz llega desde arriba a la izquierda.
+      const facing = far > 0 ? (-dx * 0.5 - dy * 0.86) / disc.r : 0
+      color(clamp01(0.14 + disc.t * 0.74 - facing * 0.2), above)
+      const rim = Math.exp(-depth * 120) * 0.5 * clamp01(0.35 + facing) + Math.exp(-depth * 8) * 0.3 * clamp01(facing)
+      const cover = smooth(0, PIXEL * 2, depth)
+      for (let c = 0; c < 3; c++) {
+        const lit = above[c] * (0.88 + rim * 1.5) + rim * 0.08
+        out[c] += (lit - out[c]) * cover
+      }
+    }
+  }
+}
+
+/** Haces de luz que salen de un punto y se pierden a lo lejos. */
+function beams({ seed, colors, at = [0, -0.75], spread = 2.6, reach = 1.25 }) {
+  const noise = makeNoise(seed)
+  const color = ramp(colors)
+  const ahead = Math.atan2(-at[0], -at[1])
+  return (u, v, out) => {
+    const x = (u - 0.5) * 1.333 - at[0]
+    const y = v - 0.5 - at[1]
+    const r = Math.hypot(x, y)
+    // Se mide desde el centro del lienzo, para que el corte del ángulo quede detrás.
+    let angle = Math.atan2(x, y) - ahead
+    if (angle > Math.PI) angle -= TAU
+    if (angle < -Math.PI) angle += TAU
+    const wide = 0.5 + noise(angle * spread + 20, 1.7 + r * 0.3) * 1.2
+    const thin = noise(angle * spread * 3.1 + 40, 4.2 + r * 0.5) * 0.32
+    const light = clamp01(wide + thin) ** 1.6 * Math.exp(-((r / reach) ** 2)) * Math.exp(-((angle / 0.95) ** 2))
+    color(clamp01(light * 1.5), out)
+  }
+}
+
+/**
+ * Velos: telas translúcidas que se pliegan. Se dibujan hilo a hilo, y donde se
+ * juntan muchos, en el canto de un pliegue, brillan. Sobre fondo claro tiñen.
+ */
+function veil({ seed, colors, back, light = false, sheets = 4, gain = 1 }) {
+  const next = mulberry(seed)
+  const color = ramp(colors)
+  const behind = ramp(back)
+  // Por punto, el color de los hilos que pasan y, en el cuarto canal, cuántos.
+  const amount = new Float32Array(W * H * 4)
+  const threads = Math.round(H * 2.4)
+  const tint = [0, 0, 0]
+  for (let k = 0; k < sheets; k++) {
+    const between = (a, b) => a + next() * (b - a)
+    const w = [between(2.2, 4.2), between(4.5, 7.5), between(1.2, 2.4)]
+    const p = [between(0, TAU), between(0, TAU), between(0, TAU)]
+    const turn = [between(1.6, 3.4), between(-4.2, -2.2), between(0.6, 1.6)]
+    const amp = [between(0.14, 0.26), between(0.04, 0.09), between(0.12, 0.24)]
+    const middle = lerp(0.16, 0.84, (k + between(0.2, 0.8)) / sheets)
+    const lean = between(-0.55, 0.1)
+    const wide = between(0.16, 0.38)
+    const start = k / sheets
+    for (let i = 0; i < threads; i++) {
+      const s = (i + next()) / threads
+      const fade = Math.sin(Math.PI * s) ** 0.6
+      for (let px = 0; px < W; px++) {
+        const u = px / W
+        const y =
+          middle + lean * (u - 0.5) + (s - 0.5) * wide +
+          amp[0] * Math.sin(w[0] * u + p[0] + turn[0] * s) +
+          amp[1] * Math.sin(w[1] * u + p[1] + turn[1] * s) +
+          amp[2] * Math.sin(w[2] * u + p[2] + turn[2] * s) * (s - 0.3)
+        const row = y * H
+        const r0 = Math.floor(row)
+        if (r0 < 0 || r0 >= H - 1) continue
+        if ((px & 7) === 0) color(clamp01(start * 0.5 + s * 0.5 + (u - 0.5) * 0.35), tint)
+        const f = row - r0
+        const a = (r0 * W + px) * 4
+        const b = a + W * 4
+        for (let c = 0; c < 4; c++) {
+          const v = (c < 3 ? tint[c] : 1) * fade
+          amount[a + c] += v * (1 - f)
+          amount[b + c] += v * f
+        }
+      }
+    }
+  }
+  const scale = (gain * 0.16 * H) / threads
+  return (u, v, out) => {
+    behind(v * 0.8 + u * 0.2, out)
+    const i = (Math.min(H - 1, (v * H) | 0) * W + Math.min(W - 1, (u * W) | 0)) * 4
+    const total = amount[i + 3]
+    if (total === 0) return
+    const cover = 1 - Math.exp(-total * scale)
+    for (let c = 0; c < 3; c++) out[c] = light ? lerp(out[c], amount[i + c] / total, cover) : out[c] + (1 - out[c]) * (1 - Math.exp(-amount[i + c] * scale))
   }
 }
 
@@ -306,6 +467,31 @@ const JOBS = [
   g('desktop-11', 'silk', { seed: 103, colors: ['#1f1147', '#5b1e8c', '#e0407b', '#ffb36b'], tilt: 0.32 }),
   g('desktop-12', 'silk', { seed: 115, colors: ['#101114', '#24262c', '#3a3d46', '#6b707d'], tilt: 0.2 }),
 
+  g('desktop-13', 'petals', { seed: 131, colors: ['#fff1d6', '#ffa24d', '#e8361f', '#5a0d1e'] }),
+  g('desktop-14', 'petals', { seed: 142, colors: ['#e2f1ff', '#6fb2ff', '#2456e6', '#0a1552'] }),
+  g('desktop-15', 'petals', { seed: 153, colors: ['#ffe3f1', '#ff8cc3', '#b13fe0', '#341063'], at: [0.35, 0.45], twist: 1.9 }),
+  g('desktop-16', 'petals', { seed: 164, colors: ['#eafff2', '#6fe0a8', '#0f9a78', '#043a3d'], at: [-0.4, 0.4], twist: -1.6 }),
+  g('desktop-17', 'petals', { seed: 175, colors: ['#4b5063', '#2a2d3b', '#14151d', '#060609'] }),
+  g('desktop-18', 'petals', { seed: 186, colors: ['#ffffff', '#eceef4', '#cfd5e2', '#97a1b8'], at: [0.3, 0.5] }),
+  g('desktop-19', 'discs', { seed: 197, colors: ['#1a0b3f', '#5a24b8', '#e0559b', '#ffc27a'] }),
+  g('desktop-20', 'discs', { seed: 208, colors: ['#04233f', '#0a63b8', '#37b6ea', '#d6fbff'], from: [0.4, 0.95], to: [-0.3, 0.25] }),
+  g('desktop-21', 'discs', { seed: 219, colors: ['#fff3e2', '#ffd0a1', '#ff8a66', '#c23a55'], from: [0, 1.05], to: [0, 0.35] }),
+  g('desktop-22', 'discs', { seed: 230, colors: ['#0b0c10', '#1d2028', '#353a47', '#6c7488'], from: [0, 1.05], to: [0.1, 0.3] }),
+  g('desktop-23', 'discs', { seed: 241, colors: ['#e9fbf1', '#a5e8c6', '#36b48b', '#0c5b58'], from: [-0.5, 0.8], to: [0.4, 0.4] }),
+  g('desktop-24', 'beams', { seed: 252, colors: ['#05060f', '#1b2a7a', '#4f7dff', '#e4f0ff'] }),
+  g('desktop-25', 'beams', { seed: 263, colors: ['#12040a', '#7a1430', '#ff6a3d', '#ffe6bd'], at: [-0.5, -0.7] }),
+  g('desktop-26', 'beams', { seed: 274, colors: ['#030d0c', '#07564f', '#27d3a2', '#e9fff4'], at: [0.45, -0.72] }),
+  g('desktop-27', 'beams', { seed: 285, colors: ['#0b0416', '#4b1a9e', '#c36bff', '#ffe6fb'], at: [0, 0.8] }),
+  g('desktop-28', 'veil', { seed: 296, colors: ['#3a5bff', '#a04bff', '#ff5fae', '#ffb36b'], back: ['#05060f', '#0b0a22'] }),
+  g('desktop-29', 'veil', { seed: 307, colors: ['#00d5ff', '#2f7bff', '#7a4dff'], back: ['#02040a', '#04122b'] }),
+  g('desktop-30', 'veil', { seed: 318, colors: ['#ff5a2b', '#ffb02e', '#ff3d77'], back: ['#0c0406', '#220914'] }),
+  g('desktop-31', 'veil', { seed: 329, colors: ['#17d99b', '#4be0ff', '#b8ff6a'], back: ['#020a08', '#05211d'] }),
+  g('desktop-32', 'veil', { seed: 340, colors: ['#ffffff', '#b9c2d6', '#7c89a6'], back: ['#08090c', '#15171e'], gain: 0.7 }),
+  g('desktop-33', 'veil', { seed: 351, colors: ['#5b7cff', '#c06bff', '#ff8fb5'], back: ['#ffffff', '#f3f4fb'], light: true }),
+  g('desktop-34', 'veil', { seed: 362, colors: ['#ff8a4d', '#ff5d8f', '#ffc24d'], back: ['#fffaf3', '#ffeede'], light: true }),
+  g('desktop-35', 'veil', { seed: 373, colors: ['#1fb6a6', '#4a9dff', '#8be0b0'], back: ['#fbfffd', '#e8f7f4'], light: true }),
+  g('desktop-36', 'veil', { seed: 384, colors: ['#5f6780', '#8e97ad', '#3c4256'], back: ['#ffffff', '#eceef3'], light: true, gain: 0.8 }),
+
   g('abstract-1', 'flow', { seed: 7, colors: ['#120a3a', '#3d2bb8', '#7b6cff', '#d9d4ff'] }),
   g('abstract-2', 'flow', { seed: 18, colors: ['#08254f', '#1f6fb2', '#ff7b2e', '#ffd08a'] }),
   g('abstract-3', 'flow', { seed: 29, colors: ['#0a0508', '#7a0f18', '#ff5a1f', '#ffd166'], warp: 2.4 }),
@@ -333,7 +519,7 @@ const JOBS = [
   g('earth-12', 'land', { seed: 118, sky: ['#123b3d', '#4f8f84', '#d8e6c4'], far: '#8fb8a0', near: '#0b2622', ridges: 7, sun: { color: '#fdf6d2', x: 0.4, y: 0.4, r: 0.045 } }),
 ]
 
-const GENERATORS = { glass, silk, flow, land, sea }
+const GENERATORS = { glass, silk, petals, discs, beams, veil, flow, land, sea }
 
 async function render({ id, make, options, grain }) {
   const paint = GENERATORS[make](options)

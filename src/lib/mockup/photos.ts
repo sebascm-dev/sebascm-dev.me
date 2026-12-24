@@ -53,6 +53,42 @@ const FULL_WIDTH = 3840
 /** Twice the width they are shown at. */
 const THUMB_WIDTH = 160
 
+/** What it takes to ask for a photo at any size. */
+export type PhotoSource = { id: number; width: number; height: number }
+
+const photoUrl = ({ id, width, height }: PhotoSource, wanted: number) => {
+  const w = Math.min(wanted, width, FULL_WIDTH)
+  // The service squeezes WebP so much that skies come out in blocks.
+  return `https://picsum.photos/id/${id}/${w}/${Math.round((w * height) / width)}.${wanted > PREVIEW_WIDTH ? 'jpg' : 'webp'}`
+}
+
+const PREVIEW_WIDTH = 480
+/**
+ * Width a backdrop is asked for, up to each width it has to fill. They are few,
+ * so that what is on screen shares its files, and the big ones have pixels to
+ * spare, which smooths out their compression.
+ */
+const BACKDROP_WIDTHS: [until: number, width: number][] = [
+  [THUMB_WIDTH, THUMB_WIDTH],
+  [PREVIEW_WIDTH, PREVIEW_WIDTH],
+  [1280, 1920],
+  [1920, 2880],
+  [Infinity, FULL_WIDTH],
+]
+
+/**
+ * A photo as a CSS background that fills its box, over a smaller copy of itself
+ * that arrives first and over `under`, which needs no connection.
+ *
+ * @param box Pixels it has to fill.
+ */
+export function photoBackdrop(photo: PhotoSource, box: { width: number; height: number }, under: string): string {
+  const needed = Math.max(box.width, (box.height * photo.width) / photo.height)
+  const [, width] = BACKDROP_WIDTHS.find(([until]) => needed <= until)!
+  const layer = (w: number) => `url("${photoUrl(photo, w)}") center / cover no-repeat`
+  return [layer(width), ...(width > PREVIEW_WIDTH ? [layer(PREVIEW_WIDTH)] : []), under].join(', ')
+}
+
 // ─── Colours ────────────────────────────────────────────────────────────────
 
 /** Up to which hue (OKLCH degrees) each name goes: when pale, as such and when dark. */
@@ -127,17 +163,16 @@ function toneWords(colors: Lab[]): string {
 
 export function readPhotos({ themes: names, photos }: PhotoIndex): IndexedPhoto[] {
   return (photos as Row[]).map(([id, page, author, width, height, hexes, letters]) => {
-    const aspect = width / height
+    const source = { id, width, height }
     const colors = (hexes.match(/.{6}/g) ?? []).map((hex) => hexToOklab(`#${hex}`))
     const themes = [...letters].map((letter) => PHOTO_THEMES[names[letter.charCodeAt(0) - 97] as PhotoTheme])
-    const at = (w: number) => `https://picsum.photos/id/${id}/${w}/${Math.round(w / aspect)}.webp`
     return {
       id: String(id),
       author,
       link: `https://unsplash.com/photos/${page}`,
-      aspect,
-      thumb: at(THUMB_WIDTH),
-      full: at(Math.min(width, FULL_WIDTH)),
+      aspect: width / height,
+      thumb: photoUrl(source, THUMB_WIDTH),
+      full: photoUrl(source, FULL_WIDTH),
       colors,
       // Its colours are the two that cover the most, and whatever else is vivid.
       words: wordsOf([...themes, ...colors.filter(([, a, b], i) => i < 2 || Math.hypot(a, b) > 0.07).map(nameOf), toneWords(colors), author].join(' ')),
