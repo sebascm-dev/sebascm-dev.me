@@ -1,9 +1,6 @@
 'use client'
 
-/* eslint-disable @next/next/no-img-element */
-// The watermark logo is an in-memory data URL; next/image adds nothing here.
-
-import { forwardRef, memo, useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react'
+import { forwardRef, memo, useId, useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react'
 import {
   NOISE_KINDS,
   analysePalette,
@@ -17,30 +14,32 @@ import {
   deviceForSlot,
   findBackground,
   findDevice,
-  findShadowScene,
   mockupEm,
   perspectiveLength,
   placeDevices,
   radiusLength,
   resolveBackground,
   restsOnEdge,
+  shadowLayer,
   shadowModeFor,
   slidePalette,
   slotAspect,
+  watermarkParts,
   watermarkPlacement,
   windowOptions,
   windowRadius,
   type BackgroundPreset,
-  type MockupState,
   type PlacedDevice,
   type Slide,
   type VfxLayer,
 } from '@/lib/mockup'
 import { DeviceFrame, type EmptyScreen } from './DeviceFrame'
+import { LensFilter } from './Lens'
 import { paint } from './painter'
 import { SHAPE_COLORS, ShapeView } from './Shapes'
 import { buildShell, buildWindowShell } from './shells'
 import { TextBlock, type TextHandlers } from './TextView'
+import { Watermark } from './Watermark'
 
 /** Pixels a painted background is drawn with while editing. */
 const PREVIEW_PAINT_WIDTH = 420
@@ -62,8 +61,10 @@ type Props = {
   slide: Slide
   /** On-screen width, in px. Everything else derives from it. */
   width: number
-  /** Uses the reduced copy of the screenshots. */
+  /** Uses the reduced copy of the screenshots and leaves out what is too small to see. */
   preview?: boolean
+  /** Draws the lens of a portrait mode; previews do without it. */
+  optics?: boolean
   /** Pixels painted backgrounds are drawn with; the canvas width by default. */
   paintWidth?: number
   /** What devices without a screenshot show. */
@@ -93,37 +94,6 @@ function Layers({ layers }: { layers: VfxLayer[] }) {
       style={{ background: layer.background, ...(layer.backgroundSize ? { backgroundSize: layer.backgroundSize } : null), opacity: layer.opacity, mixBlendMode: blend(layer.mixBlendMode) }}
     />
   ))
-}
-
-/** Visual treatment of the watermark for each style and theme. */
-function watermarkStyle(state: MockupState, unit: number): CSSProperties {
-  const dark = state.watermarkTheme === 'dark'
-  const u = unit * (state.watermarkSize / 80)
-  const base: CSSProperties = { color: dark ? '#0a0a0a' : '#ffffff', fontSize: 34 * u, fontWeight: 500, lineHeight: 1, letterSpacing: '-0.01em' }
-
-  switch (state.watermarkStyle) {
-    case 'shadow':
-      return { ...base, textShadow: `0 ${2 * unit}px ${12 * unit}px rgba(0, 0, 0, ${dark ? 0.2 : 0.6})` }
-    case 'glass':
-      return {
-        ...base,
-        padding: `${14 * u}px ${24 * u}px`,
-        borderRadius: 999,
-        background: dark ? 'rgba(255, 255, 255, 0.45)' : 'rgba(0, 0, 0, 0.28)',
-        boxShadow: `inset 0 0 0 ${1.5 * unit}px ${dark ? 'rgba(255, 255, 255, 0.5)' : 'rgba(255, 255, 255, 0.25)'}`,
-      }
-    case 'badge':
-      return {
-        ...base,
-        color: dark ? '#ffffff' : '#0a0a0a',
-        padding: `${14 * u}px ${26 * u}px`,
-        borderRadius: 999,
-        background: dark ? '#0a0a0a' : '#ffffff',
-        boxShadow: `0 ${4 * unit}px ${18 * unit}px rgba(0, 0, 0, 0.25)`,
-      }
-    default:
-      return { ...base, opacity: 0.85 }
-  }
 }
 
 type DeviceViewProps = {
@@ -226,7 +196,7 @@ function DeviceView({ slide, index, place, width, preview, empty, background, of
         >
           {shell ? (
             <div className="relative" style={{ margin: -shell.padding, padding: shell.padding, borderRadius: outerRadius, boxShadow: outerShadow || undefined }}>
-              <div className="absolute inset-0 overflow-hidden" style={{ borderRadius: outerRadius }}>
+              <div className="absolute inset-0 overflow-clip" style={{ borderRadius: outerRadius }}>
                 {shell.frost && background !== 'transparent' ? (
                   <div
                     className="absolute"
@@ -267,7 +237,7 @@ function usePublishedCentre(cell: RefObject<HTMLDivElement | null>) {
   })
 }
 
-const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, width, preview = false, paintWidth, empty = 'prompt', handlers }, ref) {
+const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, width, preview = false, optics = !preview, paintWidth, empty = 'prompt', handlers }, ref) {
   const { state } = slide
   const unit = width / state.width
   const height = state.height * unit
@@ -280,12 +250,15 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
   const background =
     (painting && paint(painting, state, pixels)) ??
     resolveBackground(state.backgroundId, { customColor: state.customColor, imageUrl: slide.backgroundImage, magic })
-  const portrait = buildPortrait(state.portraitMode, state.portraitIntensity)
-  const backgroundBlur = portrait.blur + state.bgBlur
-  const shadowScene = state.sceneId === 'shadow' ? findShadowScene(state.sceneShadowId) : null
+  const portrait = buildPortrait(state, state, preview ? 3 : 5)
+  // useId output contains characters like ':' that break inside url(#…).
+  const lensId = `lens${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
+  const backgroundBlur = (portrait?.backdropBlur ?? 0) + state.bgBlur
   const brand = analysePalette(palette).brand
   const shapeColors: [string, string] = brand.length ? [brand[0], brand[1] ?? SHAPE_COLORS[1]] : SHAPE_COLORS
   const grain = state.noise > 0 ? NOISE_KINDS.find((n) => n.id === state.noiseKind) : undefined
+
+  const mark = watermarkParts(state)
 
   const showMockup = state.hasMockup && !state.hideMockup
   const showText = !state.hideText && state.texts.length > 0
@@ -307,18 +280,7 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
     state.count > 1 ? buildTransform({ ...state, perspective: perspectiveLength(state.perspective, mockupEm(group.width * (width / 100), group.width / group.height)) }) : null,
   ].filter((t) => t && t !== 'none')
 
-  const shadowLayer = shadowScene && (
-    <div
-      className="absolute inset-0 pointer-events-none"
-      style={{
-        background: shadowScene.css,
-        filter: `blur(${shadowScene.blur * unit * 2}px)`,
-        mixBlendMode: 'multiply',
-        opacity: Math.min(1, state.sceneOpacity / 50),
-        transform: shadowScene.transform ?? 'scale(1.15)',
-      }}
-    />
-  )
+  const shadow = state.sceneId === 'shadow' && <div className="absolute inset-0 pointer-events-none" style={shadowLayer(state.sceneShadowId, state.sceneBlend, state.sceneOpacity, preview && width < 160)} />
 
   // The text always comes first, whichever edge the line starts from.
   const [direction, start, end] = (
@@ -335,67 +297,51 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
   const spread = state.textSpread && showText && showMockup && !crowned
   const margin = showText ? TEXT_MARGIN * width * (spread ? 0.4 : 1) : 0
 
-  return (
-    <div ref={ref} className="relative overflow-hidden" style={{ width, height, contain: 'strict', fontFamily: 'var(--font-studio), system-ui, sans-serif' }}>
-      {/* Background — slightly enlarged when blurred, so the soft edge never
-          reveals what is behind the canvas */}
-      <div
-        className="absolute inset-0"
-        style={{
-          background,
-          filter: backgroundBlur > 0 ? `blur(${backgroundBlur * unit}px)` : undefined,
-          transform: backgroundBlur > 0 ? 'scale(1.1)' : undefined,
-        }}
-      />
-
-      <Layers layers={portrait.behind} />
-
-      {grain && (
-        <div
-          className="absolute inset-0 pointer-events-none"
-          style={{ backgroundImage: grain.background, backgroundSize: `${grain.tile * unit}px`, opacity: (state.noise / 100) * 0.7, mixBlendMode: 'overlay' }}
+  /**
+   * Text and mockup share a flex line. The outer auto margins centre the pair
+   * while it fits; once it does not, they collapse and the text stays put at
+   * its margin while the mockup runs off the canvas. Spread out, each one is
+   * centred in its own share instead.
+   *
+   * Under a portrait there are two of them, alike to the pixel: the scene keeps
+   * the mockup and the other one the text, which the lens must not touch.
+   */
+  const line = (part: 'both' | 'mockup' | 'text') => (
+    <div
+      className="absolute inset-0 flex pointer-events-none"
+      style={{
+        flexDirection: showText ? direction : 'column',
+        alignItems: 'center',
+        justifyContent: spread ? 'space-evenly' : showText ? 'flex-start' : resting ? 'flex-end' : 'center',
+        padding: margin,
+        gap: showText && showMockup ? (TEXT_MARGIN * width * state.textMockupGap) / 100 : 0,
+      }}
+    >
+      {showText && (
+        <TextBlock
+          state={state}
+          width={width}
+          palette={palette}
+          paintWidth={pixels * INK_SHARE}
+          ghost={part === 'mockup'}
+          handlers={part === 'mockup' ? undefined : handlers}
+          marginStart={spread ? undefined : start}
+          marginEnd={showMockup && !crowned ? undefined : end}
         />
       )}
-
-      {state.sceneId === 'shapes' && (
-        <div className="absolute inset-0 pointer-events-none">
-          {buildShapes({ composition: state.shapesComposition, kind: state.shapesKind, seed: state.shapesSeed }).map((item, i) => (
-            <ShapeView key={i} item={item} colors={shapeColors} />
-          ))}
-        </div>
-      )}
-
-      {state.sceneLayer === 'underlay' && shadowLayer}
-
-      {/* Text and mockup share a flex line. The outer auto margins centre the
-          pair while it fits; once it does not, they collapse and the text stays
-          put at its margin while the mockup runs off the canvas. Spread out,
-          each one is centred in its own share instead. */}
-      <div
-        className="absolute inset-0 flex pointer-events-none"
-        style={{
-          flexDirection: showText ? direction : 'column',
-          alignItems: 'center',
-          justifyContent: spread ? 'space-evenly' : showText ? 'flex-start' : resting ? 'flex-end' : 'center',
-          padding: margin,
-          gap: showText && showMockup ? (TEXT_MARGIN * width * state.textMockupGap) / 100 : 0,
-        }}
-      >
-        {showText && (
-          <TextBlock state={state} width={width} palette={palette} paintWidth={pixels * INK_SHARE} handlers={handlers} marginStart={spread ? undefined : start} marginEnd={showMockup && !crowned ? undefined : end} />
-        )}
-        {showMockup && (
-          <div
-            ref={cellRef}
-            className="relative shrink-0"
-            style={{
-              width: cellWidth,
-              height: cellHeight,
-              ...(showText && !spread && !crowned ? { [end]: 'auto' } : null),
-              // Reaches the edge through the padding, and gives way to the text.
-              ...(resting ? { flexShrink: showText && !crowned ? 0 : 1, minHeight: 0, maxHeight: height - TEXT_MARGIN * width, marginBottom: -margin, alignSelf: showText && !crowned ? 'flex-end' : undefined } : null),
-            }}
-          >
+      {showMockup && (
+        <div
+          ref={part === 'text' ? undefined : cellRef}
+          className="relative shrink-0"
+          style={{
+            width: cellWidth,
+            height: cellHeight,
+            ...(showText && !spread && !crowned ? { [end]: 'auto' } : null),
+            // Reaches the edge through the padding, and gives way to the text.
+            ...(resting ? { flexShrink: showText && !crowned ? 0 : 1, minHeight: 0, maxHeight: height - TEXT_MARGIN * width, marginBottom: -margin, alignSelf: showText && !crowned ? 'flex-end' : undefined } : null),
+          }}
+        >
+          {part !== 'text' && (
             <div className="absolute inset-0" style={{ transform: groupTransform.join(' ') || undefined }}>
               {group.devices.map((place, index) => (
                 <DeviceView
@@ -412,11 +358,56 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
                 />
               ))}
             </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+
+  return (
+    // Clipped rather than hidden, which would make it a scroller: the browser
+    // gives those a layer of their own, and the lens gets ten times slower.
+    <div ref={ref} className="relative overflow-clip" style={{ width, height, contain: 'strict', fontFamily: 'var(--font-studio), system-ui, sans-serif' }}>
+      {portrait && optics && <LensFilter id={lensId} focus={portrait.focus} lens={portrait.lens} size={state} unit={unit} opaque={background !== 'transparent'} />}
+
+      {/* Everything the lens looks at */}
+      <div className="absolute inset-0" style={{ filter: portrait && optics ? `url(#${lensId})` : undefined }}>
+        {/* Background — slightly enlarged when blurred, so the soft edge never
+            reveals what is behind the canvas */}
+        <div
+          className="absolute inset-0"
+          style={{
+            background,
+            filter: backgroundBlur > 0 ? `blur(${backgroundBlur * unit}px)` : undefined,
+            transform: backgroundBlur > 0 ? 'scale(1.1)' : undefined,
+          }}
+        />
+
+        {portrait?.black && <div className="absolute inset-0 pointer-events-none" style={{ background: portrait.black }} />}
+
+        {grain && (
+          <div
+            className="absolute inset-0 pointer-events-none"
+            style={{ backgroundImage: grain.background, backgroundSize: `${grain.tile * unit}px`, opacity: (state.noise / 100) * 0.7, mixBlendMode: 'overlay' }}
+          />
+        )}
+
+        {state.sceneId === 'shapes' && (
+          <div className="absolute inset-0 pointer-events-none">
+            {buildShapes({ composition: state.shapesComposition, kind: state.shapesKind, seed: state.shapesSeed }).map((item, i) => (
+              <ShapeView key={i} item={item} colors={shapeColors} />
+            ))}
           </div>
         )}
+
+        {state.sceneLayer === 'underlay' && shadow}
+
+        {line(portrait ? 'mockup' : 'both')}
+
+        {state.sceneLayer === 'overlay' && shadow}
       </div>
 
-      {state.sceneLayer === 'overlay' && shadowLayer}
+      {portrait?.vignette && <div className="absolute inset-0 pointer-events-none" style={{ background: portrait.vignette }} />}
 
       {state.vignette > 0 && (
         <div
@@ -425,16 +416,14 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
         />
       )}
 
-      <Layers layers={portrait.above} />
-      <Layers layers={buildVfxLayers(state.vfx, state.vfxIntensity)} />
+      {portrait && showText && line('text')}
 
-      {state.watermarkEnabled && (state.watermarkImage || state.watermarkText.trim()) && (
-        <div className="absolute pointer-events-none whitespace-nowrap" style={{ ...watermarkPlacement(state.watermarkPosition, state.watermarkInset), ...watermarkStyle(state, unit) }}>
-          {state.watermarkImage ? (
-            <img src={state.watermarkImage} alt="" style={{ height: 48 * unit * (state.watermarkSize / 80), width: 'auto', display: 'block' }} />
-          ) : (
-            state.watermarkText
-          )}
+      {/* In a preview the lines would be too thin to see, and grey it all out */}
+      <Layers layers={buildVfxLayers(state.vfx, state.vfxIntensity, preview ? Math.max(unit, 0.4) : unit)} />
+
+      {mark && (
+        <div className="absolute pointer-events-none flex" style={watermarkPlacement(state.watermarkPosition, state.watermarkInset)}>
+          <Watermark {...mark} size={34 * unit * (state.watermarkSize / 80)} watermarkStyle={state.watermarkStyle} watermarkTheme={state.watermarkTheme} />
         </div>
       )}
     </div>

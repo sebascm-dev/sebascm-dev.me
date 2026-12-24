@@ -175,7 +175,7 @@ function UprightFrame({ turned, device, variant, image, radius, em, shadow, ligh
       // and the text stops shrinking with the device.
       return (
         <Root>
-          <div style={{ borderRadius: radius, boxShadow: shadow, overflow: 'hidden' }} className="relative leading-[0]">
+          <div style={{ borderRadius: radius, boxShadow: shadow, overflow: 'clip' }} className="relative leading-[0]">
             {screen}
           </div>
         </Root>
@@ -225,7 +225,7 @@ function UprightFrame({ turned, device, variant, image, radius, em, shadow, ligh
             }}
           >
             <div style={{ padding: cq(bezel - edge), borderRadius: cq(outerRadius - edge), background: '#030303', boxShadow: `0 0 0 ${cq(0.002)} rgba(0, 0, 0, 0.7)` }}>
-              <div className="relative overflow-hidden" style={{ aspectRatio: ratio, borderRadius: cq(outerRadius - bezel) }}>
+              <div className="relative overflow-clip" style={{ aspectRatio: ratio, borderRadius: cq(outerRadius - bezel) }}>
                 {screen}
                 {device.kind === 'fold' && (
                   <div className="absolute inset-y-0 left-1/2 -translate-x-1/2 pointer-events-none" style={{ width: '7%', background: 'linear-gradient(90deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.16) 45%, rgba(255, 255, 255, 0.12) 55%, rgba(0, 0, 0, 0))' }} />
@@ -265,7 +265,7 @@ function UprightFrame({ turned, device, variant, image, radius, em, shadow, ligh
           <div style={{ ...bandStyle, borderRadius: `${cq(0.08)} ${cq(0.08)} 0 0` }} />
           <div style={{ padding: cq(0.015), borderRadius: device.round ? '50%' : cq(0.25), background: metal(variant.color), boxShadow: shadow }}>
             <div style={{ padding: cq(g.watchBezel - 0.015), borderRadius: device.round ? '50%' : cq(0.235), background: '#050505' }}>
-              <div className="relative overflow-hidden" style={{ aspectRatio: ratio, borderRadius: device.round ? '50%' : cq(0.17) }}>
+              <div className="relative overflow-clip" style={{ aspectRatio: ratio, borderRadius: device.round ? '50%' : cq(0.17) }}>
                 {screen}
               </div>
             </div>
@@ -290,7 +290,7 @@ function UprightFrame({ turned, device, variant, image, radius, em, shadow, ligh
               boxShadow: `0 0 0 ${cq(0.0035)} ${mixHex(variant.color, '#000000', 0.15)}${shadow !== 'none' ? `, ${shadow}` : ''}`,
             }}
           >
-            <div className="relative overflow-hidden" style={{ aspectRatio: ratio, borderRadius: cq(0.004) }}>
+            <div className="relative overflow-clip" style={{ aspectRatio: ratio, borderRadius: cq(0.004) }}>
               {screen}
               {device.cutout === 'notch' && (
                 <div className="absolute left-1/2 -translate-x-1/2 top-0 bg-[#070707]" style={{ width: cq(0.07), height: cq(0.014), borderRadius: `0 0 ${cq(0.006)} ${cq(0.006)}` }} />
@@ -321,14 +321,14 @@ function UprightFrame({ turned, device, variant, image, radius, em, shadow, ligh
       return (
         <Root>
           <div
-            className="overflow-hidden"
+            className="overflow-clip"
             style={{
               borderRadius: cq(0.02),
               boxShadow: `0 0 0 ${cq(0.003)} ${mixHex(variant.color, '#000000', 0.1)}${shadow !== 'none' ? `, ${shadow}` : ''}`,
             }}
           >
             <div style={{ padding: `${cq(g.desktopBezel)} ${cq(g.desktopBezel)} 0`, background: bezelColor }}>
-              <div className="relative overflow-hidden bg-black" style={{ aspectRatio: ratio, borderRadius: cq(0.004) }}>
+              <div className="relative overflow-clip bg-black" style={{ aspectRatio: ratio, borderRadius: cq(0.004) }}>
                 {screen}
               </div>
             </div>

@@ -14,19 +14,22 @@ export const Preview = memo(function Preview({
   width,
   height,
   cover = false,
+  optics = false,
 }: {
   slide: Slide
   patch?: Partial<MockupState>
   width: number
   height: number
   cover?: boolean
+  /** Draws the lens of the portrait mode too; at this size it rarely shows. */
+  optics?: boolean
 }) {
   const shown = useMemo(() => (patch ? { ...slide, state: { ...slide.state, ...patch } } : slide), [slide, patch])
   const aspect = shown.state.width / shown.state.height
   const canvasWidth = cover ? Math.max(width, height * aspect) : Math.min(width, height * aspect)
   return (
-    <span aria-hidden className="grid place-items-center overflow-hidden pointer-events-none" style={{ width, height }}>
-      <MockupCanvas slide={shown} width={canvasWidth} preview />
+    <span aria-hidden className="grid place-items-center overflow-clip pointer-events-none" style={{ width, height }}>
+      <MockupCanvas slide={shown} width={canvasWidth} preview optics={optics} />
     </span>
   )
 })

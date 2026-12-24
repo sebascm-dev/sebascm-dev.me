@@ -189,6 +189,8 @@ export function reviveDoc(doc: StudioDoc): StudioDoc {
         slotDevices: (slide.state.slotDevices ?? []).map((ref) => ref && { ...ref, variantId: ref.deviceId === 'browser' ? migrateWindowId(ref.variantId) : ref.variantId }),
         backgroundId: migrateMagicId(slide.state.backgroundId ?? DEFAULT_MOCKUP_STATE.backgroundId),
         texts: (slide.state.texts ?? []).map(reviveText),
+        // A logo used to take the place of the text.
+        watermarkKind: slide.state.watermarkKind ?? (slide.state.watermarkImage ? 'logo' : DEFAULT_MOCKUP_STATE.watermarkKind),
       },
       media: Array.from({ length: MAX_SLOTS }, (_, i) => ({ ...EMPTY_MEDIA, ...slide.media[i] })),
       customPalette: slide.customPalette ?? null,

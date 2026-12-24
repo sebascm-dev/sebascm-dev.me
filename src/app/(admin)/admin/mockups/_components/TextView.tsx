@@ -396,12 +396,15 @@ export const TextBlock = memo(function TextBlock({
   handlers,
   marginStart,
   marginEnd,
+  ghost = false,
 }: {
   state: MockupState
   width: number
   palette: string[]
   paintWidth: number
   handlers?: TextHandlers
+  /** Takes its place without being seen. */
+  ghost?: boolean
   /** Side of the block that pushes it towards the mockup, if any. */
   marginStart?: 'marginLeft' | 'marginRight' | 'marginTop' | 'marginBottom'
   marginEnd?: 'marginLeft' | 'marginRight' | 'marginTop' | 'marginBottom'
@@ -425,8 +428,10 @@ export const TextBlock = memo(function TextBlock({
   return (
     <div
       ref={ref}
+      aria-hidden={ghost || undefined}
       className="relative flex flex-col shrink-0"
       style={{
+        visibility: ghost ? 'hidden' : undefined,
         ...(marginStart ? { [marginStart]: 'auto' } : null),
         ...(marginEnd ? { [marginEnd]: 'auto' } : null),
         zIndex: 10,

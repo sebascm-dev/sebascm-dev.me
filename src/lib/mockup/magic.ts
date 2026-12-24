@@ -3,7 +3,8 @@
 // to make that particular screenshot stand out.
 
 import { BACKGROUND_CATEGORIES, type BackgroundPreset, type BackgroundTone, type ShadowMode, type StyleId } from './catalog'
-import { SHADOW_SCENES, createRandom, type PortraitMode, type VfxId } from './effects'
+import { SHADOW_SCENES, createRandom, type VfxId } from './effects'
+import type { PortraitMode } from './portrait'
 import { buildMagicBackgrounds, type MagicFamilyId } from './magic-backgrounds'
 import { analysePalette, type PaletteAnalysis } from './palette'
 import { LAYOUTS } from './layouts'
@@ -156,7 +157,7 @@ export function buildMagicLooks(palette: string[]): Look[] {
         shadowMode: 'spread',
         shadowOpacity: 38,
         // Window-blind light only makes sense falling on a light surface.
-        sceneId: surface.tone === 'light' ? 'shadow' : 'none',
+        ...(surface.tone === 'light' ? { sceneId: 'shadow' as const, sceneShadowId: 'window-leaves', sceneOpacity: 45, sceneBlend: 'shade' as const } : { sceneId: 'none' as const }),
         rotateX: 0,
         rotateY: 0,
         rotateZ: 0,
@@ -200,9 +201,10 @@ export function shuffleLooks(palette: string[], seed: number, count = 6): Look[]
         shadowMode: pick(['spread', 'spread', 'hug', 'adaptive'] as const),
         shadowOpacity: 35 + Math.round(next() * 30),
         sceneId: shadowScene ? 'shadow' : 'none',
-        ...(shadowScene ? { sceneShadowId: pick(SHADOW_SCENES).id, sceneOpacity: 40 } : null),
+        ...(shadowScene ? { sceneShadowId: pick(SHADOW_SCENES).id, sceneOpacity: 45, sceneBlend: 'shade' as const } : null),
         portraitMode: pick(SHUFFLE_PORTRAITS),
-        portraitIntensity: 40 + Math.round(next() * 40),
+        portraitAmount: 100,
+        portraitTuning: {},
         vfx: pick(SHUFFLE_VFX),
         vfxIntensity: 40,
         noiseKind: 'fine' as const,
