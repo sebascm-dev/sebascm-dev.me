@@ -290,7 +290,7 @@ describe('device catalogue', () => {
     const minimal = findDevice('minimal-desktop')
     expect(minimal.category).toBe('essentials')
     expect(minimal.screen).toBeNull()
-    expect(mockupAspect(minimal, 16 / 9)).toBeLessThan(16 / 9)
+    expect(mockupAspect(minimal, 16 / 9)).toBeCloseTo(16 / 9)
   })
 
   it('groups phones into the shots.so series', () => {
@@ -534,7 +534,7 @@ describe('catalogues', () => {
       'inset-light', 'inset-dark', 'retro', 'card', 'stack', 'stack-2',
     ])
     expect(BORDERS.map((b) => b.id)).toEqual(['sharp', 'curved', 'round'])
-    expect(SHADOW_MODES.map((s) => s.id)).toEqual(['none', 'spread', 'hug', 'adaptive'])
+    expect(SHADOW_MODES.map((s) => s.id)).toEqual(['none', 'spread', 'hug', 'realistic', 'adaptive'])
     expect(SCENES.map((s) => s.id)).toEqual(['none', 'shadow', 'shapes'])
   })
 

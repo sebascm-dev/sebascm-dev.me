@@ -2,6 +2,7 @@
 // Pure functions over immutable data, so the undo history can hold whole
 // documents and share everything that did not change.
 
+import { migrateWindowId } from './browser'
 import { migrateMagicId } from './magic-backgrounds'
 import { DEFAULT_MOCKUP_STATE, type MockupState } from './state'
 import { createId, createText, reviveText } from './text'
@@ -145,6 +146,8 @@ export function reviveDoc(doc: StudioDoc): StudioDoc {
       state: {
         ...DEFAULT_MOCKUP_STATE,
         ...slide.state,
+        variantId: migrateWindowId(slide.state.variantId ?? DEFAULT_MOCKUP_STATE.variantId),
+        slotDevices: (slide.state.slotDevices ?? []).map((ref) => ref && { ...ref, variantId: ref.deviceId === 'browser' ? migrateWindowId(ref.variantId) : ref.variantId }),
         backgroundId: migrateMagicId(slide.state.backgroundId ?? DEFAULT_MOCKUP_STATE.backgroundId),
         texts: (slide.state.texts ?? []).map(reviveText),
       },

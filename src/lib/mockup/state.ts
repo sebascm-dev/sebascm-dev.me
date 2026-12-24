@@ -1,3 +1,4 @@
+import { DEFAULT_WINDOW } from './browser'
 import type { BorderId, ExportFormat, SceneId, ShadowMode, StyleId } from './catalog'
 import type { NoiseKind, PortraitMode, ShapeKind, VfxId, WatermarkPosition, WatermarkStyle } from './effects'
 import type { TextAlign, TextItem, TextPosition, TextVerticalAlign } from './text'
@@ -24,6 +25,10 @@ export type MockupState = {
   lightAngle: number
   /** 0 disables the light reflection. */
   lightIntensity: number
+  /** Browser windows: size of their controls in %, shape and address. */
+  windowScale: number
+  windowRatio: string
+  windowUrl: string
   /** False once the mockup is removed from the slide, e.g. a text-only slide. */
   hasMockup: boolean
   hideMockup: boolean
@@ -112,6 +117,9 @@ export const DEFAULT_MOCKUP_STATE: MockupState = {
   lightY: -0.4,
   lightAngle: 135,
   lightIntensity: 0,
+  windowScale: DEFAULT_WINDOW.scale,
+  windowRatio: DEFAULT_WINDOW.ratio,
+  windowUrl: '',
   hasMockup: true,
   hideMockup: false,
   texts: [],
@@ -301,7 +309,7 @@ export const ARRANGEMENTS: Arrangement[] = [
 export type DeviceCombo = { id: string; label: string; arrangementId: string; devices: DeviceRef[] }
 
 const ref = (deviceId: string, variantId: string): DeviceRef => ({ deviceId, variantId })
-const COMBO_BROWSER = ref('browser', 'light')
+const COMBO_BROWSER = ref('browser', 'safari-light')
 const COMBO_PHONE = ref('iphone-18-pro', 'black')
 const COMBO_TABLET = ref('ipad-pro-11', 'black')
 const COMBO_LAPTOP = ref('macbook-pro-14', 'black')

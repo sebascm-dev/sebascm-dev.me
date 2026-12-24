@@ -5,8 +5,9 @@
 // html-to-image needs the plain <img> it serialises, not Next's optimiser.
 
 import type { CSSProperties, ReactNode } from 'react'
-import { GEOMETRY, PLACEHOLDER_ASPECT, type DevicePreset, type DeviceVariant } from '@/lib/mockup'
+import { DEFAULT_WINDOW, GEOMETRY, PLACEHOLDER_ASPECT, windowRatio, type DevicePreset, type DeviceVariant, type WindowOptions } from '@/lib/mockup'
 import { mixHex } from '@/lib/mockup/palette'
+import { BrowserFrame } from './devices/BrowserFrame'
 
 export type EmptyScreen = 'prompt' | 'wallpaper' | 'blank'
 
@@ -15,8 +16,8 @@ type Props = {
   variant: DeviceVariant
   /** Data URL of the screenshot, or null to draw a placeholder screen. */
   image: string | null
-  /** Corner radius in on-screen px, for the screenshot and browser devices. */
-  radius: number
+  /** Corner radius in on-screen px, for the devices without a body. */
+  radius: number | string
   /** Size of one mockup em in on-screen px. */
   em: number
   /** box-shadow applied to the device body. */
@@ -25,6 +26,9 @@ type Props = {
   light: string
   /** What an empty screen shows: the drop prompt, a wallpaper in catalogues, or nothing in exports. */
   empty?: EmptyScreen
+  /** Size of the controls and shape of a browser window, and its address. */
+  look?: WindowOptions
+  url?: string
 }
 
 // Every measurement below is a fraction of the device width expressed in cqw,
@@ -75,7 +79,7 @@ function Screen({
   wallpaper,
 }: {
   image: string | null
-  /** True for devices with a fixed screen ratio: the image then fills it. */
+  /** True when the screen has a shape of its own: the image then fills it. */
   fixed: boolean
   light: string
   em: number
@@ -123,16 +127,18 @@ function Root({ children, style }: { children: ReactNode; style?: CSSProperties 
   )
 }
 
-export function DeviceFrame({ device, variant, image, radius, em, shadow, light, empty = 'prompt' }: Props) {
+export function DeviceFrame({ device, variant, image, radius, em, shadow, light, empty = 'prompt', look = DEFAULT_WINDOW, url = '' }: Props) {
   const g = GEOMETRY
   const ratio = device.screen ? `${device.screen.width} / ${device.screen.height}` : undefined
   const wallpaper = wallpaperFor(device)
+  const fixed = Boolean(device.screen) || (device.kind === 'browser' && windowRatio(look.ratio) !== null)
   const screen = (
-    <Screen image={image} fixed={Boolean(device.screen)} light={light} em={em} empty={empty} wallpaper={wallpaper} />
+    <Screen image={image} fixed={fixed} light={light} em={em} empty={empty} wallpaper={wallpaper} />
   )
 
   switch (device.kind) {
     case 'screenshot':
+    case 'resting':
       // Wrapped in Root like every other device: without a container ancestor,
       // the placeholder's cqw units silently fall back to the viewport width
       // and the text stops shrinking with the device.
@@ -144,30 +150,14 @@ export function DeviceFrame({ device, variant, image, radius, em, shadow, light,
         </Root>
       )
 
-    case 'browser': {
-      const isLight = variant.id === 'light'
-      const bar = isLight ? '#f1f5f9' : '#1e1e1e'
-      const line = isLight ? '#e2e8f0' : '#2c2c2c'
+    case 'browser':
       return (
         <Root>
-          <div style={{ borderRadius: radius, boxShadow: shadow, overflow: 'hidden' }} className="leading-[0]">
-            <div
-              className="relative flex items-center"
-              style={{ height: cq(g.browserBar), background: bar, boxShadow: `inset 0 -1px 0 ${line}`, gap: cq(0.0085), padding: `0 ${cq(0.015)}` }}
-            >
-              {['#ff5f57', '#febc2e', '#28c840'].map((c) => (
-                <span key={c} className="rounded-full shrink-0" style={{ width: cq(0.0115), height: cq(0.0115), background: c }} />
-              ))}
-              <span
-                className="absolute left-1/2 -translate-x-1/2"
-                style={{ width: cq(0.34), height: cq(0.024), borderRadius: cq(0.0065), background: isLight ? '#ffffff' : '#2b2b2d', boxShadow: `inset 0 0 0 1px ${line}` }}
-              />
-            </div>
+          <BrowserFrame variantId={variant.id} options={look} url={url} radius={radius} shadow={shadow}>
             {screen}
-          </div>
+          </BrowserFrame>
         </Root>
       )
-    }
 
     case 'phone':
     case 'fold':
@@ -287,22 +277,6 @@ export function DeviceFrame({ device, variant, image, radius, em, shadow, light,
           >
             <div className="absolute left-1/2 -translate-x-1/2 top-0" style={{ width: cq(0.16), height: cq(0.012), background: mixHex(variant.color, '#000000', 0.25), borderRadius: `0 0 ${cq(0.01)} ${cq(0.01)}` }} />
           </div>
-        </Root>
-      )
-    }
-
-    case 'monitor': {
-      // A generic display that adapts to the screenshot: thin bezel, slim stand.
-      const body = variant.color
-      return (
-        <Root>
-          <div style={{ padding: cq(g.monitorBezel), borderRadius: cq(0.012), background: body, boxShadow: shadow }}>
-            <div className="relative overflow-hidden" style={{ borderRadius: cq(0.004) }}>
-              {screen}
-            </div>
-          </div>
-          <div className="mx-auto" style={{ width: cq(0.05), height: cq(g.monitorNeck), background: `linear-gradient(90deg, ${mixHex(body, '#000000', 0.2)}, ${mixHex(body, '#ffffff', 0.15)}, ${mixHex(body, '#000000', 0.2)})` }} />
-          <div className="mx-auto" style={{ width: cq(0.22), height: cq(g.monitorFoot), background: body, borderRadius: `${cq(0.006)} ${cq(0.006)} ${cq(0.003)} ${cq(0.003)}` }} />
         </Root>
       )
     }

@@ -1,12 +1,11 @@
 'use client'
 
-import { useState } from 'react'
-import { IconDots, IconPhotoPlus, IconPlus, IconSelector, IconSparkles, IconTrash } from '@tabler/icons-react'
+import { useState, type CSSProperties, type ReactNode } from 'react'
+import { IconChevronUp, IconDots, IconPhotoPlus, IconPlus, IconSelector, IconSparkles, IconTrash } from '@tabler/icons-react'
 import {
   BORDERS,
   DEVICE_COMBOS,
   EMPTY_MEDIA,
-  SHADOW_MODES,
   STYLES,
   applyCombo,
   buildShadow,
@@ -14,7 +13,10 @@ import {
   findDevice,
   formatScreen,
   setDeviceCount,
+  shadowModeFor,
+  shadowModesFor,
   type BorderId,
+  type ShadowMode,
   type StyleId,
 } from '@/lib/mockup'
 import { DevicePicker, DeviceThumb } from './DevicePicker'
@@ -22,22 +24,59 @@ import { MockupCanvas } from './MockupCanvas'
 import { buildShell } from './shells'
 import { Divider, HideDelete, MoreButton, Pad, Popover, RING, Section, Segmented, Slider, Tile, WideButton, cx, useFilePicker, usePopover } from './ui'
 import { useStudio } from './useStudio'
+import { WindowSettings } from './WindowSettings'
 
-/** Styles visible before asking for the rest. */
-const STYLE_PREVIEW = 6
+/** Styles visible before asking for the rest; the last seat unfolds them. */
+const STYLE_PREVIEW = 8
 
-/** Corner of a frame in the given style, over a backdrop that shows glass. */
-function StylePicture({ id }: { id: StyleId }) {
-  const shell = buildShell(id, 11)
+const PAPER = 'linear-gradient(100deg, #8e8e93, #dcdce0 80%)'
+/** Glass only shows over something. */
+const STRIPES = 'repeating-linear-gradient(118deg, #ff9a2b 0 4px, #d65a05 7px, #a83e00 9px, #ff8412 13px)'
+const SEE_THROUGH: StyleId[] = ['liquid', 'clear', 'outline', 'inset-light', 'inset-dark']
+
+/** Bottom left corner of a card: what the styles and the shadows change. */
+function Corner({ backdrop, children, style }: { backdrop: string; children?: ReactNode; style: CSSProperties }) {
   return (
-    <span className="absolute inset-0" style={{ background: 'linear-gradient(135deg, #6a6a70, #3a3a3e 55%, #222225)' }}>
-      <span
-        className="absolute left-4 top-3.5 w-24 h-16 rounded-[7px]"
-        style={{ padding: shell?.padding, borderRadius: 7 + (shell?.padding ?? 0), background: shell?.background, boxShadow: [shell?.inset, shell?.outer].filter(Boolean).join(', ') || undefined }}
-      >
-        <span className="block w-full h-full rounded-[6px]" style={{ background: 'linear-gradient(135deg, #1b1b1d, #0c0c0d)' }} />
+    <span className="absolute inset-0" style={{ background: backdrop }}>
+      <span className="absolute" style={{ inset: '-40px -40px 14px 15px', ...style }}>
+        {children}
       </span>
     </span>
+  )
+}
+
+function StylePicture({ id }: { id: StyleId }) {
+  const shell = buildShell(id, 11)
+  const padding = shell?.padding ?? 0
+  return (
+    <Corner
+      backdrop={SEE_THROUGH.includes(id) ? STRIPES : PAPER}
+      style={{ padding, borderRadius: 9 + padding, background: shell?.background, boxShadow: [shell?.inset, shell?.outer].filter(Boolean).join(', ') || undefined }}
+    >
+      <span className="block w-full h-full rounded-[9px]" style={{ background: 'linear-gradient(20deg, #e4e4e7, #fafafa 60%)' }} />
+    </Corner>
+  )
+}
+
+/** Backdrop of each shadow, chosen so that it can be told apart. */
+const SHADOW_BACKDROP: Record<ShadowMode, string> = {
+  none: 'linear-gradient(100deg, #d3d7e0, #e6e9f0 80%)',
+  spread: 'linear-gradient(100deg, #a9acb4, #e0e3ea 80%)',
+  hug: 'linear-gradient(100deg, #c2c5cd, #e6e9f0 80%)',
+  realistic: 'linear-gradient(115deg, #ffb43a, #ff7a12 45%, #e24d00)',
+  adaptive: 'linear-gradient(100deg, #f1d9d6, #ead2d4)',
+}
+
+function ShadowPicture({ mode }: { mode: ShadowMode }) {
+  return (
+    <Corner
+      backdrop={SHADOW_BACKDROP[mode]}
+      style={{
+        borderRadius: mode === 'realistic' ? 3 : 8,
+        background: mode === 'adaptive' ? 'linear-gradient(30deg, #ff5a3c, #ff8d6b 40%, #ffd0bd 75%)' : '#ffffff',
+        boxShadow: buildShadow(mode, mode === 'adaptive' ? 65 : 60, '#ff5a3c', mode === 'spread' ? 2.6 : 4.5),
+      }}
+    />
   )
 }
 
@@ -166,7 +205,7 @@ function SlotPicker() {
             title={`${i + 1}. ${device.label}`}
             aria-label={`${i + 1}. ${device.label}`}
             onClick={() => setActiveSlot(i)}
-            className={cx('h-[52px] grid place-items-center rounded-[13px] bg-[var(--control)] hover:bg-[#141414]', i === activeSlot && RING)}
+            className={cx('h-[52px] grid place-items-center rounded-[13px] transition-colors', i === activeSlot ? 'bg-[#f0f0f0]' : 'bg-[var(--control)] hover:bg-[#141414]')}
           >
             <DeviceThumb device={device} variant={device.variants.find((v) => v.id === ref.variantId) ?? device.variants[0]} image={slide.media[i].thumb} imageAspect={slide.media[i].aspect} width={46} height={38} />
           </button>
@@ -177,7 +216,7 @@ function SlotPicker() {
 }
 
 export function MockupPanel() {
-  const { state, update, setState, palette, activeSlot, updateSlide } = useStudio()
+  const { state, update, setState, activeSlot, updateSlide } = useStudio()
   const [allStyles, setAllStyles] = useState(false)
 
   if (!state.hasMockup) {
@@ -194,8 +233,8 @@ export function MockupPanel() {
   }
 
   const kind = findDevice(deviceForSlot(state, activeSlot).deviceId).kind
-  const flat = kind === 'screenshot' || kind === 'browser'
-  const styles = allStyles || STYLES.findIndex((s) => s.id === state.styleId) >= STYLE_PREVIEW ? STYLES : STYLES.slice(0, STYLE_PREVIEW)
+  const shadowMode = shadowModeFor(kind, state.shadowMode)
+  const unfolded = allStyles || STYLES.findIndex((s) => s.id === state.styleId) >= STYLE_PREVIEW
 
   return (
     <div className="grid grid-cols-1 gap-5">
@@ -210,28 +249,29 @@ export function MockupPanel() {
         <MediaField />
       </Section>
 
-      {flat && (
-        <Section
-          title="Estilo"
-          action={
-            <button type="button" title={styles.length > STYLE_PREVIEW ? 'Ver menos estilos' : 'Ver todos los estilos'} aria-label={styles.length > STYLE_PREVIEW ? 'Ver menos estilos' : 'Ver todos los estilos'} aria-expanded={styles.length > STYLE_PREVIEW} onClick={() => setAllStyles((v) => !v)} className="size-6 -mr-1 grid place-items-center rounded-full text-[var(--ink-3)] hover:bg-[#2c2c2c] hover:text-[var(--ink)]">
-              <IconDots size={16} />
-            </button>
-          }
-        >
-          <div className="grid grid-cols-3 gap-x-2 gap-y-2.5">
-            {styles.map((style) => (
+      {kind === 'browser' && <WindowSettings />}
+
+      {kind === 'screenshot' && (
+        <Section title="Estilo">
+          <div className="grid grid-cols-3 items-start gap-x-2 gap-y-2.5">
+            {(unfolded ? STYLES : STYLES.slice(0, STYLE_PREVIEW)).map((style) => (
               <Tile key={style.id} label={style.label} active={state.styleId === style.id} onClick={() => update({ styleId: style.id })}>
                 <StylePicture id={style.id} />
               </Tile>
             ))}
+            {/* Nothing to fold while the chosen style is one of the rest. */}
+            {(!unfolded || allStyles) && (
+              <Tile title={unfolded ? 'Ver menos estilos' : 'Ver todos los estilos'} onClick={() => setAllStyles(!unfolded)} className="!grid place-items-center text-[var(--ink-2)]">
+                {unfolded ? <IconChevronUp size={18} /> : <IconDots size={18} />}
+              </Tile>
+            )}
           </div>
         </Section>
       )}
 
       <Divider />
 
-      {flat && (
+      {(kind === 'screenshot' || kind === 'resting') && (
         <Section title="Borde">
           <Segmented
             label="Forma de las esquinas"
@@ -268,11 +308,9 @@ export function MockupPanel() {
         }
       >
         <div className="grid grid-cols-4 gap-2">
-          {SHADOW_MODES.map((mode) => (
-            <Tile key={mode.id} label={mode.label} active={state.shadowMode === mode.id} onClick={() => update({ shadowMode: mode.id })}>
-              <span className="absolute inset-0 grid place-items-center bg-[#8a8a8f]">
-                <span className="size-5 rounded-[5px] bg-[#e8e8ea]" style={{ boxShadow: buildShadow(mode.id, 75, palette[0] ?? '#7b2eff', mode.id === 'spread' ? 1.9 : 3) }} />
-              </span>
+          {shadowModesFor(kind).map((mode) => (
+            <Tile key={mode.id} label={mode.label} active={shadowMode === mode.id} onClick={() => update({ shadowMode: mode.id })}>
+              <ShadowPicture mode={mode.id} />
             </Tile>
           ))}
         </div>

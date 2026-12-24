@@ -1,5 +1,6 @@
 // Public surface of the mockup editor model.
 export * from './catalog'
+export * from './browser'
 export * from './state'
 export * from './text'
 export * from './rich-text'

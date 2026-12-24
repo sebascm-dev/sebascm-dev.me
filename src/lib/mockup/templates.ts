@@ -63,7 +63,7 @@ export const TEMPLATES: Template[] = [
     id: 'launch-top',
     label: 'Título y navegador',
     category: 'launch',
-    patch: { deviceId: 'browser', variantId: 'dark', backgroundId: 'glass-1', texts: lines('two-classic'), textPosition: 'top', shadowOpacity: 55, radius: 14 },
+    patch: { deviceId: 'browser', variantId: 'safari-dark', backgroundId: 'glass-1', texts: lines('two-classic'), textPosition: 'top', shadowMode: 'realistic', shadowOpacity: 55 },
   },
   {
     id: 'launch-side',
@@ -87,7 +87,7 @@ export const TEMPLATES: Template[] = [
   // Device combos on neutral or soft backdrops.
   combo('combo-laptop-phone', 'laptop-phone', { backgroundId: 'desktop-2', shadowOpacity: 50 }),
   combo('combo-laptop-tablet-phone', 'laptop-tablet-phone', { backgroundId: 'solid-3', shadowOpacity: 40 }),
-  combo('combo-browser-phone', 'browser-phone', { backgroundId: 'abstract-1', shadowOpacity: 50, radius: 14 }),
+  combo('combo-browser-phone', 'browser-phone', { backgroundId: 'abstract-1', shadowOpacity: 50 }),
   combo('combo-tablet-phone-watch', 'tablet-phone-watch', { backgroundId: 'earth-3', shadowOpacity: 50 }),
 
   // Desktop — browser windows on macOS-like wallpapers.
@@ -95,13 +95,13 @@ export const TEMPLATES: Template[] = [
     id: 'desktop-browser-dark',
     label: 'Navegador',
     category: 'desktop',
-    patch: { deviceId: 'browser', variantId: 'dark', backgroundId: 'desktop-1', zoom: 101, shadowMode: 'spread', shadowOpacity: 45, radius: 14 },
+    patch: { deviceId: 'browser', variantId: 'chrome-dark', backgroundId: 'desktop-1', zoom: 101, shadowMode: 'realistic', shadowOpacity: 45 },
   },
   {
     id: 'desktop-browser-light',
     label: 'Navegador',
     category: 'desktop',
-    patch: { deviceId: 'browser', variantId: 'light', backgroundId: 'desktop-2', zoom: 98, shadowMode: 'spread', shadowOpacity: 40, radius: 14 },
+    patch: { deviceId: 'browser', variantId: 'safari-light', backgroundId: 'desktop-2', zoom: 98, shadowMode: 'realistic', shadowOpacity: 40 },
   },
   {
     id: 'desktop-imac',
@@ -187,6 +187,7 @@ export function applyTemplate(state: MockupState, template: Template): MockupSta
     height: state.height,
     exportFormat: state.exportFormat,
     exportScale: state.exportScale,
+    windowUrl: state.windowUrl,
     ...template.patch,
   }
 }

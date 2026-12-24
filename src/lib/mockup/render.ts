@@ -3,12 +3,14 @@
 import {
   BACKGROUND_CATEGORIES,
   findBackground,
+  findDevice,
   type BackgroundPreset,
   type DevicePreset,
   type ExportFormat,
   type ShadowMode,
 } from './catalog'
-import type { MockupState } from './state'
+import { DEFAULT_WINDOW, browserBar, windowRatio, type WindowOptions } from './browser'
+import { deviceForSlot, resolveSlots, slotHeight, type MockupState } from './state'
 
 /**
  * Device proportions as fractions of the device's own width. The frame
@@ -16,7 +18,6 @@ import type { MockupState } from './state'
  * `mockupAspect` in step with what actually ends up on screen.
  */
 export const GEOMETRY = {
-  browserBar: 0.04,
   phoneBezel: 0.035,
   tabletBezel: 0.03,
   watchBezel: 0.08,
@@ -27,9 +28,6 @@ export const GEOMETRY = {
   desktopBezel: 0.03,
   desktopChin: 0.1,
   desktopStand: 0.18,
-  monitorBezel: 0.018,
-  monitorNeck: 0.07,
-  monitorFoot: 0.018,
 } as const
 
 /** Used by adaptive devices before an image has been dropped in. */
@@ -102,6 +100,13 @@ const SHADOW_LAYERS: Record<Exclude<ShadowMode, 'none'>, [number, number, number
     [0.1, 0.2, 0],
     [0.35, 0.9, -0.1],
   ],
+  // The one of a window on a desk: a hairline, a contact and a long fall.
+  realistic: [
+    [0, 0.03, 0.025],
+    [0.16, 0.4, -0.08],
+    [0.5, 1.1, -0.1],
+    [1.2, 2.4, -0.35],
+  ],
   adaptive: [
     [0.8, 1.6, -0.4],
     [2.2, 5, -0.6],
@@ -171,19 +176,19 @@ export function resolveBackground(backgroundId: string, ctx: BackgroundContext):
  *
  * @param imageAspect Width / height of the screenshot, used by the devices that
  *   adapt to their media; null while the canvas is still empty.
+ * @param look What changes the outline of a browser window.
  */
-export function mockupAspect(device: DevicePreset, imageAspect: number | null): number {
+export function mockupAspect(device: DevicePreset, imageAspect: number | null, look: WindowOptions & { variantId?: string } = DEFAULT_WINDOW): number {
   const media = imageAspect ?? PLACEHOLDER_ASPECT
   const screen = device.screen ? device.screen.width / device.screen.height : media
   const g = GEOMETRY
 
   switch (device.kind) {
     case 'screenshot':
+    case 'resting':
       return media
     case 'browser':
-      return 1 / (1 / media + g.browserBar)
-    case 'monitor':
-      return 1 / ((1 - 2 * g.monitorBezel) / media + 2 * g.monitorBezel + g.monitorNeck + g.monitorFoot)
+      return 1 / (1 / (windowRatio(look.ratio) ?? media) + browserBar(look.variantId ?? device.variants[0].id, look.scale))
     case 'phone':
       return 1 / ((1 - 2 * g.phoneBezel) / screen + 2 * g.phoneBezel)
     case 'fold':
@@ -202,6 +207,21 @@ export function mockupAspect(device: DevicePreset, imageAspect: number | null): 
       return 1 / (g.desktopBezel + screenHeight + chin + g.desktopStand)
     }
   }
+}
+
+/** The window settings of a slide, as the frames take them. */
+export const windowOptions = (state: Pick<MockupState, 'windowScale' | 'windowRatio'>): WindowOptions => ({ scale: state.windowScale, ratio: state.windowRatio })
+
+/** A resting screenshot stands on the lower edge of the canvas, unless a text is already there. */
+export function restsOnEdge(state: MockupState, slot: number): boolean {
+  const written = !state.hideText && state.texts.length > 0 && state.textPosition === 'bottom'
+  return findDevice(deviceForSlot(state, slot).deviceId).kind === 'resting' && !written
+}
+
+/** Overall width / height of the device that sits in a slot. */
+export function slotAspect(state: MockupState, slot: number, imageAspect: number | null): number {
+  const { deviceId, variantId } = deviceForSlot(state, slot)
+  return mockupAspect(findDevice(deviceId), imageAspect, { ...windowOptions(state), variantId })
 }
 
 /**
@@ -224,6 +244,18 @@ export function fitMockupWidth({
   const byWidth = SAFE_BOX.width * box.width
   const byHeight = (SAFE_BOX.height * box.height * mockupAspect) / canvasAspect
   return Math.round(Math.min(byWidth, byHeight) * zoom) / 100
+}
+
+/** Width of the device in a slot, in % of the canvas. */
+export function slotWidth(state: MockupState, slot: number, aspect: number, zoom = state.zoom): number {
+  const placement = resolveSlots(state.count, state.arrangementId)[slot]
+  return fitMockupWidth({
+    canvasAspect: state.width / state.height,
+    mockupAspect: aspect,
+    zoom,
+    // Whatever does not fit of a page standing on the edge runs off the canvas.
+    box: { width: placement.scale, height: restsOnEdge(state, slot) ? Infinity : slotHeight(placement) },
+  })
 }
 
 export function resolveOutputSize(width: number, height: number, scale: number) {

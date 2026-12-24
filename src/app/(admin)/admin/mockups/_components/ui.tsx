@@ -115,7 +115,7 @@ export function Tile({
       >
         {children}
       </span>
-      {label && <span className={cx('mt-1.5 block truncate text-[11px] leading-[14px]', active ? 'text-[var(--ink)]' : 'text-[var(--ink-2)]')}>{label}</span>}
+      {label && <span className={cx('mt-1.5 line-clamp-2 text-[11px] leading-[14px]', active ? 'text-[var(--ink)]' : 'text-[var(--ink-2)]')}>{label}</span>}
     </button>
   )
 }

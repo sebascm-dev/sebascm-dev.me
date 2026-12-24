@@ -6,7 +6,8 @@ import type { Painting } from './painting'
 export type DeviceKind =
   | 'screenshot'
   | 'browser'
-  | 'monitor'
+  /** A screenshot that rests on the lower edge of the canvas. */
+  | 'resting'
   | 'phone'
   | 'fold'
   | 'tablet'
@@ -31,7 +32,7 @@ export type StyleId =
   | 'stack'
   | 'stack-2'
 export type BorderId = 'sharp' | 'curved' | 'round'
-export type ShadowMode = 'none' | 'spread' | 'hug' | 'adaptive'
+export type ShadowMode = 'none' | 'spread' | 'hug' | 'realistic' | 'adaptive'
 export type SceneId = 'none' | 'shadow' | 'shapes'
 export type ExportFormat = 'png' | 'jpeg' | 'webp'
 
@@ -148,11 +149,20 @@ const IPHONE_OLDER = 'iPhone anteriores'
 const ANDROID = 'Android'
 const PRO_18 = [v('burgundy', 'Burdeos', '#5b2333'), v('silver', 'Silver', '#dcdcde'), v('black', 'Black', '#29292b')]
 
+const BROWSERS = [
+  v('safari-light', 'Safari Light', '#f4f4f6'),
+  v('chrome-light', 'Chrome Light', '#dce2eb'),
+  v('arc-light', 'Arc Light', '#d9d2f0'),
+  v('safari-dark', 'Safari Dark', '#38383b'),
+  v('chrome-dark', 'Chrome Dark', '#1b1c1f'),
+  v('arc-dark', 'Arc Dark', '#4a4560'),
+]
+
 export const DEVICES: DevicePreset[] = [
   // Essentials
   { id: 'screenshot', label: 'Screenshot', category: 'essentials', kind: 'screenshot', screen: null, variants: [v('default', 'Default', '#ffffff')] },
-  { id: 'browser', label: 'Navegador', category: 'essentials', kind: 'browser', screen: null, variants: [v('dark', 'Oscuro', '#1e1e1e'), v('light', 'Claro', '#f1f5f9')] },
-  { id: 'minimal-desktop', label: 'Minimal Desktop', category: 'essentials', kind: 'monitor', screen: null, variants: [v('black', 'Negro', '#161616'), v('white', 'Blanco', '#f4f4f5')] },
+  { id: 'browser', label: 'Navegador', category: 'essentials', kind: 'browser', screen: null, variants: BROWSERS },
+  { id: 'minimal-desktop', label: 'Minimal Desktop', category: 'essentials', kind: 'resting', screen: null, variants: [v('default', 'Default', '#ffffff')] },
 
   // Latest iPhones
   { id: 'iphone-duo', label: 'iPhone Duo', category: 'phone', series: IPHONE_LATEST, kind: 'fold', screen: { width: 890, height: 626 }, variants: [v('silver', 'Silver', '#d8d8da'), v('black', 'Black', '#2a2a2c')], isNew: true },
@@ -249,8 +259,17 @@ export const SHADOW_MODES: { id: ShadowMode; label: string }[] = [
   { id: 'none', label: 'None' },
   { id: 'spread', label: 'Spread' },
   { id: 'hug', label: 'Hug' },
+  { id: 'realistic', label: 'Realistic' },
   { id: 'adaptive', label: 'Adaptive' },
 ]
+
+/** Windows trade the tight shadow for the one the system gives them. */
+export function shadowModeFor(kind: DeviceKind, mode: ShadowMode): ShadowMode {
+  if (mode !== 'hug' && mode !== 'realistic') return mode
+  return kind === 'browser' ? 'realistic' : 'hug'
+}
+
+export const shadowModesFor = (kind: DeviceKind) => SHADOW_MODES.filter(({ id }) => shadowModeFor(kind, id) === id)
 
 export const SCENES: { id: SceneId; label: string }[] = [
   { id: 'none', label: 'None' },
