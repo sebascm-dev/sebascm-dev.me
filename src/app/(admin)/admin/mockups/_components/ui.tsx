@@ -397,14 +397,17 @@ export function ColorField({ label, value, onChange }: { label: string; value: s
   )
 }
 
+/** What a device can show. */
+export const SCREEN_FILES = 'image/*,video/mp4,video/webm,video/quicktime,.mov,.m4v'
+
 /** File input behind any element; `open` shows the system dialog. */
-export function useFilesPicker(onPick: (files: File[]) => void, multiple = true) {
+export function useFilesPicker(onPick: (files: File[]) => void, { multiple = true, accept = 'image/*' } = {}) {
   const ref = useRef<HTMLInputElement>(null)
   const input = (
     <input
       ref={ref}
       type="file"
-      accept="image/*"
+      accept={accept}
       multiple={multiple}
       className="hidden"
       onChange={(e) => {
@@ -420,7 +423,7 @@ export function useFilesPicker(onPick: (files: File[]) => void, multiple = true)
 }
 
 /** The same, for a single file. */
-export const useFilePicker = (onPick: (file: File) => void) => useFilesPicker(([file]) => onPick(file), false)
+export const useFilePicker = (onPick: (file: File) => void) => useFilesPicker(([file]) => onPick(file), { multiple: false })
 
 // ─── Pads ───────────────────────────────────────────────────────────────────
 

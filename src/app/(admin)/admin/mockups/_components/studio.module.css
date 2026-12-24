@@ -376,6 +376,11 @@
   }
 }
 
+/* Once a video is on, the picture that stood for it would show through its edges. */
+.poster:has(+ .film[data-on]) {
+  visibility: hidden;
+}
+
 @media (max-width: 560px) {
   .root {
     grid-template-columns: minmax(0, 1fr);

@@ -15,6 +15,7 @@ import { SIZES, Scene, type MenuTarget } from './Tracks'
 import { Divider, MenuItem, Popover, Segmented, cx, usePopover } from './ui'
 import { useClips } from './useClips'
 import { useStudio } from './useStudio'
+import { VideoSettings } from './VideoSettings'
 
 /** Room before the first instant, for the buttons of the tracks, and after the last one. */
 const HEAD = 64
@@ -129,7 +130,7 @@ function Needles({ scenes, scale }: { scenes: SceneTimes[]; scale: number }) {
 
 /** What can be done to a block, or to what a device shows. */
 function BlockMenu({ target, open, anchor, onClose }: { target: MenuTarget | null; open: boolean; anchor: RefObject<HTMLElement | null>; onClose: () => void }) {
-  const { clearScreenshot } = useStudio()
+  const { doc, clearScreenshot } = useStudio()
   const { hidden, pack, duplicate, toggle, remove } = useClips()
   const act = (action: () => void) => () => {
     onClose()
@@ -148,10 +149,17 @@ function BlockMenu({ target, open, anchor, onClose }: { target: MenuTarget | nul
   }
   const media = target !== null && 'slot' in target ? target : null
   const block = target !== null && 'id' in target
+  const video = media && doc.slides.find(({ id }) => id === media.slideId)?.media[media.slot].video
+  const name = video ? 'Vídeo' : 'Imagen'
   return (
-    <Popover open={open} onClose={onClose} anchor={anchor} at={target && (media ? `${media.slideId}/${media.slot}` : pickedKey(target as Exclude<MenuTarget, { slot: number }>))} side="top" width={174} title={media ? 'Imagen' : 'Bloque'} bare>
+    <Popover open={open} onClose={onClose} anchor={anchor} at={target && (media ? `${media.slideId}/${media.slot}` : pickedKey(target as Exclude<MenuTarget, { slot: number }>))} side="top" width={video ? 236 : 174} title={media ? name : 'Bloque'} bare>
       <div className="p-1.5">
-        {media && <h2 className="px-3 pt-1.5 pb-2 text-[13px] text-[var(--ink-2)]">Imagen</h2>}
+        {media && <h2 className="px-3 pt-1.5 pb-2 text-[13px] text-[var(--ink-2)]">{name}</h2>}
+        {media && video && (
+          <div className="px-1 pb-1.5">
+            <VideoSettings raised {...media} />
+          </div>
+        )}
         {block && (
           <>
             <MenuItem onClick={act(() => void copy().then((done) => done && remove()))}>
@@ -343,8 +351,8 @@ export function Timeline({ onAdd }: { onAdd: () => void }) {
           style={{ width: HEAD + px(total, scale) + TAIL }}
           onPointerDown={hands.scrub}
           onPointerMove={(e) => {
-            // With a button down it is being dragged; and words being written are not to be taken out of sight.
-            if (e.pointerType === 'mouse') hands.peek(e.buttons === 0 && selectedTextId === null ? e.clientX : null)
+            // Words being written are not to be taken out of sight.
+            if (e.pointerType === 'mouse' && e.buttons === 0) hands.peek(selectedTextId === null ? e.clientX : null)
           }}
           onPointerLeave={() => hands.peek(null)}
         >

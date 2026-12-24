@@ -203,6 +203,8 @@ function DeviceView({ slide, index, place, width, density, preview, empty, backg
   const y = spot.y * unit
   /** Times it is as large as the box it is laid out in. */
   const grown = spot.width / place.width
+  /** On-screen px a video is drawn with. It goes in steps, not to change with each frame of a zoom. */
+  const seen = 2 ** (Math.ceil(2 * Math.log2(deviceWidth * density * view.scale * grown)) / 2)
 
   const frame = (
     <DeviceFrame
@@ -210,6 +212,7 @@ function DeviceView({ slide, index, place, width, density, preview, empty, backg
       variant={variant}
       landscape={ref.landscape}
       image={preview ? (media.thumb ?? media.image) : media.image}
+      film={media.video && { slideId: slide.id, slot: index, footage: media.video, fineness: seen / deviceWidth }}
       place={screen && media.framing && media.aspect ? picturePlace(media.framing, media.aspect, screen) : null}
       matte={media.palette[0]}
       radius={resting ? `${radius}px ${radius}px 0 0` : radius}
@@ -220,7 +223,7 @@ function DeviceView({ slide, index, place, width, density, preview, empty, backg
       shadow={shell ? 'none' : shadow}
       light={buildLightOverlay(state.lightAngle, state.lightIntensity)}
       empty={empty}
-      hint={handlers && { label: media.image ? 'Cambiar la captura' : 'Elegir una captura', detail: handlers.source, middle: resting ? inSight / 2 : undefined }}
+      hint={handlers && { label: media.video ? 'Cambiar el vídeo' : media.image ? 'Cambiar la captura' : 'Elegir una captura', detail: handlers.source, middle: resting ? inSight / 2 : undefined }}
     />
   )
 
