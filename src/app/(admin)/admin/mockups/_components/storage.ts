@@ -2,7 +2,7 @@
 // (IndexedDB). localStorage is out of the question: a couple of pictures
 // already exceed it.
 
-import { createFootage, reviveDoc, type Footage, type SlotMedia, type Sound, type StudioDoc } from '@/lib/mockup'
+import { createFootage, reviveDoc, type Recording, type SlotMedia, type Sound, type StudioDoc } from '@/lib/mockup'
 
 const DATABASE = 'mockup-studio'
 const VERSION = 4
@@ -13,7 +13,7 @@ type StoreName = (typeof STORES)[number]
 export type SavedDoc = { id: string; updatedAt: number; doc: StudioDoc }
 
 /** A screenshot or a video of the library, without its full size picture and its file. */
-export type Capture = { id: string; name: string; addedAt: number; video?: Pick<Footage, 'duration' | 'width' | 'height'> } & Pick<SlotMedia, 'thumb' | 'aspect' | 'palette'>
+export type Capture = { id: string; name: string; addedAt: number; video?: Recording } & Pick<SlotMedia, 'thumb' | 'aspect' | 'palette'>
 
 let connection: Promise<IDBDatabase> | null = null
 
@@ -78,7 +78,7 @@ export async function listDocs(): Promise<SavedDoc[]> {
  */
 export async function saveCapture(name: string, { id, image, thumb, aspect, palette, video }: SlotMedia, file?: Blob): Promise<Capture> {
   if (!id || !image) throw new Error('nothing to keep')
-  const capture: Capture = { id, name, addedAt: Date.now(), thumb, aspect, palette, ...(video && { video: { duration: video.duration, width: video.width, height: video.height } }) }
+  const capture: Capture = { id, name, addedAt: Date.now(), thumb, aspect, palette, ...(video && { video: { duration: video.duration, width: video.width, height: video.height, sound: video.sound } }) }
   await run(['captures', 'pictures', 'files'], 'readwrite', ({ captures, pictures, files }) => {
     pictures.put({ id, image })
     if (file) files.put({ id, file })

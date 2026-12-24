@@ -453,7 +453,7 @@ function VideoClip({ slide, slot, footage, device, scale, height, active, held, 
           <IconGauge size={13} className="ml-1" />
           {speedName(footage.speed)}
           <span className="ml-1">{secondsName(end - start)}</span>
-          {!footage.sound && <IconVolumeOff size={13} className="ml-1" />}
+          {footage.sound === false && <IconVolumeOff size={13} className="ml-1" />}
         </MediaName>
         {active &&
           (['start', 'end'] as const).map((edge) =>

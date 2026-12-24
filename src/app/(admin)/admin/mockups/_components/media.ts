@@ -149,6 +149,16 @@ export function closeVideo(video: HTMLVideoElement) {
   video.load()
 }
 
+/** Each browser tells it its own way, and none of them the standard one. */
+type Listener = HTMLVideoElement & { audioTracks?: ArrayLike<unknown>; mozHasAudio?: boolean; captureStream?: () => MediaStream }
+
+/** Whether there is anything to hear in a video: most recordings of a screen have no sound at all. */
+function hasSound(video: Listener): boolean {
+  if (video.audioTracks) return video.audioTracks.length > 0
+  if (video.mozHasAudio !== undefined) return video.mozHasAudio
+  return !video.captureStream || video.captureStream().getAudioTracks().length > 0
+}
+
 /** Part of a long file, from each end, that tells it from any other: reading all of it would take too much memory. */
 const SAMPLE = 1 << 20
 const longFileId = (file: File) => contentId(new Blob([String(file.size), file.slice(0, SAMPLE), file.slice(-SAMPLE)]))
@@ -175,9 +185,10 @@ export async function readVideo(file: File): Promise<SlotMedia> {
     }
     const palette = extractPalette(context.getImageData(0, 0, PALETTE_SAMPLE, PALETTE_SAMPLE).data, PALETTE_SIZE)
 
+    const sound = hasSound(video) || null
     closeVideo(video)
     holdFile(id, file)
-    return { id, image, thumb, aspect: width / height, palette, video: createFootage(id, { duration: Math.floor(duration * 1_000), width, height }) }
+    return { id, image, thumb, aspect: width / height, palette, video: createFootage(id, { duration: Math.floor(duration * 1_000), width, height, sound }) }
   } finally {
     URL.revokeObjectURL(url)
   }

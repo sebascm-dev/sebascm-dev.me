@@ -11,8 +11,8 @@ export type Footage = {
   duration: number
   width: number
   height: number
-  /** Whether it is heard. */
-  sound: boolean
+  /** Whether it is heard, or null when there is nothing in it to hear. */
+  sound: boolean | null
   /** Time of the slide in which it starts. */
   start: number
   /** Stretch of the file that is played. */
@@ -22,11 +22,14 @@ export type Footage = {
   speed: number
 }
 
+/** What a file tells about itself. */
+export type Recording = Pick<Footage, 'duration' | 'width' | 'height' | 'sound'>
+
 export const SPEEDS = [0.5, 1, 1.5, 2]
 export const speedName = (speed: number): string => `${String(speed).replace('.', ',')}×`
 
 /** A file as it is when it comes: all of it, from the start of the slide. */
-export const createFootage = (file: string, { duration, width, height }: Pick<Footage, 'duration' | 'width' | 'height'>): Footage => ({ file, duration, width, height, sound: true, start: 0, from: 0, to: duration, speed: 1 })
+export const createFootage = (file: string, { duration, width, height, sound }: Recording): Footage => ({ file, duration, width, height, sound, start: 0, from: 0, to: duration, speed: 1 })
 
 /** When it is playing, in time of the slide. */
 export const playedSpan = ({ start, from, to, speed }: Footage): Span => ({ start, end: start + (to - from) / speed })

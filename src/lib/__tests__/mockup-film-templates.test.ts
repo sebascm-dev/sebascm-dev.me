@@ -176,7 +176,7 @@ describe('the screenshots of a film', () => {
   })
 
   it('go on where they were left when they are videos', () => {
-    const video = (duration: number, speed = 1) => shotOf('v', 1.6, { video: { ...createFootage('file', { duration, width: 1600, height: 1000 }), speed } })
+    const video = (duration: number, speed = 1) => shotOf('v', 1.6, { video: { ...createFootage('file', { duration, width: 1600, height: 1000, sound: null }), speed } })
     const seen = (media: SlotMedia) => filmSlides(film('tour'), { shots: [media] }).slice(0, 3)
     const [a, b] = seen(video(60_000)).map(({ animation }) => animation.duration)
     expect(seen(video(60_000)).map(({ media }) => media[0].video!.from)).toEqual([0, a, a + b])
