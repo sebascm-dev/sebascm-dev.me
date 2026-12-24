@@ -529,38 +529,34 @@ type SceneParts = {
   gestures: Gestures
 }
 
-export const Scene = memo(function Scene({ left, ruler, ...parts }: SceneParts & { /** Where it begins, in px. */ left: number; /** Height of the ruler over it. */ ruler: number }) {
+export const Scene = memo(function Scene({ left, ruler, last, ...parts }: SceneParts & { /** Where it begins, in px. */ left: number; /** Height of the ruler over it. */ ruler: number; /** Whether the film ends with it. */ last: boolean }) {
   const { slide, scale, active, gestures } = parts
   const width = px(slide.animation.duration, scale)
   return (
-    <div className={cx('absolute top-0', active && css.lit)} style={{ left, width, paddingTop: ruler }}>
+    <div className={cx('absolute top-0', css.scene, active && css.lit)} style={{ left, width, paddingTop: ruler }}>
       <Texts {...parts} />
       <Moves {...parts} />
       <Media {...parts} />
-      <span aria-hidden className="absolute inset-y-0 -right-px w-px bg-black/70 pointer-events-none" />
-      {active && (
-        <span
-          role="slider"
-          aria-label="Duración de la diapositiva"
-          aria-valuemin={TIMES.slide.min / 1_000}
-          aria-valuemax={TIMES.slide.max / 1_000}
-          aria-valuenow={slide.animation.duration / 1_000}
-          aria-valuetext={secondsName(slide.animation.duration)}
-          title={`Duración: ${secondsName(slide.animation.duration)}`}
-          tabIndex={0}
-          onPointerDown={(e) => gestures.stretch(e, slide.id)}
-          onKeyDown={(e) => {
-            const step = { ArrowLeft: -500, ArrowRight: 500 }[e.key]
-            if (!step) return
-            e.preventDefault()
-            e.stopPropagation()
-            gestures.lengthen(slide.id, step)
-          }}
-          className="absolute inset-y-0 left-full z-10 w-7 cursor-ew-resize touch-none"
-        >
-          <span className="absolute left-2 top-[61px] h-16 w-[3px] rounded-full bg-[#f0f0f0] opacity-60 transition-opacity hover:opacity-100" />
-        </span>
-      )}
+      <span
+        role="slider"
+        aria-label="Duración de la diapositiva"
+        aria-valuemin={TIMES.slide.min / 1_000}
+        aria-valuemax={TIMES.slide.max / 1_000}
+        aria-valuenow={slide.animation.duration / 1_000}
+        aria-valuetext={secondsName(slide.animation.duration)}
+        title={`Duración: ${secondsName(slide.animation.duration)}`}
+        tabIndex={0}
+        data-shown={last || undefined}
+        onPointerDown={(e) => gestures.stretch(e, slide.id)}
+        onKeyDown={(e) => {
+          const step = { ArrowLeft: -500, ArrowRight: 500 }[e.key]
+          if (!step) return
+          e.preventDefault()
+          e.stopPropagation()
+          gestures.lengthen(slide.id, step)
+        }}
+        className={css.end}
+      />
     </div>
   )
 })

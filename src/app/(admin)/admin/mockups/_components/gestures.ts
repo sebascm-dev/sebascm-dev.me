@@ -109,6 +109,8 @@ export function createGestures() {
   const seekTo = (x: number) => now.studio.seek(momentUnder(x))
   /** The same closeness on screen, however close the film is seen. */
   const reach = () => (STICKY / now.scale) * 1_000
+  /** Whether the film is over by then. */
+  const isPast = (x: number) => timeAt(x) > now.scenes[now.scenes.length - 1].end + reach()
   const playhead = () => timeOf(now.scenes, now.clock.get().moment)
   const startOf = (picked: Picked) => momentAt(now.scenes, filmSpan(now.studio.doc, picked)?.start ?? 0)
   /** With a button down, what the pointer goes over is not what it looks at. */
@@ -295,13 +297,13 @@ export function createGestures() {
     },
     /** A press on the ruler, or anywhere without anything of its own, takes the film there. A finger may only want to move the band. */
     scrub(e: PointerEvent) {
-      if (e.button !== 0) return
       const { clientX } = e
+      if (e.button !== 0 || isPast(clientX)) return
       const go = () => seekTo(clientX)
       if (e.pointerType !== 'touch') go()
       follow(e, { onMove: seekTo, onTap: e.pointerType === 'touch' ? go : undefined })
     },
     /** What the canvas shows while the pointer goes by. */
-    peek: (x: number | null) => now.clock.peek(x === null ? null : momentUnder(x)),
+    peek: (x: number | null) => now.clock.peek(x === null || isPast(x) ? null : momentUnder(x)),
   }
 }
