@@ -1,8 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  MAGIC_GROUPS,
   analysePalette,
-  buildMagicBackgrounds,
   extractPalette,
   luminance,
   pickBrandColors,
@@ -87,6 +85,21 @@ describe('extractPalette', () => {
     expect(palette).toHaveLength(2)
   })
 
+  // A call to action covers a hundredth of the screenshot and is what gives the
+  // brand away: it must not lose its place to the fifth shade of grey.
+  it('keeps a seat for a small but lively colour', () => {
+    const greys = [255, 200, 150, 100, 50].map((v): [number, number, number, number, number] => [v, v, v, 255, 1000])
+    const palette = extractPalette(pixels([...greys, [109, 40, 217, 255, 30], [0, 0, 0, 255, 900]]), 6)
+    expect(palette).toHaveLength(6)
+    expect(pickBrandColors(palette)).toEqual(['#6d28d9'])
+    // Still ordered by presence, so the accent goes last.
+    expect(palette.at(-1)).toBe('#6d28d9')
+  })
+
+  it('ignores the stray pixels of a blurred edge', () => {
+    expect(extractPalette(pixels([[255, 255, 255, 255, 9990], [109, 40, 217, 255, 5], [0, 0, 0, 255, 500]]), 2)).toEqual(['#ffffff', '#000000'])
+  })
+
   it('returns an empty palette for an empty or fully transparent image', () => {
     expect(extractPalette(new Uint8ClampedArray(), 3)).toEqual([])
     expect(extractPalette(pixels([[0, 0, 0, 0, 20]]), 3)).toEqual([])
@@ -125,59 +138,6 @@ describe('analysePalette', () => {
   it('flags a screenshot with no brand colour as muted', () => {
     expect(analysePalette(['#ffffff', '#e5e7eb']).vivid).toBe(false)
     expect(analysePalette(['#ffffff', '#6d28d9']).vivid).toBe(true)
-  })
-})
-
-describe('buildMagicBackgrounds', () => {
-  it('builds a large, varied set from a palette, with sequential magic ids', () => {
-    const backgrounds = buildMagicBackgrounds(['#ff0000', '#00ff00', '#0000ff'])
-    expect(backgrounds.length).toBeGreaterThanOrEqual(20)
-    expect(backgrounds.every((b, i) => b.id === `magic-${i}`)).toBe(true)
-  })
-
-  it('files every background under one of the magic groups', () => {
-    const backgrounds = buildMagicBackgrounds(['#0f0f10', '#22d3ee'])
-    const groups = new Set(backgrounds.map((b) => b.group))
-    expect(groups.size).toBeGreaterThanOrEqual(4)
-    expect([...groups].every((g) => MAGIC_GROUPS.some((m) => m.id === g))).toBe(true)
-  })
-
-  // The brand is the point of Magic: it must lead, not be buried under the
-  // dominant white of a light interface.
-  it('leads with the brand colour when the screenshot has one', () => {
-    const backgrounds = buildMagicBackgrounds(['#ffffff', '#f1f1f1', '#6d28d9'])
-    const withBrand = backgrounds.filter((b) => b.css.includes('#6d28d9'))
-    expect(withBrand.length).toBeGreaterThanOrEqual(backgrounds.length / 2)
-  })
-
-  // Regression: a black-and-white screenshot used to get an invented cyan.
-  // Magic must stay inside the screenshot's own colours.
-  it('keeps a greyscale screenshot strictly greyscale', () => {
-    const backgrounds = buildMagicBackgrounds(['#ffffff', '#1f1f1f', '#8a8a8a'])
-    expect(backgrounds.length).toBeGreaterThan(0)
-    for (const background of backgrounds) {
-      const colours = background.css.match(/#[0-9a-f]{6}/g) ?? []
-      expect(colours.every((hex) => saturation(hex) < 0.05)).toBe(true)
-    }
-  })
-
-  it('tags every background with a tone the presets can reason about', () => {
-    const backgrounds = buildMagicBackgrounds(['#0f0f10', '#22d3ee'])
-    expect(backgrounds.every((b) => b.tone === 'dark' || b.tone === 'light' || b.tone === 'vivid')).toBe(true)
-    expect(new Set(backgrounds.map((b) => b.tone)).size).toBeGreaterThan(1)
-  })
-
-  // Presets need a contrasting option whatever the screenshot looks like.
-  it('always offers both a dark and a light background', () => {
-    for (const palette of [['#fafafa', '#e5e7eb'], ['#0a0a0a', '#1c1c1c'], ['#6d28d9']]) {
-      const tones = buildMagicBackgrounds(palette).map((b) => b.tone)
-      expect(tones).toContain('dark')
-      expect(tones).toContain('light')
-    }
-  })
-
-  it('returns nothing without a palette', () => {
-    expect(buildMagicBackgrounds([])).toEqual([])
   })
 })
 

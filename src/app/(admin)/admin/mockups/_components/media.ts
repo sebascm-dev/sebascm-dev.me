@@ -3,8 +3,8 @@
 import { extractPalette, type SlotMedia } from '@/lib/mockup'
 
 /** Side of the square the screenshot is shrunk to before sampling colours. */
-const PALETTE_SAMPLE = 64
-const PALETTE_SIZE = 5
+const PALETTE_SAMPLE = 128
+const PALETTE_SIZE = 7
 /** Longest side of the copy used by thumbnails. */
 const THUMB_SIZE = 560
 
@@ -34,6 +34,8 @@ function draw(img: HTMLImageElement, width: number, height: number, sampled = fa
   canvas.height = height
   const context = canvas.getContext('2d', { willReadFrequently: sampled })
   if (!context) throw new Error('2d context unavailable')
+  // Sampling takes real pixels: smoothing would invent the blends of each edge.
+  context.imageSmoothingEnabled = !sampled
   context.imageSmoothingQuality = 'high'
   context.drawImage(img, 0, 0, width, height)
   return { canvas, context }

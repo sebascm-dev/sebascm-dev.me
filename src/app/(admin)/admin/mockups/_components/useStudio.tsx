@@ -136,7 +136,7 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
   const slide = getActiveSlide(doc)
   const { state } = slide
   const palette = slidePalette(slide)
-  const magic = magicBackgroundsFor(palette)
+  const magic = magicBackgroundsFor(palette, state.magicSeed)
   // Selections survive undo and slide changes only while they still exist.
   const activeSlot = Math.min(chosenSlot, state.count - 1)
   const selectedTextId = state.texts.some((t) => t.id === chosenText) ? chosenText : null
@@ -203,7 +203,7 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
           ...s,
           media: s.media.map((m, i) => (i === target ? media : m)),
           // Colours fixed by hand belonged to the previous screenshot.
-          customPalette: null,
+          customPalette: target === s.paletteSlot ? null : s.customPalette,
           state: s.state.hasMockup ? s.state : { ...s.state, hasMockup: true, hideMockup: false },
         }))
         // The next paste goes to the following empty device, so filling a

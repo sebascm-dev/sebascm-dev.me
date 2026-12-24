@@ -2,6 +2,7 @@
 // Pure functions over immutable data, so the undo history can hold whole
 // documents and share everything that did not change.
 
+import { migrateMagicId } from './magic-backgrounds'
 import { DEFAULT_MOCKUP_STATE, type MockupState } from './state'
 import { createId, createText } from './text'
 
@@ -28,6 +29,8 @@ export type Slide = {
   backgroundImage: string | null
   /** Palette corrected by hand; null uses the one read from the screenshot. */
   customPalette: string[] | null
+  /** Device whose screenshot lends its colours to Magic. */
+  paletteSlot: number
 }
 
 export type StudioDoc = { id: string; slides: Slide[]; activeId: string }
@@ -43,6 +46,7 @@ export function createSlide(state: MockupState = DEFAULT_MOCKUP_STATE): Slide {
     media: Array.from({ length: MAX_SLOTS }, () => EMPTY_MEDIA),
     backgroundImage: null,
     customPalette: null,
+    paletteSlot: 0,
   }
 }
 
@@ -115,9 +119,12 @@ export function updateActiveSlide(doc: StudioDoc, change: (slide: Slide) => Slid
   return { ...doc, slides: doc.slides.map((s) => (s === current ? next : s)) }
 }
 
-/** Palette of the slide: the hand-made one, or that of its first screenshot. */
+/** Palette of the slide: the hand-made one, or that of the chosen screenshot. */
 export function slidePalette(slide: Slide): string[] {
-  return slide.customPalette ?? slide.media.slice(0, slide.state.count).find((m) => m.image)?.palette ?? NO_PALETTE
+  if (slide.customPalette) return slide.customPalette
+  const visible = slide.media.slice(0, slide.state.count)
+  const source = visible[slide.paletteSlot]?.image ? visible[slide.paletteSlot] : visible.find((m) => m.image)
+  return source?.palette ?? NO_PALETTE
 }
 // One shared reference: a fresh [] on every call would defeat memoisation.
 const NO_PALETTE: string[] = []
@@ -135,9 +142,10 @@ export function reviveDoc(doc: StudioDoc): StudioDoc {
     ...doc,
     slides: doc.slides.map((slide) => ({
       ...slide,
-      state: { ...DEFAULT_MOCKUP_STATE, ...slide.state },
+      state: { ...DEFAULT_MOCKUP_STATE, ...slide.state, backgroundId: migrateMagicId(slide.state.backgroundId ?? DEFAULT_MOCKUP_STATE.backgroundId) },
       media: Array.from({ length: MAX_SLOTS }, (_, i) => ({ ...EMPTY_MEDIA, ...slide.media[i] })),
       customPalette: slide.customPalette ?? null,
+      paletteSlot: slide.paletteSlot ?? 0,
     })),
   }
 }

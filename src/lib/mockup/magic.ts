@@ -4,7 +4,8 @@
 
 import { BACKGROUND_CATEGORIES, type BackgroundPreset, type BackgroundTone, type ShadowMode, type StyleId } from './catalog'
 import { SHADOW_SCENES, createRandom, type PortraitMode, type VfxId } from './effects'
-import { analysePalette, buildMagicBackgrounds, type PaletteAnalysis } from './palette'
+import { buildMagicBackgrounds, type MagicFamilyId } from './magic-backgrounds'
+import { analysePalette, type PaletteAnalysis } from './palette'
 import { LAYOUTS, type Look } from './state'
 
 /**
@@ -35,13 +36,16 @@ export function buildMagicLooks(palette: string[]): Look[] {
 
   /** Backgrounds ranked by contrast with this screenshot. */
   const ranked = [...backgrounds].sort((a, b) => order.indexOf(a.tone!) - order.indexOf(b.tone!))
-  const firstOfTone = (tone: BackgroundTone): BackgroundPreset => backgrounds.find((b) => b.tone === tone) ?? ranked[0]
+  /** The first of a tone, from the families that suit the look best. */
+  const firstOf = (tone: BackgroundTone, ...families: MagicFamilyId[]): BackgroundPreset =>
+    families.map((id) => backgrounds.find((b) => b.tone === tone && b.group === id)).find((b) => b !== undefined) ?? backgrounds.find((b) => b.tone === tone) ?? ranked[0]
 
-  const contrast = ranked[0]
-  const runnerUp = ranked.find((b) => b.tone !== contrast.tone) ?? ranked[1] ?? contrast
-  const dark = firstOfTone('dark')
-  const vivid = firstOfTone('vivid')
-  const light = firstOfTone('light')
+  const contrast = firstOf(ranked[0].tone!, 'aurora', 'color')
+  const runnerUp = firstOf(ranked.find((b) => b.tone !== contrast.tone)?.tone ?? contrast.tone!, 'mesh', 'aurora')
+  const dark = firstOf('dark', 'mesh', 'aurora')
+  const vivid = firstOf('vivid', 'color')
+  const light = firstOf('light', 'mesh', 'aurora')
+  const surface = firstOf('light', 'texture', 'color')
 
   return [
     {
@@ -49,6 +53,7 @@ export function buildMagicLooks(palette: string[]): Look[] {
       label: 'Contraste',
       patch: {
         backgroundId: contrast.id,
+        magicSeed: 0,
         styleId: 'default',
         shadowMode: shadowFor(contrast.tone, analysis, false),
         shadowOpacity: contrast.tone === 'dark' ? 55 : 40,
@@ -67,6 +72,7 @@ export function buildMagicLooks(palette: string[]): Look[] {
       label: 'Glow',
       patch: {
         backgroundId: dark.id,
+        magicSeed: 0,
         // Glass takes the colour opposite to the interface so its rim shows.
         styleId: analysis.tone === 'dark' ? 'glass-light' : 'glass-dark',
         shadowMode: shadowFor(dark.tone, analysis, true),
@@ -86,6 +92,7 @@ export function buildMagicLooks(palette: string[]): Look[] {
       label: 'Vivid',
       patch: {
         backgroundId: vivid.id,
+        magicSeed: 0,
         styleId: analysis.tone === 'dark' ? 'border' : 'outline',
         shadowMode: 'hug',
         shadowOpacity: 35,
@@ -104,6 +111,7 @@ export function buildMagicLooks(palette: string[]): Look[] {
       label: 'Soft',
       patch: {
         backgroundId: light.id,
+        magicSeed: 0,
         styleId: 'inset-light',
         shadowMode: shadowFor(light.tone, analysis, false),
         shadowOpacity: 30,
@@ -122,6 +130,7 @@ export function buildMagicLooks(palette: string[]): Look[] {
       label: 'Hero',
       patch: {
         backgroundId: runnerUp.id,
+        magicSeed: 0,
         styleId: 'default',
         shadowMode: shadowFor(runnerUp.tone, analysis, true),
         shadowOpacity: 55,
@@ -140,12 +149,13 @@ export function buildMagicLooks(palette: string[]): Look[] {
       id: 'magic-editorial',
       label: 'Editorial',
       patch: {
-        backgroundId: light.tone === 'light' ? light.id : contrast.id,
+        backgroundId: surface.tone === 'light' ? surface.id : contrast.id,
+        magicSeed: 0,
         styleId: 'default',
         shadowMode: 'spread',
         shadowOpacity: 38,
         // Window-blind light only makes sense falling on a light surface.
-        sceneId: light.tone === 'light' ? 'shadow' : 'none',
+        sceneId: surface.tone === 'light' ? 'shadow' : 'none',
         rotateX: 0,
         rotateY: 0,
         rotateZ: 0,
@@ -184,6 +194,7 @@ export function shuffleLooks(palette: string[], seed: number, count = 6): Look[]
       label: background.label,
       patch: {
         backgroundId: background.id,
+        magicSeed: 0,
         styleId: pick(SHUFFLE_STYLES),
         shadowMode: pick(['spread', 'spread', 'hug', 'adaptive'] as const),
         shadowOpacity: 35 + Math.round(next() * 30),

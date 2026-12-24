@@ -73,7 +73,7 @@ export function HideDelete({ hidden, onToggle, onDelete }: { hidden: boolean; on
 
 // ─── Structure ──────────────────────────────────────────────────────────────
 
-export function Section({ title, action, children }: { title?: string; action?: ReactNode; children: ReactNode }) {
+export function Section({ title, action, children }: { title?: ReactNode; action?: ReactNode; children: ReactNode }) {
   return (
     <section>
       {title && (

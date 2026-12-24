@@ -1,8 +1,8 @@
 // Pure functions that turn the editor state into CSS values and numbers.
 
 import {
-  BACKGROUNDS,
   BACKGROUND_CATEGORIES,
+  findBackground,
   type BackgroundPreset,
   type DevicePreset,
   type ExportFormat,
@@ -163,7 +163,7 @@ export function resolveBackground(backgroundId: string, ctx: BackgroundContext):
   if (backgroundId.startsWith('magic-')) {
     return ctx.magic.find((m) => m.id === backgroundId)?.css ?? fallback
   }
-  return BACKGROUNDS.find((b) => b.id === backgroundId)?.css ?? fallback
+  return findBackground(backgroundId)?.css ?? fallback
 }
 
 /**

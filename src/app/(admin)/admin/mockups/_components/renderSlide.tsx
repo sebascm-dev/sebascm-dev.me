@@ -73,7 +73,7 @@ export async function renderSlide(slide: Slide, host: HTMLElement, width: number
   const root = createRoot(container)
 
   try {
-    flushSync(() => root.render(<MockupCanvas slide={slide} width={state.width} empty="blank" />))
+    flushSync(() => root.render(<MockupCanvas slide={slide} width={state.width} paintWidth={width} empty="blank" />))
     const node = container.firstElementChild as HTMLElement
     await waitForImages(node)
     const hasText = (!state.hideText && state.texts.length > 0) || state.watermarkEnabled
