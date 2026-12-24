@@ -276,3 +276,30 @@ export const isStill = ({ enter, exit, moves, texts }: SlideAnimation): boolean 
 
 /** Composition a move gives to the devices, or that of the slide. */
 export const arrangementDuring = (state: MockupState, move: Pick<Move, 'arrangementId'>): string => move.arrangementId ?? currentArrangement(state)?.id ?? ''
+
+// ─── What the canvas lays out ───────────────────────────────────────────────
+
+const NO_WORDS = Symbol('none')
+const worded = new WeakMap<MockupState, Map<TextClip | typeof NO_WORDS, MockupState>>()
+
+/**
+ * The state of a slide with the words of one of its clips, or with none. Always
+ * the same object for the same clip: most of a slide is drawn again only when
+ * its state changes.
+ */
+export function stateWith(state: MockupState, clip: TextClip | null): MockupState {
+  if (clip ? !clip.block : state.texts.length === 0) return state
+  let versions = worded.get(state)
+  if (!versions) worded.set(state, (versions = new Map()))
+  const key = clip ?? NO_WORDS
+  let version = versions.get(key)
+  if (!version) versions.set(key, (version = { ...state, ...(clip ? clip.block : { texts: [] }) }))
+  return version
+}
+
+/** The dose of portrait of a slide while the camera asks for one of its own. */
+export function portraitDuring(state: MockupState, dose: number): Pick<MockupState, 'portraitMode' | 'portraitAmount'> {
+  const { portraitMode, portraitAmount } = state
+  if (dose <= 0 || portraitMode !== 'none') return { portraitMode, portraitAmount }
+  return { portraitMode: 'lens', portraitAmount: portraitAmount * dose }
+}
