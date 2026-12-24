@@ -1,14 +1,15 @@
 'use client'
 
-import { useContext, useDeferredValue, useRef, useState } from 'react'
+import { useContext, useDeferredValue, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, Reorder, motion } from 'framer-motion'
 import { IconCopy, IconDevices, IconDots, IconKeyframes, IconPhoto, IconPlus, IconTrash } from '@tabler/icons-react'
-import { MAX_SLIDES, TEMPLATES, TEMPLATE_CATEGORIES, applyTemplate, createSlide, duplicateSlide, hasVideo, insertSlide, removeSlide, reorderSlides, setAnimated, slideOfKind, type Slide, type SlideKind } from '@/lib/mockup'
+import { FILM_TEMPLATES, MAX_SLIDES, TEMPLATES, TEMPLATE_CATEGORIES, applyTemplate, createSlide, duplicateSlide, filmSlides, hasVideo, insertSlide, insertSlides, removeSlide, reorderSlides, setAnimated, shotsOf, slideOfKind, type FilmSource, type Slide, type SlideKind } from '@/lib/mockup'
+import { FilmCard } from './FilmGallery'
 import css from './studio.module.css'
 import { popover } from './motion'
 import { useClock } from './player'
-import { Preview } from './Preview'
+import { InTurn, Preview } from './Preview'
 import { SizePicker } from './SizePicker'
 import { Dialog, MenuItem, Popover, PortalContext, cx, usePopover } from './ui'
 import { useStudio } from './useStudio'
@@ -121,8 +122,38 @@ const KINDS: { id: SlideKind; label: string }[] = [
   { id: 'both', label: 'Mockup + texto' },
 ]
 
+/** The films ready made, at the size of this one and with what is already in it. */
+function Films({ onAdd }: { onAdd: () => void }) {
+  const { doc, state, changeDoc } = useStudio()
+  const [source] = useState<FilmSource>(() => ({ shots: shotsOf(doc), url: state.windowUrl, size: { sizeId: state.sizeId, width: state.width, height: state.height } }))
+  const height = Math.round(Math.min(CARD_SIZE.height, (CARD_SIZE.width * state.height) / state.width))
+  return (
+    <CardSection title="Plantillas animadas">
+      {FILM_TEMPLATES.map((template) => (
+        <FilmCard
+          key={template.id}
+          template={template}
+          source={source}
+          height={height}
+          onPick={() => {
+            changeDoc((d) => insertSlides(d, filmSlides(template, source)))
+            onAdd()
+          }}
+        />
+      ))}
+    </CardSection>
+  )
+}
+
+const CardSection = ({ title, children }: { title: string; children: ReactNode }) => (
+  <section className="mt-10">
+    <h3 className="mb-5 text-[19px] font-medium leading-[26px]">{title}</h3>
+    <div className="flex flex-wrap gap-5 max-[840px]:justify-center">{children}</div>
+  </section>
+)
+
 export function AddSlideDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { slide, state, changeDoc, setTab } = useStudio()
+  const { doc, slide, state, changeDoc, setTab } = useStudio()
   const add = (next: Slide, tab: 'mockup' | 'text') => {
     changeDoc((d) => insertSlide(d, next))
     setTab(tab)
@@ -141,20 +172,20 @@ export function AddSlideDialog({ open, onClose }: { open: boolean; onClose: () =
           </button>
         ))}
       </div>
+      {doc.animated && <Films onAdd={onClose} />}
       {TEMPLATE_CATEGORIES.map((category) => (
-        <section key={category.id} className="mt-10">
-          <h3 className="mb-5 text-[19px] font-medium leading-[26px]">{category.label}</h3>
-          <div className="flex flex-wrap gap-5 max-[840px]:justify-center">
-            {TEMPLATES.filter((t) => t.category === category.id).map((template) => {
-              const next = withMedia(applyTemplate(state, template))
-              return (
-                <button key={template.id} type="button" title={template.label} aria-label={template.label} onClick={() => add({ ...next, id: createSlide().id, backgroundImage: null, customPalette: null }, 'mockup')} className={cx(CARD, 'overflow-hidden rounded-[20px] bg-[var(--control)]')}>
+        <CardSection key={category.id} title={category.label}>
+          {TEMPLATES.filter((t) => t.category === category.id).map((template) => {
+            const next = withMedia(applyTemplate(state, template))
+            return (
+              <button key={template.id} type="button" title={template.label} aria-label={template.label} onClick={() => add({ ...next, id: createSlide().id, backgroundImage: null, customPalette: null }, 'mockup')} className={cx(CARD, 'overflow-hidden rounded-[20px] bg-[var(--control)]')} style={CARD_SIZE}>
+                <InTurn>
                   <Preview slide={next} {...CARD_SIZE} />
-                </button>
-              )
-            })}
-          </div>
-        </section>
+                </InTurn>
+              </button>
+            )
+          })}
+        </CardSection>
       ))}
     </Dialog>
   )
@@ -190,8 +221,9 @@ function AnimateButton() {
   const filmed = hasVideo(doc)
   if (!doc.animated) {
     return (
-      <button type="button" onClick={() => changeDoc((d) => setAnimated(d, true))} className="shrink-0 h-11 px-4 flex items-center gap-2 rounded-full bg-[#222] text-[14px] transition-colors hover:bg-[#2c2c2c]">
-        <IconKeyframes size={18} />
+      <button type="button" onClick={() => changeDoc((d) => setAnimated(d, true))} className="relative isolate shrink-0 h-11 px-3 flex items-center gap-2 rounded-full bg-[#222] text-[15px]">
+        <span aria-hidden className={css.lively} />
+        <IconKeyframes size={22} />
         Animar
       </button>
     )

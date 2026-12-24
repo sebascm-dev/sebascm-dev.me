@@ -764,6 +764,34 @@ export function usePopover<T extends HTMLElement = HTMLButtonElement>() {
 }
 
 /**
+ * What there is to do about whatever opens over the studio: it takes the focus,
+ * gives it back once it is gone and closes with Escape.
+ */
+export function useModal(ref: RefObject<HTMLElement | null>, open: boolean, onClose: () => void) {
+  const opener = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    if (!open) return
+    const active = document.activeElement as HTMLElement | null
+    // While developing, effects run twice, and the second time it is already in here.
+    if (!ref.current?.contains(active)) opener.current = active
+    ref.current?.focus()
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      // Those opened from it go first.
+      const node = ref.current
+      if (node && Array.from(document.querySelectorAll('[data-popover]')).some((other) => node.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING)) return
+      e.stopPropagation()
+      onClose()
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true)
+      opener.current?.focus()
+    }
+  }, [ref, open, onClose])
+}
+
+/**
  * Centred dialog over the studio.
  *
  * @param compact As tall as what is in it, for something under way: the rest of
@@ -772,22 +800,7 @@ export function usePopover<T extends HTMLElement = HTMLButtonElement>() {
 export function Dialog({ open, onClose, title, width, compact = false, children }: { open: boolean; onClose: () => void; title: string; width: number; compact?: boolean; children: ReactNode }) {
   const portal = useContext(PortalContext)
   const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const previous = document.activeElement as HTMLElement | null
-    ref.current?.focus()
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation()
-        onClose()
-      }
-    }
-    document.addEventListener('keydown', onKeyDown, true)
-    return () => {
-      document.removeEventListener('keydown', onKeyDown, true)
-      previous?.focus()
-    }
-  }, [open, onClose])
+  useModal(ref, open, onClose)
 
   return portal
     ? createPortal(

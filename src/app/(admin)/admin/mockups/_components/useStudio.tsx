@@ -24,16 +24,20 @@ import {
   heldClip,
   holdTextClip,
   isMoved,
+  isSameShot,
   isSettled,
   movesCamera,
   nearestMove,
   nextEmptySlot,
+  othersWith,
   patchSlide,
   pickedKey,
   poseAt,
   redo,
+  replaceShot,
   resolveOutputSize,
   restNear,
+  settledAt,
   slideHasContent,
   slidePalette,
   tidyPatch,
@@ -176,6 +180,8 @@ type Studio = {
 
   /** Puts screenshots and videos on the devices, from the active one on, and keeps them in the library. */
   loadScreenshots: (files: File[], slot?: number) => Promise<void>
+  /** Reads screenshots and videos for whoever asks for them, and keeps them in the library. */
+  readShots: (files: File[], place: (shots: SlotMedia[]) => void) => Promise<void>
   /** Takes whatever is dropped or pasted: what can be heard goes to the film, and the rest to the devices. */
   loadFiles: (files: File[], slot?: number) => Promise<void>
   clearScreenshot: (slot: number) => void
@@ -189,7 +195,8 @@ type Studio = {
   removeCaptures: (ids: string[]) => Promise<void>
 
   saveStatus: SaveStatus
-  newDoc: () => void
+  /** Starts another mockup: from nothing, unless there is something to start from. */
+  newDoc: (doc?: StudioDoc) => void
   openDoc: (doc: StudioDoc) => void
 
   /** Whether a picture is being made. */
@@ -415,36 +422,43 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
 
   const placeShots = useCallback(
     (shots: SlotMedia[], slot: number) => {
+      const [shot] = shots
+      const before = slide.media[slot]
+      const others = shot.video || isSameShot(before, shot) ? 0 : othersWith(doc, before)
       changeDoc((d) => fillDoc(d, shots, slot))
       // The next paste goes to the following empty device, so filling a
       // composition is just paste, paste, paste.
       setActiveSlot(nextEmptySlot(fillSlots(slide, shots, slot), slot))
       // A video is seen from its beginning.
       if (shots.some(({ video }) => video)) goToSlide(slide.id)
-    },
-    [slide, changeDoc, goToSlide],
-  )
-
-  const loadScreenshots = useCallback(
-    async (files: File[], slot = activeSlot) => {
-      const chosen = files.filter(isShot)
-      if (chosen.length === 0) return
-      try {
-        const shots = await Promise.all(chosen.map((file) => (isVideoFile(file) ? readVideo(file) : readScreenshot(file))))
-        placeShots(shots, slot)
-        // The canvas goes first: keeping them can wait, and may well fail.
-        await nextTask()
-        const kept = await Promise.all(shots.map((shot, i) => saveCapture(captionOf(chosen[i]), shot, shot.video && chosen[i]).catch(() => null)))
-        const fresh = kept.filter((c) => c !== null)
-        setCaptures((all) => [...fresh, ...all.filter((c) => fresh.every((f) => f.id !== c.id))])
-        // A mockup carries its pictures, but not its videos.
-        if (shots.some((shot, i) => shot.video && !kept[i])) toast.error('El vídeo no cabe en este navegador: se perderá al cerrar la página.')
-      } catch {
-        toast.error(chosen.length > 1 ? 'No se han podido leer los archivos.' : isVideoFile(chosen[0]) ? 'No se ha podido leer el vídeo. Prueba con un MP4 o un WebM.' : 'No se ha podido leer la imagen.')
+      // The films of the templates show the same one again and again.
+      if (others > 0) {
+        toast.info(others === 1 ? 'La captura de antes sigue en otra diapositiva.' : `La captura de antes sigue en otras ${others} diapositivas.`, {
+          action: { label: 'Cambiar también', onClick: () => changeDoc((d) => replaceShot(d, before, shot)) },
+        })
       }
     },
-    [activeSlot, placeShots],
+    [doc, slide, changeDoc, goToSlide],
   )
+
+  const readShots = useCallback<Studio['readShots']>(async (files, place) => {
+    const chosen = files.filter(isShot)
+    if (chosen.length === 0) return
+    try {
+      const shots = await Promise.all(chosen.map((file) => (isVideoFile(file) ? readVideo(file) : readScreenshot(file))))
+      place(shots)
+      // The canvas goes first: keeping them can wait, and may well fail.
+      await nextTask()
+      const kept = await Promise.all(shots.map((shot, i) => saveCapture(captionOf(chosen[i]), shot, shot.video && chosen[i]).catch(() => null)))
+      const fresh = kept.filter((c) => c !== null)
+      setCaptures((all) => [...fresh, ...all.filter((c) => fresh.every((f) => f.id !== c.id))])
+      // A mockup carries its pictures, but not its videos.
+      if (shots.some((shot, i) => shot.video && !kept[i])) toast.error('El vídeo no cabe en este navegador: se perderá al cerrar la página.')
+    } catch {
+      toast.error(chosen.length > 1 ? 'No se han podido leer los archivos.' : isVideoFile(chosen[0]) ? 'No se ha podido leer el vídeo. Prueba con un MP4 o un WebM.' : 'No se ha podido leer la imagen.')
+    }
+  }, [])
+  const loadScreenshots = useCallback((files: File[], slot = activeSlot) => readShots(files, (shots) => placeShots(shots, slot)), [activeSlot, readShots, placeShots])
 
   const loadFiles = useCallback(
     async (files: File[], slot?: number) => {
@@ -649,10 +663,16 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
     }
   }, [render, onCanvas])
 
-  const newDoc = useCallback(() => {
-    replaceDoc(createDoc(), 'empty')
-    setTab('mockup', 'style')
-  }, [replaceDoc, setTab])
+  const newDoc = useCallback(
+    (next: StudioDoc = createDoc()) => {
+      replaceDoc(next, 'empty')
+      const [first] = next.slides
+      setTab(first.state.hasMockup ? 'mockup' : 'text', 'style')
+      // A film may well start with nothing in sight.
+      if (next.animated) seek({ slideId: first.id, at: settledAt(first) })
+    },
+    [replaceDoc, setTab, seek],
+  )
   const openDoc = useCallback((next: StudioDoc) => replaceDoc(next, 'saved'), [replaceDoc])
 
   const studio = useMemo<Studio>(
@@ -719,6 +739,7 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       undo: handleUndo,
       redo: handleRedo,
       loadScreenshots,
+      readShots,
       loadFiles,
       clearScreenshot,
       loadBackground,
@@ -736,7 +757,7 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
     }),
     [
       doc, slide, state, palette, magic, tab, setTab, mode, phase, openMotion, picks, move, pick, setPicks, release, timeline, setTimeline, seek, pause, showWords, glance, projector, animate, track, openSounds, speaker, listen, putSound, arriving, ownSounds, loadSounds, removeSound, dragMode, wheel, tidy, activeSlot, selectedTextId, selectText, textRange, setTextRange, textPointed, textOverflow, update, setState, updateSlide, updateText, changeText, changeDoc, goToSlide,
-      history, handleUndo, handleRedo, loadScreenshots, loadFiles, clearScreenshot, loadBackground, captures, libraryOpen, pickCapture, removeCaptures, saveStatus, newDoc, openDoc, exporting, download, copy,
+      history, handleUndo, handleRedo, loadScreenshots, readShots, loadFiles, clearScreenshot, loadBackground, captures, libraryOpen, pickCapture, removeCaptures, saveStatus, newDoc, openDoc, exporting, download, copy,
     ],
   )
 

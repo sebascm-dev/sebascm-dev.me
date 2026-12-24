@@ -8,9 +8,11 @@ export function MockupEditorSkeleton() {
   return (
     <div className={css.root} role="status">
       <span className="sr-only">Cargando el estudio de mockups…</span>
-      <div className={`${css.panel} ${css.edge}`} />
-      <div className={css.stage} />
-      <div className={`${css.panel} ${css.edge} ${css.right}`} />
+      <div className={css.desk}>
+        <div className={`${css.panel} ${css.edge}`} />
+        <div className={css.stage} />
+        <div className={`${css.panel} ${css.edge} ${css.right}`} />
+      </div>
     </div>
   )
 }

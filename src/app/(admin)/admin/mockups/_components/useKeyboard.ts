@@ -158,13 +158,14 @@ export function useKeyboard({ asleep, presenting, setPresenting, addSlide, expor
 
   useEffect(() => {
     const onCopy = (event: ClipboardEvent) => {
-      const text = isTyping(event) ? null : clips.pack()
+      const text = asleep || isTyping(event) ? null : clips.pack()
       if (!text) return
       event.clipboardData?.setData('text/plain', text)
       event.preventDefault()
       if (event.type === 'cut') clips.remove()
     }
     const onPaste = (event: ClipboardEvent) => {
+      if (asleep) return
       // Pasting straight from the clipboard is how a screenshot usually arrives.
       const files = Array.from(event.clipboardData?.files ?? []).filter((file) => isPictureFile(file) || isVideoFile(file) || isSoundFile(file))
       if (files.length > 0) void studio.loadFiles(files)
@@ -179,5 +180,5 @@ export function useKeyboard({ asleep, presenting, setPresenting, addSlide, expor
       window.removeEventListener('cut', onCopy)
       window.removeEventListener('paste', onPaste)
     }
-  }, [studio, clips])
+  }, [studio, clips, asleep])
 }

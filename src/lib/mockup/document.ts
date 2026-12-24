@@ -101,12 +101,15 @@ export function slideOfKind(kind: SlideKind, from: MockupState): MockupState {
   return { ...base, hasMockup: kind === 'both', texts: [createText('Tu título aquí')] }
 }
 
-/** Inserts a slide after the active one and selects it. */
-export function insertSlide(doc: StudioDoc, slide: Slide): StudioDoc {
-  if (doc.slides.length >= MAX_SLIDES) return doc
+/** Inserts some slides after the active one, as many as there is room for, and selects the first. */
+export function insertSlides(doc: StudioDoc, slides: Slide[]): StudioDoc {
+  const fitting = slides.slice(0, Math.max(0, MAX_SLIDES - doc.slides.length))
+  if (fitting.length === 0) return doc
   const at = doc.slides.findIndex((s) => s.id === doc.activeId) + 1
-  return { ...doc, slides: [...doc.slides.slice(0, at), slide, ...doc.slides.slice(at)], activeId: slide.id }
+  return { ...doc, slides: [...doc.slides.slice(0, at), ...fitting, ...doc.slides.slice(at)], activeId: fitting[0].id }
 }
+
+export const insertSlide = (doc: StudioDoc, slide: Slide): StudioDoc => insertSlides(doc, [slide])
 
 export function duplicateSlide(doc: StudioDoc, id: string): StudioDoc {
   const source = doc.slides.find((s) => s.id === id)
@@ -244,6 +247,33 @@ export function changeFootage(slide: Slide, slot: number, change: (footage: Foot
   const video = slide.media[slot]?.video
   const next = video && change(video)
   return !next || next === video ? slide : { ...slide, media: slide.media.map((m, i) => (i === slot ? { ...m, video: next } : m)) }
+}
+
+/** Whether both are the same screenshot, however each one is shown. */
+export const isSameShot = (a: SlotMedia, b: SlotMedia): boolean => a.image !== null && (a.id && b.id ? a.id === b.id : a.image === b.image)
+
+const shownIn = ({ state, media }: Slide): SlotMedia[] => (state.hasMockup ? media.slice(0, state.count).filter((m) => m.image) : [])
+
+/** The screenshots in sight in a document, whole and without repeating any: first those of the slide in hand. */
+export function shotsOf(doc: StudioDoc): SlotMedia[] {
+  const active = getActiveSlide(doc)
+  const all = [active, ...doc.slides.filter((slide) => slide !== active)].flatMap(shownIn)
+  return all.filter((shot, i) => all.findIndex((other) => isSameShot(other, shot)) === i).map((shot) => ({ ...shot, framing: undefined }))
+}
+
+/** How many slides show a screenshot, apart from the one in hand. */
+export const othersWith = (doc: StudioDoc, shot: SlotMedia): number => doc.slides.filter((slide) => slide.id !== doc.activeId && shownIn(slide).some((other) => isSameShot(other, shot))).length
+
+/** Puts a picture wherever another one is, and its colours wherever those of that one had been taken. */
+export function replaceShot(doc: StudioDoc, from: SlotMedia, to: SlotMedia): StudioDoc {
+  const lent = from.palette.join()
+  const slides = doc.slides.map((slide) => {
+    const has = slide.media.some((m) => isSameShot(m, from))
+    const painted = slide.customPalette !== null && slide.customPalette.join() === lent
+    if (!has && !painted) return slide
+    return { ...slide, media: has ? slide.media.map((m) => (isSameShot(m, from) ? to : m)) : slide.media, customPalette: painted ? to.palette : slide.customPalette }
+  })
+  return slides.every((slide, i) => slide === doc.slides[i]) ? doc : { ...doc, slides }
 }
 
 /** The next device to fill, or the same one when none is empty. */

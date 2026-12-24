@@ -1,8 +1,9 @@
 'use client'
 
-import { memo, useMemo, type Ref } from 'react'
+import { memo, useEffect, useMemo, useState, type ReactNode, type Ref } from 'react'
 import type { MockupState, Pose, Slide } from '@/lib/mockup'
 import { MockupCanvas } from './MockupCanvas'
+import css from './studio.module.css'
 
 /**
  * Live miniature of a slide, optionally with some settings changed. `cover`
@@ -38,6 +39,41 @@ export const Preview = memo(function Preview({
     </span>
   )
 })
+
+/** What is still to be painted, in order. */
+const waiting = new Set<() => void>()
+let frame = 0
+
+function paintNext() {
+  const [paint] = waiting
+  if (paint) {
+    waiting.delete(paint)
+    paint()
+  }
+  frame = waiting.size > 0 ? requestAnimationFrame(paintNext) : 0
+}
+
+/**
+ * Keeps what is in it until its turn. There is one at each frame, so that many
+ * pictures at once do not stop what they come in.
+ *
+ * @param after Ms to let go before that.
+ */
+export function InTurn({ after = 0, children }: { after?: number; children: ReactNode }) {
+  const [painted, setPainted] = useState(false)
+  useEffect(() => {
+    const paint = () => setPainted(true)
+    const timer = setTimeout(() => {
+      waiting.add(paint)
+      frame ||= requestAnimationFrame(paintNext)
+    }, after)
+    return () => {
+      clearTimeout(timer)
+      waiting.delete(paint)
+    }
+  }, [after])
+  return painted && <span className={css.comes}>{children}</span>
+}
 
 /** Height of a column miniature: the shape of the canvas, down to that of a story on a phone. */
 export function previewHeight(state: Pick<MockupState, 'width' | 'height'>, width: number): number {
