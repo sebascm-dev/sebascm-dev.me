@@ -5,8 +5,7 @@
 // html-to-image needs the plain <img> it serialises, not Next's optimiser.
 
 import type { CSSProperties, ReactNode } from 'react'
-import { DEFAULT_WINDOW, GEOMETRY, PLACEHOLDER_ASPECT, mockupAspect, windowRatio, type DevicePreset, type DeviceVariant, type WindowOptions } from '@/lib/mockup'
-import { mixHex } from '@/lib/mockup/palette'
+import { BARE_FINISH, DEFAULT_WINDOW, PLACEHOLDER_ASPECT, deviceArt, deviceArtUrl, mockupAspect, wallpaperUrl, windowRatio, type DevicePreset, type DeviceVariant, type WindowOptions } from '@/lib/mockup'
 import { BrowserFrame } from './devices/BrowserFrame'
 
 export type EmptyScreen = 'prompt' | 'wallpaper' | 'blank'
@@ -22,7 +21,7 @@ type Props = {
   radius: number | string
   /** Size of one mockup em in on-screen px. */
   em: number
-  /** box-shadow applied to the device body. */
+  /** box-shadow applied to the device body, unless it is not a slab. */
   shadow: string
   /** background-image of the light reflection laid over the screen. */
   light: string
@@ -33,14 +32,9 @@ type Props = {
   url?: string
 }
 
-// Every measurement below is a fraction of the device width expressed in cqw,
-// so the frame scales with the mockup and matches mockupAspect() exactly.
+// Lengths are fractions of the device width expressed in cqw, so the frame
+// scales with the mockup and matches mockupAspect() exactly.
 const cq = (fraction: number) => `${fraction * 100}cqw`
-
-/** Brushed-metal shading derived from a single body colour. */
-function metal(color: string): string {
-  return `linear-gradient(145deg, ${mixHex(color, '#ffffff', 0.35)} 0%, ${color} 45%, ${mixHex(color, '#000000', 0.3)} 100%)`
-}
 
 /** Drop prompt drawn on an empty screen. Decorative: the whole device is the target. */
 function Prompt({ em }: { em: number }) {
@@ -78,7 +72,7 @@ function Screen({
   light,
   em,
   empty,
-  wallpaper,
+  backdrop,
 }: {
   image: string | null
   /** True when the screen has a shape of its own: the image then fills it. */
@@ -86,7 +80,8 @@ function Screen({
   light: string
   em: number
   empty: EmptyScreen
-  wallpaper: string
+  /** What shows behind the prompt. */
+  backdrop: string
 }) {
   const overlay =
     light !== 'none' ? <div className="absolute inset-0 pointer-events-none" style={{ backgroundImage: light }} /> : null
@@ -107,16 +102,17 @@ function Screen({
 
   const content = empty === 'prompt' ? <Prompt em={em} /> : null
   return (
-    <div className={fixed ? 'absolute inset-0' : 'relative w-full'} style={{ background: empty === 'wallpaper' ? wallpaper : '#0e0e0e', aspectRatio: fixed ? undefined : PLACEHOLDER_ASPECT }}>
+    <div className={fixed ? 'absolute inset-0' : 'relative w-full'} style={{ background: backdrop, aspectRatio: fixed ? undefined : PLACEHOLDER_ASPECT }}>
       {content}
       {overlay}
     </div>
   )
 }
 
-/** Screens for the catalogue cards: our own backdrops, a different one per device. */
+/** Pictures for the devices of the catalogue without a finish of their own. */
 const WALLPAPERS = ['desktop-1', 'abstract-1', 'earth-3', 'desktop-6', 'abstract-10', 'earth-7', 'desktop-2', 'abstract-9', 'earth-1', 'desktop-11']
-function wallpaperFor(device: DevicePreset): string {
+function wallpaperFor(device: DevicePreset, variant: DeviceVariant): string {
+  if (device.screen) return `url("${wallpaperUrl(device, variant.id === BARE_FINISH ? device.variants[0] : variant)}") center / cover`
   const index = [...device.id].reduce((sum, c) => sum + c.charCodeAt(0), 0) % WALLPAPERS.length
   return `url("/images/mockups/fondos/${WALLPAPERS[index]}-mini.webp") center / cover`
 }
@@ -146,18 +142,45 @@ function Sideways({ aspect, children }: { /** Width / height of the upright devi
 export function DeviceFrame({ landscape = false, ...props }: Props) {
   if (!landscape || !props.device.screen) return <UprightFrame {...props} turned={false} />
   return (
-    <Sideways aspect={mockupAspect(props.device, null)}>
+    <Sideways aspect={mockupAspect(props.device, null, { ...DEFAULT_WINDOW, variantId: props.variant.id })}>
       <UprightFrame {...props} turned />
     </Sideways>
   )
 }
 
+/** A device with a body: its drawing goes over the screenshot, with a hole where the screen is. */
+function DrawnFrame({ device, variant, shadow, children }: Pick<Props, 'device' | 'variant' | 'shadow'> & { children: ReactNode }) {
+  const art = deviceArt(device, variant.id)
+  if (!art) return null
+  const { height, picture, radius: [above, below], corner, margin } = art
+  const url = deviceArtUrl(device, variant)
+  const across = (value: number) => `${value / 10}%`
+  const down = (value: number) => `${(value / height) * 100}%`
+  return (
+    <Root style={{ aspectRatio: 1000 / height }}>
+      {corner !== undefined && shadow !== 'none' && <div className="absolute inset-0" style={{ borderRadius: cq(corner / 1000), boxShadow: shadow }} />}
+      <div
+        className="absolute overflow-clip"
+        style={{
+          left: across(picture.x),
+          top: down(picture.y),
+          width: across(picture.width),
+          height: down(picture.height),
+          borderRadius: `${cq(above / 1000)} ${cq(above / 1000)} ${cq(below / 1000)} ${cq(below / 1000)}`,
+          // Under the body, for the pixel that rounding may leave between both.
+          boxShadow: picture.x > 0 ? `0 0 0 ${cq(0.004)} #000` : undefined,
+        }}
+      >
+        {children}
+      </div>
+      {url && <img src={url} alt="" draggable={false} className="absolute max-w-none pointer-events-none" style={{ left: across(-margin), top: down(-margin), width: across(1000 + 2 * margin), height: down(height + 2 * margin) }} />}
+    </Root>
+  )
+}
+
 function UprightFrame({ turned, device, variant, image, radius, em, shadow, light, empty = 'prompt', look = DEFAULT_WINDOW, url = '' }: Omit<Props, 'landscape'> & { turned: boolean }) {
-  const g = GEOMETRY
-  const ratio = device.screen ? `${device.screen.width} / ${device.screen.height}` : undefined
-  const wallpaper = wallpaperFor(device)
   const fixed = Boolean(device.screen) || (device.kind === 'browser' && windowRatio(look.ratio) !== null)
-  const picture = <Screen image={image} fixed={fixed} light={light} em={em} empty={empty} wallpaper={wallpaper} />
+  const picture = <Screen image={image} fixed={fixed} light={light} em={em} empty={empty} backdrop={empty === 'wallpaper' ? wallpaperFor(device, variant) : '#0e0e0e'} />
   const sides = device.screen ? device.screen.width / device.screen.height : 1
   const screen = turned ? (
     <div className="absolute left-1/2 top-1/2" style={{ width: `${100 / sides}%`, height: `${100 * sides}%`, transform: 'translate(-50%, -50%) rotate(90deg)' }}>
@@ -167,185 +190,27 @@ function UprightFrame({ turned, device, variant, image, radius, em, shadow, ligh
     picture
   )
 
-  switch (device.kind) {
-    case 'screenshot':
-    case 'resting':
-      // Wrapped in Root like every other device: without a container ancestor,
-      // the placeholder's cqw units silently fall back to the viewport width
-      // and the text stops shrinking with the device.
-      return (
-        <Root>
-          <div style={{ borderRadius: radius, boxShadow: shadow, overflow: 'clip' }} className="relative leading-[0]">
-            {screen}
-          </div>
-        </Root>
-      )
-
-    case 'browser':
-      return (
-        <Root>
-          <BrowserFrame variantId={variant.id} options={look} url={url} radius={radius} shadow={shadow}>
-            {screen}
-          </BrowserFrame>
-        </Root>
-      )
-
-    case 'phone':
-    case 'fold':
-    case 'tablet': {
-      const phone = device.kind === 'phone'
-      const bezel = phone ? g.phoneBezel : g.tabletBezel
-      const edge = phone ? 0.0125 : 0.007
-      const outerRadius = phone ? (device.cutout === 'punch' ? 0.115 : 0.158) : device.kind === 'fold' ? 0.055 : 0.045
-      const button = (side: 'left' | 'right', top: string, height: number) => (
-        <span
-          className="absolute"
-          style={{ [side]: cq(-0.007), top, width: cq(0.012), height: cq(height), borderRadius: cq(0.004), background: `linear-gradient(90deg, ${mixHex(variant.color, '#000000', 0.45)}, ${mixHex(variant.color, '#ffffff', 0.12)})` }}
-        />
-      )
-      return (
-        <Root>
-          {phone && (
-            <>
-              {device.cutout !== 'punch' && button('left', '17%', 0.055)}
-              {device.cutout !== 'punch' && button('left', '24%', 0.105)}
-              {device.cutout !== 'punch' && button('left', '31.5%', 0.105)}
-              {device.cutout === 'punch' && button('right', '19%', 0.2)}
-              {button('right', device.cutout === 'punch' ? '32%' : '26%', device.cutout === 'punch' ? 0.11 : 0.165)}
-            </>
-          )}
-          <div
-            className="relative"
-            style={{
-              padding: cq(edge),
-              borderRadius: cq(outerRadius),
-              background: metal(variant.color),
-              // A light rim outside and a dark one inside read as a rounded edge.
-              boxShadow: [`inset 0 0 0 ${cq(0.0025)} ${mixHex(variant.color, '#ffffff', 0.45)}`, `inset 0 0 ${cq(0.008)} ${cq(0.003)} rgba(0, 0, 0, 0.45)`, shadow !== 'none' ? shadow : null].filter(Boolean).join(', '),
-            }}
-          >
-            <div style={{ padding: cq(bezel - edge), borderRadius: cq(outerRadius - edge), background: '#030303', boxShadow: `0 0 0 ${cq(0.002)} rgba(0, 0, 0, 0.7)` }}>
-              <div className="relative overflow-clip" style={{ aspectRatio: ratio, borderRadius: cq(outerRadius - bezel) }}>
-                {screen}
-                {device.kind === 'fold' && (
-                  <div className="absolute inset-y-0 left-1/2 -translate-x-1/2 pointer-events-none" style={{ width: '7%', background: 'linear-gradient(90deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.16) 45%, rgba(255, 255, 255, 0.12) 55%, rgba(0, 0, 0, 0))' }} />
-                )}
-                {phone && device.cutout === 'island' && (
-                  <div className="absolute left-1/2 -translate-x-1/2 bg-black rounded-full" style={{ top: cq(0.028), width: cq(0.275), height: cq(0.08) }} />
-                )}
-                {phone && device.cutout === 'notch' && (
-                  <div
-                    className="absolute left-1/2 -translate-x-1/2 top-0 bg-black"
-                    style={{ width: cq(0.4), height: cq(0.07), borderRadius: `0 0 ${cq(0.05)} ${cq(0.05)}` }}
-                  />
-                )}
-                {device.cutout === 'punch' && (
-                  <div className="absolute left-1/2 -translate-x-1/2 bg-black rounded-full" style={{ left: phone ? undefined : '75%', top: cq(phone ? 0.032 : 0.014), width: cq(phone ? 0.04 : 0.014), height: cq(phone ? 0.04 : 0.014) }} />
-                )}
-              </div>
-            </div>
-          </div>
-          {device.kind === 'tablet' && (
-            <span className="absolute left-1/2 -translate-x-1/2 rounded-full bg-[#1c1c20]" style={{ top: cq(0.0145), width: cq(0.008), height: cq(0.008) }} />
-          )}
-        </Root>
-      )
-    }
-
-    case 'watch': {
-      const band = mixHex(variant.color, '#000000', 0.45)
-      const bandStyle: CSSProperties = {
-        height: cq(g.watchBand),
-        width: '72%',
-        margin: '0 auto',
-        background: `linear-gradient(90deg, ${mixHex(band, '#000000', 0.25)}, ${band} 50%, ${mixHex(band, '#000000', 0.25)})`,
-      }
-      return (
-        <Root>
-          <div style={{ ...bandStyle, borderRadius: `${cq(0.08)} ${cq(0.08)} 0 0` }} />
-          <div style={{ padding: cq(0.015), borderRadius: device.round ? '50%' : cq(0.25), background: metal(variant.color), boxShadow: shadow }}>
-            <div style={{ padding: cq(g.watchBezel - 0.015), borderRadius: device.round ? '50%' : cq(0.235), background: '#050505' }}>
-              <div className="relative overflow-clip" style={{ aspectRatio: ratio, borderRadius: device.round ? '50%' : cq(0.17) }}>
-                {screen}
-              </div>
-            </div>
-          </div>
-          <div style={{ ...bandStyle, borderRadius: `0 0 ${cq(0.08)} ${cq(0.08)}` }} />
-          <span className="absolute rounded-r-md" style={{ right: cq(-0.03), top: '42%', width: cq(0.035), height: cq(0.1), background: metal(variant.color) }} />
-        </Root>
-      )
-    }
-
-    case 'laptop': {
-      const lidBezel = g.laptopLid * g.laptopBezel
-      return (
-        <Root>
-          <div
-            className="mx-auto"
-            style={{
-              width: cq(g.laptopLid),
-              padding: cq(lidBezel),
-              background: '#070707',
-              borderRadius: `${cq(0.024)} ${cq(0.024)} 0 0`,
-              boxShadow: `0 0 0 ${cq(0.0035)} ${mixHex(variant.color, '#000000', 0.15)}${shadow !== 'none' ? `, ${shadow}` : ''}`,
-            }}
-          >
-            <div className="relative overflow-clip" style={{ aspectRatio: ratio, borderRadius: cq(0.004) }}>
-              {screen}
-              {device.cutout === 'notch' && (
-                <div className="absolute left-1/2 -translate-x-1/2 top-0 bg-[#070707]" style={{ width: cq(0.07), height: cq(0.014), borderRadius: `0 0 ${cq(0.006)} ${cq(0.006)}` }} />
-              )}
-            </div>
-          </div>
-          <div
-            className="relative"
-            style={{
-              height: cq(g.laptopBase),
-              background: `linear-gradient(180deg, ${mixHex(variant.color, '#ffffff', 0.4)} 0%, ${variant.color} 35%, ${mixHex(variant.color, '#000000', 0.35)} 100%)`,
-              borderRadius: `${cq(0.004)} ${cq(0.004)} ${cq(0.05)} ${cq(0.05)} / ${cq(0.004)} ${cq(0.004)} ${cq(0.025)} ${cq(0.025)}`,
-              boxShadow: shadow,
-            }}
-          >
-            <div className="absolute left-1/2 -translate-x-1/2 top-0" style={{ width: cq(0.16), height: cq(0.012), background: mixHex(variant.color, '#000000', 0.25), borderRadius: `0 0 ${cq(0.01)} ${cq(0.01)}` }} />
-          </div>
-        </Root>
-      )
-    }
-
-    case 'desktop': {
-      const chin = device.chin ?? g.desktopChin
-      // The iMac pairs a light front bezel with a coloured chin; pro displays
-      // use a dark bezel, and a flat-chin display is one uniform dark slab.
-      const flat = device.chin !== undefined
-      const bezelColor = device.bezel === 'dark' ? '#0b0b0b' : '#f2f2f4'
-      return (
-        <Root>
-          <div
-            className="overflow-clip"
-            style={{
-              borderRadius: cq(0.02),
-              boxShadow: `0 0 0 ${cq(0.003)} ${mixHex(variant.color, '#000000', 0.1)}${shadow !== 'none' ? `, ${shadow}` : ''}`,
-            }}
-          >
-            <div style={{ padding: `${cq(g.desktopBezel)} ${cq(g.desktopBezel)} 0`, background: bezelColor }}>
-              <div className="relative overflow-clip bg-black" style={{ aspectRatio: ratio, borderRadius: cq(0.004) }}>
-                {screen}
-              </div>
-            </div>
-            <div style={{ height: cq(chin), background: flat ? bezelColor : metal(variant.color) }} />
-          </div>
-          <div
-            className="mx-auto"
-            style={{
-              width: cq(0.22),
-              height: cq(g.desktopStand - 0.03),
-              background: metal(variant.color),
-              clipPath: 'polygon(12% 0, 88% 0, 100% 100%, 0 100%)',
-            }}
-          />
-          <div className="mx-auto" style={{ width: cq(0.3), height: cq(0.03), background: metal(variant.color), borderRadius: cq(0.006) }} />
-        </Root>
-      )
-    }
+  if (device.screen) {
+    return (
+      <DrawnFrame device={device} variant={variant} shadow={shadow}>
+        {screen}
+      </DrawnFrame>
+    )
   }
+  // Wrapped in Root like the drawn ones: without a container ancestor, the
+  // placeholder's cqw units silently fall back to the viewport width and the
+  // text stops shrinking with the device.
+  return (
+    <Root>
+      {device.kind === 'browser' ? (
+        <BrowserFrame variantId={variant.id} options={look} url={url} radius={radius} shadow={shadow}>
+          {screen}
+        </BrowserFrame>
+      ) : (
+        <div style={{ borderRadius: radius, boxShadow: shadow, overflow: 'clip' }} className="relative leading-[0]">
+          {screen}
+        </div>
+      )}
+    </Root>
+  )
 }

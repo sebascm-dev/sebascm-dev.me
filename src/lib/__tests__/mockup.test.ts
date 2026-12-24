@@ -274,10 +274,8 @@ describe('device catalogue', () => {
     expect(findDevice('pro-display-xdr').screen).toEqual({ width: 6016, height: 3384 })
   })
 
-  // iPhone 14 and 14 Plus kept the notch; the Pro models got the island.
-  it('draws the notch on the phones that still have one', () => {
-    expect(findDevice('iphone-14').cutout).toBe('notch')
-    expect(findDevice('iphone-14-pro').cutout).toBe('island')
+  it('offers the screen alone as the last finish of every device that has one', () => {
+    for (const { id, screen, variants } of DEVICES) expect(variants.at(-1)!.id === 'display', id).toBe(Boolean(screen))
   })
 
   it('offers an adaptive minimal desktop among the essentials', () => {

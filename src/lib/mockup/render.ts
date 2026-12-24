@@ -9,29 +9,12 @@ import {
   type ExportFormat,
   type ShadowMode,
 } from './catalog'
+import { deviceArt } from './art'
 import { DEFAULT_WINDOW, browserBar, windowRatio, type WindowOptions } from './browser'
 import { CUSTOM_GRADIENT_ID, gradientPainting } from './gradient'
-import { LAPTOP_LID, SAFE_BOX, arrange, type Group } from './layouts'
+import { SAFE_BOX, arrange, type Group } from './layouts'
 import { paintingFallback } from './painting'
 import { currentArrangement, deviceForSlot, restsOnEdge, type MockupState } from './state'
-
-/**
- * Device proportions as fractions of the device's own width. The frame
- * components draw with these same numbers (as `cqw` units), which is what keeps
- * `mockupAspect` in step with what actually ends up on screen.
- */
-export const GEOMETRY = {
-  phoneBezel: 0.035,
-  tabletBezel: 0.03,
-  watchBezel: 0.08,
-  watchBand: 0.3,
-  laptopLid: LAPTOP_LID,
-  laptopBezel: 0.03,
-  laptopBase: 0.035,
-  desktopBezel: 0.03,
-  desktopChin: 0.1,
-  desktopStand: 0.18,
-} as const
 
 /** Used by adaptive devices before an image has been dropped in. */
 export const PLACEHOLDER_ASPECT = 4 / 3
@@ -196,34 +179,17 @@ export function resolveBackground(backgroundId: string, ctx: BackgroundContext):
  */
 export function mockupAspect(device: DevicePreset, imageAspect: number | null, { landscape, ...look }: WindowOptions & { variantId?: string; landscape?: boolean } = DEFAULT_WINDOW): number {
   if (landscape) return 1 / mockupAspect(device, imageAspect, look)
+  const art = deviceArt(device, look.variantId)
+  if (art) return 1000 / art.height
   const media = imageAspect ?? PLACEHOLDER_ASPECT
-  const screen = device.screen ? device.screen.width / device.screen.height : media
-  const g = GEOMETRY
+  if (device.kind !== 'browser') return media
+  return 1 / (1 / (windowRatio(look.ratio) ?? media) + browserBar(look.variantId ?? device.variants[0].id, look.scale))
+}
 
-  switch (device.kind) {
-    case 'screenshot':
-    case 'resting':
-      return media
-    case 'browser':
-      return 1 / (1 / (windowRatio(look.ratio) ?? media) + browserBar(look.variantId ?? device.variants[0].id, look.scale))
-    case 'phone':
-      return 1 / ((1 - 2 * g.phoneBezel) / screen + 2 * g.phoneBezel)
-    case 'fold':
-    case 'tablet':
-      return 1 / ((1 - 2 * g.tabletBezel) / screen + 2 * g.tabletBezel)
-    case 'watch':
-      return 1 / ((1 - 2 * g.watchBezel) / screen + 2 * g.watchBezel + 2 * g.watchBand)
-    case 'laptop': {
-      const lidScreenWidth = g.laptopLid * (1 - 2 * g.laptopBezel)
-      const lidHeight = lidScreenWidth / screen + 2 * g.laptopLid * g.laptopBezel
-      return 1 / (lidHeight + g.laptopBase)
-    }
-    case 'desktop': {
-      const chin = device.chin ?? g.desktopChin
-      const screenHeight = (1 - 2 * g.desktopBezel) / screen
-      return 1 / (g.desktopBezel + screenHeight + chin + g.desktopStand)
-    }
-  }
+/** Whether a shadow suits a device: around a stand or a band it would give away that the device is flat. */
+export function castsShadow(device: DevicePreset, variantId: string): boolean {
+  const art = deviceArt(device, variantId)
+  return !art || art.corner !== undefined
 }
 
 /** The window settings of a slide, as the frames take them. */
