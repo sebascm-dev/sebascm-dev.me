@@ -53,9 +53,11 @@ const Card = memo(function Card({ slide, patch, label, active, onPick }: { slide
   )
 })
 
-const List = ({ children }: { children: ReactNode }) => <div className={cx(css.scroll, css.cards, 'min-h-0 flex-1 -mx-[10px] px-[10px] pt-1 pb-14 grid gap-2 auto-rows-max')}>{children}</div>
+/** Room that a list of cards scrolls in, up to the edges of the column. */
+const ROOM = 'min-h-0 flex-1 -mx-[10px] px-[10px] pb-14'
+const CARDS = 'grid gap-2 auto-rows-max'
 
-const Heading = ({ children }: { children: ReactNode }) => <h2 className="shrink-0 mt-4 mb-1.5 text-[14px] text-[var(--ink-2)]">{children}</h2>
+const List = ({ children }: { children: ReactNode }) => <div className={cx(css.scroll, css.cards, ROOM, CARDS, 'pt-1')}>{children}</div>
 
 const Mode = ({ icon, name }: { icon: ReactNode; name: string }) => (
   <span className="flex items-center gap-1.5">
@@ -64,11 +66,56 @@ const Mode = ({ icon, name }: { icon: ReactNode; name: string }) => (
   </span>
 )
 
-function MockupColumn() {
+/** Moves, zooms and tilts the mockup from the column. */
+function Handling() {
   const { slide, state, update, dragMode, setDragMode } = useStudio()
   const shown = useDeferredValue(slide)
   const zooming = dragMode === 'zoom'
   const handle = zooming ? padFromOffset(state.offsetX, state.offsetY) : padFromTilt(state.rotateX, state.rotateY)
+  return (
+    <div className={cx(css.shrinks, 'grid gap-2')}>
+      <div className="flex items-center gap-2">
+        <Segmented
+          label="Qué mueve el arrastre"
+          className="flex-1"
+          options={[
+            { id: 'zoom', label: <Mode icon={<IconZoomIn size={15} />} name="Zoom" /> },
+            { id: 'tilt', label: <Mode icon={<IconRotate3d size={15} />} name="Inclinar" /> },
+          ]}
+          value={dragMode}
+          onChange={setDragMode}
+        />
+        <MoreButton title="Avanzado" side="left" width={220}>
+          <Slider label="Perspectiva" min={0} max={300} value={state.perspective} reset={100} format={(v) => `${v} %`} onChange={(perspective) => update({ perspective })} />
+          <Slider label="Eje X" min={-60} max={60} value={state.rotateX} reset={0} format={(v) => `${v}°`} onChange={(rotateX) => update({ rotateX })} />
+          <Slider label="Eje Y" min={-60} max={60} value={state.rotateY} reset={0} format={(v) => `${v}°`} onChange={(rotateY) => update({ rotateY })} />
+          <WideButton onClick={() => update({ rotateX: 0, rotateY: 0, rotateZ: 0, offsetX: 0, offsetY: 0, zoom: 100, perspective: 100 })}>Restablecer</WideButton>
+        </MoreButton>
+      </div>
+      <Pad
+        label={zooming ? 'Posición del mockup' : 'Inclinación del mockup'}
+        x={handle.x}
+        y={handle.y}
+        onMove={(x, y) => update(zooming ? offsetFromPad(x, y) : tiltFromPad(x, y))}
+        onReset={() => update(zooming ? { offsetX: 0, offsetY: 0 } : { rotateX: 0, rotateY: 0 })}
+        resetIcon={<IconWand size={14} />}
+        className="h-[150px] rounded-[14px] grid place-items-center"
+      >
+        <Preview slide={shown} width={WIDTH} height={150} />
+        <span aria-hidden className={cx(css.veil, 'absolute inset-0 bg-black')} />
+      </Pad>
+      {zooming ? (
+        <Slider label="Zoom" min={ZOOM_RANGE.min} max={ZOOM_RANGE.max} value={state.zoom} reset={100} format={(v) => `${v} %`} onChange={(zoom) => update({ zoom })} />
+      ) : (
+        <Slider label="Rotación" min={-180} max={180} value={state.rotateZ} reset={0} format={(v) => `${v}°`} onChange={(rotateZ) => update({ rotateZ })} />
+      )}
+    </div>
+  )
+}
+
+function MockupColumn() {
+  const { slide, state, update } = useStudio()
+  const shown = useDeferredValue(slide)
 
   // The number only shows what there is for that many devices: the canvas
   // waits until a card is chosen. Any other change of the slide drops it.
@@ -85,59 +132,25 @@ function MockupColumn() {
 
   return (
     <>
-      <div className="shrink-0 grid gap-2">
-        <div className="flex items-center gap-2">
-          <Segmented
-            label="Qué mueve el arrastre"
-            className="flex-1"
-            options={[
-              { id: 'zoom', label: <Mode icon={<IconZoomIn size={15} />} name="Zoom" /> },
-              { id: 'tilt', label: <Mode icon={<IconRotate3d size={15} />} name="Inclinar" /> },
-            ]}
-            value={dragMode}
-            onChange={setDragMode}
-          />
-          <MoreButton title="Avanzado" side="left" width={220}>
-            <Slider label="Perspectiva" min={0} max={300} value={state.perspective} reset={100} format={(v) => `${v} %`} onChange={(perspective) => update({ perspective })} />
-            <Slider label="Eje X" min={-60} max={60} value={state.rotateX} reset={0} format={(v) => `${v}°`} onChange={(rotateX) => update({ rotateX })} />
-            <Slider label="Eje Y" min={-60} max={60} value={state.rotateY} reset={0} format={(v) => `${v}°`} onChange={(rotateY) => update({ rotateY })} />
-            <WideButton onClick={() => update({ rotateX: 0, rotateY: 0, rotateZ: 0, offsetX: 0, offsetY: 0, zoom: 100, perspective: 100 })}>Restablecer</WideButton>
-          </MoreButton>
+      <div className={cx(css.scroll, ROOM, 'overflow-x-hidden')}>
+        <Handling />
+        <h2 className="mt-4 mb-2.5 text-[14px] text-[var(--ink-2)]">Composiciones</h2>
+        <div className={cx(css.cards, CARDS)}>
+          {cards.map(({ id, label, patch, isOn }) => (
+            <Card
+              key={`${count}-${id}`}
+              slide={shown}
+              patch={patch}
+              label={label}
+              active={isOn(state)}
+              onPick={() => {
+                setAsked(null)
+                update(patch)
+              }}
+            />
+          ))}
         </div>
-        <Pad
-          label={zooming ? 'Posición del mockup' : 'Inclinación del mockup'}
-          x={handle.x}
-          y={handle.y}
-          onMove={(x, y) => update(zooming ? offsetFromPad(x, y) : tiltFromPad(x, y))}
-          onReset={() => update(zooming ? { offsetX: 0, offsetY: 0 } : { rotateX: 0, rotateY: 0 })}
-          resetIcon={<IconWand size={14} />}
-          className="h-[150px] rounded-[14px] grid place-items-center"
-        >
-          <Preview slide={shown} width={WIDTH} height={150} />
-        </Pad>
-        {zooming ? (
-          <Slider label="Zoom" min={ZOOM_RANGE.min} max={ZOOM_RANGE.max} value={state.zoom} reset={100} format={(v) => `${v} %`} onChange={(zoom) => update({ zoom })} />
-        ) : (
-          <Slider label="Rotación" min={-180} max={180} value={state.rotateZ} reset={0} format={(v) => `${v}°`} onChange={(rotateZ) => update({ rotateZ })} />
-        )}
       </div>
-
-      <Heading>Composiciones</Heading>
-      <List>
-        {cards.map(({ id, label, patch, isOn }) => (
-          <Card
-            key={`${count}-${id}`}
-            slide={shown}
-            patch={patch}
-            label={label}
-            active={isOn(state)}
-            onPick={() => {
-              setAsked(null)
-              update(patch)
-            }}
-          />
-        ))}
-      </List>
       <NumberPill label="Número de dispositivos" values={[1, 2, 3] as DeviceCount[]} value={count} onChange={(next) => setAsked({ count: next, since })} />
     </>
   )

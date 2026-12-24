@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { useMemo, useState } from 'react'
 import { IconChevronUp, IconDots, IconLayoutGridFilled, IconPhotoPlus, IconPlus, IconSelector, IconTrash } from '@tabler/icons-react'
 import {
   BORDERS,
@@ -22,46 +22,16 @@ import {
   type DeviceCombo,
   type MockupState,
   type ShadowMode,
-  type StyleId,
 } from '@/lib/mockup'
 import { DevicePicker, DeviceThumb } from './DevicePicker'
 import { MockupCanvas } from './MockupCanvas'
-import { buildShell } from './shells'
-import { Divider, HideDelete, MenuItem, MoreButton, Pad, Popover, RING, Section, Segmented, Slider, Tile, WideButton, cx, useFilePicker, usePopover } from './ui'
+import { Corner, StylePicture } from './pictures'
+import { Divider, HideDelete, MenuItem, MoreButton, Pad, Popover, RING, Section, Segmented, Slider, Tile, Veiled, WideButton, cx, useFilePicker, usePopover } from './ui'
 import { useStudio } from './useStudio'
 import { WindowSettings } from './WindowSettings'
 
 /** Styles visible before asking for the rest; the last seat unfolds them. */
 const STYLE_PREVIEW = 8
-
-const PAPER = 'linear-gradient(100deg, #8e8e93, #dcdce0 80%)'
-/** Glass only shows over something. */
-const STRIPES = 'repeating-linear-gradient(118deg, #ff9a2b 0 4px, #d65a05 7px, #a83e00 9px, #ff8412 13px)'
-const SEE_THROUGH: StyleId[] = ['liquid', 'clear', 'outline', 'inset-light', 'inset-dark']
-
-/** Bottom left corner of a card: what the styles and the shadows change. */
-function Corner({ backdrop, children, style }: { backdrop: string; children?: ReactNode; style: CSSProperties }) {
-  return (
-    <span className="absolute inset-0" style={{ background: backdrop }}>
-      <span className="absolute" style={{ inset: '-40px -40px 14px 15px', ...style }}>
-        {children}
-      </span>
-    </span>
-  )
-}
-
-function StylePicture({ id }: { id: StyleId }) {
-  const shell = buildShell(id, 11)
-  const padding = shell?.padding ?? 0
-  return (
-    <Corner
-      backdrop={SEE_THROUGH.includes(id) ? STRIPES : PAPER}
-      style={{ padding, borderRadius: 9 + padding, background: shell?.background, boxShadow: [shell?.inset, shell?.outer].filter(Boolean).join(', ') || undefined }}
-    >
-      <span className="block w-full h-full rounded-[9px]" style={{ background: 'linear-gradient(20deg, #e4e4e7, #fafafa 60%)' }} />
-    </Corner>
-  )
-}
 
 /** Backdrop of each shadow, chosen so that it can be told apart. */
 const SHADOW_BACKDROP: Record<ShadowMode, string> = {
@@ -276,9 +246,7 @@ function SlotPicker() {
 }
 
 export function MockupPanel() {
-  const { state, update, activeSlot } = useStudio()
-  const [allStyles, setAllStyles] = useState(false)
-
+  const { state, update } = useStudio()
   if (!state.hasMockup) {
     return (
       <div className="h-full min-h-72 grid place-content-center justify-items-center gap-2 text-center">
@@ -291,7 +259,16 @@ export function MockupPanel() {
       </div>
     )
   }
+  return (
+    <Veiled on={state.hideMockup} title="El mockup está oculto" onShow={() => update({ hideMockup: false })}>
+      <MockupSettings />
+    </Veiled>
+  )
+}
 
+function MockupSettings() {
+  const { state, update, activeSlot } = useStudio()
+  const [allStyles, setAllStyles] = useState(false)
   const kind = findDevice(deviceForSlot(state, activeSlot).deviceId).kind
   const shadowMode = shadowModeFor(kind, state.shadowMode)
   const unfolded = allStyles || STYLES.findIndex((s) => s.id === state.styleId) >= STYLE_PREVIEW
@@ -378,11 +355,7 @@ export function MockupPanel() {
       </Section>
 
       <Divider />
-      <HideDelete
-        hidden={state.hideMockup}
-        onToggle={() => update({ hideMockup: !state.hideMockup })}
-        onDelete={() => update({ hasMockup: false })}
-      />
+      <HideDelete onHide={() => update({ hideMockup: true })} onDelete={() => update({ hasMockup: false })} />
     </div>
   )
 }

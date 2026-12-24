@@ -69,6 +69,7 @@ export function slideOfKind(kind: SlideKind, from: MockupState): MockupState {
     height: from.height,
     backgroundId: from.backgroundId === 'image' || from.backgroundId.startsWith('magic-') ? DEFAULT_MOCKUP_STATE.backgroundId : from.backgroundId,
     customColor: from.customColor,
+    customGradient: from.customGradient,
     exportFormat: from.exportFormat,
     exportScale: from.exportScale,
   }

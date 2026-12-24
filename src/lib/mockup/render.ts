@@ -10,7 +10,9 @@ import {
   type ShadowMode,
 } from './catalog'
 import { DEFAULT_WINDOW, browserBar, windowRatio, type WindowOptions } from './browser'
+import { CUSTOM_GRADIENT_ID, gradientPainting } from './gradient'
 import { LAPTOP_LID, SAFE_BOX, arrange, type Group } from './layouts'
+import { paintingFallback } from './painting'
 import { currentArrangement, deviceForSlot, restsOnEdge, type MockupState } from './state'
 
 /**
@@ -145,6 +147,21 @@ export function buildLightOverlay(angle: number, intensity: number): string {
   if (intensity <= 0) return 'none'
   const alpha = Number(((intensity / 100) * 0.5).toFixed(2))
   return `linear-gradient(${angle}deg, rgba(255, 255, 255, ${alpha}) 0%, rgba(255, 255, 255, 0) 45%, rgba(255, 255, 255, 0) 100%)`
+}
+
+/** The background in use, or undefined when it is a plain colour, an image or none. */
+export function currentBackground(state: Pick<MockupState, 'backgroundId' | 'customGradient' | 'width' | 'height'>, magic: BackgroundPreset[]): BackgroundPreset | undefined {
+  if (state.backgroundId === CUSTOM_GRADIENT_ID) {
+    const painting = gradientPainting(state.customGradient, state)
+    return { id: CUSTOM_GRADIENT_ID, label: 'Degradado propio', css: paintingFallback(painting), painting }
+  }
+  return magic.find((m) => m.id === state.backgroundId) ?? findBackground(state.backgroundId)
+}
+
+/** What a background is made of: nothing, colours or a picture. */
+export function backgroundSort(backgroundId: string): 'none' | 'color' | 'image' {
+  if (backgroundId === 'transparent') return 'none'
+  return backgroundId === 'image' || findBackground(backgroundId)?.thumb ? 'image' : 'color'
 }
 
 export type BackgroundContext = {

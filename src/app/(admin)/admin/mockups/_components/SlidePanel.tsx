@@ -1,10 +1,10 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { IconAdjustmentsHorizontal, IconArrowBackUp, IconPhoto, IconSparkles } from '@tabler/icons-react'
-import { BACKGROUND_CATEGORIES, MAGIC_FAMILIES, NOISE_KINDS, analysePalette, type BackgroundPreset } from '@/lib/mockup'
-import css from './studio.module.css'
+import { IconAdjustmentsHorizontal, IconArrowBackUp, IconCircleHalf2, IconPhoto, IconSparkles } from '@tabler/icons-react'
+import { BACKGROUND_CATEGORIES, CUSTOM_GRADIENT_ID, MAGIC_FAMILIES, NOISE_KINDS, analysePalette, backgroundSort, currentBackground, gradientFrom, type BackgroundPreset } from '@/lib/mockup'
 import { ColorPicker } from './ColorPicker'
+import { GradientPicker } from './GradientPicker'
 import { magicBackgroundsFor } from './MockupCanvas'
 import { PortraitTile, SceneTile, VfxTile, WatermarkTile } from './effects'
 import { canPaint, swatch } from './painter'
@@ -36,12 +36,12 @@ function ImageTile() {
   return (
     <div ref={ref}>
       {picker.input}
-      <Tile label="Imagen" active={active} onClick={toggle}>
+      <Tile label="Imagen" active={backgroundSort(state.backgroundId) === 'image'} onClick={toggle}>
         <span className="absolute inset-0 grid place-items-center text-[var(--ink-2)]" style={slide.backgroundImage ? { background: `url("${slide.backgroundImage}") center / cover` } : undefined}>
           {!slide.backgroundImage && <IconPhoto size={18} />}
         </span>
       </Tile>
-      <Popover open={open} onClose={close} anchor={ref} side="right" width={260} title="Imagen de fondo">
+      <Popover open={open} onClose={close} anchor={ref} side="under" width={260} title="Imagen de fondo">
         <button
           type="button"
           onClick={picker.open}
@@ -77,23 +77,45 @@ function ImageTile() {
   )
 }
 
+const COLOR_TABS = [
+  { id: 'color' as const, label: 'Color' },
+  { id: 'gradient' as const, label: 'Degradado' },
+]
+
+/** Plain colours and gradients, starting from whichever background is in use. */
 function ColorTile() {
-  const { state, update, palette } = useStudio()
+  const { state, update, palette, magic } = useStudio()
   const { ref, open, close, show } = usePopover<HTMLDivElement>()
+  const active = backgroundSort(state.backgroundId) === 'color'
+  const preset = currentBackground(state, magic)
+  const own = state.backgroundId === CUSTOM_GRADIENT_ID
+  /** The background in use as a gradient, or null when it is a single colour. */
+  const gradient = own ? state.customGradient : preset ? gradientFrom(preset) : null
+  // The solid backgrounds of the catalogue are colours too.
+  const color = preset && !gradient && /^#[0-9a-f]{6}$/i.test(preset.css) ? preset.css.toLowerCase() : state.customColor
   return (
     <div ref={ref}>
       <Tile
         label="Color"
-        active={state.backgroundId === 'color'}
+        active={active}
         onClick={() => {
-          update({ backgroundId: 'color' })
+          if (!active) update({ backgroundId: 'color' })
           show()
         }}
       >
-        <span className="absolute inset-0" style={{ background: state.backgroundId === 'color' ? state.customColor : 'conic-gradient(from 90deg, #ff5b5b, #ffd34f, #5bff8f, #4fd8ff, #8f5bff, #ff5bd0, #ff5b5b)' }} />
+        <span className="absolute inset-0 grid place-items-center">
+          <span className="size-[22px] rounded-full shadow-[inset_0_0_0_1px_rgba(255,255,255,0.15)]" style={{ background: active && preset ? swatch(preset) : state.customColor }} />
+        </span>
       </Tile>
-      <Popover open={open} onClose={close} anchor={ref} side="right" width={220} title="Color de fondo">
-        <ColorPicker label="Color de fondo" value={state.customColor} onChange={(customColor) => update({ customColor, backgroundId: 'color' })} swatches={palette} />
+      <Popover open={open} onClose={close} anchor={ref} side="under" width={220} title="Color de fondo" bare>
+        <div className="p-3 grid gap-2.5">
+          <Segmented label="Tipo de color" options={COLOR_TABS} value={active && gradient ? 'gradient' : 'color'} onChange={(tab) => update({ backgroundId: tab === 'color' ? 'color' : CUSTOM_GRADIENT_ID })} />
+          {active && gradient ? (
+            <GradientPicker value={gradient} onChange={(customGradient) => update({ customGradient, backgroundId: CUSTOM_GRADIENT_ID })} />
+          ) : (
+            <ColorPicker label="Color de fondo" value={color} onChange={(customColor) => update({ customColor, backgroundId: 'color' })} swatches={palette} />
+          )}
+        </div>
       </Popover>
     </div>
   )
@@ -202,13 +224,14 @@ function Magic({ open, onToggle }: { open: string | null; onToggle: (id: string)
 
   if (palette.length === 0) {
     return (
-      <Section title="Magic">
+      <Section title="Magic" strong>
         <p className="h-[72px] px-5 grid place-items-center text-center text-[11px] leading-4 text-[var(--ink-3)] rounded-[13px] bg-[var(--control)]">Con tu captura crea fondos a juego con sus colores.</p>
       </Section>
     )
   }
   return (
     <Section
+      strong
       title={
         <span className="flex items-center gap-1">
           Magic
@@ -242,7 +265,7 @@ export function SlidePanel() {
       <Section
         title="Fondo"
         action={
-          <MoreButton title="Efectos de fondo" width={240}>
+          <MoreButton title="Efectos de fondo" width={240} icon={<IconCircleHalf2 size={16} />}>
             <Section title="Ruido">
               <Segmented
                 label="Tipo de ruido"
@@ -260,7 +283,11 @@ export function SlidePanel() {
         }
       >
         <div className="grid grid-cols-3 gap-2">
-          <Tile label="Sin fondo" active={state.backgroundId === 'transparent'} onClick={() => update({ backgroundId: 'transparent' })} className={css.checker} />
+          <Tile label="Sin fondo" active={state.backgroundId === 'transparent'} onClick={() => update({ backgroundId: 'transparent' })}>
+            <span className="absolute inset-0 grid place-items-center">
+              <span className="size-[22px] rounded-[6px]" style={{ background: 'repeating-conic-gradient(#0e0e0e 0% 25%, #f0f0f0 0% 50%) 0 0 / 11px 11px' }} />
+            </span>
+          </Tile>
           <ColorTile />
           <ImageTile />
         </div>
@@ -268,7 +295,7 @@ export function SlidePanel() {
 
       <Magic open={open} onToggle={toggle} />
       {BACKGROUND_CATEGORIES.map((category) => (
-        <Section key={category.id} title={category.label}>
+        <Section key={category.id} title={category.label} strong>
           <Backgrounds label={category.label} presets={category.presets} open={open === category.id} onToggle={() => toggle(category.id)} />
         </Section>
       ))}

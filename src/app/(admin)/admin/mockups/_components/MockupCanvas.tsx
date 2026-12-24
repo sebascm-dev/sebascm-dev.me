@@ -11,8 +11,8 @@ import {
   buildShapes,
   buildTransform,
   buildVfxLayers,
+  currentBackground,
   deviceForSlot,
-  findBackground,
   findDevice,
   mockupEm,
   perspectiveLength,
@@ -245,10 +245,11 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
 
   const palette = slidePalette(slide)
   const magic = magicBackgroundsFor(palette, state.magicSeed)
-  const painting = (magic.find((m) => m.id === state.backgroundId) ?? findBackground(state.backgroundId))?.painting
+  const preset = currentBackground(state, magic)
   const pixels = paintWidth ?? (preview ? PREVIEW_PAINT_WIDTH : Math.min(state.width, STAGE_PAINT_WIDTH))
   const background =
-    (painting && paint(painting, state, pixels)) ??
+    (preset?.painting && paint(preset.painting, state, pixels)) ??
+    preset?.css ??
     resolveBackground(state.backgroundId, { customColor: state.customColor, imageUrl: slide.backgroundImage, magic })
   const portrait = buildPortrait(state, state, preview ? 3 : 5)
   // useId output contains characters like ':' that break inside url(#…).

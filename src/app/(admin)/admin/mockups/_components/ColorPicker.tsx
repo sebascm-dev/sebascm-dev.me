@@ -5,16 +5,16 @@ import { IconColorPicker } from '@tabler/icons-react'
 import { hexToHsv, hsvToHex, type Hsv } from '@/lib/mockup'
 import { ColorField, cx } from './ui'
 
-const clamp = (value: number) => Math.min(1, Math.max(0, value))
+export const clamp = (value: number) => Math.min(1, Math.max(0, value))
 
 /** Not in the DOM typings yet, and only in Chromium browsers. */
 type EyeDropperConstructor = new () => { open: () => Promise<{ sRGBHex: string }> }
 const eyeDropper = () => (window as unknown as { EyeDropper?: EyeDropperConstructor }).EyeDropper
 
-const HANDLE = 'absolute size-4 -ml-2 -mt-2 rounded-full border-2 border-white shadow-[0_0_0_1px_rgba(0,0,0,0.35),0_1px_4px_rgba(0,0,0,0.5)] pointer-events-none'
+export const HANDLE = 'absolute size-4 -ml-2 -mt-2 rounded-full border-2 border-white shadow-[0_0_0_1px_rgba(0,0,0,0.35),0_1px_4px_rgba(0,0,0,0.5)] pointer-events-none'
 
 /** Follows the pointer from press to release, reporting its place from 0 to 1. */
-function track(onMove: (x: number, y: number) => void) {
+export function track(onMove: (x: number, y: number) => void) {
   const move = (e: React.PointerEvent<HTMLElement>) => {
     const box = e.currentTarget.getBoundingClientRect()
     onMove(clamp((e.clientX - box.left) / box.width), clamp((e.clientY - box.top) / box.height))
@@ -31,12 +31,64 @@ function track(onMove: (x: number, y: number) => void) {
 }
 
 /** Arrow keys as a step on each axis, or null for any other key. */
-function arrowStep(e: React.KeyboardEvent): [number, number] | null {
+export function arrowStep(e: React.KeyboardEvent): [number, number] | null {
   const step = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] } as Record<string, [number, number]>)[e.key]
   if (!step) return null
   e.preventDefault()
   e.stopPropagation()
   return step
+}
+
+/**
+ * Bar to choose a value from 0 to 1 over a gradient that tells what each place
+ * means. The handle runs from one round end to the other without leaving it.
+ *
+ * @param stops Colours of the gradient, evenly spread.
+ */
+export function ToneBar({ label, value, stops, color, onChange, max, step }: { label: string; value: number; stops: string[]; color: string; onChange: (value: number) => void; /** What the value counts, for screen readers. */ max: number; /** How far an arrow key goes. */ step: number }) {
+  return (
+    <div className="relative h-3 rounded-full" style={{ background: `linear-gradient(90deg, ${stops[0]} 6px, ${stops.slice(1, -1).join(', ')}, ${stops[stops.length - 1]} calc(100% - 6px))` }}>
+      <div
+        role="slider"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={max}
+        aria-valuenow={Math.round(value * max)}
+        tabIndex={0}
+        className="absolute inset-y-0 inset-x-1.5 touch-none cursor-pointer before:absolute before:inset-y-0 before:-inset-x-1.5 before:content-['']"
+        {...track((x) => onChange(x))}
+        onKeyDown={(e) => {
+          const move = arrowStep(e)
+          if (move) onChange(clamp(value + (move[0] || move[1]) * step))
+        }}
+      >
+        <span className={cx(HANDLE, 'top-1/2')} style={{ left: `${value * 100}%`, background: color }} />
+      </div>
+    </div>
+  )
+}
+
+/** Code of a colour, with a dropper to take it from the screen. */
+export function HexField({ label, value, onChange }: { label: string; value: string; onChange: (hex: string) => void }) {
+  const pickFromScreen = async () => {
+    const Dropper = eyeDropper()
+    if (!Dropper) return
+    // Rejects when the user presses Escape, which is not an error.
+    const picked = await new Dropper().open().catch(() => null)
+    if (picked) onChange(picked.sRGBHex.toLowerCase())
+  }
+  return (
+    <div className="flex gap-2">
+      <div className="flex-1 min-w-0">
+        <ColorField label={label} value={value} onChange={onChange} />
+      </div>
+      {eyeDropper() && (
+        <button type="button" title="Tomar un color de la pantalla" aria-label="Tomar un color de la pantalla" onClick={pickFromScreen} className="size-[34px] shrink-0 grid place-items-center rounded-[12px] bg-[var(--control)] text-[var(--ink-2)] hover:bg-[var(--active)] hover:text-[var(--ink)]">
+          <IconColorPicker size={16} />
+        </button>
+      )}
+    </div>
+  )
 }
 
 export function ColorPicker({ label, value, onChange, swatches = [] }: { label: string; value: string; onChange: (hex: string) => void; swatches?: string[] }) {
@@ -48,14 +100,6 @@ export function ColorPicker({ label, value, onChange, swatches = [] }: { label: 
     const next = { ...hsv, ...patch }
     setLast(next)
     onChange(hsvToHex(next))
-  }
-
-  const pickFromScreen = async () => {
-    const Dropper = eyeDropper()
-    if (!Dropper) return
-    // Rejects when the user presses Escape, which is not an error.
-    const picked = await new Dropper().open().catch(() => null)
-    if (picked) onChange(picked.sRGBHex.toLowerCase())
   }
 
   return (
@@ -74,33 +118,8 @@ export function ColorPicker({ label, value, onChange, swatches = [] }: { label: 
       >
         <span className={HANDLE} style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%`, background: value }} />
       </div>
-      <div
-        role="slider"
-        aria-label={`${label}: tono`}
-        aria-valuemin={0}
-        aria-valuemax={360}
-        aria-valuenow={Math.round(hsv.h)}
-        tabIndex={0}
-        className="relative h-3 mx-1.5 rounded-full touch-none cursor-pointer shadow-[-6px_0_0_#f00,6px_0_0_#f00]"
-        style={{ background: 'linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)' }}
-        {...track((x) => set({ h: Math.min(359.9, x * 360) }))}
-        onKeyDown={(e) => {
-          const step = arrowStep(e)
-          if (step) set({ h: Math.min(359.9, Math.max(0, hsv.h + (step[0] || step[1]) * 4)) })
-        }}
-      >
-        <span className={cx(HANDLE, 'top-1/2')} style={{ left: `${(hsv.h / 360) * 100}%`, background: `hsl(${hsv.h} 100% 50%)` }} />
-      </div>
-      <div className="flex gap-2">
-        <div className="flex-1 min-w-0">
-          <ColorField label={label} value={value} onChange={onChange} />
-        </div>
-        {eyeDropper() && (
-          <button type="button" title="Tomar un color de la pantalla" aria-label="Tomar un color de la pantalla" onClick={pickFromScreen} className="size-[34px] shrink-0 grid place-items-center rounded-[12px] bg-[var(--control)] text-[var(--ink-2)] hover:bg-[var(--active)] hover:text-[var(--ink)]">
-            <IconColorPicker size={16} />
-          </button>
-        )}
-      </div>
+      <ToneBar label={`${label}: tono`} value={hsv.h / 360} max={360} step={4 / 360} stops={['#f00', '#ff0', '#0f0', '#0ff', '#00f', '#f0f', '#f00']} color={`hsl(${hsv.h} 100% 50%)`} onChange={(x) => set({ h: Math.min(359.9, x * 360) })} />
+      <HexField label={label} value={value} onChange={onChange} />
       {swatches.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {swatches.map((color, i) => (
