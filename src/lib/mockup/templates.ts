@@ -57,6 +57,12 @@ export const TEMPLATES: Template[] = [
     category: 'promo',
     patch: { deviceId: 'macbook-pro-16', variantId: 'black', backgroundId: 'cosmic-9', rotateX: 16, rotateY: -12, zoom: 110, shadowMode: 'adaptive', shadowOpacity: 50, lightIntensity: 25 },
   },
+  {
+    id: 'promo-shapes',
+    label: 'Formas de cromo',
+    category: 'promo',
+    patch: { deviceId: 'browser', variantId: 'safari-dark', backgroundId: 'cosmic-1', sceneId: 'shapes', shapesSet: 'chrome', shapesComposition: 0, shadowMode: 'realistic', shadowOpacity: 55 },
+  },
 
   // Launches — headline plus device, the classic announcement layouts.
   {
@@ -160,6 +166,12 @@ export const TEMPLATES: Template[] = [
     label: 'Captura',
     category: 'showcase',
     patch: { deviceId: 'screenshot', variantId: 'default', styleId: 'card', backgroundId: 'solid-2', zoom: 89, shadowMode: 'hug', shadowOpacity: 30, radius: 14 },
+  },
+  {
+    id: 'showcase-shapes',
+    label: 'Formas de cristal',
+    category: 'showcase',
+    patch: { deviceId: 'iphone-18-pro', variantId: 'black', backgroundId: 'solid-3', sceneId: 'shapes', shapesSet: 'glass', shapesComposition: 0, shadowMode: 'spread', shadowOpacity: 35 },
   },
   {
     id: 'showcase-duo-dark',

@@ -3,11 +3,8 @@ import { join } from 'node:path'
 import { describe, it, expect } from 'vitest'
 import {
   SHADOW_SCENES,
-  SHAPE_COMPOSITIONS,
-  SHAPE_KINDS,
   VFX_OPTIONS,
   WATERMARK_KINDS,
-  buildShapes,
   buildVfxLayers,
   shadowLayer,
   shadowPicture,
@@ -122,41 +119,5 @@ describe('shadow scenes', () => {
     expect(shade.mask).toContain('exclude')
     expect(glow).toMatchObject({ background: '#ffffff', opacity: 0.5 })
     expect(glow.mask).not.toContain('exclude')
-  })
-})
-
-describe('buildShapes', () => {
-  it('lays out the chosen composition', () => {
-    const shapes = buildShapes({ composition: 0, kind: null, seed: null })
-    expect(shapes.length).toBe(SHAPE_COMPOSITIONS[0].length)
-  })
-
-  it('replaces every shape with the picked kind', () => {
-    const shapes = buildShapes({ composition: 1, kind: 'sphere', seed: null })
-    expect(shapes.every((s) => s.kind === 'sphere')).toBe(true)
-  })
-
-  // Randomize must be reproducible: the same seed has to redraw the same scene
-  // after an undo, a re-render or an export.
-  it('generates the same random scene for the same seed', () => {
-    const a = buildShapes({ composition: 0, kind: null, seed: 42 })
-    const b = buildShapes({ composition: 0, kind: null, seed: 42 })
-    expect(a).toEqual(b)
-    expect(buildShapes({ composition: 0, kind: null, seed: 7 })).not.toEqual(a)
-  })
-
-  it('keeps random shapes inside the canvas and of a sensible size', () => {
-    for (const shape of buildShapes({ composition: 0, kind: null, seed: 123 })) {
-      expect(shape.x).toBeGreaterThanOrEqual(-10)
-      expect(shape.x).toBeLessThanOrEqual(110)
-      expect(shape.size).toBeGreaterThan(0)
-      expect(SHAPE_KINDS.map((k) => k.id)).toContain(shape.kind)
-    }
-  })
-
-  it('wraps the composition index so the carousel can cycle freely', () => {
-    expect(buildShapes({ composition: SHAPE_COMPOSITIONS.length, kind: null, seed: null })).toEqual(
-      buildShapes({ composition: 0, kind: null, seed: null }),
-    )
   })
 })

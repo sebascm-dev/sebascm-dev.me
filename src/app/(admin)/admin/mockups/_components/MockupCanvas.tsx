@@ -3,12 +3,10 @@
 import { forwardRef, memo, useId, useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react'
 import {
   NOISE_KINDS,
-  analysePalette,
   buildLightOverlay,
   buildMagicBackgrounds,
   buildPortrait,
   buildShadow,
-  buildShapes,
   buildTransform,
   buildVfxLayers,
   currentBackground,
@@ -24,6 +22,7 @@ import {
   screenAspect,
   shadowLayer,
   shadowModeFor,
+  shapeSpread,
   slidePalette,
   slotAspect,
   watermarkParts,
@@ -38,7 +37,7 @@ import {
 import { DeviceFrame, type EmptyScreen } from './DeviceFrame'
 import { LensFilter } from './Lens'
 import { paint } from './painter'
-import { SHAPE_COLORS, ShapeView } from './Shapes'
+import { ShapesLayer } from './Shapes'
 import { buildShell, buildWindowShell } from './shells'
 import { TextBlock, type TextHandlers } from './TextView'
 import { Watermark } from './Watermark'
@@ -260,20 +259,20 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
   // useId output contains characters like ':' that break inside url(#…).
   const lensId = `lens${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const backgroundBlur = (portrait?.backdropBlur ?? 0) + state.bgBlur
-  const brand = analysePalette(palette).brand
-  const shapeColors: [string, string] = brand.length ? [brand[0], brand[1] ?? SHAPE_COLORS[1]] : SHAPE_COLORS
   const grain = state.noise > 0 ? NOISE_KINDS.find((n) => n.id === state.noiseKind) : undefined
 
   const mark = watermarkParts(state)
 
   const showMockup = state.hasMockup && !state.hideMockup
   const showText = !state.hideText && state.texts.length > 0
+  const hasShapes = state.sceneId === 'shapes'
 
   // The devices take their own space next to the text. Zoom is left out, so
   // zooming never pushes the text.
   const group = placeDevices(state, slide.media.map((m) => m.aspect))
   /** Fills the canvas from the text down to the lower edge, at its real size. */
   const resting = restsOnEdge(state)
+  const spreadOfShapes = shapeSpread(state, (group.width * state.zoom) / 100)
   const cellUnit = (width / 100) * (resting ? state.zoom / 100 : 1)
   const cellWidth = group.width * cellUnit
   const cellHeight = group.height * cellUnit
@@ -310,7 +309,8 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
    * centred in its own share instead.
    *
    * Under a portrait there are two of them, alike to the pixel: the scene keeps
-   * the mockup and the other one the text, which the lens must not touch.
+   * the mockup and the other one the text, which the lens must not touch. The
+   * same goes for the shapes that stand in front of the mockup.
    */
   const line = (part: 'both' | 'mockup' | 'text') => (
     <div
@@ -398,17 +398,13 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
           />
         )}
 
-        {state.sceneId === 'shapes' && (
-          <div className="absolute inset-0 pointer-events-none">
-            {buildShapes({ composition: state.shapesComposition, kind: state.shapesKind, seed: state.shapesSeed }).map((item, i) => (
-              <ShapeView key={i} item={item} colors={shapeColors} />
-            ))}
-          </div>
-        )}
+        {hasShapes && <ShapesLayer state={state} width={width} spread={spreadOfShapes} side="back" mini={preview} />}
 
         {state.sceneLayer === 'underlay' && shadow}
 
-        {line(portrait ? 'mockup' : 'both')}
+        {line(portrait || hasShapes ? 'mockup' : 'both')}
+        {hasShapes && <ShapesLayer state={state} width={width} spread={spreadOfShapes} side="front" mini={preview} />}
+        {hasShapes && !portrait && showText && line('text')}
 
         {state.sceneLayer === 'overlay' && shadow}
       </div>

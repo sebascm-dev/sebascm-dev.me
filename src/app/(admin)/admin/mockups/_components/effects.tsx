@@ -3,14 +3,12 @@
 // The four effect tiles of the Slide tab, each with its floating window.
 
 import { useDeferredValue, useRef, useState, type ReactNode } from 'react'
-import { IconArrowsShuffle, IconChevronLeft, IconChevronRight, IconCircleOff, IconDeviceTv, IconDroplet, IconFocusCentered, IconPhoto, IconShadow, IconTrash, IconUserSquareRounded } from '@tabler/icons-react'
+import { IconChevronLeft, IconChevronRight, IconCircleOff, IconDeviceTv, IconDroplet, IconFocusCentered, IconPhoto, IconShadow, IconTrash, IconUserSquareRounded } from '@tabler/icons-react'
 import {
   PORTRAIT_CONTROLS,
   PORTRAIT_MODES,
   SCENES,
   SHADOW_SCENES,
-  SHAPE_COMPOSITIONS,
-  SHAPE_KINDS,
   VFX_OPTIONS,
   WATERMARK_KINDS,
   WATERMARK_POSITIONS,
@@ -26,7 +24,8 @@ import {
 import { toast } from '@/lib/toast'
 import { readImage } from './media'
 import { Preview } from './Preview'
-import { Divider, EffectTile, MoreButton, Pad, Popover, RING, Segmented, Slider, SwatchGrid, Tile, Toggle, WideButton, cx, useFilePicker, usePopover } from './ui'
+import { ShapeOptions } from './Shapes'
+import { Divider, EffectTile, MoreButton, Pad, Popover, Segmented, Slider, SwatchGrid, Tile, Toggle, WideButton, cx, useFilePicker, usePopover } from './ui'
 import { useStudio } from './useStudio'
 import { Watermark } from './Watermark'
 
@@ -375,35 +374,6 @@ function ShadowOptions() {
   )
 }
 
-function ShapeOptions() {
-  const { state, update } = useStudio()
-  const compositions = SHAPE_COMPOSITIONS.length
-  const cycle = (step: number) => update({ shapesComposition: (state.shapesComposition + step + compositions) % compositions, shapesSeed: null })
-  return (
-    <>
-      <div className="grid grid-cols-[34px_1fr_34px] gap-2">
-        <WideButton aria-label="Composición anterior" className="px-0" onClick={() => cycle(-1)}>
-          <IconChevronLeft size={16} />
-        </WideButton>
-        <WideButton onClick={() => update({ shapesSeed: Math.floor(Math.random() * 1e6) })}>
-          <IconArrowsShuffle size={15} />
-          Al azar
-        </WideButton>
-        <WideButton aria-label="Composición siguiente" className="px-0" onClick={() => cycle(1)}>
-          <IconChevronRight size={16} />
-        </WideButton>
-      </div>
-      <div className="grid grid-cols-3 gap-2">
-        {[{ id: null, label: 'Mezcla' }, ...SHAPE_KINDS].map((kind) => (
-          <WideButton key={kind.id ?? 'mix'} active={state.shapesKind === kind.id} aria-pressed={state.shapesKind === kind.id} className={cx('px-1 text-[11px]', state.shapesKind === kind.id && RING)} onClick={() => update({ shapesKind: kind.id })}>
-            {kind.label}
-          </WideButton>
-        ))}
-      </div>
-    </>
-  )
-}
-
 export function SceneTile() {
   const { slide, state, update } = useStudio()
   const shown = useDeferredValue(slide)
@@ -434,7 +404,7 @@ export function SceneTile() {
           }
         />
         {state.sceneId === 'shadow' && <ShadowOptions />}
-        {state.sceneId === 'shapes' && <ShapeOptions />}
+        {state.sceneId === 'shapes' && <ShapeOptions width={INSIDE} />}
       </Popover>
     </>
   )
