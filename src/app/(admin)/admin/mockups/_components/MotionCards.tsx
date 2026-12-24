@@ -135,9 +135,10 @@ function MockupPassings({ passing }: { passing: Passing }) {
   )
 }
 
-function Transitions() {
-  const { doc, slide, animate } = useStudio()
-  const next = doc.slides[doc.slides.indexOf(getActiveSlide(doc)) + 1]
+/** Every way for a slide to give way to the next one. */
+export function TransitionCards({ slide }: { slide: Slide }) {
+  const { doc, animate } = useStudio()
+  const next = doc.slides[doc.slides.indexOf(slide) + 1]
   const shown = useDeferredValue(slide)
   const following = useDeferredValue(next)
   const { transition } = slide.animation
@@ -146,12 +147,21 @@ function Transitions() {
   const height = previewHeight(shown.state, CARD_WIDTH)
   const choose = (wanted: typeof transition) => animate((s) => (wanted === s.animation.transition ? s : { ...s, animation: { ...s.animation, transition: wanted } }), { slideId: slide.id, kind: 'transition' })
   return (
-    <NamedList title="Paso a la siguiente">
+    <>
       <NoneCard label="Sin transición" active={!transition} onPick={() => choose(null)} />
       {demos.map((demo, i) => {
         const { id, label } = TRANSITIONS[i]
         return <MotionCard key={id} label={label} icon={TRANSITION_ICONS[id]} active={transition?.id === id} height={height} onPick={() => choose({ id, duration })} picture={(on) => <SlideFilm demo={demo} on={on} height={height} />} />
       })}
+    </>
+  )
+}
+
+function Transitions() {
+  const { doc } = useStudio()
+  return (
+    <NamedList title="Paso a la siguiente">
+      <TransitionCards slide={getActiveSlide(doc)} />
     </NamedList>
   )
 }

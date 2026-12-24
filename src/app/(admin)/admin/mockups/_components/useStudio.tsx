@@ -128,7 +128,7 @@ type Studio = {
   glance: (glimpse: Glimpse | null, wait?: number) => void
   /** Whoever draws the videos of the film. */
   projector: Projector
-  /** Changes how something of the slide moves and shows it, once there has been time for more changes. False when it cannot be done. */
+  /** Changes how something of a slide moves and shows it, once there has been time for more changes. False when it cannot be done. */
   animate: (change: (slide: Slide) => Slide, picked: SlidePicked, options?: { part?: Part; kind?: string; wait?: number }) => boolean
 
   /** Which sounds the settings are about, in their tab. */
@@ -368,13 +368,14 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
 
   const animate = useCallback<Studio['animate']>(
     (change, picked, { part, kind, wait } = {}) => {
-      const next = change(designed)
-      if (next === designed) return false
-      updateSlide(change, kind && `${pickedKey(picked)}:${kind}`)
+      const before = doc.slides.find(({ id }) => id === picked.slideId)
+      const next = before && change(before)
+      if (!next || next === before) return false
+      changeDoc((d) => changeSlide(d, picked.slideId, change), kind && `${pickedKey(picked)}:${kind}`)
       glance(glimpseOf(next, picked, part), wait)
       return true
     },
-    [designed, updateSlide, glance],
+    [doc.slides, changeDoc, glance],
   )
 
   const openMotion = useCallback(

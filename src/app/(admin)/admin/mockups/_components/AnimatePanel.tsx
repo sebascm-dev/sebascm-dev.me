@@ -37,6 +37,7 @@ import {
   type Move,
   type MoveEnd,
   type Passing,
+  type Slide,
   type TextClip,
   type TextEmphasis,
   type TextMotion,
@@ -484,10 +485,29 @@ function TextMoving() {
 
 // ─── The slide ──────────────────────────────────────────────────────────────
 
+/** What a slide takes to give way to the next one, or nothing when it is the last. */
+export function TransitionTime({ slide, title }: { slide: Slide; title: string }) {
+  const { doc, animate } = useStudio()
+  const { transition, duration } = slide.animation
+  const next = doc.slides[doc.slides.indexOf(slide) + 1]
+  if (!next) return null
+  return (
+    <Section title={title}>
+      <Dimmed on={!transition}>
+        <Lasting
+          value={(transition ?? DEFAULT_TRANSITION).duration}
+          max={Math.min(TIMES.motion.max, duration, next.animation.duration)}
+          reset={DEFAULT_TRANSITION.duration}
+          onChange={(duration) => animate((s) => (s.animation.transition ? { ...s, animation: { ...s.animation, transition: { ...s.animation.transition, duration } } } : s), { slideId: slide.id, kind: 'transition' }, { kind: 'duration', wait: SETTLED })}
+        />
+      </Dimmed>
+    </Section>
+  )
+}
+
 function SlideMoving() {
-  const { doc, slide, updateSlide, animate } = useStudio()
-  const { transition, parallax, duration } = slide.animation
-  const next = doc.slides[doc.slides.indexOf(getActiveSlide(doc)) + 1]
+  const { doc, slide, updateSlide } = useStudio()
+  const { parallax } = slide.animation
   return (
     <>
       <Section title="Fondo">
@@ -501,18 +521,7 @@ function SlideMoving() {
           onChange={(id) => updateSlide((s) => ({ ...s, animation: { ...s.animation, parallax: id === 'parallax' } }))}
         />
       </Section>
-      {next && (
-        <Section title="Transición">
-          <Dimmed on={!transition}>
-            <Lasting
-              value={(transition ?? DEFAULT_TRANSITION).duration}
-              max={Math.min(TIMES.motion.max, duration, next.animation.duration)}
-              reset={DEFAULT_TRANSITION.duration}
-              onChange={(duration) => animate((s) => (s.animation.transition ? { ...s, animation: { ...s.animation, transition: { ...s.animation.transition, duration } } } : s), { slideId: slide.id, kind: 'transition' }, { kind: 'duration', wait: SETTLED })}
-            />
-          </Dimmed>
-        </Section>
-      )}
+      <TransitionTime slide={getActiveSlide(doc)} title="Transición" />
     </>
   )
 }

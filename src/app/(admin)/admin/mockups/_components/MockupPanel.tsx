@@ -29,7 +29,7 @@ import { DeviceThumb, FinishPicture } from './DeviceThumb'
 import { FramingButton } from './Framing'
 import { MockupCanvas } from './MockupCanvas'
 import { Corner, StylePicture } from './pictures'
-import { Divider, HideDelete, MenuItem, MoreButton, Pad, Popover, RING, SCREEN_FILES, Section, Segmented, Slider, Tile, Vacant, Veiled, WideButton, cx, useFilesPicker, usePopover } from './ui'
+import { Divider, HideDelete, Menu, MenuItem, MoreButton, Pad, Popover, RING, SCREEN_FILES, Section, Segmented, Slider, Tile, Vacant, Veiled, WideButton, cx, useFilesPicker, usePopover } from './ui'
 import { useStudio } from './useStudio'
 import { VideoSettings } from './VideoSettings'
 import { WindowSettings } from './WindowSettings'
@@ -224,18 +224,18 @@ function SlotButton({ index }: { index: number }) {
         <IconDots size={14} />
       </button>
       <Popover open={open} onClose={close} anchor={ref} side="bottom" align="start" width={150} title={`Opciones de ${device.label}`} bare>
-        <div className="p-1.5">
+        <Menu>
           <MenuItem
             danger
+            icon={IconTrash}
+            label="Quitar"
             onClick={() => {
               close()
               updateSlide((s) => removeDevice(s, index))
               if (activeSlot >= index) setActiveSlot(Math.max(0, activeSlot - 1))
             }}
-          >
-            <IconTrash size={15} /> Quitar
-          </MenuItem>
-        </div>
+          />
+        </Menu>
       </Popover>
     </div>
   )
