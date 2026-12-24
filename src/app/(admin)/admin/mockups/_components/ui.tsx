@@ -6,7 +6,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useIsPresent } from 'framer-motion'
-import { IconArrowsShuffle, IconChevronDown, IconEye, IconEyeOff, IconTrash, IconX } from '@tabler/icons-react'
+import { IconArrowsShuffle, IconChevronDown, IconEye, IconEyeOff, IconTrash, IconVolume, IconVolumeOff, IconX } from '@tabler/icons-react'
 import { IconSettings } from './icons'
 import css from './studio.module.css'
 import { EASE, SPRING, popover } from './motion'
@@ -62,14 +62,18 @@ export function MenuItem({ danger, className, ...props }: ButtonProps & { danger
   return <button type="button" className={cx('w-full h-9 px-3 flex items-center gap-2 rounded-[10px] text-[13px] hover:bg-[#2c2c2c] disabled:opacity-40', danger && 'text-[#ff5a5a]', className)} {...props} />
 }
 
-/** Hide and delete, at the foot of the Mockup and Text tabs. */
-export function HideDelete({ hidden = false, onHide, onDelete }: { /** It is out of sight, and the first button brings it back. */ hidden?: boolean; onHide: () => void; onDelete: () => void }) {
+/** What takes something out of the way without losing it, and what brings it back, for what is seen and for what is heard. */
+export const hiding = (hidden: boolean, sound = false) => (sound ? (hidden ? { label: 'Activar', icon: IconVolume } : { label: 'Silenciar', icon: IconVolumeOff }) : hidden ? { label: 'Mostrar', icon: IconEye } : { label: 'Ocultar', icon: IconEyeOff })
+
+/** Hide and delete, at the foot of the settings of something. */
+export function HideDelete({ hidden = false, sound = false, onHide, onDelete }: { /** It is out of the way, and the first button brings it back. */ hidden?: boolean; /** It is heard, and not seen. */ sound?: boolean; onHide: () => void; onDelete: () => void }) {
   const base = 'h-8 flex items-center justify-center gap-1.5 rounded-full bg-[var(--control)] text-[14px] transition-colors active:scale-[0.97]'
+  const { label, icon: Icon } = hiding(hidden, sound)
   return (
     <div className="grid grid-cols-2 gap-2">
       <button type="button" onClick={onHide} className={cx(base, 'hover:bg-[#222]')}>
-        {hidden ? <IconEye size={16} /> : <IconEyeOff size={16} />}
-        {hidden ? 'Mostrar' : 'Ocultar'}
+        <Icon size={16} />
+        {label}
       </button>
       <button type="button" onClick={onDelete} className={cx(base, 'text-[#ff4444] hover:bg-[#ff4444] hover:text-white')}>
         <IconTrash size={16} />
@@ -397,8 +401,9 @@ export function ColorField({ label, value, onChange }: { label: string; value: s
   )
 }
 
-/** What a device can show. */
+/** What a device can show, and what can be heard. */
 export const SCREEN_FILES = 'image/*,video/mp4,video/webm,video/quicktime,.mov,.m4v'
+export const SOUND_FILES = 'audio/*,.mp3,.m4a,.aac,.wav,.ogg,.oga,.opus,.flac,.weba'
 
 /** File input behind any element; `open` shows the system dialog. */
 export function useFilesPicker(onPick: (files: File[]) => void, { multiple = true, accept = 'image/*' } = {}) {

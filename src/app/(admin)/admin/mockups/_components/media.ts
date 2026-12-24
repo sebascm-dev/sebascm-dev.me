@@ -1,7 +1,8 @@
-// Turns the files the user drops into slide media, in the browser.
+// Turns the files the user drops into slide media and sounds, in the browser.
 
-import { createFootage, extractPalette, type SlotMedia } from '@/lib/mockup'
-import { holdVideo } from './videoFiles'
+import { createFootage, extractPalette, type SlotMedia, type Sound } from '@/lib/mockup'
+import { holdFile } from './files'
+import { decode } from './soundBank'
 
 /** Side of the square the screenshot is shrunk to before sampling colours. */
 const PALETTE_SAMPLE = 128
@@ -148,15 +149,17 @@ export function closeVideo(video: HTMLVideoElement) {
   video.load()
 }
 
-/** Part of the file, from each end, that tells it from any other: reading all of a long video would take too much memory. */
-const VIDEO_SAMPLE = 1 << 20
+/** Part of a long file, from each end, that tells it from any other: reading all of it would take too much memory. */
+const SAMPLE = 1 << 20
+const longFileId = (file: File) => contentId(new Blob([String(file.size), file.slice(0, SAMPLE), file.slice(-SAMPLE)]))
+
 /** Moments of a video its colours are taken from: many begin or end in black. */
 const PALETTE_MOMENTS = [0, 0.35, 0.7]
 
 export async function readVideo(file: File): Promise<SlotMedia> {
   const url = URL.createObjectURL(file)
   try {
-    const [id, video] = await Promise.all([contentId(new Blob([String(file.size), file.slice(0, VIDEO_SAMPLE), file.slice(-VIDEO_SAMPLE)])), openVideo(url)])
+    const [id, video] = await Promise.all([longFileId(file), openVideo(url)])
     const { videoWidth: width, videoHeight: height, duration } = video
     if (!width || !height || !(duration > 0)) throw new Error('nothing to see in it')
 
@@ -173,9 +176,25 @@ export async function readVideo(file: File): Promise<SlotMedia> {
     const palette = extractPalette(context.getImageData(0, 0, PALETTE_SAMPLE, PALETTE_SAMPLE).data, PALETTE_SIZE)
 
     closeVideo(video)
-    holdVideo(id, file)
+    holdFile(id, file)
     return { id, image, thumb, aspect: width / height, palette, video: createFootage(id, { duration: Math.floor(duration * 1_000), width, height }) }
   } finally {
     URL.revokeObjectURL(url)
   }
+}
+
+// ─── Sounds ─────────────────────────────────────────────────────────────────
+
+const SOUND_NAMES = /\.(mp3|m4a|aac|wav|ogg|oga|opus|flac|weba)$/i
+export const isSoundFile = ({ type, name }: File): boolean => type.startsWith('audio/') || (type === '' && SOUND_NAMES.test(name))
+
+/** Seconds of the longest sound: all of it has to be in memory to be heard. */
+const LONGEST_SOUND = 15 * 60
+export class SoundTooLong extends Error {}
+
+export async function readSound(file: File): Promise<Sound> {
+  const [id, { duration }] = await Promise.all([longFileId(file), decode(file)])
+  if (duration > LONGEST_SOUND) throw new SoundTooLong()
+  holdFile(id, file)
+  return { id, own: true, label: captionOf(file), duration: Math.floor(duration * 1_000) }
 }

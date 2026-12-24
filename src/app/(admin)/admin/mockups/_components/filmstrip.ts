@@ -6,7 +6,7 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import type { Footage } from '@/lib/mockup'
 import { closeVideo, openVideo, stopAt } from './media'
-import { videoUrl } from './videoFiles'
+import { fileUrl } from './files'
 
 /** Height of a picture, twice that of its track. */
 const HEIGHT = 88
@@ -35,7 +35,7 @@ function spreadOut(count: number): number[] {
 }
 
 async function read(file: string, strip: Strip) {
-  const url = await videoUrl(file)
+  const url = await fileUrl(file)
   if (!url) return
   const video = await openVideo(url)
   const canvas = document.createElement('canvas')

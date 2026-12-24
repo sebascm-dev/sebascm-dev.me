@@ -15,6 +15,7 @@ import {
   getActiveSlide,
   insertSlide,
   isOver,
+  lengthName,
   lookAt,
   markName,
   momentAt,
@@ -60,6 +61,7 @@ describe('ruler', () => {
     expect([0, 7999, 60_000, 125_400].map(clockTime)).toEqual(['0:00', '0:07', '1:00', '2:05'])
     expect([0, 1000, 7500, 60_250, 1100].map(markName)).toEqual(['0', '0:01', '0:07,5', '1:00,25', '0:01,1'])
     expect([1000, 1500, 58, 250].map(secondsName)).toEqual(['1 s', '1,5 s', '0,06 s', '0,25 s'])
+    expect([580, 4_990, 9_960, 80_000].map(lengthName)).toEqual(['0,6 s', '5 s', '0:09', '1:20'])
   })
 })
 

@@ -2,15 +2,16 @@
 // for the canvas to play it once, and a film with nothing else, for its card.
 
 import { DEFAULT_ANIMATION, arrivalOf, createTextClip, textClips, type MockupMotion, type Passing, type SlideAnimation, type TextClip, type TextEmphasis, type TextMotion } from './animation'
-import type { Slide } from './document'
-import { wholeAt } from './film'
+import type { Slide, StudioDoc } from './document'
+import { filmLength, sceneAt, scenesOf, wholeAt } from './film'
 import { findEmphasis, findTextMotion, halfway } from './motion'
-import type { Picked } from './picks'
+import type { SlidePicked } from './picks'
+import { soundSpan, type SoundClip } from './sound'
 
 // ─── On the canvas ──────────────────────────────────────────────────────────
 
 /** A stretch of the film, and where to leave it afterwards. Times count from the start of the slide, and may go into the next one. */
-export type Glimpse = { slideId: string; from: number; to: number; rest: number }
+export type Glimpse = { slideId: string; from: number; to: number; rest: number; /** It is there to be heard, and not only to be seen. */ heard?: boolean }
 
 /** What is seen of how things were before they change. */
 const LEAD = 300
@@ -28,7 +29,7 @@ const squeezeOf = ({ start, end, enter, exit }: TextClip) => Math.min(1, (end - 
  *
  * @param phase Part of a text that is looked at.
  */
-export function glimpseOf(slide: Slide, picked: Picked, phase: Passing | 'middle' = 'enter'): Glimpse | null {
+export function glimpseOf(slide: Slide, picked: SlidePicked, phase: Passing | 'middle' = 'enter'): Glimpse | null {
   const { duration, enter, exit, transition, moves } = slide.animation
   const stretch = (from: number, to: number, rest: number): Glimpse => ({ slideId: slide.id, from: Math.max(0, from), to, rest: Math.min(duration - 1, Math.max(0, rest)) })
   if (picked.kind === 'text') {
@@ -49,6 +50,17 @@ export function glimpseOf(slide: Slide, picked: Picked, phase: Passing | 'middle
   if (picked.kind === 'exit') return exit ? stretch(duration - exit.duration - LEAD, duration, duration - exit.duration - 1) : stretch(duration, duration, duration)
   const half = (transition?.duration ?? 0) / 2
   return half > 0 ? stretch(duration - half - LEAD, duration + half + LEAD, duration - half) : stretch(duration, duration, duration)
+}
+
+/** What is worth hearing of a piece of music that has just been chosen. */
+const TASTE = 8_000
+
+/** The stretch of the film in which a sound is heard. */
+export function glimpseOfSound(doc: StudioDoc, clip: SoundClip): Glimpse {
+  const total = filmLength(doc)
+  const { slide, start } = sceneAt(scenesOf(doc), clip.start)
+  const at = clip.start - start
+  return { slideId: slide.id, from: Math.max(0, at - (clip.kind === 'music' ? 0 : LEAD)), to: Math.min(total, soundSpan(clip, total).end + LEAD, clip.start + TASTE) - start, rest: at, heard: true }
 }
 
 // ─── On a card ──────────────────────────────────────────────────────────────

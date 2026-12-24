@@ -1,12 +1,13 @@
 'use client'
 
 // What an animated document adds to the studio: the clock, whoever plays its
-// videos and how its timeline is shown.
+// videos and its sounds and how its timeline is shown.
 
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { SCALE, getActiveSlide, heldClip, lookAt, wholeAt, type Glimpse, type Moment, type StudioDoc } from '@/lib/mockup'
 import { createClock } from './player'
 import { createLiveProjector } from './projector'
+import { createSpeaker } from './speaker'
 
 /** How the timeline is shown. */
 export type TimelineView = {
@@ -32,12 +33,15 @@ function readView(): TimelineView {
 export function useFilm(doc: StudioDoc, show: (change: (doc: StudioDoc) => StudioDoc) => void) {
   const [clock] = useState(() => createClock(doc))
   const [projector] = useState(() => createLiveProjector(clock))
+  const [speaker] = useState(() => createSpeaker(clock))
   const [view, storeView] = useState(readView)
   useEffect(() => projector.start(), [projector])
+  useEffect(() => speaker.start(), [speaker])
   useLayoutEffect(() => {
     clock.load(doc)
     projector.load(doc)
-  }, [clock, projector, doc])
+    speaker.load(doc)
+  }, [clock, projector, speaker, doc])
 
   const setView = useCallback((patch: Partial<TimelineView>) => {
     storeView((now) => {
@@ -90,5 +94,5 @@ export function useFilm(doc: StudioDoc, show: (change: (doc: StudioDoc) => Studi
     if (playing || !inSight) seek({ slideId: slide.id, at: inSight ? moment.at : wholeAt(clip) })
   }, [clock, doc, seek])
 
-  return { clock, projector, view, setView, seek, glance, pause, showWords }
+  return { clock, projector, speaker, view, setView, seek, glance, pause, showWords }
 }

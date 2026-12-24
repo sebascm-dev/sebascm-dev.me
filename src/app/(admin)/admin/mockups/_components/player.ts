@@ -11,6 +11,8 @@ export type ClockState = {
   playing: boolean
   /** Times as fast as it is that it is being played. */
   rate: number
+  /** Only a stretch is being played, for what there is to see in it: nothing of it is heard. */
+  quiet: boolean
   /** What the pointer looks at on the timeline, while the film is still. */
   peek: Moment | null
 }
@@ -21,7 +23,7 @@ export type Clock = ReturnType<typeof createClock>
 const LONGEST_FRAME = 250
 
 export function createClock(doc: StudioDoc) {
-  let state: ClockState = { moment: { slideId: doc.activeId, at: 0 }, playing: false, rate: 1, peek: null }
+  let state: ClockState = { moment: { slideId: doc.activeId, at: 0 }, playing: false, rate: 1, quiet: false, peek: null }
   let scenes = scenesOf(doc)
   /** Slide being edited, which is not always the one on screen while the film is on. */
   let edited = doc.activeId
@@ -97,8 +99,8 @@ export function createClock(doc: StudioDoc) {
     },
     play(rate = 1) {
       forget()
-      if (state.playing) set({ rate })
-      else start({ rate, moment: isOver(scenes, state.moment) ? momentAt(scenes, 0) : state.moment })
+      if (state.playing) set({ rate, quiet: false })
+      else start({ rate, quiet: false, moment: isOver(scenes, state.moment) ? momentAt(scenes, 0) : state.moment })
     },
     /**
      * Plays a stretch once, and leaves the film where it says. Asked for
@@ -110,7 +112,7 @@ export function createClock(doc: StudioDoc) {
       forget()
       const go = () => {
         once = { glimpse, time: glimpse.from }
-        start({ rate: 1, moment: within(glimpse.slideId, glimpse.from) })
+        start({ rate: 1, quiet: !glimpse.heard, moment: within(glimpse.slideId, glimpse.from) })
       }
       if (wait > 0) timer = window.setTimeout(go, wait)
       else go()

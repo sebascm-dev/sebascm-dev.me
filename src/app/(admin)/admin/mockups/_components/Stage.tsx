@@ -44,7 +44,7 @@ export function useFittedWidth(aspect: number) {
 
 /** @param covered Something is over it: there is no use in going after the film. */
 export function Stage({ onAddSlide, covered }: { onAddSlide: () => void; covered: boolean }) {
-  const { doc, slide, state, dragMode, wheel, canvasRef, tab, setTab, pick, pause, activeSlot, setActiveSlot, loadScreenshots, captures, setLibraryOpen, updateText, selectedTextId, selectText, setTextRange, textRangeRef, setTextOverflow } = useStudio()
+  const { doc, slide, state, dragMode, wheel, canvasRef, tab, setTab, pick, pause, activeSlot, setActiveSlot, loadScreenshots, captures, setLibraryOpen, updateText, selectedTextId, selectText, setTextRange, textRangeRef, setTextOverflow, loadFiles } = useStudio()
   const clock = useClockHandle()
   /** Whether the canvas shows what is being edited, rather than the film going by. */
   const still = useClock(({ playing, peek }) => !playing && !peek)
@@ -62,7 +62,7 @@ export function Stage({ onAddSlide, covered }: { onAddSlide: () => void; covered
 
   const handlers = useMemo<CanvasHandlers>(
     () => ({
-      onDropSlot: (slot, files) => loadScreenshots(files, slot),
+      onDropSlot: (slot, files) => loadFiles(files, slot),
       source: stocked ? 'Abre la biblioteca' : 'Abre un archivo',
       onTextChange: (id, change) => updateText(id, change),
       onTextSelect: (id, moving) => {
@@ -82,7 +82,7 @@ export function Stage({ onAddSlide, covered }: { onAddSlide: () => void; covered
       range: textRangeRef,
       selectedTextId,
     }),
-    [loadScreenshots, stocked, updateText, selectText, setTextRange, setTextOverflow, textRangeRef, setTab, selectedTextId, pick, doc.animated, slide.id, held, state.texts, canvasRef],
+    [loadFiles, stocked, updateText, selectText, setTextRange, setTextOverflow, textRangeRef, setTab, selectedTextId, pick, doc.animated, slide.id, held, state.texts, canvasRef],
   )
 
   /**

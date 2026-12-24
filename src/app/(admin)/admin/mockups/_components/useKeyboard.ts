@@ -4,7 +4,7 @@
 
 import { useEffect, useRef } from 'react'
 import { cutAfter, cutBefore, duplicateSlide, momentAt, scenesOf, timeOf, type StudioDoc } from '@/lib/mockup'
-import { isPictureFile, isVideoFile } from './media'
+import { isPictureFile, isSoundFile, isVideoFile } from './media'
 import { useClockHandle } from './player'
 import { useTogglePlay } from './Transport'
 import { useClips } from './useClips'
@@ -113,6 +113,7 @@ export function useKeyboard({ asleep, presenting, setPresenting, addSlide, toggl
             s: () => studio.setTab('slide'),
             m: () => studio.setTab('mockup'),
             t: () => studio.setTab('text'),
+            ...(doc.animated && { a: () => studio.setTab('sound') }),
             z: () => studio.setDragMode(studio.dragMode === 'zoom' ? 'tilt' : 'zoom'),
             f: () => setPresenting(true),
             'mod+p': () => setPresenting(true),
@@ -163,8 +164,8 @@ export function useKeyboard({ asleep, presenting, setPresenting, addSlide, toggl
     }
     const onPaste = (event: ClipboardEvent) => {
       // Pasting straight from the clipboard is how a screenshot usually arrives.
-      const files = Array.from(event.clipboardData?.files ?? []).filter((file) => isPictureFile(file) || isVideoFile(file))
-      if (files.length > 0) studio.loadScreenshots(files)
+      const files = Array.from(event.clipboardData?.files ?? []).filter((file) => isPictureFile(file) || isVideoFile(file) || isSoundFile(file))
+      if (files.length > 0) void studio.loadFiles(files)
       else if (!studio.doc.animated || isTyping(event) || !clips.paste(event.clipboardData?.getData('text/plain') ?? '')) return
       event.preventDefault()
     }

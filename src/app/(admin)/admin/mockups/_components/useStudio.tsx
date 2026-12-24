@@ -47,19 +47,24 @@ import {
   type Move,
   type Picked,
   type Slide,
+  type SlidePicked,
   type SlotMedia,
+  type Sound,
+  type SoundKind,
   type StudioDoc,
   type TextItem,
 } from '@/lib/mockup'
 import { magicBackgroundsFor } from './MockupCanvas'
-import { captionOf, isPictureFile, isVideoFile, readImage, readScreenshot, readVideo } from './media'
+import { captionOf, isPictureFile, isSoundFile, isVideoFile, readImage, readScreenshot, readVideo } from './media'
 import { ClockContext } from './player'
 import type { Projector } from './projector'
 import { PhotoUnavailable, renderSlide } from './renderSlide'
-import { deleteCaptures, listCaptures, listDocs, listVideoFiles, readCapture, saveCapture, saveDoc, sweepVideos, type Capture } from './storage'
+import type { Speaker } from './speaker'
+import { deleteCaptures, listCaptures, listDocs, listFiles, listSounds, readCapture, saveCapture, saveDoc, sweepFiles, type Capture } from './storage'
 import type { TextRange } from './TextView'
 import { useFilm, type TimelineView } from './useFilm'
-import { tabOf, usePanels, type Mode, type Phase, type Tab } from './usePanels'
+import { tabOf, usePanels, type Mode, type Phase, type SeenTab, type Tab } from './usePanels'
+import { useSounds } from './useSounds'
 
 export type SaveStatus = 'empty' | 'pending' | 'saved' | 'error'
 
@@ -84,7 +89,7 @@ type Studio = {
   mode: Mode
   phase: Phase
   /** Opens the settings of how something moves, and takes the film to where it can be seen. */
-  openMotion: (tab: Tab, phase: Phase) => void
+  openMotion: (tab: SeenTab, phase: Phase) => void
   /** What is chosen on the timeline: what the settings in sight are about, or several things. */
   picks: Picked[]
   /** The move of the camera in hand, if it is a move: what is done to the camera is done to it. */
@@ -106,7 +111,24 @@ type Studio = {
   /** Whoever draws the videos of the film. */
   projector: Projector
   /** Changes how something of the slide moves and shows it, once there has been time for more changes. False when it cannot be done. */
-  animate: (change: (slide: Slide) => Slide, picked: Picked, options?: { phase?: Phase; kind?: string; wait?: number }) => boolean
+  animate: (change: (slide: Slide) => Slide, picked: SlidePicked, options?: { phase?: Phase; kind?: string; wait?: number }) => boolean
+
+  /** Which sounds the settings are about, in their tab. */
+  track: SoundKind
+  /** Opens the sounds of a track, the last one by default, with the one that is heard now in hand; or `fresh`, with none, for the next one to go where the film is. */
+  openSounds: (kind?: SoundKind, fresh?: boolean) => void
+  /** Whoever plays the sounds, along with the film or on their own. */
+  speaker: Speaker
+  /** Has a sound be heard on its own, from some ms of it on, or stops it. */
+  listen: (sound: Sound, from?: number) => void
+  /** Puts a sound in the film, and plays it there. */
+  putSound: (kind: SoundKind, sound: Sound) => void
+  /** Key of the sound that has been put in the film, until it is ready to be heard. */
+  arriving: string | null
+  /** Sounds of one's own, most recent first. */
+  ownSounds: Sound[]
+  loadSounds: (files: File[]) => Promise<void>
+  removeSound: (sound: Sound) => Promise<void>
 
   /** What dragging the canvas does. */
   dragMode: DragMode
@@ -151,6 +173,8 @@ type Studio = {
 
   /** Puts screenshots and videos on the devices, from the active one on, and keeps them in the library. */
   loadScreenshots: (files: File[], slot?: number) => Promise<void>
+  /** Takes whatever is dropped or pasted: what can be heard goes to the film, and the rest to the devices. */
+  loadFiles: (files: File[], slot?: number) => Promise<void>
   clearScreenshot: (slot: number) => void
   loadBackground: (file: File) => Promise<void>
 
@@ -242,7 +266,7 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
   )
 
   const doc = history.present
-  const { tab, mode, phase, openTab, picks, setPicks, choose, release } = usePanels(doc)
+  const { tab, mode, phase, track, openTab, openTrack, picks, setPicks, choose, release } = usePanels(doc)
 
   /** Looks at something else of the document. It is navigation, not an edit: it leaves no undo step. */
   const show = useCallback((change: (doc: StudioDoc) => StudioDoc) => {
@@ -252,24 +276,43 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       return present === h.present ? h : { ...h, present }
     })
   }, [])
-  const { clock, projector, view: timeline, setView: setTimeline, seek, glance, pause, showWords } = useFilm(doc, show)
+  const film = useFilm(doc, show)
+  const { clock, projector, speaker, view: timeline, setView: setTimeline, seek, glance, pause, showWords } = film
   const goToSlide = useCallback((slideId: string) => seek({ slideId, at: 0 }), [seek])
+
+  const changeDoc = useCallback((change: (doc: StudioDoc) => StudioDoc, kind = '') => {
+    const now = performance.now()
+    // Decided out here so the updater itself stays pure.
+    const coalesce = kind !== '' && lastChange.current.kind === kind && (kind.startsWith(DRAG) || now - lastChange.current.at < COALESCE_MS)
+    lastChange.current = { at: now, kind }
+    setHistory((h) => commit(h, change(h.present), { coalesce }))
+  }, [])
 
   /** What goes with opening a tab. The settings of a line live in that of the text: leaving it lets go of them. */
   const turnTo = useCallback(
     (next: Tab) => {
       setLibraryOpen(false)
       if (next !== 'text') selectText(null)
+      if (next !== 'sound') speaker.listen(null)
     },
-    [selectText],
+    [selectText, speaker],
   )
+  const turnToTrack = useCallback<typeof openTrack>(
+    (kind, picked) => {
+      openTrack(kind, picked)
+      turnTo('sound')
+    },
+    [openTrack, turnTo],
+  )
+  const { ownSounds, setOwnSounds, arriving, openSounds, listen, putSound, loadSounds, removeSound } = useSounds({ doc, picks, track, open: tab === 'sound', film, changeDoc, openTrack: turnToTrack })
   const several = picks.length > 1
   const setTab = useCallback(
     (next: Tab, how?: Mode) => {
+      if (next === 'sound') return openSounds()
       if (how || next !== tab || several) openTab(next, how ?? (next === tab ? mode : 'style'))
       turnTo(next)
     },
-    [openTab, turnTo, tab, mode, several],
+    [openSounds, openTab, turnTo, tab, mode, several],
   )
   const pick = useCallback(
     (picked: Picked, more = false) => {
@@ -292,14 +335,6 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
   // Selections survive undo and slide changes only while they still exist.
   const activeSlot = Math.min(chosenSlot, state.count - 1)
   const selectedTextId = state.texts.some((t) => t.id === chosenText) ? chosenText : null
-
-  const changeDoc = useCallback((change: (doc: StudioDoc) => StudioDoc, kind = '') => {
-    const now = performance.now()
-    // Decided out here so the updater itself stays pure.
-    const coalesce = kind !== '' && lastChange.current.kind === kind && (kind.startsWith(DRAG) || now - lastChange.current.at < COALESCE_MS)
-    lastChange.current = { at: now, kind }
-    setHistory((h) => commit(h, change(h.present), { coalesce }))
-  }, [])
 
   const updateSlide = useCallback((change: (slide: Slide) => Slide, kind?: string) => changeDoc((d) => updateActiveSlide(d, change), kind), [changeDoc])
 
@@ -324,14 +359,14 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
   )
 
   const openMotion = useCallback(
-    (of: Tab, phase: Phase) => {
+    (of: SeenTab, phase: Phase) => {
       openTab(of, 'animate', phase)
       turnTo(of)
       pause()
       const { id: slideId, animation } = designed
       const nearest = nearestMove(animation, clock.get().moment.at)
       const words = heldClip(designed)
-      const subject: Picked | null =
+      const subject: SlidePicked | null =
         of === 'slide' ? animation.transition && { slideId, kind: 'transition' } : of === 'text' ? words && { slideId, kind: 'text', id: words.id } : phase !== 'middle' ? { slideId, kind: phase } : nearest && { slideId, kind: 'move', id: nearest.id }
       if (!subject) return
       if (subject.kind === 'move') setPicks([subject])
@@ -414,6 +449,15 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
     [activeSlot, placeShots],
   )
 
+  const loadFiles = useCallback(
+    async (files: File[], slot?: number) => {
+      const shots = files.filter((file) => !isSoundFile(file))
+      if (shots.length > 0) await loadScreenshots(shots, slot)
+      if (shots.length < files.length) await loadSounds(files.filter(isSoundFile))
+    },
+    [loadScreenshots, loadSounds],
+  )
+
   const pickCapture = useCallback(
     async (capture: Capture) => {
       // Choosing the one already there would only leave an empty undo step.
@@ -470,9 +514,10 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
   useEffect(() => {
     let cancelled = false
     // First of all: what comes from now on is not to be taken for something left behind.
-    const files = listVideoFiles()
+    const files = listFiles()
     const docs = listDocs()
     const library = listCaptures()
+    const sounds = listSounds()
     docs
       .then(([last]) => {
         if (!cancelled && last) replaceDoc(last.doc, 'saved')
@@ -488,13 +533,18 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
         if (!cancelled) setCaptures(all)
       })
       .catch(() => {})
-    Promise.all([files, docs, library])
-      .then(([kept, saved, all]) => sweepVideos(kept, saved, all))
+    sounds
+      .then((all) => {
+        if (!cancelled) setOwnSounds(all)
+      })
+      .catch(() => {})
+    Promise.all([files, docs, library, sounds])
+      .then(([kept, saved, shots, own]) => sweepFiles(kept, saved, [...shots, ...own]))
       .catch(() => {})
     return () => {
       cancelled = true
     }
-  }, [replaceDoc])
+  }, [replaceDoc, setOwnSounds])
 
   const savedDoc = useRef<StudioDoc | null>(null)
   useEffect(() => {
@@ -619,6 +669,15 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       glance,
       projector,
       animate,
+      track,
+      openSounds,
+      speaker,
+      listen,
+      putSound,
+      arriving,
+      ownSounds,
+      loadSounds,
+      removeSound,
       dragMode,
       setDragMode,
       wheel,
@@ -648,6 +707,7 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       undo: handleUndo,
       redo: handleRedo,
       loadScreenshots,
+      loadFiles,
       clearScreenshot,
       loadBackground,
       captures,
@@ -663,8 +723,8 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       copy,
     }),
     [
-      doc, slide, state, palette, magic, tab, setTab, mode, phase, openMotion, picks, move, pick, setPicks, release, timeline, setTimeline, seek, pause, showWords, glance, projector, animate, dragMode, wheel, tidy, activeSlot, selectedTextId, selectText, textRange, setTextRange, textPointed, textOverflow, update, setState, updateSlide, updateText, changeText, changeDoc, goToSlide,
-      history, handleUndo, handleRedo, loadScreenshots, clearScreenshot, loadBackground, captures, libraryOpen, pickCapture, removeCaptures, saveStatus, newDoc, openDoc, exporting, download, copy,
+      doc, slide, state, palette, magic, tab, setTab, mode, phase, openMotion, picks, move, pick, setPicks, release, timeline, setTimeline, seek, pause, showWords, glance, projector, animate, track, openSounds, speaker, listen, putSound, arriving, ownSounds, loadSounds, removeSound, dragMode, wheel, tidy, activeSlot, selectedTextId, selectText, textRange, setTextRange, textPointed, textOverflow, update, setState, updateSlide, updateText, changeText, changeDoc, goToSlide,
+      history, handleUndo, handleRedo, loadScreenshots, loadFiles, clearScreenshot, loadBackground, captures, libraryOpen, pickCapture, removeCaptures, saveStatus, newDoc, openDoc, exporting, download, copy,
     ],
   )
 

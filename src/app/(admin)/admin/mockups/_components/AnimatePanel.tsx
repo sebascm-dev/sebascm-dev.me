@@ -5,7 +5,7 @@
 // slide gives way to the next one.
 
 import type { ReactNode } from 'react'
-import { IconAperture, IconArrowAutofitWidth, IconArrowsShuffle, IconArrowLeft, IconArrowRight, IconArrowsHorizontal, IconBrush, IconCircleOff, IconKeyframes, IconStack2 } from '@tabler/icons-react'
+import { IconAperture, IconArrowAutofitWidth, IconArrowsShuffle, IconArrowLeft, IconArrowRight, IconArrowsHorizontal, IconBrush, IconCircleOff, IconKeyframes, IconMusic, IconStack2, IconWaveSine } from '@tabler/icons-react'
 import {
   CURVES,
   DEFAULT_TRANSITION,
@@ -20,6 +20,7 @@ import {
   findEmphasis,
   getActiveSlide,
   heldClip,
+  isSound,
   patchHeldClip,
   rampOf,
   roomForMove,
@@ -53,9 +54,9 @@ import { useStudio } from './useStudio'
 const SETTLED = 350
 const percent = (value: number) => `${Math.round(value)} %`
 
-/** Whether the panels are about how things look or about how they move. */
+/** Whether the panels are about how things look or about how they move; and, of what is heard, about which of it. */
 export function ModeSwitch() {
-  const { doc, picks, tab, mode, phase, setTab, openMotion } = useStudio()
+  const { doc, picks, tab, mode, phase, track, setTab, openMotion, openSounds } = useStudio()
   if (!doc.animated || picks.length > 1) return null
   const name = (icon: ReactNode, label: string) => (
     <span className="flex items-center gap-1.5">
@@ -63,19 +64,32 @@ export function ModeSwitch() {
       {label}
     </span>
   )
+  const look = { round: true, label: 'Qué ajustas', className: 'shadow-[0_8px_18px_rgba(0,0,0,0.55)] max-[980px]:shadow-none' }
   return (
     <div className="absolute inset-x-3 bottom-3 z-10 max-[980px]:static max-[980px]:mx-1.5">
-      <Segmented
-        round
-        label="Qué ajustas"
-        className="shadow-[0_8px_18px_rgba(0,0,0,0.55)] max-[980px]:shadow-none"
-        options={[
-          { id: 'style', label: name(<IconBrush size={17} />, 'Estilo') },
-          { id: 'animate', label: name(<IconKeyframes size={17} />, 'Animar') },
-        ]}
-        value={mode}
-        onChange={(next) => (next === 'style' ? setTab(tab, next) : openMotion(tab, phase))}
-      />
+      {tab === 'sound' ? (
+        <Segmented
+          key="sound"
+          {...look}
+          options={[
+            { id: 'music', label: name(<IconMusic size={17} />, 'Música') },
+            { id: 'effect', label: name(<IconWaveSine size={17} />, 'Efectos') },
+          ]}
+          value={track}
+          onChange={(kind) => openSounds(kind)}
+        />
+      ) : (
+        <Segmented
+          key="seen"
+          {...look}
+          options={[
+            { id: 'style', label: name(<IconBrush size={17} />, 'Estilo') },
+            { id: 'animate', label: name(<IconKeyframes size={17} />, 'Animar') },
+          ]}
+          value={mode}
+          onChange={(next) => (next === 'style' ? setTab(tab, next) : openMotion(tab, phase))}
+        />
+      )}
     </div>
   )
 }
@@ -85,6 +99,7 @@ export function ModeSwitch() {
 /** Coming, being there and going: what there is of each, and which one the settings are about. */
 function Phases({ options }: { options: Record<Phase, { label: string; picture: ReactNode }> }) {
   const { tab, phase, openMotion } = useStudio()
+  if (tab === 'sound') return null
   return (
     <div role="radiogroup" aria-label="Momento" className="grid grid-cols-3">
       {(['enter', 'middle', 'exit'] as const).map((id) => {
@@ -458,7 +473,7 @@ export function SeveralPicked() {
         <p className="mt-2 text-[14px]">{picks.length} bloques elegidos</p>
         <p className="text-[12px] leading-4 text-[var(--ink-3)]">Pulsa uno para editarlo.</p>
       </div>
-      <HideDelete hidden={hidden} onHide={toggle} onDelete={remove} />
+      <HideDelete sound={picks.every(isSound)} hidden={hidden} onHide={toggle} onDelete={remove} />
     </div>
   )
 }

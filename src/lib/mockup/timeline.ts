@@ -41,6 +41,9 @@ export function markName(ms: number): string {
 /** A length of time in words: `1,5 s`. */
 export const secondsName = (ms: number): string => `${String(Math.round(ms / 10) / 100).replace('.', ',')} s`
 
+/** How long a file is: `0,6 s` or, from ten seconds on, `1:20`. */
+export const lengthName = (ms: number): string => (ms < 9_950 ? secondsName(Math.round(ms / 100) * 100) : clockTime(ms))
+
 // ─── Moments ────────────────────────────────────────────────────────────────
 
 /** A slide, and the time since it came. */

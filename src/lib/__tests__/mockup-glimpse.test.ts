@@ -21,14 +21,14 @@ import {
   textDemo,
   textPose,
   transitionDemo,
-  type Picked,
   type Slide,
   type SlideAnimation,
+  type SlidePicked,
 } from '../mockup'
 
 const slideWith = (animation: Partial<SlideAnimation>, ...words: string[]): Slide => ({ ...createSlide({ ...DEFAULT_MOCKUP_STATE, texts: words.map((w) => createText(w)) }), animation: { ...DEFAULT_ANIMATION, ...animation } })
 const inASecond = { ...createMockupMotion('fade'), duration: 1000 }
-const about = ({ id }: Slide, kind: 'enter' | 'exit' | 'transition'): Picked => ({ slideId: id, kind })
+const about = ({ id }: Slide, kind: 'enter' | 'exit' | 'transition'): SlidePicked => ({ slideId: id, kind })
 
 describe('halfway of a curve', () => {
   it('is where half of the way is done', () => {
@@ -72,7 +72,7 @@ describe('what the canvas plays once', () => {
   it('looks at each part of a text', () => {
     const clip = { ...createTextClip({ start: 1000, end: 6000 }), enter: createTextMotion('fade'), exit: createTextMotion('fade') }
     const slide = slideWith({ texts: [clip], held: clip.id }, 'Hola')
-    const picked: Picked = { slideId: slide.id, kind: 'text', id: clip.id }
+    const picked: SlidePicked = { slideId: slide.id, kind: 'text', id: clip.id }
     expect(glimpseOf(slide, picked)).toMatchObject({ from: 1000, to: 2000, rest: 2000 })
     expect(glimpseOf(slide, picked, 'exit')).toMatchObject({ from: 4699, to: 6000, rest: 4999 })
     // Without any emphasis, where it is all in sight.

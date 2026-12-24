@@ -1,12 +1,13 @@
-// Saved mockups, screenshots and videos, kept in this browser only (IndexedDB).
-// localStorage is out of the question: a couple of pictures already exceed it.
+// Saved mockups, screenshots, videos and sounds, kept in this browser only
+// (IndexedDB). localStorage is out of the question: a couple of pictures
+// already exceed it.
 
-import { createFootage, reviveDoc, type Footage, type SlotMedia, type StudioDoc } from '@/lib/mockup'
+import { createFootage, reviveDoc, type Footage, type SlotMedia, type Sound, type StudioDoc } from '@/lib/mockup'
 
 const DATABASE = 'mockup-studio'
-const VERSION = 3
-/** Pictures and videos live apart from their captures, so that listing them stays light. */
-const STORES = ['docs', 'captures', 'pictures', 'videos'] as const
+const VERSION = 4
+/** Pictures and files live apart from what is told about them, so that listing them stays light. */
+const STORES = ['docs', 'captures', 'pictures', 'sounds', 'files'] as const
 type StoreName = (typeof STORES)[number]
 
 export type SavedDoc = { id: string; updatedAt: number; doc: StudioDoc }
@@ -78,9 +79,9 @@ export async function listDocs(): Promise<SavedDoc[]> {
 export async function saveCapture(name: string, { id, image, thumb, aspect, palette, video }: SlotMedia, file?: Blob): Promise<Capture> {
   if (!id || !image) throw new Error('nothing to keep')
   const capture: Capture = { id, name, addedAt: Date.now(), thumb, aspect, palette, ...(video && { video: { duration: video.duration, width: video.width, height: video.height } }) }
-  await run(['captures', 'pictures', 'videos'], 'readwrite', ({ captures, pictures, videos }) => {
+  await run(['captures', 'pictures', 'files'], 'readwrite', ({ captures, pictures, files }) => {
     pictures.put({ id, image })
-    if (file) videos.put({ id, file })
+    if (file) files.put({ id, file })
     return captures.put(capture)
   })
   return capture
@@ -105,16 +106,39 @@ export async function deleteCaptures(ids: string[]): Promise<void> {
   await run(['captures', 'pictures'], 'readwrite', ({ captures, pictures }) => ids.map((id) => (pictures.delete(id), captures.delete(id)))[0])
 }
 
-export async function readVideoFile(id: string): Promise<Blob | null> {
-  const found = await run<{ file: Blob } | undefined>(['videos'], 'readonly', ({ videos }) => videos.get(id))
+// ─── Sounds ─────────────────────────────────────────────────────────────────
+
+type SavedSound = Sound & { addedAt: number }
+
+/** Keeps a sound of one's own; one that is already there only becomes the most recent. */
+export const saveSound = (sound: Sound, file: Blob) =>
+  run(['sounds', 'files'], 'readwrite', ({ sounds, files }) => {
+    files.put({ id: sound.id, file })
+    return sounds.put({ ...sound, addedAt: Date.now() } satisfies SavedSound)
+  })
+
+/** Every sound of one's own, most recent first. */
+export async function listSounds(): Promise<Sound[]> {
+  const all = await run<SavedSound[]>(['sounds'], 'readonly', ({ sounds }) => sounds.getAll())
+  return all.sort((a, b) => b.addedAt - a.addedAt).map(({ id, own, label, duration }) => ({ id, own, label, duration }))
+}
+
+/** Like that of a video, its file stays until the next visit. */
+export const deleteSound = (id: string) => run(['sounds'], 'readwrite', ({ sounds }) => sounds.delete(id))
+
+// ─── Files ──────────────────────────────────────────────────────────────────
+
+export async function readFile(id: string): Promise<Blob | null> {
+  const found = await run<{ file: Blob } | undefined>(['files'], 'readonly', ({ files }) => files.get(id))
   return found?.file ?? null
 }
 
-export const listVideoFiles = () => run<IDBValidKey[]>(['videos'], 'readonly', ({ videos }) => videos.getAllKeys())
+export const listFiles = () => run<IDBValidKey[]>(['files'], 'readonly', ({ files }) => files.getAllKeys())
 
-/** Lets go of the videos that are neither in the library nor in any mockup. */
-export async function sweepVideos(files: IDBValidKey[], docs: SavedDoc[], captures: Capture[]): Promise<void> {
-  const used = new Set<unknown>([...captures.map(({ id }) => id), ...docs.flatMap(({ doc }) => doc.slides.flatMap(({ media }) => media.map(({ video }) => video?.file)))])
+/** Lets go of the files of videos and sounds that are neither in a library nor in any mockup. */
+export async function sweepFiles(files: IDBValidKey[], docs: SavedDoc[], library: { id: string }[]): Promise<void> {
+  const inDocs = docs.flatMap(({ doc }) => [...doc.slides.flatMap(({ media }) => media.map(({ video }) => video?.file)), ...doc.sounds.map(({ sound }) => sound.id)])
+  const used = new Set<unknown>([...library.map(({ id }) => id), ...inDocs])
   const loose = files.filter((id) => !used.has(id))
-  if (loose.length > 0) await run(['videos'], 'readwrite', ({ videos }) => loose.map((id) => videos.delete(id))[0])
+  if (loose.length > 0) await run(['files'], 'readwrite', (stores) => loose.map((id) => stores.files.delete(id))[0])
 }
