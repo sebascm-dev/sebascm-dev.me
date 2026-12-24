@@ -14,6 +14,8 @@ import { Dialog, MenuItem, Popover, PortalContext, cx } from './ui'
 import { useStudio } from './useStudio'
 
 const THUMB = { width: 59, height: 44 }
+/** The slide on the canvas fits inside its ring. */
+const RINGED = { width: 50, height: 35 }
 /** Largest a slide is shown when the pointer rests on its miniature. */
 const PEEK = { width: 236, height: 200 }
 
@@ -71,9 +73,12 @@ function SlideThumb({ slide, index }: { slide: Slide; index: number }) {
           e.preventDefault()
           setMenu(true)
         }}
-        className={cx('block overflow-hidden rounded-[14px] transition-opacity', active ? 'shadow-[0_0_0_2px_#181818,0_0_0_3.5px_#f0f0f0]' : 'opacity-60 hover:opacity-100')}
+        className={cx('grid place-items-center overflow-hidden rounded-[14px] transition-[filter]', active ? 'shadow-[inset_0_0_0_1.5px_#f0f0f0]' : 'hover:brightness-110')}
+        style={THUMB}
       >
-        <Preview slide={shown} width={THUMB.width} height={THUMB.height} cover />
+        <span className={cx('overflow-hidden', active && 'rounded-[9px]')}>
+          <Preview slide={shown} {...(active ? RINGED : THUMB)} cover />
+        </span>
       </button>
       <button
         type="button"
@@ -158,14 +163,15 @@ export function BottomBar({ onAdd }: { onAdd: () => void }) {
   const { doc, changeDoc } = useStudio()
   const ids = doc.slides.map((s) => s.id)
   return (
-    <div className={cx(css.edge, 'h-16 max-w-full px-2.5 flex items-center gap-2.5 rounded-[32px] bg-[var(--panel)] shadow-[0_10px_20px_-5px_rgba(0,0,0,0.5)]')}>
+    <div className={cx(css.edge, 'h-16 max-w-full px-2.5 flex items-center gap-2 rounded-[32px] bg-[var(--control)] shadow-[0_10px_20px_-5px_rgba(0,0,0,0.5)]')}>
       <SizePicker />
+      <span aria-hidden className="w-px h-5 shrink-0 bg-white/10" />
       <Reorder.Group
         as="div"
         axis="x"
         values={ids}
         onReorder={(next: string[]) => changeDoc((d) => reorderSlides(d, next), 'reorder')}
-        className={cx(css.scroll, 'min-w-0 flex gap-2 overflow-x-auto overflow-y-hidden px-1.5 py-1.5 [mask-image:none]')}
+        className={cx(css.scroll, 'min-w-0 flex gap-2.5 overflow-x-auto overflow-y-hidden px-0.5 py-1.5 [mask-image:none]')}
       >
         {doc.slides.map((slide, i) => (
           <SlideThumb key={slide.id} slide={slide} index={i} />

@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from 'react'
 import Link from 'next/link'
-import { IconCheck, IconChevronLeft, IconCopy, IconDownload, IconHistory, IconLoader2, IconMaximize, IconPlus, IconTrash, IconUpload } from '@tabler/icons-react'
+import { IconArrowsDiagonal, IconCheck, IconChevronLeft, IconCopy, IconDownload, IconHistory, IconLoader2, IconPlus, IconTrash, IconUpload } from '@tabler/icons-react'
 import { EXPORT_FORMATS, EXPORT_SCALES, formatResolution, getActiveSlide, qualityLabel, resolveOutputSize, slideHasContent } from '@/lib/mockup'
 import { toast } from '@/lib/toast'
 import { ago } from './ago'
@@ -23,21 +23,23 @@ export function LeftHeader() {
   const { saveStatus, newDoc } = useStudio()
   const status = STATUS[saveStatus]
   return (
-    <header className="shrink-0 px-1.5 pt-1.5 flex justify-between gap-1.5">
+    <header className="shrink-0 px-1.5 pt-1.5 flex gap-1.5">
       <Pill>
-        <Link href="/admin" title={`Volver al panel · ${status.hint}`} className="h-8 pl-1.5 pr-3 flex items-center gap-1.5 rounded-full text-[13px] hover:bg-[#222]">
-          <IconChevronLeft size={15} />
+        <Link href="/admin" title={`Volver al panel · ${status.hint}`} className="relative h-8 pl-1.5 pr-3.5 flex items-center gap-1 rounded-full text-[14px] text-[var(--ink-2)] hover:bg-[#222] hover:text-[var(--ink)]">
+          <IconChevronLeft size={16} />
           {status.label}
-          <span className="size-1.5 rounded-full transition-colors" style={{ background: status.color }} />
+          <span className="absolute right-1.5 top-1 size-1.5 rounded-full transition-colors" style={{ background: status.color }} />
           <span className="sr-only" role="status">
             {status.hint}
           </span>
         </Link>
       </Pill>
-      <button type="button" onClick={newDoc} title="Empezar otro mockup; el actual queda en Recientes" className="h-9 px-3 flex items-center gap-1 rounded-full bg-[#f0f0f0] text-[13px] text-black transition hover:bg-white active:scale-[0.97]">
-        <IconPlus size={15} />
-        Nuevo
-      </button>
+      <Pill className="flex-1">
+        <button type="button" onClick={newDoc} title="Empezar otro mockup; el actual queda en Recientes" className="h-8 w-full pr-2 flex items-center justify-center gap-1 rounded-full bg-[#f0f0f0] text-[14px] text-black transition hover:bg-white active:scale-[0.97]">
+          <IconPlus size={17} />
+          Nuevo
+        </button>
+      </Pill>
     </header>
   )
 }
@@ -69,7 +71,7 @@ function Recents() {
   return (
     <>
       <IconButton ref={ref} title="Recientes" active={open} onClick={open ? close : load}>
-        <IconHistory size={16} />
+        <IconHistory size={17} />
       </IconButton>
       <Popover open={open} onClose={close} anchor={ref} side="left" width={300} title="Recientes" align="start">
         {saved?.length === 0 && <p className="py-8 text-center text-[12px] leading-4 text-[var(--ink-3)]">Tus mockups se guardan solos en este navegador y aparecen aquí.</p>}
@@ -127,8 +129,8 @@ function ExportMenu() {
 
   return (
     <>
-      <button ref={ref} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} className={cx(css.edge, 'h-9 px-3.5 flex items-center gap-1.5 rounded-full bg-[var(--control)] text-[13px] transition-colors hover:bg-[#1c1c1c]')}>
-        {exporting ? <IconLoader2 size={15} className="animate-spin" /> : <IconUpload size={15} />}
+      <button ref={ref} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} className={cx(css.edge, 'h-9 px-3.5 flex items-center gap-1.5 rounded-full bg-[var(--control)] text-[14px] transition-colors hover:bg-[#1c1c1c]')}>
+        {exporting ? <IconLoader2 size={17} className="animate-spin" /> : <IconUpload size={17} />}
         Exportar
       </button>
       <Popover open={open} onClose={close} anchor={ref} side="bottom" width={264} title="Exportar" align="end">
@@ -183,7 +185,7 @@ export function RightHeader({ onPreview }: { onPreview: () => void }) {
       <Pill>
         <Recents />
         <IconButton title="Vista previa (F)" onClick={preview}>
-          <IconMaximize size={16} />
+          <IconArrowsDiagonal size={17} />
         </IconButton>
       </Pill>
       <ExportMenu />

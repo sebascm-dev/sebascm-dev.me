@@ -4,7 +4,7 @@
 // or typographic templates, depending on the tab on the left.
 
 import { memo, useCallback, useDeferredValue, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { IconArrowsShuffle, IconRotate3d, IconWand, IconZoomIn } from '@tabler/icons-react'
+import { IconRotate3d, IconWand, IconZoomIn } from '@tabler/icons-react'
 import {
   ZOOM_RANGE,
   applyLook,
@@ -32,6 +32,7 @@ import {
   type TextTemplate,
 } from '@/lib/mockup'
 import css from './studio.module.css'
+import { IconDice } from './icons'
 import { Preview, previewHeight } from './Preview'
 import { TextLine } from './TextView'
 import { MoreButton, Pad, RING, Segmented, Slider, WideButton, cx } from './ui'
@@ -41,7 +42,7 @@ const WIDTH = 200
 
 const NumberPill = <T extends number>({ values, value, onChange, label }: { values: readonly T[]; value: T; onChange: (v: T) => void; label: string }) => (
   <div className="absolute inset-x-0 bottom-3 z-10 flex justify-center">
-    <Segmented round label={label} height={30} className={cx(css.edge, 'w-[132px] shadow-[0_8px_18px_rgba(0,0,0,0.55)]')} options={values.map((v) => ({ id: v, label: String(v) }))} value={value} onChange={onChange} />
+    <Segmented round label={label} className={cx(css.edge, 'w-[100px] shadow-[0_8px_18px_rgba(0,0,0,0.55)]')} options={values.map((v) => ({ id: v, label: String(v) }))} value={value} onChange={onChange} />
   </div>
 )
 
@@ -68,12 +69,12 @@ function OwnCard({ slide }: { slide: Slide }) {
 
 /** Room that a list of cards scrolls in, up to the edges of the column. */
 const ROOM = 'min-h-0 flex-1 -mx-[10px] px-[10px] pb-14'
-const CARDS = 'grid gap-2 auto-rows-max'
+const CARDS = 'grid auto-rows-max'
 
-const List = ({ children }: { children: ReactNode }) => <div className={cx(css.scroll, css.cards, ROOM, CARDS, 'pt-1')}>{children}</div>
+const List = ({ children }: { children: ReactNode }) => <div className={cx(css.scroll, css.cards, ROOM, CARDS, 'gap-2.5 pt-2')}>{children}</div>
 
 const Mode = ({ icon, name }: { icon: ReactNode; name: string }) => (
-  <span className="flex items-center gap-1.5">
+  <span className="flex items-center gap-1">
     {icon}
     {name}
   </span>
@@ -91,18 +92,19 @@ function Handling() {
   const handle = zooming ? padFromOffset(state.offsetX, state.offsetY) : padFromTilt(state.rotateX, state.rotateY)
   return (
     <div className={cx(css.shrinks, 'grid gap-2')}>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5">
         <Segmented
+          round
           label="Qué mueve el arrastre"
           className="flex-1"
           options={[
-            { id: 'zoom', label: <Mode icon={<IconZoomIn size={15} />} name="Zoom" /> },
-            { id: 'tilt', label: <Mode icon={<IconRotate3d size={15} />} name="Inclinar" /> },
+            { id: 'zoom', label: <Mode icon={<IconZoomIn size={17} />} name="Zoom" /> },
+            { id: 'tilt', label: <Mode icon={<IconRotate3d size={17} />} name="Inclinar" /> },
           ]}
           value={dragMode}
           onChange={setDragMode}
         />
-        <MoreButton title="Avanzado" side="left" width={220}>
+        <MoreButton title="Avanzado" side="left" width={220} className="size-9 shrink-0 bg-[var(--control)] hover:bg-[#1c1c1c]">
           <Slider label="Perspectiva" min={0} max={300} value={state.perspective} reset={100} format={percent} onChange={(perspective) => update({ perspective })} />
           <Slider label="Eje X" min={-60} max={60} value={state.rotateX} reset={home.rotateX} format={degrees} onChange={(rotateX) => update({ rotateX })} />
           <Slider label="Eje Y" min={-60} max={60} value={state.rotateY} reset={home.rotateY} format={degrees} onChange={(rotateY) => update({ rotateY })} />
@@ -151,10 +153,10 @@ function MockupColumn() {
 
   return (
     <>
-      <div className={cx(css.scroll, ROOM, 'overflow-x-hidden')}>
+      <div className={cx(css.scroll, ROOM, 'overflow-x-hidden pt-2.5')}>
         <Handling />
-        <h2 className="mt-4 mb-2.5 text-[14px] text-[var(--ink-2)]">Composiciones</h2>
-        <div className={cx(css.cards, CARDS)}>
+        <h2 className="my-2.5 h-[18px] leading-[18px] text-[14px] text-[var(--ink-2)]">Composiciones</h2>
+        <div className={cx(css.cards, CARDS, 'gap-2')}>
           {count === state.count && !cards.some(({ isOn }) => isOn(state)) && <OwnCard slide={shown} />}
           {cards.map(({ id, label, patch, isOn }) => (
             <Card
@@ -193,8 +195,8 @@ function LooksColumn() {
             ))}
           </List>
           <div className="absolute inset-x-0 bottom-3 z-10 flex justify-center">
-            <button type="button" onClick={() => setSeed((s) => s + 1)} className={cx(css.edge, 'h-9 px-4 flex items-center gap-1.5 rounded-full bg-[var(--control)] text-[13px] shadow-[0_8px_18px_rgba(0,0,0,0.55)] hover:bg-[#1c1c1c] active:scale-[0.97]')}>
-              <IconArrowsShuffle size={15} />
+            <button type="button" onClick={() => setSeed((s) => s + 1)} className={cx(css.edge, 'h-9 px-3.5 flex items-center gap-1.5 rounded-full bg-[var(--control)] text-[14px] shadow-[0_8px_18px_rgba(0,0,0,0.55)] hover:bg-[#1c1c1c] active:scale-[0.97]')}>
+              <IconDice size={17} />
               Mezclar
             </button>
           </div>

@@ -6,12 +6,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
-import { IconChevronLeft, IconChevronRight, IconDeviceLaptop, IconPhoto, IconX } from '@tabler/icons-react'
+import { IconChevronLeft, IconChevronRight, IconDevices, IconX } from '@tabler/icons-react'
 import { duplicateSlide, type StudioDoc } from '@/lib/mockup'
 import css from './studio.module.css'
 import { AddSlideDialog } from './BottomBar'
 import { studioFontVariables } from './fonts'
 import { LeftHeader, RightHeader } from './Header'
+import { IconSlideNumber } from './icons'
 import { MockupCanvas } from './MockupCanvas'
 import { MockupPanel } from './MockupPanel'
 import { Library } from './Library'
@@ -29,22 +30,23 @@ const TABS: { id: Tab; label: string; color: string }[] = [
   { id: 'text', label: 'Texto', color: 'var(--text)' },
 ]
 
-function TabIcon({ id }: { id: Tab }) {
-  if (id === 'slide') return <IconPhoto size={21} />
-  if (id === 'mockup') return <IconDeviceLaptop size={21} />
-  return <span className="h-[21px] grid place-items-center text-[17px] leading-none font-semibold">Aa</span>
+function TabIcon({ id, slide }: { id: Tab; slide: number }) {
+  if (id === 'slide') return <IconSlideNumber value={slide} size={21} />
+  if (id === 'mockup') return <IconDevices size={21} />
+  return <span className="h-[21px] grid place-items-center text-[17px] leading-none font-normal">Aa</span>
 }
 
 function Tabs() {
-  const { tab, setTab } = useStudio()
+  const { doc, slide, tab, setTab } = useStudio()
+  const number = doc.slides.findIndex((s) => s.id === slide.id) + 1
   return (
-    <div role="tablist" aria-label="Qué editas" className={cx(css.edge, 'shrink-0 mx-1.5 mt-1.5 h-[52px] p-0.5 flex rounded-[26px] bg-[var(--control)]')}>
+    <div role="tablist" aria-label="Qué editas" className={cx(css.edge, 'shrink-0 mx-1.5 h-[52px] p-0.5 flex rounded-[26px] bg-[var(--control)]')}>
       {TABS.map(({ id, label, color }) => {
         const active = tab === id
         return (
           <button key={id} type="button" role="tab" aria-selected={active} onClick={() => setTab(id)} className={cx('relative flex-1 grid place-content-center justify-items-center gap-0.5 rounded-[24px] text-[11px] transition-colors', active ? 'text-[var(--ink)]' : 'text-[var(--ink-3)] hover:text-[var(--ink-2)]')}>
             <span className="relative transition-colors" style={{ color: active ? color : undefined }}>
-              <TabIcon id={id} />
+              <TabIcon id={id} slide={number} />
             </span>
             <span className="relative">{label}</span>
           </button>
@@ -206,7 +208,7 @@ function Workspace() {
         <aside data-column className={cx(css.panel, css.edge, column)} aria-label="Ajustes">
           <LeftHeader />
           <Tabs />
-          <div key={tab} role="tabpanel" className={cx(css.scroll, 'min-h-0 flex-1 px-[10px] pt-2 pb-8')}>
+          <div key={tab} role="tabpanel" className={cx(css.scroll, 'min-h-0 flex-1 px-[10px] pt-1.5 pb-8')}>
             {tab === 'slide' ? <SlidePanel /> : tab === 'mockup' ? <MockupPanel /> : <TextPanel />}
           </div>
         </aside>
@@ -218,7 +220,7 @@ function Workspace() {
       {!focused && (
         <aside data-column className={cx(css.panel, css.edge, css.right, column)} aria-label="Composición y exportación">
           <RightHeader onPreview={() => setPresenting(true)} />
-          <div className="relative min-h-0 flex-1 px-[10px] pt-1.5 flex flex-col">
+          <div className="relative min-h-0 flex-1 px-[10px] flex flex-col">
             <RightColumn />
           </div>
         </aside>

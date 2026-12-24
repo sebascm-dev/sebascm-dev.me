@@ -62,7 +62,7 @@ function ShortcutsButton() {
   return (
     <>
       <IconButton ref={ref} title="Atajos de teclado" active={open} onClick={toggle}>
-        <IconCommand size={16} />
+        <IconCommand size={18} />
       </IconButton>
       <Popover open={open} onClose={close} anchor={ref} side="bottom" width={286} title="Atajos" align="end">
         {SHORTCUTS.map(({ group, keys }) => (
@@ -151,14 +151,16 @@ export function Stage({ onAddSlide }: { onAddSlide: () => void }) {
     // Raised by hand: on narrow windows the stage has an order of its own.
     <main className={cx(css.stage, 'relative min-w-0 min-h-0 flex flex-col items-center')} style={helping ? { zIndex: 45 } : undefined}>
       {picker.input}
-      <div className="absolute right-2 top-2 z-20">
+      <div className="absolute right-1.5 top-1.5 z-20 flex gap-2">
         <Pill>
-          <IconButton title="Deshacer (Ctrl+Z)" disabled={!canUndo} onClick={undo}>
-            <IconArrowBackUp size={17} />
+          <IconButton title="Deshacer (Ctrl+Z)" disabled={!canUndo} onClick={undo} className="w-[38px]">
+            <IconArrowBackUp size={18} />
           </IconButton>
-          <IconButton title="Rehacer (Ctrl+Mayús+Z)" disabled={!canRedo} onClick={redo}>
-            <IconArrowForwardUp size={17} />
+          <IconButton title="Rehacer (Ctrl+Mayús+Z)" disabled={!canRedo} onClick={redo} className="w-[38px]">
+            <IconArrowForwardUp size={18} />
           </IconButton>
+        </Pill>
+        <Pill>
           <ShortcutsButton />
         </Pill>
       </div>
