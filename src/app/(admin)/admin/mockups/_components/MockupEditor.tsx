@@ -3,7 +3,7 @@
 // The mockup studio: a full-window editor modelled on shots.so. This file is
 // the frame — columns, tabs, shortcuts and drops; each region has its own file.
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import { IconChevronLeft, IconChevronRight, IconDeviceLaptop, IconPhoto, IconX } from '@tabler/icons-react'
@@ -117,9 +117,20 @@ function Workspace() {
     return () => window.removeEventListener('paste', onPaste)
   }, [loadScreenshots])
 
+  /** Whether the focus is being moved with the keyboard rather than with clicks. */
+  const tabbing = useRef(false)
+  useEffect(() => {
+    const onPointerDown = () => {
+      tabbing.current = false
+    }
+    window.addEventListener('pointerdown', onPointerDown, true)
+    return () => window.removeEventListener('pointerdown', onPointerDown, true)
+  }, [])
+
   // Keyboard shortcuts — the same list the ⌘ button shows.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Tab') tabbing.current = true
       if (isTyping(event)) return
       const mod = event.ctrlKey || event.metaKey
       const key = event.key.toLowerCase()
@@ -130,7 +141,7 @@ function Workspace() {
       }
 
       if (presenting) {
-        if (key === 'escape' || key === 'f') setPresenting(false)
+        if (key === 'escape' || key === 'f' || (mod && key === 'p')) setPresenting(false)
         else if (key === 'arrowleft') go(-1)
         else if (key === 'arrowright') go(1)
         else return
@@ -142,6 +153,8 @@ function Workspace() {
 
       const combo = `${mod ? 'mod+' : ''}${event.shiftKey ? 'shift+' : ''}${key}`
       const onSlider = event.target instanceof HTMLInputElement
+      // Enter presses a button reached with the keyboard, and tidies up otherwise.
+      const pressing = tabbing.current && event.target instanceof Element && event.target.closest('button, a')
       const actions: Record<string, () => void> = {
         'mod+z': studio.undo,
         'mod+shift+z': studio.redo,
@@ -156,6 +169,8 @@ function Workspace() {
         t: () => studio.setTab('text'),
         z: () => studio.setDragMode(studio.dragMode === 'zoom' ? 'tilt' : 'zoom'),
         f: () => setPresenting(true),
+        'mod+p': () => setPresenting(true),
+        ...(pressing || studio.tab !== 'mockup' ? null : { enter: studio.tidy }),
         // On a slider the arrows move the slider.
         ...(onSlider ? null : { arrowleft: () => go(-1), arrowright: () => go(1) }),
       }

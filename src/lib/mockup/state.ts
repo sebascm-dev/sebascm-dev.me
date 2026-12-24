@@ -3,7 +3,7 @@ import { findDevice, type BorderId, type ExportFormat, type SceneId, type Shadow
 import type { NoiseKind, SceneBlend, VfxId, WatermarkKind, WatermarkPosition, WatermarkStyle } from './effects'
 import type { ShapeSetId } from './shapes'
 import type { CustomGradient } from './gradient'
-import { arrangementsFor, canTurn, familyOf, layoutPatch, layoutsFor, type Arrangement, type DeviceCount, type Family, type Layout } from './layouts'
+import { arrangementsFor, canTurn, familyOf, layoutsFor, placementOf, samePlacement, type Arrangement, type DeviceCount, type Family, type Layout, type Placement } from './layouts'
 import type { PortraitMode, PortraitTuning } from './portrait'
 import type { TextAlign, TextItem, TextPosition, TextVerticalAlign } from './text'
 
@@ -115,17 +115,16 @@ export type MockupState = {
   count: DeviceCount
   /** Composition of several devices; see currentArrangement(). */
   arrangementId: string
-  zoom: number
-  offsetX: number
-  offsetY: number
-  rotateX: number
-  rotateY: number
-  rotateZ: number
+  /** Placement that the last layout, look or template chosen gave: tidying up goes back to it. */
+  home: Placement
   /** Strength of the 3D perspective in %; 0 flattens it. */
   perspective: number
   exportScale: 1 | 2 | 3
   exportFormat: ExportFormat
-}
+} & Placement
+
+/** Placement of a mockup nobody has moved. */
+const FLAT: Placement = { zoom: 100, offsetX: 0, offsetY: 0, rotateX: 0, rotateY: 0, rotateZ: 0 }
 
 export const DEFAULT_MOCKUP_STATE: MockupState = {
   deviceId: 'screenshot',
@@ -198,12 +197,8 @@ export const DEFAULT_MOCKUP_STATE: MockupState = {
   shapesHue: 0,
   count: 1,
   arrangementId: '',
-  zoom: 100,
-  offsetX: 0,
-  offsetY: 0,
-  rotateX: 0,
-  rotateY: 0,
-  rotateZ: 0,
+  ...FLAT,
+  home: FLAT,
   perspective: 100,
   exportScale: 1,
   exportFormat: 'png',
@@ -249,8 +244,13 @@ type LookPatch = Partial<
  */
 export type Look = { id: string; label: string; patch: LookPatch }
 
-/** Placement of a mockup nobody has moved. */
-const FLAT = { zoom: 100, offsetX: 0, offsetY: 0, rotateX: 0, rotateY: 0, rotateZ: 0 }
+/** Puts the mockup somewhere and makes that its place. */
+const placed = (home: Placement) => ({ ...home, home })
+/** Makes the place where the mockup is its own. */
+export const settled = (state: MockupState): MockupState => ({ ...state, home: placementOf(state) })
+
+/** Whether the mockup has left the place that its layout, look or template gave it. */
+export const isMoved = (state: MockupState): boolean => !samePlacement(state, state.home)
 
 /** Placing a mockup that was hidden or removed brings it back. */
 const SHOWN = { hasMockup: true, hideMockup: false }
@@ -282,23 +282,26 @@ export function currentArrangement(state: MockupState): Arrangement | null {
 }
 
 /** What choosing a layout changes: a single device, placed that way. */
-export const lonePatch = (layout: Layout) => ({ count: 1 as DeviceCount, ...layoutPatch(layout), ...SHOWN })
+export const lonePatch = (layout: Layout) => ({ count: 1 as DeviceCount, ...placed(placementOf(layout)), ...SHOWN })
 
 /** What choosing a composition changes: that many devices, centred and straight. */
-export const groupPatch = (count: DeviceCount, arrangementId: string) => ({ count, arrangementId, ...FLAT, ...SHOWN })
+export const groupPatch = (count: DeviceCount, arrangementId: string) => ({ count, arrangementId, ...placed(FLAT), ...SHOWN })
 
-export function isAtLayout(state: MockupState, layout: Layout): boolean {
-  const patch = layoutPatch(layout)
-  return (Object.keys(patch) as (keyof typeof patch)[]).every((key) => state[key] === patch[key])
-}
+/** The place a lone device starts in. */
+const firstPlace = (state: MockupState): Placement => placementOf(layoutsFor(slideFamilies(state)[0])[0])
 
-/** A mockup nobody has moved by hand takes the place its new device starts in. */
+/**
+ * A mockup in one of the layouts of its kind takes the first one of its new
+ * kind. One that was moved by hand stays where it is, and tidying it up will
+ * take it there.
+ */
 function followDevice(before: MockupState, after: MockupState): MockupState {
   if (after.count > 1) return after
   const [from] = slideFamilies(before)
   const [to] = slideFamilies(after)
-  if (from === to || !layoutsFor(from).some((layout) => isAtLayout(before, layout))) return after
-  return { ...after, ...layoutPatch(layoutsFor(to)[0]) }
+  if (from === to) return after
+  if (layoutsFor(from).some((layout) => samePlacement(before, layout))) return { ...after, ...placed(firstPlace(after)) }
+  return isMoved(before) ? { ...after, home: firstPlace(after) } : after
 }
 
 /** Changes the device of one slot; with a single device it is the main one. */
@@ -315,7 +318,7 @@ export function removeSlotDevice(state: MockupState, slotIndex: number): MockupS
   const [main, ...others] = Array.from({ length: state.count }, (_, i) => deviceForSlot(state, i)).filter((_, i) => i !== slotIndex)
   const count = (others.length + 1) as DeviceCount
   const next = { ...state, ...main, landscape: Boolean(main.landscape), count, slotDevices: count === 1 ? [] : [main, ...others] }
-  return count === 1 ? { ...next, ...layoutPatch(layoutsFor(slideFamilies(next)[0])[0]) } : next
+  return count === 1 ? { ...next, ...placed(firstPlace(next)) } : next
 }
 
 // ─── Combos ─────────────────────────────────────────────────────────────────
@@ -351,7 +354,7 @@ export function applyCombo(state: MockupState, { devices }: Pick<DeviceCombo, 'd
 }
 
 export function applyLook(state: MockupState, look: Look): MockupState {
-  return { ...state, ...look.patch }
+  return settled({ ...state, ...look.patch })
 }
 
 /**

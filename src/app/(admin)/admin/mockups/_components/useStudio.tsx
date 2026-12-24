@@ -16,6 +16,7 @@ import {
   exportFileName,
   fillSlots,
   getActiveSlide,
+  isMoved,
   nextEmptySlot,
   redo,
   resolveOutputSize,
@@ -59,6 +60,11 @@ type Studio = {
   /** What dragging the canvas does. */
   dragMode: DragMode
   setDragMode: (mode: DragMode) => void
+  /** Whether the wheel moves the mockup. */
+  wheel: boolean
+  setWheel: (on: boolean) => void
+  /** Takes the mockup back to where the composition chosen last puts it. */
+  tidy: () => void
   activeSlot: number
   setActiveSlot: (slot: number) => void
   selectedTextId: string | null
@@ -145,6 +151,7 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
   const lastChange = useRef({ at: 0, kind: '' })
   const [tab, showTab] = useState<Tab>('mockup')
   const [dragMode, setDragMode] = useState<DragMode>('zoom')
+  const [wheel, setWheel] = useState(true)
   const [chosenSlot, setActiveSlot] = useState(0)
   const [chosenText, chooseText] = useState<string | null>(null)
   const [textRange, storeTextRange] = useState<TextRange | null>(null)
@@ -213,6 +220,8 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
     },
     [setState],
   )
+
+  const tidy = useCallback(() => setState((s) => (isMoved(s) ? { ...s, ...s.home } : s)), [setState])
 
   const changeText = useCallback(
     (id: string, change: (item: TextItem) => TextItem, kind = '') => setState((s) => ({ ...s, texts: s.texts.map((t) => (t.id === id ? change(t) : t)) }), kind && `text:${id}:${kind}`),
@@ -445,6 +454,9 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       setTab,
       dragMode,
       setDragMode,
+      wheel,
+      setWheel,
+      tidy,
       activeSlot,
       setActiveSlot,
       selectedTextId,
@@ -481,7 +493,7 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       copy,
     }),
     [
-      doc, slide, state, palette, magic, tab, setTab, dragMode, activeSlot, selectedTextId, selectText, textRange, setTextRange, textOverflow, update, setState, updateSlide, updateText, changeText, changeDoc, goToSlide,
+      doc, slide, state, palette, magic, tab, setTab, dragMode, wheel, tidy, activeSlot, selectedTextId, selectText, textRange, setTextRange, textOverflow, update, setState, updateSlide, updateText, changeText, changeDoc, goToSlide,
       history, handleUndo, handleRedo, loadScreenshots, clearScreenshot, loadBackground, captures, libraryOpen, pickCapture, removeCaptures, saveStatus, newDoc, openDoc, exporting, download, copy,
     ],
   )

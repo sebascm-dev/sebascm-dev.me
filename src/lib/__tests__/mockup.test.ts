@@ -26,7 +26,7 @@ import {
   SHADOW_MODES,
   SIZE_GROUPS,
   STYLES,
-  layoutPatch,
+  placementOf,
   applyLook,
   buildLightOverlay,
   buildShadow,
@@ -395,7 +395,7 @@ describe('looks and layouts', () => {
   })
 
   it('limits a layout to the position and rotation', () => {
-    expect(Object.keys(layoutPatch(LAYOUTS[1])).sort()).toEqual(['offsetX', 'offsetY', 'rotateX', 'rotateY', 'rotateZ', 'zoom'])
+    expect(Object.keys(placementOf(LAYOUTS[1])).sort()).toEqual(['offsetX', 'offsetY', 'rotateX', 'rotateY', 'rotateZ', 'zoom'])
   })
 })
 
@@ -446,7 +446,7 @@ describe('drag interactions', () => {
 
   // "Hold ⇧ for precision": the same hand movement moves a quarter as much.
   it('slows the gesture down to a quarter in precision mode', () => {
-    expect(applyDrag('tilt', start, 250, 0, size, { precision: true }).rotateY).toBe(8)
+    expect(applyDrag('tilt', start, 250, 0, size, { precision: true }).rotateY).toBe(7.5)
     expect(applyDrag('zoom', start, 400, 0, size, { precision: true }).offsetX).toBe(10)
   })
 

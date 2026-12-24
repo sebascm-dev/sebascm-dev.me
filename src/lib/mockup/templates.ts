@@ -2,7 +2,7 @@
 // gallery. Each one is a patch over the default state, so anything it does
 // not mention starts clean.
 
-import { DEFAULT_MOCKUP_STATE, DEVICE_COMBOS, applyCombo, type MockupState } from './state'
+import { DEFAULT_MOCKUP_STATE, DEVICE_COMBOS, applyCombo, settled, type MockupState } from './state'
 import { TEXT_TEMPLATES, applyTextTemplate, type TextItem } from './text'
 
 export type TemplateCategoryId = 'promo' | 'launch' | 'combo' | 'desktop' | 'shadow' | 'showcase'
@@ -192,7 +192,7 @@ export const TEMPLATES: Template[] = [
  * applies the template, keeping only the user's export choices and canvas size.
  */
 export function applyTemplate(state: MockupState, template: Template): MockupState {
-  return {
+  return settled({
     ...DEFAULT_MOCKUP_STATE,
     sizeId: state.sizeId,
     width: state.width,
@@ -201,5 +201,5 @@ export function applyTemplate(state: MockupState, template: Template): MockupSta
     exportScale: state.exportScale,
     windowUrl: state.windowUrl,
     ...template.patch,
-  }
+  })
 }

@@ -417,6 +417,8 @@ export function Pad({
   children,
   onReset,
   resetIcon,
+  resetLabel = 'Centrar',
+  moved = Math.abs(x - 0.5) > 0.001 || Math.abs(y - 0.5) > 0.001,
 }: {
   /** Handle position, 0-1 on each axis from the top-left corner. */
   x: number
@@ -426,10 +428,12 @@ export function Pad({
   className?: string
   style?: CSSProperties
   children?: ReactNode
-  /** Back to the middle, with a double click, Enter or its own button. */
+  /** Back to its place, with a double click, Enter or its own button. */
   onReset?: () => void
-  /** Icon of that button, which shows once the handle has been moved. */
   resetIcon?: ReactNode
+  resetLabel?: string
+  /** Whether it has left its place, the middle by default: only then is there a button. */
+  moved?: boolean
 }) {
   const clamp = (v: number) => Math.min(1, Math.max(0, v))
   const move = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -466,11 +470,11 @@ export function Pad({
         // Exactly where it points at, and never cut by the edge.
         style={{ left: `clamp(13px, ${clamp(x) * 100}%, 100% - 13px)`, top: `clamp(13px, ${clamp(y) * 100}%, 100% - 13px)` }}
       />
-      {resetIcon && (Math.abs(x - 0.5) > 0.001 || Math.abs(y - 0.5) > 0.001) && (
+      {resetIcon && moved && (
         <button
           type="button"
-          title="Centrar (Intro)"
-          aria-label="Centrar"
+          title={`${resetLabel} (Intro)`}
+          aria-label={resetLabel}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={onReset}
           // On the side that the handle leaves free.

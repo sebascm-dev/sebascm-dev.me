@@ -30,9 +30,8 @@ const roll = (z: number): Turn => [0, 0, z]
 
 // ─── One device ─────────────────────────────────────────────────────────────
 
-export type Layout = {
-  id: string
-  label: string
+/** Where the mockup is, how large and at what angle. */
+export type Placement = {
   zoom: number
   /** Distance from the middle of the canvas, in % of it. */
   offsetX: number
@@ -41,6 +40,8 @@ export type Layout = {
   rotateY: number
   rotateZ: number
 }
+
+export type Layout = Placement & { id: string; label: string }
 
 const layout = (id: string, label: string, zoom: number, [offsetX, offsetY]: [number, number] = [0, 0], [rotateX, rotateY, rotateZ]: Turn = UPRIGHT): Layout => ({
   id,
@@ -128,10 +129,12 @@ const LAYOUTS_BY_FAMILY: Record<Family, Layout[]> = {
 /** Placements offered to a lone device; the first is the one it starts with. */
 export const layoutsFor = (family: Family): Layout[] => LAYOUTS_BY_FAMILY[family]
 
-/** The settings a layout changes: position and angle, nothing else. */
-export function layoutPatch({ zoom, offsetX, offsetY, rotateX, rotateY, rotateZ }: Layout) {
+/** The placement of a layout, or of a whole slide, and nothing else. */
+export function placementOf({ zoom, offsetX, offsetY, rotateX, rotateY, rotateZ }: Placement): Placement {
   return { zoom, offsetX, offsetY, rotateX, rotateY, rotateZ }
 }
+
+export const samePlacement = (a: Placement, b: Placement): boolean => (Object.keys(placementOf(a)) as (keyof Placement)[]).every((key) => a[key] === b[key])
 
 // ─── Several devices ────────────────────────────────────────────────────────
 

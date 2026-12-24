@@ -6,6 +6,7 @@ import { migrateWindowId } from './browser'
 import { findDevice, type DeviceKind } from './catalog'
 import type { Framing } from './framing'
 import { migrateMagicId } from './magic-backgrounds'
+import { placementOf } from './layouts'
 import { DEFAULT_MOCKUP_STATE, applyCombo, deviceForSlot, removeSlotDevice, type DeviceCombo, type DeviceRef, type MockupState } from './state'
 import { createId, createText, reviveText } from './text'
 
@@ -220,6 +221,8 @@ export function reviveDoc(doc: StudioDoc): StudioDoc {
         texts: (slide.state.texts ?? []).map(reviveText),
         // A logo used to take the place of the text.
         watermarkKind: slide.state.watermarkKind ?? (slide.state.watermarkImage ? 'logo' : DEFAULT_MOCKUP_STATE.watermarkKind),
+        // Without a place to go back to, where it was left is the best one.
+        home: slide.state.home ?? placementOf({ ...DEFAULT_MOCKUP_STATE, ...slide.state }),
       },
       media: Array.from({ length: MAX_SLOTS }, (_, i) => ({ ...EMPTY_MEDIA, ...slide.media[i] })),
       customPalette: slide.customPalette ?? null,
