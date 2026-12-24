@@ -5,10 +5,12 @@ import {
   NOISE_KINDS,
   buildLightOverlay,
   buildMagicBackgrounds,
+  bodyCorner,
+  boxShadow,
   buildPortrait,
-  buildShadow,
   buildTransform,
   buildVfxLayers,
+  castsShadow,
   currentBackground,
   deviceForSlot,
   findDevice,
@@ -22,10 +24,12 @@ import {
   restsOnEdge,
   screenAspect,
   shadowLayer,
+  shadowLayers,
   shadowModeFor,
   shapeSpread,
   slidePalette,
   slotAspect,
+  splitShadow,
   watermarkParts,
   watermarkPlacement,
   windowOptions,
@@ -42,6 +46,7 @@ import { ShapesLayer } from './Shapes'
 import { buildShell, buildWindowShell } from './shells'
 import { TextBlock, type TextHandlers } from './TextView'
 import { Watermark } from './Watermark'
+import { WideShadow } from './WideShadow'
 
 /** Pixels a painted background is drawn with while editing. */
 const PREVIEW_PAINT_WIDTH = 420
@@ -103,6 +108,8 @@ type DeviceViewProps = {
   index: number
   place: PlacedDevice
   width: number
+  /** Pixels of the screen or of the file per on-screen px. */
+  density: number
   preview: boolean
   empty: EmptyScreen
   background: string
@@ -112,7 +119,7 @@ type DeviceViewProps = {
 }
 
 /** One device of the composition: placement, 3D, frame style and shadow. */
-function DeviceView({ slide, index, place, width, preview, empty, background, offset, handlers }: DeviceViewProps) {
+function DeviceView({ slide, index, place, width, density, preview, empty, background, offset, handlers }: DeviceViewProps) {
   const { state } = slide
   const media = slide.media[index]
   const ref = deviceForSlot(state, index)
@@ -130,9 +137,10 @@ function DeviceView({ slide, index, place, width, preview, empty, background, of
   // Styles wrap the screenshot; every other device keeps its own body.
   const shell = device.kind === 'screenshot' ? buildShell(state.styleId, em) : device.kind === 'browser' ? buildWindowShell(variant.id, em) : null
   const radius = device.kind === 'browser' ? windowRadius(variant.id, state.windowScale) * deviceWidth : radiusLength(state.radius, em)
+  const cast = (light: { x: number; y: number }) => splitShadow(shadowLayers(shadowModeFor(device.kind, state.shadowMode), state.shadowOpacity, slidePalette(slide)[0] ?? null, em, light), density)
   // On its side, the device turns its shadow with it: the light turns back.
-  const light = ref.landscape ? { x: -state.lightY, y: state.lightX } : { x: state.lightX, y: state.lightY }
-  const shadow = buildShadow(shadowModeFor(device.kind, state.shadowMode), state.shadowOpacity, slidePalette(slide)[0] ?? null, em, light)
+  const shadow = boxShadow(cast(ref.landscape ? { x: -state.lightY, y: state.lightX } : { x: state.lightX, y: state.lightY }).boxed)
+  const { wide } = cast({ x: state.lightX, y: state.lightY })
   const screen = screenAspect(device, { landscape: ref.landscape, ratio: state.windowRatio })
   const x = place.x * unit
   const y = place.y * unit
@@ -160,6 +168,16 @@ function DeviceView({ slide, index, place, width, preview, empty, background, of
 
   const outerShadow = shell && [shell.outer, shadow].filter((v) => v && v !== 'none').join(', ')
   const outerRadius = shell ? (radius > 0 ? radius + shell.padding : 0) : 0
+  const rim = 2 * (shell?.padding ?? 0)
+  const wideShadow = wide.length > 0 && castsShadow(device, variant.id) && (
+    <WideShadow
+      layers={wide}
+      width={deviceWidth + rim}
+      height={deviceHeight + rim}
+      radius={shell ? outerRadius : device.screen ? bodyCorner(device, variant.id) * (ref.landscape ? deviceHeight : deviceWidth) : radius}
+      density={density}
+    />
+  )
 
   return (
     <div
@@ -200,7 +218,9 @@ function DeviceView({ slide, index, place, width, preview, empty, background, of
           }}
         >
           {shell ? (
-            <div className="relative" style={{ margin: -shell.padding, padding: shell.padding, borderRadius: outerRadius, boxShadow: outerShadow || undefined }}>
+            <div className="relative" style={{ margin: -shell.padding, padding: shell.padding }}>
+              {wideShadow}
+              {outerShadow && <div className="absolute inset-0" style={{ borderRadius: outerRadius, boxShadow: outerShadow }} />}
               <div className="absolute inset-0 overflow-clip" style={{ borderRadius: outerRadius }}>
                 {shell.frost && background !== 'transparent' ? (
                   <div
@@ -220,7 +240,10 @@ function DeviceView({ slide, index, place, width, preview, empty, background, of
               <div className="relative">{frame}</div>
             </div>
           ) : (
-            frame
+            <div className="relative">
+              {wideShadow}
+              {frame}
+            </div>
           )}
         </div>
       </div>
@@ -252,6 +275,7 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
   const magic = magicBackgroundsFor(palette, state.magicSeed)
   const preset = currentBackground(state, magic)
   const pixels = paintWidth ?? (preview ? PREVIEW_PAINT_WIDTH : Math.min(state.width, STAGE_PAINT_WIDTH))
+  const density = paintWidth ? paintWidth / width : typeof window === 'undefined' ? 1 : window.devicePixelRatio
   const background =
     (preset?.painting && paint(preset.painting, state, pixels)) ??
     (preset?.photo && photoBackdrop(preset.photo, { width: pixels, height: (pixels * state.height) / state.width }, preset.css)) ??
@@ -358,6 +382,7 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide, 
                   index={index}
                   place={place}
                   width={width}
+                  density={density}
                   preview={preview}
                   empty={empty}
                   background={background}
