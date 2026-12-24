@@ -5,7 +5,7 @@
 // html-to-image needs the plain <img> it serialises, not Next's optimiser.
 
 import type { CSSProperties, ReactNode } from 'react'
-import { DEFAULT_WINDOW, GEOMETRY, PLACEHOLDER_ASPECT, windowRatio, type DevicePreset, type DeviceVariant, type WindowOptions } from '@/lib/mockup'
+import { DEFAULT_WINDOW, GEOMETRY, PLACEHOLDER_ASPECT, mockupAspect, windowRatio, type DevicePreset, type DeviceVariant, type WindowOptions } from '@/lib/mockup'
 import { mixHex } from '@/lib/mockup/palette'
 import { BrowserFrame } from './devices/BrowserFrame'
 
@@ -14,6 +14,8 @@ export type EmptyScreen = 'prompt' | 'wallpaper' | 'blank'
 type Props = {
   device: DevicePreset
   variant: DeviceVariant
+  /** Laid on its side. The shadow is then drawn as if it were upright. */
+  landscape?: boolean
   /** Data URL of the screenshot, or null to draw a placeholder screen. */
   image: string | null
   /** Corner radius in on-screen px, for the devices without a body. */
@@ -127,13 +129,42 @@ function Root({ children, style }: { children: ReactNode; style?: CSSProperties 
   )
 }
 
-export function DeviceFrame({ device, variant, image, radius, em, shadow, light, empty = 'prompt', look = DEFAULT_WINDOW, url = '' }: Props) {
+/**
+ * Lays a device on its left side, whatever it is drawn with, and turns the
+ * content of its screen back.
+ */
+function Sideways({ aspect, children }: { /** Width / height of the upright device. */ aspect: number; children: ReactNode }) {
+  return (
+    <div className="relative w-full" style={{ containerType: 'inline-size', aspectRatio: 1 / aspect }}>
+      <div className="absolute left-1/2 top-1/2" style={{ width: cq(aspect), transform: 'translate(-50%, -50%) rotate(-90deg)' }}>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+export function DeviceFrame({ landscape = false, ...props }: Props) {
+  if (!landscape || !props.device.screen) return <UprightFrame {...props} turned={false} />
+  return (
+    <Sideways aspect={mockupAspect(props.device, null)}>
+      <UprightFrame {...props} turned />
+    </Sideways>
+  )
+}
+
+function UprightFrame({ turned, device, variant, image, radius, em, shadow, light, empty = 'prompt', look = DEFAULT_WINDOW, url = '' }: Omit<Props, 'landscape'> & { turned: boolean }) {
   const g = GEOMETRY
   const ratio = device.screen ? `${device.screen.width} / ${device.screen.height}` : undefined
   const wallpaper = wallpaperFor(device)
   const fixed = Boolean(device.screen) || (device.kind === 'browser' && windowRatio(look.ratio) !== null)
-  const screen = (
-    <Screen image={image} fixed={fixed} light={light} em={em} empty={empty} wallpaper={wallpaper} />
+  const picture = <Screen image={image} fixed={fixed} light={light} em={em} empty={empty} wallpaper={wallpaper} />
+  const sides = device.screen ? device.screen.width / device.screen.height : 1
+  const screen = turned ? (
+    <div className="absolute left-1/2 top-1/2" style={{ width: `${100 / sides}%`, height: `${100 * sides}%`, transform: 'translate(-50%, -50%) rotate(90deg)' }}>
+      {picture}
+    </div>
+  ) : (
+    picture
   )
 
   switch (device.kind) {

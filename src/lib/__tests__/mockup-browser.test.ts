@@ -13,12 +13,12 @@ import {
   findDevice,
   migrateWindowId,
   mockupAspect,
+  placeDevices,
   restsOnEdge,
   reviveDoc,
   shadowModeFor,
   shadowModesFor,
   slotAspect,
-  slotWidth,
   type MockupState,
 } from '@/lib/mockup'
 
@@ -92,16 +92,15 @@ describe('minimal desktop', () => {
   const text = applyTemplate(resting, TEMPLATES.find((t) => t.id === 'launch-top')!).texts
 
   it('stands on the lower edge unless a text is already there', () => {
-    expect(restsOnEdge(resting, 0)).toBe(true)
-    expect(restsOnEdge(DEFAULT_MOCKUP_STATE, 0)).toBe(false)
-    expect(restsOnEdge({ ...resting, texts: text, textPosition: 'top' }, 0)).toBe(true)
-    expect(restsOnEdge({ ...resting, texts: text, textPosition: 'bottom' }, 0)).toBe(false)
-    expect(restsOnEdge({ ...resting, texts: text, textPosition: 'bottom', hideText: true }, 0)).toBe(true)
+    expect(restsOnEdge(resting)).toBe(true)
+    expect(restsOnEdge(DEFAULT_MOCKUP_STATE)).toBe(false)
+    expect(restsOnEdge({ ...resting, texts: text, textPosition: 'top' })).toBe(true)
+    expect(restsOnEdge({ ...resting, texts: text, textPosition: 'bottom' })).toBe(false)
+    expect(restsOnEdge({ ...resting, texts: text, textPosition: 'bottom', hideText: true })).toBe(true)
   })
 
   it('keeps its width however long the page is', () => {
-    expect(slotWidth(resting, 0, 0.2)).toBe(82)
-    expect(slotWidth({ ...resting, zoom: 50 }, 0, 0.2)).toBe(41)
-    expect(slotWidth(DEFAULT_MOCKUP_STATE, 0, 0.2)).toBeLessThan(20)
+    expect(placeDevices(resting, [0.2]).width).toBe(82)
+    expect(placeDevices(DEFAULT_MOCKUP_STATE, [0.2]).width).toBeLessThan(20)
   })
 })

@@ -10,8 +10,8 @@ import { Popover, Segmented, cx } from './ui'
 import { useStudio } from './useStudio'
 
 /** Drawing of a device that fits a box, for cards and buttons. */
-export function DeviceThumb({ device, variant, image = null, imageAspect = null, width, height }: { device: DevicePreset; variant: DeviceVariant; image?: string | null; imageAspect?: number | null; width: number; height: number }) {
-  const aspect = mockupAspect(device, imageAspect, { ...DEFAULT_WINDOW, variantId: variant.id })
+export function DeviceThumb({ device, variant, landscape = false, image = null, imageAspect = null, width, height }: { device: DevicePreset; variant: DeviceVariant; landscape?: boolean; image?: string | null; imageAspect?: number | null; width: number; height: number }) {
+  const aspect = mockupAspect(device, imageAspect, { ...DEFAULT_WINDOW, variantId: variant.id, landscape })
   const own = Math.min(width, height * aspect)
   const em = mockupEm(own, aspect)
   const browser = device.kind === 'browser'
@@ -20,7 +20,7 @@ export function DeviceThumb({ device, variant, image = null, imageAspect = null,
   return (
     <span aria-hidden className="grid place-items-center pointer-events-none" style={{ width, height }}>
       <span className="block box-content" style={{ width: own, padding: shell?.padding, background: shell?.background, borderRadius: radius + (shell?.padding ?? 0) }}>
-        <DeviceFrame device={device} variant={variant} image={image} radius={device.kind === 'resting' ? `${radius}px ${radius}px 0 0` : radius} em={em} shadow="none" light="none" empty="wallpaper" />
+        <DeviceFrame device={device} variant={variant} landscape={landscape} image={image} radius={device.kind === 'resting' ? `${radius}px ${radius}px 0 0` : radius} em={em} shadow="none" light="none" empty="wallpaper" />
       </span>
     </span>
   )
@@ -112,7 +112,7 @@ export function DevicePicker({ open, onClose, anchor }: { open: boolean; onClose
                     key={device.id}
                     device={device}
                     selected={device.id === current.deviceId ? current.variantId : null}
-                    onPick={(variantId) => setState((s) => setSlotDevice(s, activeSlot, { deviceId: device.id, variantId }))}
+                    onPick={(variantId) => setState((s) => setSlotDevice(s, activeSlot, { deviceId: device.id, variantId, landscape: current.landscape }))}
                   />
                 ))}
               </div>

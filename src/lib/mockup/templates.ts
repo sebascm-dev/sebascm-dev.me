@@ -115,7 +115,7 @@ export const TEMPLATES: Template[] = [
     id: 'shadow-duo',
     label: 'iPhone 16 Plus',
     category: 'shadow',
-    patch: { deviceId: 'iphone-16-plus', variantId: 'black', count: 2, arrangementId: 'duo-diagonal', backgroundId: 'solid-2', sceneId: 'shadow', sceneShadowId: 'leaves', sceneOpacity: 55, sceneLayer: 'overlay', zoom: 110 },
+    patch: { deviceId: 'iphone-16-plus', variantId: 'black', count: 2, arrangementId: 'duo-diagonal', backgroundId: 'solid-2', sceneId: 'shadow', sceneShadowId: 'leaves', sceneOpacity: 55, sceneLayer: 'overlay', zoom: 104 },
   },
   {
     id: 'shadow-iphone',
@@ -127,7 +127,7 @@ export const TEMPLATES: Template[] = [
     id: 'shadow-trio',
     label: 'iPhone 16 Pro Max',
     category: 'shadow',
-    patch: { deviceId: 'iphone-16-pro-max', variantId: 'black', count: 3, arrangementId: 'trio-row', backgroundId: 'solid-1', sceneId: 'shadow', sceneShadowId: 'palm', sceneOpacity: 50, sceneLayer: 'overlay', zoom: 106 },
+    patch: { deviceId: 'iphone-16-pro-max', variantId: 'black', count: 3, arrangementId: 'phone-trio', backgroundId: 'solid-1', sceneId: 'shadow', sceneShadowId: 'palm', sceneOpacity: 50, sceneLayer: 'overlay' },
   },
   {
     id: 'shadow-ipad',
@@ -165,13 +165,13 @@ export const TEMPLATES: Template[] = [
     id: 'showcase-duo-dark',
     label: 'iPhone 16',
     category: 'showcase',
-    patch: { deviceId: 'iphone-16', variantId: 'white', count: 2, arrangementId: 'duo-tilt', backgroundId: 'solid-8', zoom: 108, shadowMode: 'spread', shadowOpacity: 55 },
+    patch: { deviceId: 'iphone-16', variantId: 'white', count: 2, arrangementId: 'phone-open', backgroundId: 'solid-8', zoom: 104, shadowMode: 'spread', shadowOpacity: 55 },
   },
   {
     id: 'showcase-trio',
     label: 'iPhone 16',
     category: 'showcase',
-    patch: { deviceId: 'iphone-16', variantId: 'black', count: 3, arrangementId: 'trio-fan', backgroundId: 'solid-1', zoom: 110, shadowMode: 'spread', shadowOpacity: 40 },
+    patch: { deviceId: 'iphone-16', variantId: 'black', count: 3, arrangementId: 'phone-fan', backgroundId: 'solid-1', zoom: 104, shadowMode: 'spread', shadowOpacity: 40 },
   },
 ]
 

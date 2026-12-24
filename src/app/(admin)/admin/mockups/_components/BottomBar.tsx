@@ -8,7 +8,7 @@ import css from './studio.module.css'
 import { MockupCanvas } from './MockupCanvas'
 import { Preview } from './Preview'
 import { SizePicker } from './SizePicker'
-import { Dialog, Popover, cx } from './ui'
+import { Dialog, MenuItem, Popover, cx } from './ui'
 import { useStudio } from './useStudio'
 
 const THUMB = { width: 59, height: 44 }
@@ -19,7 +19,6 @@ function SlideThumb({ slide, index }: { slide: Slide; index: number }) {
   const [menu, setMenu] = useState(false)
   const active = doc.activeId === slide.id
   const shown = useDeferredValue(slide)
-  const item = 'w-full h-9 px-3 flex items-center gap-2 rounded-[10px] text-[13px] hover:bg-[#2c2c2c]'
 
   return (
     <Reorder.Item value={slide.id} as="div" className="relative shrink-0" whileDrag={{ scale: 1.08, zIndex: 5 }}>
@@ -40,12 +39,12 @@ function SlideThumb({ slide, index }: { slide: Slide; index: number }) {
       </button>
       <Popover open={menu} onClose={() => setMenu(false)} anchor={ref} side="top" width={168} title={`Diapositiva ${index + 1}`} bare>
         <div className="p-1.5">
-          <button type="button" className={item} disabled={doc.slides.length >= MAX_SLIDES} onClick={() => { setMenu(false); changeDoc((d) => duplicateSlide(d, slide.id)) }}>
+          <MenuItem disabled={doc.slides.length >= MAX_SLIDES} onClick={() => { setMenu(false); changeDoc((d) => duplicateSlide(d, slide.id)) }}>
             <IconCopy size={15} /> Duplicar
-          </button>
-          <button type="button" className={cx(item, 'text-[#ff5a5a]')} onClick={() => { setMenu(false); changeDoc((d) => removeSlide(d, slide.id)) }}>
+          </MenuItem>
+          <MenuItem danger onClick={() => { setMenu(false); changeDoc((d) => removeSlide(d, slide.id)) }}>
             <IconTrash size={15} /> Eliminar
-          </button>
+          </MenuItem>
         </div>
       </Popover>
     </Reorder.Item>

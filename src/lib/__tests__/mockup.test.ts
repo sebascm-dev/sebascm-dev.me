@@ -2,22 +2,16 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, it, expect } from 'vitest'
 import {
-  ARRANGEMENTS,
-  DEVICE_COMBOS,
-  applyCombo,
   deviceForSlot,
+  groupPatch,
   mockupEm,
   offsetFromPad,
   padFromOffset,
   perspectiveLength,
   setSlotDevice,
-  slotHeight,
   applyDrag,
   isTap,
-  arrangementsFor,
   padFromTilt,
-  resolveSlots,
-  setDeviceCount,
   tiltFromPad,
   BACKGROUND_CATEGORIES,
   BACKGROUNDS,
@@ -375,56 +369,11 @@ describe('looks and layouts', () => {
   })
 })
 
-describe('multi-device arrangements', () => {
-  it('places a single device alone, centred and untransformed', () => {
-    expect(resolveSlots(1, 'anything')).toEqual([{ x: 0, y: 0, scale: 1, rotateX: 0, rotateY: 0, rotateZ: 0 }])
-  })
-
-  it('gives every arrangement exactly as many slots as devices it holds', () => {
-    expect(ARRANGEMENTS.every((a) => a.slots.length === a.count)).toBe(true)
-  })
-
-  it('offers arrangements for two and for three devices', () => {
-    expect(arrangementsFor(2).length).toBeGreaterThan(0)
-    expect(arrangementsFor(3).length).toBeGreaterThan(0)
-    expect(arrangementsFor(2).every((a) => a.count === 2)).toBe(true)
-  })
-
-  it('resolves the chosen arrangement for the current count', () => {
-    const [first, second] = arrangementsFor(2)
-    expect(resolveSlots(2, second.id)).toEqual(second.slots)
-    expect(resolveSlots(2, first.id)).toEqual(first.slots)
-  })
-
-  // Switching from 3 to 2 devices must not keep a 3-slot arrangement around.
-  it('falls back to the first arrangement of the count when the id belongs to another count', () => {
-    const trio = arrangementsFor(3)[0]
-    expect(resolveSlots(2, trio.id)).toEqual(arrangementsFor(2)[0].slots)
-  })
-
-  it('gives tall devices more height than their share of the width', () => {
-    const [placement] = resolveSlots(2, 'duo-row')
-    expect(slotHeight(placement)).toBeGreaterThan(placement.scale)
-    expect(slotHeight({ ...placement, scale: 1 })).toBe(1)
-  })
-
-  it('keeps the hand-placed combos out of the arrangement list', () => {
-    expect(arrangementsFor(2).some((a) => a.combo)).toBe(false)
-    expect(resolveSlots(2, 'combo-laptop-phone')).toHaveLength(2)
-  })
-
-  it('switches the device count and resets the arrangement', () => {
-    const next = setDeviceCount(DEFAULT_MOCKUP_STATE, 3)
-    expect(next.count).toBe(3)
-    expect(next.arrangementId).toBe(arrangementsFor(3)[0].id)
-  })
-})
-
 describe('a device for each slot', () => {
   const phone = { deviceId: 'iphone-16', variantId: 'black' }
 
   it('uses the main device wherever nothing else was chosen', () => {
-    expect(deviceForSlot(DEFAULT_MOCKUP_STATE, 1)).toEqual({ deviceId: 'screenshot', variantId: 'default' })
+    expect(deviceForSlot(DEFAULT_MOCKUP_STATE, 1)).toEqual({ deviceId: 'screenshot', variantId: 'default', landscape: false })
   })
 
   it('changes the main device while there is only one', () => {
@@ -432,25 +381,13 @@ describe('a device for each slot', () => {
   })
 
   it('changes one slot and leaves the others as they were', () => {
-    const two = setDeviceCount(DEFAULT_MOCKUP_STATE, 2)
+    const two = { ...DEFAULT_MOCKUP_STATE, ...groupPatch(2, 'duo-row') }
     const second = setSlotDevice(two, 1, phone)
     expect(deviceForSlot(second, 0).deviceId).toBe('screenshot')
-    expect(deviceForSlot(second, 1)).toEqual(phone)
+    expect(deviceForSlot(second, 1)).toMatchObject(phone)
     const first = setSlotDevice(two, 0, phone)
-    expect(deviceForSlot(first, 0)).toEqual(phone)
+    expect(deviceForSlot(first, 0)).toMatchObject(phone)
     expect(deviceForSlot(first, 1).deviceId).toBe('screenshot')
-  })
-
-  it('builds combos out of devices and arrangements that exist', () => {
-    for (const combo of DEVICE_COMBOS) {
-      const arrangement = ARRANGEMENTS.find((a) => a.id === combo.arrangementId)
-      expect(arrangement?.count, combo.id).toBe(combo.devices.length)
-      for (const { deviceId, variantId } of combo.devices) {
-        expect(findDevice(deviceId).id).toBe(deviceId)
-        expect(findDevice(deviceId).variants.map((v) => v.id)).toContain(variantId)
-      }
-      expect(applyCombo(DEFAULT_MOCKUP_STATE, combo).count).toBe(combo.devices.length)
-    }
   })
 })
 
@@ -463,7 +400,7 @@ describe('drag interactions', () => {
   })
 
   it('clamps the offset so the composition cannot be dragged away entirely', () => {
-    expect(applyDrag('zoom', start, 5000, -5000, size)).toEqual({ offsetX: 50, offsetY: -50 })
+    expect(applyDrag('zoom', start, 5000, -5000, size)).toEqual({ offsetX: 60, offsetY: -60 })
   })
 
   // Dragging right turns the face towards the right; dragging up tips it back.
@@ -498,8 +435,9 @@ describe('drag interactions', () => {
 
   it('maps a point on the position pad to an offset and back', () => {
     expect(offsetFromPad(0.5, 0.5)).toEqual({ offsetX: 0, offsetY: 0 })
-    expect(offsetFromPad(0.75, 0.1)).toEqual({ offsetX: 25, offsetY: -40 })
-    expect(padFromOffset(25, -40)).toEqual({ x: 0.75, y: 0.09999999999999998 })
+    expect(offsetFromPad(0.75, 0.1)).toEqual({ offsetX: 30, offsetY: -48 })
+    expect(padFromOffset(30, -48).x).toBeCloseTo(0.75)
+    expect(padFromOffset(30, -48).y).toBeCloseTo(0.1)
   })
 
   it('maps a point on the tilt pad to a rotation and back', () => {

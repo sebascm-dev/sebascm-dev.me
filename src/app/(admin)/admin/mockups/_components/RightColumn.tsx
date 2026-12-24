@@ -4,24 +4,27 @@
 // or typographic templates, depending on the tab on the left.
 
 import { memo, useCallback, useDeferredValue, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { IconArrowsShuffle, IconRotate3d, IconZoomIn } from '@tabler/icons-react'
+import { IconArrowsShuffle, IconRotate3d, IconWand, IconZoomIn } from '@tabler/icons-react'
 import {
-  LAYOUTS,
   ZOOM_RANGE,
   applyLook,
   applyTextTemplate,
-  layoutPatch,
   arrangementsFor,
   buildMagicLooks,
+  currentArrangement,
+  groupPatch,
+  isAtLayout,
+  layoutsFor,
+  lonePatch,
   offsetFromPad,
   padFromOffset,
   padFromTilt,
-  setDeviceCount,
   shuffleLooks,
+  slideFamilies,
   textTemplatesFor,
   tiltFromPad,
   type DeviceCount,
-  type Layout,
+  type Family,
   type MockupState,
   type Slide,
   type TextItem,
@@ -62,21 +65,23 @@ const Mode = ({ icon, name }: { icon: ReactNode; name: string }) => (
 )
 
 function MockupColumn() {
-  const { slide, state, update, setState, dragMode, setDragMode } = useStudio()
+  const { slide, state, update, dragMode, setDragMode } = useStudio()
   const shown = useDeferredValue(slide)
   const zooming = dragMode === 'zoom'
   const handle = zooming ? padFromOffset(state.offsetX, state.offsetY) : padFromTilt(state.rotateX, state.rotateY)
 
-  const layouts = useMemo(
-    () =>
-      LAYOUTS.map((layout) => ({
-        layout,
-        // Placing a mockup that was hidden or removed brings it back.
-        patch: { ...layoutPatch(layout), hasMockup: true, hideMockup: false } satisfies Partial<MockupState>,
-      })),
-    [],
-  )
-  const arrangements = useMemo(() => arrangementsFor(state.count).map((arrangement) => ({ arrangement, patch: { arrangementId: arrangement.id, hasMockup: true, hideMockup: false } satisfies Partial<MockupState> })), [state.count])
+  // The number only shows what there is for that many devices: the canvas
+  // waits until a card is chosen. Any other change of the slide drops it.
+  const [asked, setAsked] = useState<{ count: DeviceCount; since: string } | null>(null)
+  const since = `${slide.id}:${state.count}`
+  const count = asked?.since === since ? asked.count : state.count
+  const families = slideFamilies(state, count).join(' ')
+  const cards = useMemo(() => {
+    const kinds = families.split(' ') as Family[]
+    return kinds.length === 1
+      ? layoutsFor(kinds[0]).map((layout) => ({ id: layout.id, label: layout.label, patch: lonePatch(layout) as Partial<MockupState>, isOn: (s: MockupState) => s.count === 1 && isAtLayout(s, layout) }))
+      : arrangementsFor(kinds).map(({ id, label }) => ({ id, label, patch: groupPatch(kinds.length as DeviceCount, id) as Partial<MockupState>, isOn: (s: MockupState) => s.count === kinds.length && currentArrangement(s)?.id === id }))
+  }, [families])
 
   return (
     <>
@@ -105,6 +110,7 @@ function MockupColumn() {
           y={handle.y}
           onMove={(x, y) => update(zooming ? offsetFromPad(x, y) : tiltFromPad(x, y))}
           onReset={() => update(zooming ? { offsetX: 0, offsetY: 0 } : { rotateX: 0, rotateY: 0 })}
+          resetIcon={<IconWand size={14} />}
           className="h-[150px] rounded-[14px] grid place-items-center"
         >
           <Preview slide={shown} width={WIDTH} height={150} />
@@ -118,29 +124,23 @@ function MockupColumn() {
 
       <Heading>Composiciones</Heading>
       <List>
-        {state.count > 1
-          ? arrangements.map(({ arrangement, patch }) => (
-              <Card key={arrangement.id} slide={shown} patch={patch} label={arrangement.label} active={state.arrangementId === arrangement.id} onPick={() => update(patch)} />
-            ))
-          : layouts.map(({ layout, patch }) => (
-              <Card
-                key={layout.id}
-                slide={shown}
-                patch={patch}
-                label={layout.label}
-                active={matchesLayout(state, layout)}
-                onPick={() => update(patch)}
-              />
-            ))}
+        {cards.map(({ id, label, patch, isOn }) => (
+          <Card
+            key={`${count}-${id}`}
+            slide={shown}
+            patch={patch}
+            label={label}
+            active={isOn(state)}
+            onPick={() => {
+              setAsked(null)
+              update(patch)
+            }}
+          />
+        ))}
       </List>
-      <NumberPill label="Número de dispositivos" values={[1, 2, 3] as const} value={state.count} onChange={(count: DeviceCount) => setState((s) => setDeviceCount(s, count))} />
+      <NumberPill label="Número de dispositivos" values={[1, 2, 3] as DeviceCount[]} value={count} onChange={(next) => setAsked({ count: next, since })} />
     </>
   )
-}
-
-function matchesLayout(state: MockupState, layout: Layout): boolean {
-  const patch = layoutPatch(layout)
-  return (Object.keys(patch) as (keyof typeof patch)[]).every((key) => state[key] === patch[key])
 }
 
 function LooksColumn() {
