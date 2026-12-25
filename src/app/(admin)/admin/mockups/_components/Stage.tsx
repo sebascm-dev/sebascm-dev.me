@@ -25,8 +25,12 @@ const DRAG_GRID =
   'linear-gradient(to right, rgba(255, 255, 255, 0.16) 1px, transparent 1px) 0 0 / 10% 100%, ' +
   'linear-gradient(to bottom, rgba(255, 255, 255, 0.16) 1px, transparent 1px) 0 0 / 100% 10%'
 
+/** Pixels of the screen that the largest canvas takes in the light mode. */
+const LIGHT_AREA = 1_440_000
+
 /** Largest canvas with the given proportions that fits its box. */
 export function useFittedWidth(aspect: number) {
+  const { light } = useStudio()
   const ref = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState({ width: 0, height: 0 })
   useEffect(() => {
@@ -36,7 +40,7 @@ export function useFittedWidth(aspect: number) {
     observer.observe(node)
     return () => observer.disconnect()
   }, [])
-  const width = Math.floor(Math.min(box.width, box.height * aspect))
+  const width = Math.floor(Math.min(box.width, box.height * aspect, light ? Math.sqrt(LIGHT_AREA * aspect) / window.devicePixelRatio : Infinity))
   // Centred on whole pixels: half of one is enough to soften every line of it.
   const centred = { marginLeft: Math.round((box.width - width) / 2), marginTop: Math.round((box.height - width / aspect) / 2) }
   return { ref, width, centred }

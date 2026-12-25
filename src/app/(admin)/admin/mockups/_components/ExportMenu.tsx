@@ -210,7 +210,7 @@ export function ExportMenu({ film }: { film: FilmExport }) {
   const [still, setStill] = useState(false)
   return (
     <>
-      <button ref={ref} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} className={cx(css.edge, 'h-9 px-3.5 flex items-center gap-1.5 rounded-full bg-[var(--control)] text-[14px] transition-colors hover:bg-[#1c1c1c]')}>
+      <button ref={ref} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} className={cx(css.edge, 'h-9 flex items-center gap-1.5 rounded-full bg-[var(--control)] text-[14px] transition-colors hover:bg-[#1c1c1c]', doc.animated ? 'px-2.5' : 'px-3.5')}>
         {exporting ? <IconLoader2 size={17} className="animate-spin" /> : <IconUpload size={17} />}
         Exportar
       </button>
