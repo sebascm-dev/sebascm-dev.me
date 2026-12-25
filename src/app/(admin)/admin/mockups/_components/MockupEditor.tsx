@@ -7,6 +7,7 @@ import { useCallback, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, MotionConfig } from 'framer-motion'
 import { IconDevices } from '@tabler/icons-react'
+import { useSidebar } from '@/components/admin/Sidebar'
 import css from './studio.module.css'
 import { AnimatePanel, ModeSwitch, SeveralPicked } from './AnimatePanel'
 import { AddSlideDialog } from './BottomBar'
@@ -167,7 +168,7 @@ function Workspace() {
 
         {doc.animated && <Timeline onAdd={openAdd} />}
 
-        {dropping && <div className="fixed inset-0 z-[65] m-1.5 rounded-[20px] border-2 border-dashed border-white/70 bg-black/20 pointer-events-none" />}
+        {dropping && <div className="fixed inset-0 left-[var(--beside)] z-[65] m-1.5 rounded-[20px] border-2 border-dashed border-white/70 bg-black/20 pointer-events-none" />}
         <AddSlideDialog open={adding} onClose={closeAdd} />
         <FilmDialog order={film.order} onClose={film.close} />
         <AnimatePresence>{presenting && <Presentation onClose={() => setPresenting(false)} />}</AnimatePresence>
@@ -178,12 +179,13 @@ function Workspace() {
 }
 
 export function MockupEditor() {
-  // The studio covers the whole admin panel. Mounted on <body>, no ancestor's
-  // transform or overflow can clip it.
+  // The studio covers the admin panel, all but its sidebar when that is asked
+  // for. Mounted on <body>, no ancestor's transform or overflow can clip it.
+  const beside = useSidebar()?.open
   const [root, setRoot] = useState<HTMLDivElement | null>(null)
   return createPortal(
     <MotionConfig reducedMotion="user">
-      <div ref={setRoot} className={cx(studioFontVariables, css.root)}>
+      <div ref={setRoot} data-beside={beside || undefined} className={cx(studioFontVariables, css.root)}>
         <PortalContext.Provider value={root}>
           <StudioProvider host={root}>
             <Workspace />

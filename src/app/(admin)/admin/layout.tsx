@@ -1,5 +1,6 @@
 // Admin shell layout — Server Component with defense-in-depth auth check
 import styles from './github/dashboard.module.css'
+import { cookies } from 'next/headers'
 import { Toaster } from 'sonner'
 import { requireAdmin } from '@/lib/auth'
 import { logout } from '@/app/actions/auth'
@@ -10,6 +11,8 @@ import { AdminNav } from '@/components/admin/AdminNav'
 import { AdminPortalReveal } from '@/components/admin/AdminPortalReveal'
 import { AdminProfileLink, AdminSettingsLink } from '@/components/admin/AdminSidebarLinks'
 import { Breadcrumb } from '@/components/admin/Breadcrumb'
+import { Sidebar, SidebarProvider, SidebarToggle } from '@/components/admin/Sidebar'
+import { readSidebar } from '@/components/admin/sidebarCookies'
 import { Fira_Code, Fira_Sans } from 'next/font/google'
 
 const firaCode = Fira_Code({
@@ -34,43 +37,50 @@ export default async function AdminLayout({
 
   const profileData = await getProfile()
   const avatarSrc = profileData?.avatarUrl ?? about.photo
+  const cookieStore = await cookies()
+  const sidebar = readSidebar((name) => cookieStore.get(name)?.value)
 
   return (
     <AdminPortalReveal>
-      <div className={`${styles.shell} min-h-screen bg-[#0a0a0a] text-white flex ${firaCode.variable} ${firaSans.variable} font-[var(--font-fira-sans)]`}>
+      <SidebarProvider initial={sidebar}>
+        <div className={`${styles.shell} min-h-screen bg-[#0a0a0a] text-white flex ${firaCode.variable} ${firaSans.variable} font-[var(--font-fira-sans)]`}>
 
-        {/* Sidebar */}
-        <aside className="w-56 shrink-0 flex flex-col border-r border-[#1a1a1a] bg-[#0d0d0d] sticky top-0 h-screen">
+          {/* Sidebar */}
+          <Sidebar>
 
-          {/* User profile — click to go to profile settings */}
-          <AdminProfileLink avatarSrc={avatarSrc} name={about.name} email={about.email} />
+            {/* User profile — click to go to profile settings */}
+            <AdminProfileLink avatarSrc={avatarSrc} name={about.name} email={about.email} />
 
-          <AdminNav />
+            <AdminNav />
 
-          {/* Ajustes + Logout — pinned to bottom */}
-          <div className="px-3 py-4 border-t border-[#1a1a1a] space-y-1">
-            <AdminSettingsLink />
-            <form action={logout}>
-              <button
-                type="submit"
-                className="flex items-center gap-2.5 w-full px-3 py-2 rounded-lg text-sm text-gray-400 hover:text-white hover:bg-[#1a1a1a] transition-colors cursor-pointer"
-              >
-                <IconLogout size={16} />
-                Cerrar sesión
-              </button>
-            </form>
-          </div>
-        </aside>
+            {/* Ajustes + Logout — pinned to bottom */}
+            <div className="px-3 py-4 border-t border-[#1a1a1a] space-y-1">
+              <AdminSettingsLink />
+              <form action={logout}>
+                <button
+                  type="submit"
+                  className="flex items-center gap-2.5 w-full px-3 py-2 rounded-lg text-sm text-gray-400 hover:text-white hover:bg-[#1a1a1a] transition-colors cursor-pointer"
+                >
+                  <IconLogout size={16} />
+                  Cerrar sesión
+                </button>
+              </form>
+            </div>
+          </Sidebar>
 
-        {/* Main content */}
-        <main className="min-w-0 flex-1 p-8 overflow-auto">
-          <div className="w-full">
-            <Breadcrumb />
-            {children}
-          </div>
-        </main>
-        <Toaster position="top-right" richColors closeButton />
-      </div>
+          {/* Main content */}
+          <main className="min-w-0 flex-1 p-8 overflow-auto">
+            <div className="w-full">
+              <div className="mb-6 flex items-center gap-2">
+                <SidebarToggle />
+                <Breadcrumb />
+              </div>
+              {children}
+            </div>
+          </main>
+          <Toaster position="top-right" richColors closeButton />
+        </div>
+      </SidebarProvider>
     </AdminPortalReveal>
   )
 }
