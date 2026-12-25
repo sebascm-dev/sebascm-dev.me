@@ -48,9 +48,9 @@ const MATROSKA = element(0x1a45dfa3, number(0x4286, 1), number(0x42f7, 1), numbe
  * among them.
  *
  * @param total Ms the film lasts.
- * @param fps Pictures of a second.
+ * @param fps Pictures of a second, or null when each one lasts what it says.
  */
-export function createWebm({ total, fps, sound }: { total: number; fps: number; sound: { format: SoundFormat; packets: Packet[] } | null }) {
+export function createWebm({ total, fps, sound }: { total: number; fps: number | null; sound: { format: SoundFormat; packets: Packet[] } | null }) {
   const parts: Blob[] = []
   /** When each cluster starts, in ms, and where. */
   const clusters: { time: number; at: number }[] = []
@@ -69,16 +69,18 @@ export function createWebm({ total, fps, sound }: { total: number; fps: number; 
       }
     }
     for (const { packet, veil } of group) {
-      const { data, time, key } = packet
+      const { data, time, duration, key } = packet
       listen(time)
-      if (!veil) {
+      if (!veil && fps) {
         content.push(opening(0xa3, 4 + data.length), blockHead(PICTURES, ms(time) - start, key), data)
         continue
       }
-      const block = join(blockHead(PICTURES, ms(time) - start, false), data)
-      const through = element(0x75a1, element(0xa6, number(0xee, 1), element(0xa5, veil.data)))
+      const told = [element(0xa1, blockHead(PICTURES, ms(time) - start, false), data)]
+      if (veil) told.push(element(0x75a1, element(0xa6, number(0xee, 1), element(0xa5, veil.data))))
+      if (!fps) told.push(number(0x9b, ms(time + duration) - ms(time)))
       // Without what it needs from before, it is told to stand on its own.
-      content.push(element(0xa0, element(0xa1, block), through, ...(key ? [] : [element(0xfb, uint(-Math.max(1, ms(packet.duration)), 2))])))
+      if (!key) told.push(element(0xfb, uint(-Math.max(1, ms(duration)), 2)))
+      content.push(element(0xa0, ...told))
     }
     listen(until)
     clusters.push({ time: start, at: size })
@@ -105,7 +107,7 @@ export function createWebm({ total, fps, sound }: { total: number; fps: number; 
         number(0x83, 1),
         number(0x9c, 0),
         element(0x86, ascii('V_VP9')),
-        number(0x23e383, Math.round(NANO / fps)),
+        ...(fps ? [number(0x23e383, Math.round(NANO / fps))] : []),
         ...(veiled ? [number(0x55ee, 1)] : []),
         element(
           0xe0,

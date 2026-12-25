@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { avcCodecs, createMp4, createWebm, isMp4, isWebm, readMp4, readWebm, sourceOf, type Packet, type PictureFormat, type SoundFormat } from '../video'
+import { avcCodecs, createMp4, createWebm, isMp4, isWebm, paceOf, readMp4, readWebm, sourceOf, type Packet, type PictureFormat, type SoundFormat } from '../video'
 import { av1Codec, avcCodec, hevcCodec } from '../video/footage-file'
 
 const format: PictureFormat = { width: 1280, height: 720, description: Uint8Array.of(1, 0x64, 0, 0x1f, 0xff, 0xe1), color: { primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false } }
@@ -62,9 +62,33 @@ describe('a WebM', () => {
     const packets = pictures(12)
     for (const packet of packets) webm.add(packet, { ...packet, data: new Uint8Array(5).fill(99) })
     const file = webm.finish(format, true)
-    const { places } = (await readWebm(sourceOf(file))).pictures!
+    const { places, through } = (await readWebm(sourceOf(file))).pictures!
+    expect(through).toBe(true)
     expect(places.map(({ key }) => key)).toEqual(packets.map(({ key }) => key))
     for (const [i, place] of places.entries()) expect(await bytesOf(file, place)).toEqual(packets[i].data)
+  })
+
+  it('tells how long each picture lasts when they do not go at a pace', async () => {
+    const lasting = [40, 90, 200]
+    const starts = [0, 40, 130]
+    const webm = createWebm({ total: 330, fps: null, sound: null })
+    for (const [i, packet] of pictures(3).entries()) webm.add({ ...packet, time: starts[i] * 1_000, duration: lasting[i] * 1_000 })
+    const file = webm.finish(format)
+    const { places, through } = (await readWebm(sourceOf(file))).pictures!
+    expect(through).toBe(false)
+    expect(places.map(({ time, key }) => [time / 1_000, key])).toEqual([[0, true], [40, false], [130, false]])
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    for (const ms of lasting) expect(bytes.some((byte, i) => byte === 0x9b && bytes[i + 1] === 0x81 && bytes[i + 2] === ms)).toBe(true)
+  })
+})
+
+describe('the pace of an animation', () => {
+  it('starts each picture when the one before is over', () => {
+    expect(paceOf([50_000, 400_000, 30_000])).toEqual([0, 50_000, 450_000, 480_000])
+  })
+
+  it('makes those that nobody would see last as long as in a browser', () => {
+    expect(paceOf([0, null, 10_000, 20_000])).toEqual([0, 100_000, 200_000, 300_000, 320_000])
   })
 })
 
