@@ -156,6 +156,23 @@ export function clipAround({ width, height, radius, inset = 0 }: { width: number
   return `path(evenodd, "M${-far} ${-far}H${far * 2}V${far * 2}H${-far}Z M${round(left + r)} ${top}H${round(right - r)}${corner(right, top + r)}V${round(bottom - r)}${corner(right - r, bottom)}H${round(left + r)}${corner(left, bottom - r)}V${round(top + r)}${corner(left + r, top)}Z")`
 }
 
+/**
+ * A mask that uncovers something from its left, with a soft edge. What sticks
+ * out of it on either side, such as a shadow, comes and goes with that side.
+ *
+ * On the page nothing is masked out of the box of an element, so the box has to
+ * be large enough for all of that.
+ *
+ * @param part How much of it is in sight, from 0 to 1.
+ * @param soft How much of it the edge takes.
+ * @param from Where it starts, from the left of the box, and @param length what it measures, both in CSS.
+ */
+export function uncovering(part: number, soft: number, from: string, length: string): string {
+  const edge = part * (1 + soft)
+  const stops = [0, edge - soft, edge, 1].filter((at) => at >= 0 && at <= 1)
+  return `linear-gradient(90deg, ${stops.map((at) => `rgb(0 0 0 / ${clampNumber((edge - at) / soft, 0, 1)}) calc(${from} + ${at} * ${length})`).join(', ')})`
+}
+
 /** A glossy highlight laid over the screen, like light catching the glass. */
 export function buildLightOverlay(angle: number, intensity: number): string {
   if (intensity <= 0) return 'none'

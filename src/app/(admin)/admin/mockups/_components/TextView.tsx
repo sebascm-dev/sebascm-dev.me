@@ -9,6 +9,7 @@
 import { createElement, memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import {
   ICON_CHAR,
+  PLAIN,
   analysePalette,
   averageColor,
   buildMagicInks,
@@ -39,7 +40,7 @@ import {
   type TextWeight,
 } from '@/lib/mockup'
 import { paintImage } from './painter'
-import { Pieces, countPieces, pieceStyle, useCuts, type Cut, type Fragment } from './TextPieces'
+import { Pieces, WIPE_ROOM, countPieces, pieceStyle, useCuts, wipeOf, type Cut, type Fragment } from './TextPieces'
 import { textIcon } from './textIcons'
 
 /** Widest an automatic text block grows, in % of the canvas. */
@@ -528,14 +529,18 @@ export const TextBlock = memo(function TextBlock({
 
   const counts = cuts && countPieces(cuts)
   const sizeOf = (item: TextItem) => (item.size / 100) * reference * (state.textSize / 50)
-  const whole = pose?.units.includes('block') ? pieceStyle(pose.look('block', 0, 1), 'px', Math.max(...state.texts.map(sizeOf))) : undefined
+  const largest = Math.max(...state.texts.map(sizeOf))
+  const look = pose?.units.includes('block') ? pose.look('block', 0, 1) : PLAIN
+  const whole = look === PLAIN ? undefined : pieceStyle(look, 'px', largest)
+  /** Around it while it is uncovered, for what sticks out of its box to be masked too. */
+  const room = look.wipe === 1 ? 0 : WIPE_ROOM * largest
 
   const onOverflow = handlers?.onTextOverflow
   useEffect(() => {
     const block = ref.current
     if (!block || !onOverflow) return
     const { offsetLeft: left, offsetTop: top, scrollWidth, scrollHeight } = block
-    const slack = 0.02 * width
+    const slack = 0.02 * width - room
     onOverflow(left < slack || top < slack || left + scrollWidth > width - slack || top + scrollHeight > height - slack)
   })
 
@@ -548,6 +553,7 @@ export const TextBlock = memo(function TextBlock({
       style={{
         visibility: ghost ? 'hidden' : undefined,
         ...whole,
+        ...(room ? { boxSizing: 'content-box', padding: room, margin: -room, ...wipeOf(look, `${room}px`, `(100% - ${2 * room}px)`) } : null),
         transform: [follows ? `translate${side ? 'X' : 'Y'}(var(--text-shift, 0px))` : null, whole?.transform].filter(Boolean).join(' ') || undefined,
         zIndex: 10,
         gap: (state.textGap / 1000) * width,

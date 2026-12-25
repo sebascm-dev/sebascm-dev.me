@@ -13,13 +13,17 @@ import { useStudio } from './useStudio'
 
 type Props = { width: number; height: number }
 
+const TEXTS = '[data-text-block]'
+
 /** Where something of the canvas is, in px from its corner. */
 function boxOf(canvas: HTMLElement | null, selector: string): Box | null {
   const node = canvas?.querySelector(selector)
   if (!canvas || !node) return null
   const frame = canvas.getBoundingClientRect()
   const { left, top, width, height } = node.getBoundingClientRect()
-  return { left: left - frame.left, top: top - frame.top, width, height }
+  // The texts have some room around them while they are uncovered.
+  const room = selector === TEXTS ? parseFloat(getComputedStyle(node).paddingLeft) : 0
+  return { left: left - frame.left + room, top: top - frame.top + room, width: width - 2 * room, height: height - 2 * room }
 }
 
 const sameBox = (a: Box | null, b: Box | null) => a === b || (a !== null && b !== null && (['left', 'top', 'width', 'height'] as const).every((key) => Math.abs(a[key] - b[key]) < 0.5))
@@ -32,7 +36,7 @@ export function TextOutline({ width, height }: Props) {
   const on = !state.hideText && state.texts.length > 0 && (textPointed || line !== null)
   useLayoutEffect(() => {
     if (!on) return
-    const next = boxOf(canvasRef.current, line ? `[data-text-line="${line}"]` : '[data-text-block]')
+    const next = boxOf(canvasRef.current, line ? `[data-text-line="${line}"]` : TEXTS)
     setBox((now) => (sameBox(now, next) ? now : next))
   }, [on, line, state, canvasRef, width, height])
   if (!box) return null
@@ -80,7 +84,7 @@ export function SpacingGuides({ width, height }: Props) {
     const [before, now] = [seen.current, placed]
     seen.current = placed
     if (before === now || before.split(',')[0] !== subject || !paired) return
-    const text = boxOf(canvasRef.current, '[data-text-block]')
+    const text = boxOf(canvasRef.current, TEXTS)
     const mockup = boxOf(canvasRef.current, '[data-mockup]')
     if (!text || !mockup) return
     const { offsetX, offsetY } = strayOf(state)
