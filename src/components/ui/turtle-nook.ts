@@ -25,11 +25,15 @@ const RING = 8
 /** Hasta dónde baja el dibujo del estanque, en fracción de su alto: la orilla izquierda acaba antes que el desagüe */
 const POND_RIM = { left: 0.9, outlet: 1, turnsAt: 0.44 }
 const MAX_DISTANCE = 420
+/** Lo que asoman las piedras, las matas y las piezas de un rincón de proyecto */
+const GROVE_AIR = 26
 
 export interface NookSpace {
   path: RiverPath
   /** Rótulos de la gráfica */
   labels: RiverClearing[]
+  /** Pozas de proyecto, con su texto */
+  groves?: Box[]
   /** Caja del estanque: el rincón va por debajo o a su izquierda */
   pond: Box
   /** Límites: a la izquierda acaba el texto; a la derecha y abajo, la pantalla */
@@ -38,8 +42,11 @@ export interface NookSpace {
   bottom: number
 }
 
+const isNear = (box: Box, x: number, y: number, reach: number) =>
+  Math.hypot(Math.max(box.left - x, 0, x - box.left - box.width), Math.max(box.top - y, 0, y - box.top - box.height)) < reach
+
 /** ¿Cabe el rincón entero en tierra firme, en el recodo del río, con la roca en este punto? */
-export function nookFits(rock: Point, { path, labels, pond, left, right, bottom }: NookSpace): boolean {
+export function nookFits(rock: Point, { path, labels, groves = [], pond, left, right, bottom }: NookSpace): boolean {
   return PIECES.every(({ x: dx, y: dy, radius }) => {
     const x = rock.x + dx
     const y = rock.y + dy
@@ -47,6 +54,7 @@ export function nookFits(rock: Point, { path, labels, pond, left, right, bottom 
     const u = (x + radius - pond.left) / pond.width
     if (u > 0 && y - radius < pond.top + pond.height * (u < POND_RIM.turnsAt ? POND_RIM.left : POND_RIM.outlet)) return false
     if (labels.some((label) => Math.hypot(x - label.x, y - label.y) < label.radius + radius / 2)) return false
+    if (groves.some((box) => isNear(box, x, y, radius + GROVE_AIR))) return false
     const hit = nearestOnRiver(path, x, y)
     if (!hit) return true
     // Siempre del lado del recodo (a la derecha de la corriente): al otro queda arrinconado entre las flores

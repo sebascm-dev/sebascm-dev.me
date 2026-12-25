@@ -28,6 +28,8 @@ export interface LifeWorld {
   rock: Point | null
   /** Zona de juego de las crías (x, y es el centro) */
   home: { x: number; y: number; width: number; height: number } | null
+  /** Manta del picnic (x, y es el centro), con su enjambre de mariposas */
+  picnic?: { x: number; y: number; width: number; height: number } | null
   /** Turno para los actos vistosos; null si la escena está llena */
   requestTurn: (id: string) => (() => void) | null
   /** Onda y gotas donde algo toca el agua */
@@ -61,6 +63,10 @@ export const SHEETS = {
   sparrow: sheet('sparrow', 5, 14),
   cyan: sheet('butterfly-cyan', 4, 10),
   amber: sheet('butterfly-amber', 4, 10),
+  rose: sheet('butterfly-rose', 4, 10),
+  violet: sheet('butterfly-violet', 4, 10),
+  lemon: sheet('butterfly-lemon', 4, 10),
+  white: sheet('butterfly-white', 4, 10),
 } as const
 
 /** Grados; los dibujos miran al norte */
@@ -738,6 +744,11 @@ const BUTTERFLY_SPEED = 28
 const BUTTERFLY_FLEE_SPEED = 74
 const BUTTERFLY_SHY = 46
 
+const BUTTERFLY_COLORS = ['amber', 'rose', 'cyan', 'violet', 'lemon', 'white'] as const
+type ButterflyColor = (typeof BUTTERFLY_COLORS)[number]
+/** Las que acuden al picnic */
+export const SWARM = 30
+
 /** Revolotea sin rumbo fijo alrededor de unas flores y se posa a ratos */
 export class Butterfly implements Animal {
   private offset: Point = { x: 0, y: 0 }
@@ -748,9 +759,10 @@ export class Butterfly implements Animal {
   private last: Point | null = null
 
   constructor(
-    private readonly color: 'cyan' | 'amber',
+    private readonly color: ButterflyColor,
     private readonly anchor: (world: LifeWorld) => Point | null,
-    private readonly radius: Point,
+    /** Por dónde revolotea alrededor del ancla */
+    private readonly roam: (world: LifeWorld, random: () => number, from: Point | null) => Point,
     private readonly random: () => number = Math.random
   ) {}
 
@@ -764,6 +776,12 @@ export class Butterfly implements Animal {
     if (!anchor) {
       this.last = null
       return []
+    }
+    // Aparece ya en su sitio y a su ritmo, no todas a la vez desde el centro
+    if (!this.last) {
+      this.offset = this.roam(world, this.random, null)
+      this.goal = this.offset
+      this.clock = this.random() * 10
     }
     this.clock += dt
     const at = { x: anchor.x + this.offset.x, y: anchor.y + this.offset.y }
@@ -780,10 +798,7 @@ export class Butterfly implements Animal {
       const gap = distance(this.offset, this.goal)
       if (gap < 4) {
         if (this.random() < 0.3) this.rest = 0.8 + this.random() * 1.8
-        this.goal = {
-          x: (this.random() - 0.5) * 2 * this.radius.x,
-          y: (this.random() - 0.5) * 2 * this.radius.y,
-        }
+        this.goal = this.roam(world, this.random, this.offset)
       } else {
         const speed = scared ? BUTTERFLY_FLEE_SPEED : BUTTERFLY_SPEED
         const dx = (this.goal.x - this.offset.x) / gap
@@ -813,8 +828,27 @@ export class Butterfly implements Animal {
 /** Los que de noche se recogen */
 export const isDiurnal = (animal: Animal) => animal instanceof Sparrow || animal instanceof Butterfly
 
+/** Por cualquier punto de una caja */
+const within = (x: number, y: number) => (_: LifeWorld, random: () => number): Point => ({
+  x: (random() - 0.5) * 2 * x,
+  y: (random() - 0.5) * 2 * y,
+})
+
+/** Dan vueltas por el borde de la manta, a tramos cortos: así casi nunca cruzan por delante de la web */
+function aroundPicnic({ picnic }: LifeWorld, random: () => number, from: Point | null): Point {
+  const [halfX, halfY] = [(picnic?.width ?? 0) / 2, (picnic?.height ?? 0) / 2]
+  const angle = from
+    ? Math.atan2(from.y / (halfY || 1), from.x / (halfX || 1)) + (random() - 0.5) * 1.5
+    : random() * Math.PI * 2
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
+  // Del círculo al contorno de la caja, y de ahí hacia fuera; más cerca que lejos
+  const edge = 1 / Math.max(Math.abs(cos), Math.abs(sin))
+  const out = random() ** 1.6 * 58
+  return { x: cos * edge * halfX + cos * out, y: sin * edge * halfY + sin * out }
+}
+
 export function createPondLife(random: () => number = Math.random) {
-  const meadowButterfly = new Butterfly('amber', (world) => world.home, { x: 70, y: 44 }, random)
+  const meadowButterfly = new Butterfly('amber', (world) => world.home, within(70, 44), random)
   const animals: Animal[] = [
     new FishSchool(random),
     new RiverFish(random),
@@ -827,9 +861,11 @@ export function createPondLife(random: () => number = Math.random) {
       'cyan',
       (world) =>
         world.pond && { x: world.pond.left + world.pond.width * 0.1, y: world.pond.top + world.pond.height * 0.16 },
-      { x: 56, y: 40 },
+      within(56, 40),
       random
     ),
+    ...Array.from({ length: SWARM }, (_, i) =>
+      new Butterfly(BUTTERFLY_COLORS[i % BUTTERFLY_COLORS.length], (world) => world.picnic ?? null, aroundPicnic, random)),
   ]
   return { animals, meadowButterfly }
 }

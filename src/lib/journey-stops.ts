@@ -18,8 +18,8 @@ export interface StopProject {
   status: string | null
 }
 
-/** Con más paradas el recorrido se hace largo para llegar al contacto */
-export const MAX_STOPS = 5
+/** Solo los tres últimos, en el móvil y en el césped del escritorio */
+export const MAX_STOPS = 3
 
 export function journeyStops(projects: StopProject[]): JourneyStop[] {
   return projects.slice(0, MAX_STOPS).map(({ slug, title, description, coverUrl, status }) => ({

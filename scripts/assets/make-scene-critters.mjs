@@ -9,6 +9,7 @@
  *   sparrow.webp           14×14 · 5  posado, picoteando, saltito, alas abiertas, recogidas
  *   butterfly-cyan.webp    10×10 · 4  abiertas, a medias, casi cerradas, a medias
  *   butterfly-amber.webp   10×10 · 4  igual, en ámbar
+ *   butterfly-rose.webp    10×10 · 4  igual, en rosa; y -violet, -lemon y -white, las del picnic
  *
  * Uso: node scripts/assets/make-scene-critters.mjs [ruta-de-la-lámina.png]
  *
@@ -484,6 +485,10 @@ const BUTTERFLY_CYCLE = [0, 1, 2, 1];
 const BUTTERFLIES = {
   cyan: { e: "#0e8fb0", m: "#22d3ee", l: "#b5f6ff", b: "#0b2b3c", k: "#7fb9c6" },
   amber: { e: "#b8541a", m: "#fbab2c", l: "#ffe9a3", b: "#4a2817", k: "#c9a27a" },
+  rose: { e: "#b03a68", m: "#f47ba6", l: "#ffd9e6", b: "#4a1f33", k: "#c98fa6" },
+  violet: { e: "#5f46b0", m: "#a78bfa", l: "#e6ddff", b: "#2a2150", k: "#a294c9" },
+  lemon: { e: "#a88a1c", m: "#f5dc4a", l: "#fff8bf", b: "#453a14", k: "#c4b67a" },
+  white: { e: "#8fa3b0", m: "#e6eef2", l: "#ffffff", b: "#3a4650", k: "#a9b7bf" },
 };
 
 function drawButterfly(palette) {
@@ -506,6 +511,10 @@ const SHEETS = {
   "sparrow.webp": SPARROW_FRAMES,
   "butterfly-cyan.webp": drawButterfly(BUTTERFLIES.cyan),
   "butterfly-amber.webp": drawButterfly(BUTTERFLIES.amber),
+  "butterfly-rose.webp": drawButterfly(BUTTERFLIES.rose),
+  "butterfly-violet.webp": drawButterfly(BUTTERFLIES.violet),
+  "butterfly-lemon.webp": drawButterfly(BUTTERFLIES.lemon),
+  "butterfly-white.webp": drawButterfly(BUTTERFLIES.white),
 };
 
 /** Une los fotogramas en horizontal; respeta el alfa parcial, no como `saveCanvas`. */

@@ -3,12 +3,14 @@
 // Río pixel-art del Hero: agua y orillas son un shader sobre un lienzo a media resolución; piedras, hierba
 // y juncos van en un segundo lienzo, que solo se pinta una vez. El río aparece ya hecho, sin abrirse.
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useReducedMotion } from '@/lib/use-reduced-motion'
 import { afterPaint, linkProgram } from './gl-program'
+import { groves, noGroves, subscribeGroves } from './grove-store'
 import {
   buildRiverField,
   findRiverMouth,
+  frameRiverBays,
   frameRiverMouth,
   placeRiverBloom,
   placeRiverDecorations,
@@ -17,7 +19,7 @@ import {
   type RiverDecoration,
   type RiverPath,
 } from './river-geometry'
-import { RIVER_FRAGMENT_SHADER, RIVER_MAX_RIPPLES, RIVER_VERTEX_SHADER } from './river-shader'
+import { RIVER_FRAGMENT_SHADER, RIVER_MAX_MOUTHS, RIVER_MAX_RIPPLES, RIVER_VERTEX_SHADER } from './river-shader'
 import { registerRiver } from './river-store'
 import { sceneReady } from './scene-ready'
 import { useHeroMeadow } from './use-hero-meadow'
@@ -120,17 +122,25 @@ export default function HeroRiver({
   const [gpu, setGpu] = useState<RiverGpu | null>(null)
   const [failed, setFailed] = useState(false)
 
-  const field = useMemo(() => buildRiverField(path, width, height), [path, width, height])
+  // Remansos de los proyectos: el cauce no cambia, solo se ensancha. En el móvil no hay
+  const places = useSyncExternalStore(subscribeGroves, tall ? noGroves : groves, noGroves)
+  const bays = useMemo(() => places.flatMap(({ bay }) => bay ?? []), [places])
+  const field = useMemo(() => buildRiverField(path, width, height, bays), [path, width, height, bays])
   // Boca por la que los patos entran al agua desde el prado; el terreno baja hasta ella
   const meadow = useHeroMeadow()
   const mouth = useMemo(
     () => meadow && findRiverMouth(path, meadow.x + meadow.width * MOUTH_IN_MEADOW, Math.max(50, Math.min(80, meadow.width * 0.19))),
     [path, meadow]
   )
+  // Y la playa de la manta de merienda, igual que la suya
+  const mouths = useMemo(
+    () => [mouth, ...places.map(({ beach }) => beach)].flatMap((at) => at ?? []).slice(0, RIVER_MAX_MOUTHS),
+    [mouth, places]
+  )
   const decorations = useMemo(() => {
     const all = [...placeRiverDecorations(path, clearings), ...(lushAt ? placeRiverBloom(path, lushAt, clearings) : [])]
-    return (mouth ? frameRiverMouth(path, mouth, all) : all).sort((a, b) => a.y - b.y)
-  }, [path, clearings, lushAt, mouth])
+    return frameRiverBays(path, bays, mouths.reduce((kept, at) => frameRiverMouth(path, at, kept), all)).sort((a, b) => a.y - b.y)
+  }, [path, clearings, lushAt, mouths, bays])
 
   // El shader se compila una sola vez, aparte de lo demás, para que ni los cambios de tamaño ni la carga esperen por él
   useEffect(() => {
@@ -200,11 +210,14 @@ export default function HeroRiver({
 
     gl.uniform1i(gl.getUniformLocation(program, 'uField'), 0)
     gl.uniform2f(gl.getUniformLocation(program, 'uSize'), field.cols, field.rows)
-    gl.uniform4f(
-      gl.getUniformLocation(program, 'uMouth'),
-      (mouth?.along ?? 0) / RIVER_PIXEL, (mouth?.reach ?? 0) / RIVER_PIXEL, mouth?.normalX ?? 0, mouth?.normalY ?? 0
-    )
-    gl.uniform2f(gl.getUniformLocation(program, 'uMouthAt'), (mouth?.x ?? 0) / RIVER_PIXEL, (mouth?.y ?? 0) / RIVER_PIXEL)
+    // Las que falten van a cero, que es «no hay»
+    const [spans, spots] = [new Float32Array(RIVER_MAX_MOUTHS * 4), new Float32Array(RIVER_MAX_MOUTHS * 2)]
+    mouths.forEach(({ along, reach, normalX, normalY, x, y }, i) => {
+      spans.set([along / RIVER_PIXEL, reach / RIVER_PIXEL, normalX, normalY], i * 4)
+      spots.set([x / RIVER_PIXEL, y / RIVER_PIXEL], i * 2)
+    })
+    gl.uniform4fv(gl.getUniformLocation(program, 'uMouths'), spans)
+    gl.uniform2fv(gl.getUniformLocation(program, 'uMouthsAt'), spots)
     gl.uniform1f(gl.getUniformLocation(program, 'uSea'), (path.sea?.along ?? 0) / RIVER_PIXEL)
     const uTime = gl.getUniformLocation(program, 'uTime')
     const uNight = gl.getUniformLocation(program, 'uNight')
@@ -260,7 +273,7 @@ export default function HeroRiver({
       gl.deleteTexture(texture)
       gl.deleteBuffer(buffer)
     }
-  }, [gpu, field, path, mouth, decorations, reducedMotion, tall, night, onReady])
+  }, [gpu, field, path, mouths, decorations, reducedMotion, tall, night, onReady])
 
   const layer = 'absolute left-0 top-0 h-full w-full'
 
