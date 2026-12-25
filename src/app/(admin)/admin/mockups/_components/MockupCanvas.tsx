@@ -69,6 +69,9 @@ const PREVIEW_PAINT_WIDTH = 420
 const STAGE_PAINT_WIDTH = 1920
 /** Those of one seen through the glass of a frame, which blurs it. */
 const FROST_PAINT_WIDTH = 360
+/** Those of all of what moves, and across of a video, when it is drawn with less. */
+const LEAN_PIXELS = 640 * 360
+const LEAN_VIDEO_WIDTH = 720
 /** Part of the canvas a title takes, for the inks that fill its letters. */
 const INK_SHARE = 0.5
 
@@ -96,6 +99,8 @@ type Props = {
   empty?: EmptyScreen
   /** What there is to see at a moment of an animated slide; without it, the slide as it was designed. */
   pose?: Pose
+  /** Draws what moves with fewer pixels, for a computer that cannot keep up. */
+  lean?: boolean
   /** Present only on the canvas being edited. */
   handlers?: CanvasHandlers
 }
@@ -127,6 +132,7 @@ type DeviceViewProps = {
   /** Pixels of the screen or of the file per on-screen px. */
   density: number
   preview: boolean
+  lean: boolean
   empty: EmptyScreen
   ground: Ground
   /** Where it is in the group for the moment, if not in its place. */
@@ -170,7 +176,7 @@ function Frost({ middle, scale, size: { width, height }, ground: { css, live, ti
 }
 
 /** One device of the composition: placement, 3D, frame style and shadow. */
-function DeviceView({ slide, index, place, width, density, preview, empty, ground, spot = place, turn, view, backdrop, handlers }: DeviceViewProps) {
+function DeviceView({ slide, index, place, width, density, preview, lean, empty, ground, spot = place, turn, view, backdrop, handlers }: DeviceViewProps) {
   const { state } = slide
   const media = slide.media[index]
   const ref = deviceForSlot(state, index)
@@ -200,7 +206,7 @@ function DeviceView({ slide, index, place, width, density, preview, empty, groun
   /** Times it is as large as the box it is laid out in. */
   const grown = spot.width / place.width
   /** On-screen px a video is drawn with. It goes in steps, not to change with each frame of a zoom. */
-  const seen = 2 ** (Math.ceil(2 * Math.log2(deviceWidth * density * view.scale * grown)) / 2)
+  const seen = Math.min(2 ** (Math.ceil(2 * Math.log2(deviceWidth * density * view.scale * grown)) / 2), lean ? LEAN_VIDEO_WIDTH : Infinity)
 
   const frame = (
     <DeviceFrame
@@ -505,7 +511,7 @@ const DIRECTION = { left: 'row', right: 'row-reverse', top: 'column', bottom: 'c
 
 const shifted = ({ x, scale }: Shift) => (x === 0 && scale === 1 ? undefined : `translateX(${x}%) scale(${scale})`)
 
-const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide: designed, width, preview = false, optics = !preview, paintWidth, empty = 'prompt', pose, handlers }, ref) {
+const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide: designed, width, preview = false, optics = !preview, paintWidth, empty = 'prompt', pose, lean = false, handlers }, ref) {
   // At each moment, laid out with the text there is.
   const state = pose ? stateWith(designed.state, pose.clip) : designed.state
   const slide = useMemo(() => (state === designed.state ? designed : { ...designed, state }), [designed, state])
@@ -518,7 +524,7 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide: 
   const pixels = paintWidth ?? (preview ? PREVIEW_PAINT_WIDTH : Math.min(state.width, STAGE_PAINT_WIDTH))
   const density = paintWidth ? paintWidth / width : typeof window === 'undefined' ? 1 : window.devicePixelRatio
   /** Those of what is drawn again at each moment: no more than are seen. */
-  const livePixels = preview ? pixels : Math.min(pixels, Math.ceil(width * density))
+  const livePixels = preview ? pixels : Math.min(pixels, Math.ceil(width * density), lean ? Math.round(Math.sqrt((LEAN_PIXELS * state.width) / state.height)) : Infinity)
   const time = pose ? pose.at / 1_000 : null
   // Textures move with the film; lights and clouds of colour stand still.
   const live = (time !== null && preset?.group === 'texture' && canPaint() && preset.painting) || null
@@ -590,6 +596,7 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide: 
             width={width}
             density={density}
             preview={preview}
+            lean={lean}
             empty={empty}
             ground={ground}
             handlers={handlers}

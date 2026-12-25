@@ -299,6 +299,19 @@
   }
 }
 
+/* The light mode offers itself when the film is seen in jerks. */
+.nudge {
+  animation: nudge 1.2s ease-in-out 3;
+}
+
+@keyframes nudge {
+  35%,
+  65% {
+    color: var(--slide);
+    transform: rotate(90deg);
+  }
+}
+
 /* A picture that was not there when the rest came. */
 .comes {
   animation: comes 200ms ease-out;
@@ -711,6 +724,7 @@
   .turn,
   .apart,
   .apartBack,
+  .nudge,
   .comes,
   .lively::before {
     animation: none !important;

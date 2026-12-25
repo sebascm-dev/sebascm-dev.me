@@ -12,7 +12,7 @@ import { useStudio } from './useStudio'
 
 /** The film at the moment that is on screen. Without anything to handle, it is only there to be seen. */
 export function FilmCanvas({ width, handlers, ref }: { width: number; handlers?: CanvasHandlers; ref?: Ref<HTMLDivElement> }) {
-  const { doc, selectedTextId, projector, stop } = useStudio()
+  const { doc, selectedTextId, projector, stop, light } = useStudio()
   const { slideId, at } = useClock(shownMoment)
   const playing = useClock((state) => state.playing)
   const still = useClock(({ peek }) => !peek) && !playing
@@ -27,7 +27,7 @@ export function FilmCanvas({ width, handlers, ref }: { width: number; handlers?:
   const shown = useMemo(() => (writing ? { ...pose, text: null } : pose), [writing, pose])
   return (
     <ProjectorContext.Provider value={projector}>
-      <MockupCanvas ref={ref} slide={doc.slides[index]} width={width} pose={shown} handlers={still ? handlers : undefined} empty={handlers ? undefined : 'blank'} />
+      <MockupCanvas ref={ref} slide={doc.slides[index]} width={width} pose={shown} lean={light} handlers={still ? handlers : undefined} empty={handlers ? undefined : 'blank'} />
     </ProjectorContext.Provider>
   )
 }

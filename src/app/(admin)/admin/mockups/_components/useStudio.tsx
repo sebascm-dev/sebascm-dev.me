@@ -120,6 +120,9 @@ type Studio = {
 
   timeline: TimelineView
   setTimeline: (patch: Partial<TimelineView>) => void
+  /** The film is drawn with less, for a computer that cannot keep up with it. Files are not affected. */
+  light: boolean
+  setLight: (patch: { on: boolean }) => void
   seek: (moment: Moment) => void
   pause: () => void
   /** Takes the film to where the words in hand can be read, for them to be written. */
@@ -292,7 +295,7 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
     })
   }, [])
   const film = useFilm(doc, show)
-  const { clock, projector, speaker, view: timeline, setView: setTimeline, seek, glance, pause, showWords } = film
+  const { clock, projector, speaker, view: timeline, setView: setTimeline, light, setLight, seek, glance, pause, showWords } = film
   const goToSlide = useCallback((slideId: string) => seek({ slideId, at: 0 }), [seek])
 
   const changeDoc = useCallback((change: (doc: StudioDoc) => StudioDoc, kind = '') => {
@@ -716,6 +719,8 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       release,
       timeline,
       setTimeline,
+      light,
+      setLight,
       seek,
       pause,
       showWords,
@@ -777,7 +782,7 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       copy,
     }),
     [
-      doc, slide, state, palette, magic, tab, seenTab, setTab, mode, phase, openMotion, picks, move, end, stop, pick, setPicks, release, timeline, setTimeline, seek, pause, showWords, glance, projector, animate, track, openSounds, speaker, listen, putSound, arriving, ownSounds, loadSounds, removeSound, dragMode, wheel, tidy, activeSlot, selectedTextId, selectText, textRange, setTextRange, textPointed, textOverflow, update, setState, updateSlide, updateText, changeText, changeDoc, goToSlide,
+      doc, slide, state, palette, magic, tab, seenTab, setTab, mode, phase, openMotion, picks, move, end, stop, pick, setPicks, release, timeline, setTimeline, light, setLight, seek, pause, showWords, glance, projector, animate, track, openSounds, speaker, listen, putSound, arriving, ownSounds, loadSounds, removeSound, dragMode, wheel, tidy, activeSlot, selectedTextId, selectText, textRange, setTextRange, textPointed, textOverflow, update, setState, updateSlide, updateText, changeText, changeDoc, goToSlide,
       history, handleUndo, handleRedo, loadScreenshots, readShots, loadFiles, clearScreenshot, loadBackground, captures, libraryOpen, pickCapture, removeCaptures, saveStatus, newDoc, openDoc, exporting, download, copy,
     ],
   )

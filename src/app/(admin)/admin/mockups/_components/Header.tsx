@@ -7,6 +7,7 @@ import { getActiveSlide } from '@/lib/mockup'
 import { toast } from '@/lib/toast'
 import { ago } from './ago'
 import { ExportMenu } from './ExportMenu'
+import { LightMode } from './LightMode'
 import css from './studio.module.css'
 import { Preview } from './Preview'
 import { deleteDoc, listDocs, type SavedDoc } from './storage'
@@ -113,10 +114,12 @@ function Recents() {
 }
 
 export function RightHeader({ film, onPreview }: { film: FilmExport; onPreview: () => void }) {
+  const { doc } = useStudio()
   const preview = useCallback(() => onPreview(), [onPreview])
   return (
     <header className={cx(css.exportBar, 'shrink-0 px-1.5 pt-1.5 flex justify-between gap-1.5')}>
       <Pill>
+        {doc.animated && <LightMode />}
         <Recents />
         <IconButton title="Vista previa (F)" onClick={preview}>
           <IconArrowsDiagonal size={17} />

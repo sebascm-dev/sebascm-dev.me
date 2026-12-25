@@ -15,15 +15,24 @@ export type ClockState = {
   quiet: boolean
   /** What the pointer looks at on the timeline, while the film is still. */
   peek: Moment | null
+  /** It has been seen in jerks: there is more to draw than this computer can. */
+  jerky: boolean
 }
 
 export type Clock = ReturnType<typeof createClock>
 
 /** The most a frame takes the film on: a window that was hidden goes on from where it was. */
 const LONGEST_FRAME = 250
+/** Frames a second in the light mode. */
+const LIGHT_RATE = 30
+/** Ms before its time in which a frame is already on time: screens do not keep that pace exactly. */
+const EARLY = 3
+/** Seconds with fewer frames than these look jerky, and it takes some of them in a row: the first one may only be getting ready. */
+const SMOOTH = 24
+const PATIENCE = 2
 
 export function createClock(doc: StudioDoc) {
-  let state: ClockState = { moment: { slideId: doc.activeId, at: 0 }, playing: false, rate: 1, quiet: false, peek: null }
+  let state: ClockState = { moment: { slideId: doc.activeId, at: 0 }, playing: false, rate: 1, quiet: false, peek: null, jerky: false }
   let scenes = scenesOf(doc)
   /** Slide being edited, which is not always the one on screen while the film is on. */
   let edited = doc.activeId
@@ -32,15 +41,30 @@ export function createClock(doc: StudioDoc) {
   /** What will play the next one, unless something else happens before. */
   let timer = 0
   let frame = 0
-  /** Time of the last frame. */
+  /** Time of the last frame that was shown, and from when on there can be another. */
   let last = 0
+  let due = 0
+  /** Least ms from one to the next. */
+  let pace = 0
+  /** Frames there have been, shown or not, since a second began, and jerky seconds in a row. */
+  let count = { since: 0, frames: 0, jerky: 0 }
   const listeners = new Set<() => void>()
   const set = (change: Partial<ClockState>) => {
     state = { ...state, ...change }
     for (const listener of listeners) listener()
   }
+  const watch = (now: number) => {
+    count.frames++
+    if (now - count.since < 1_000) return
+    const jerky = count.frames < SMOOTH ? count.jerky + 1 : 0
+    count = { since: now, frames: 0, jerky }
+    if (jerky === PATIENCE && !state.jerky) set({ jerky: true })
+  }
   const tick = (now: number) => {
     frame = requestAnimationFrame(tick)
+    watch(now)
+    if (now < due - EARLY) return
+    due = Math.max(due + pace, now)
     // The first frame may carry a time from before it was asked for.
     const passed = Math.min(LONGEST_FRAME, Math.max(0, now - last))
     last = Math.max(now, last)
@@ -54,7 +78,8 @@ export function createClock(doc: StudioDoc) {
   /** What is on some time after a slide has come, be it still that one or the next. */
   const within = (slideId: string, time: number) => momentAt(scenes, (scenes.find(({ slide }) => slide.id === slideId)?.start ?? 0) + time)
   const start = (change: Partial<ClockState>) => {
-    last = performance.now()
+    last = due = performance.now()
+    count = { since: last, frames: 0, jerky: 0 }
     if (!state.playing) frame = requestAnimationFrame(tick)
     set({ ...change, playing: true, peek: null })
   }
@@ -71,6 +96,10 @@ export function createClock(doc: StudioDoc) {
 
   return {
     get: () => state,
+    /** Has it show fewer frames, or as many as the screen can. */
+    lighten(on: boolean) {
+      pace = on ? 1_000 / LIGHT_RATE : 0
+    },
     subscribe: (listener: () => void) => {
       listeners.add(listener)
       return () => {
