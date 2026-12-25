@@ -28,14 +28,20 @@ const bounds = (boxes: Box[]): Box => {
 /** Characters as they are read: an accent or a skin tone stays with its letter. */
 const graphemes = (text: string) => Array.from(new Intl.Segmenter('es', { granularity: 'grapheme' }).segment(text), ({ segment, index }) => ({ text: segment, index }))
 
-/** Measures the pieces of a line that is on the page: of the words themselves, and not of the pieces already drawn over them. */
-function cutLine(node: HTMLElement): Cut {
+/**
+ * Measures the pieces of a line that is on the page: of the words themselves,
+ * and not of the pieces already drawn over them.
+ *
+ * @param whole Only how large it is.
+ */
+function cutLine(node: HTMLElement, whole: boolean): Cut {
   const frame = node.getBoundingClientRect()
   // The page may show it larger or smaller than it is laid out. `offsetWidth`
   // would do, were it not rounded: a tenth of a px moves a line a whole one.
   const ratio = parseFloat(getComputedStyle(node).width) / (frame.width || 1)
   const scale = Math.abs(ratio - 1) < 1e-4 ? 1 : ratio
   const boxOf = (rect: DOMRect): Box => ({ x: (rect.left - frame.left) * scale, y: (rect.top - frame.top) * scale, width: rect.width * scale, height: rect.height * scale })
+  if (whole) return { width: frame.width * scale, height: frame.height * scale, rows: [] }
 
   const rows: { top: number; height: number; words: { fragments: Fragment[]; letters: Letter[] }[] }[] = []
   let open = false
@@ -109,8 +115,12 @@ function cutLine(node: HTMLElement): Cut {
   }
 }
 
-/** Measures the lines of a block, and again whenever what they say, or how they look, changes. */
-export function useCuts(wanted: boolean, state: MockupState, width: number): { block: RefObject<HTMLDivElement | null>; cuts: Cut[] | null } {
+/**
+ * Measures the lines of a block, and again whenever what they say, or how they look, changes.
+ *
+ * @param wanted Their pieces, or only their size.
+ */
+export function useCuts(wanted: 'pieces' | 'size' | null, state: MockupState, width: number): { block: RefObject<HTMLDivElement | null>; cuts: Cut[] | null } {
   const block = useRef<HTMLDivElement>(null)
   const [cuts, setCuts] = useState<Cut[] | null>(null)
   const [loaded, setLoaded] = useState(0)
@@ -127,7 +137,7 @@ export function useCuts(wanted: boolean, state: MockupState, width: number): { b
     // Turned or shrunk by its own animation, it would be measured wrong.
     const { transform } = node.style
     node.style.transform = 'none'
-    const next = Array.from(node.querySelectorAll<HTMLElement>('[data-text-line]'), cutLine)
+    const next = Array.from(node.querySelectorAll<HTMLElement>('[data-text-line]'), (line) => cutLine(line, wanted === 'size'))
     node.style.transform = transform
     setCuts(next)
   }, [wanted, state, width, loaded])

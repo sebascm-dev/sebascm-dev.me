@@ -4,7 +4,7 @@
 // The 3D pieces of the Shapes scene: on the canvas and in its window.
 // html-to-image needs the plain <img> it serialises, not Next's optimiser.
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef, useState, type CSSProperties } from 'react'
 import { IconChevronLeft, IconChevronRight } from '@tabler/icons-react'
 import { SHAPE_COMPOSITIONS, SHAPE_SETS, composeShapes, findShapeSet, placeShapes, putShape, shapeBlur, shapePicture, shapeReach, shapeView, shuffleShapes, strayOf, type MockupState, type ShapePiece, type ShapeSetId } from '@/lib/mockup'
 import { IconDice } from './icons'
@@ -22,10 +22,12 @@ type ShapesLayerProps = {
   mini?: boolean
   /** What a transition does to them. */
   transform?: string
+  /** What they do as the mockup comes and goes. */
+  passing?: CSSProperties
 }
 
 /** The pieces on one side of the mockup, `front` being the camera's. */
-export function ShapesLayer({ state, width, spread, side, paired, mini = false, transform }: ShapesLayerProps) {
+export function ShapesLayer({ state, width, spread, side, paired, mini = false, transform, passing }: ShapesLayerProps) {
   const height = (width * state.height) / state.width
   const reach = shapeReach(width, height)
   const closer = state.zoom / state.home.zoom
@@ -46,37 +48,39 @@ export function ShapesLayer({ state, width, spread, side, paired, mini = false, 
 
   return (
     <div className="absolute inset-0 pointer-events-none" style={{ transform }}>
-      {placeShapes(state)
-        .filter(({ depth }) => depth > 0 === (side === 'front'))
-        .map(({ slot, piece, x, y, size, rotate, depth }) => {
-          const { scale, slide, opacity } = shapeView(depth, closer)
-          if (opacity === 0) return null
-          const px = reach * scale
-          const blur = shapeBlur(depth) * px
-          const filters = [
-            state.shapesHue && `hue-rotate(${state.shapesHue}deg)`,
-            blur && `blur(${blur}px)`,
-            // What is in front of the mockup casts its shadow on it.
-            depth > 0 && `drop-shadow(0 ${0.012 * px}px ${0.02 * px}px rgba(0, 0, 0, 0.32))`,
-          ]
-          return (
-            <img
-              key={slot}
-              src={shapePicture(findShapeSet(state.shapesSet).id, piece.id, mini)}
-              alt=""
-              draggable={false}
-              className="absolute max-w-none aspect-square"
-              style={{
-                left: along('x', x, width, spread, scale, (stray.offsetX / 100) * width * slide),
-                top: along('y', y, height, 1, scale, (stray.offsetY / 100) * height * slide),
-                width: (size / 100) * px,
-                opacity: opacity < 1 ? opacity : undefined,
-                transform: `translate(-50%, -50%) rotate(${rotate}deg)`,
-                filter: filters.filter(Boolean).join(' ') || undefined,
-              }}
-            />
-          )
-        })}
+      <div className="absolute inset-0" style={passing}>
+        {placeShapes(state)
+          .filter(({ depth }) => depth > 0 === (side === 'front'))
+          .map(({ slot, piece, x, y, size, rotate, depth }) => {
+            const { scale, slide, opacity } = shapeView(depth, closer)
+            if (opacity === 0) return null
+            const px = reach * scale
+            const blur = shapeBlur(depth) * px
+            const filters = [
+              state.shapesHue && `hue-rotate(${state.shapesHue}deg)`,
+              blur && `blur(${blur}px)`,
+              // What is in front of the mockup casts its shadow on it.
+              depth > 0 && `drop-shadow(0 ${0.012 * px}px ${0.02 * px}px rgba(0, 0, 0, 0.32))`,
+            ]
+            return (
+              <img
+                key={slot}
+                src={shapePicture(findShapeSet(state.shapesSet).id, piece.id, mini)}
+                alt=""
+                draggable={false}
+                className="absolute max-w-none aspect-square"
+                style={{
+                  left: along('x', x, width, spread, scale, (stray.offsetX / 100) * width * slide),
+                  top: along('y', y, height, 1, scale, (stray.offsetY / 100) * height * slide),
+                  width: (size / 100) * px,
+                  opacity: opacity < 1 ? opacity : undefined,
+                  transform: `translate(-50%, -50%) rotate(${rotate}deg)`,
+                  filter: filters.filter(Boolean).join(' ') || undefined,
+                }}
+              />
+            )
+          })}
+      </div>
     </div>
   )
 }

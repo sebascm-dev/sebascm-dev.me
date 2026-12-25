@@ -3,9 +3,13 @@
 //   q   point of the canvas, y downwards, centred, short side of length 1
 //   px  size of an output pixel in that same unit, to soften hard edges
 // and returns an OKLab colour. Nothing is measured in output pixels, so a
-// thumbnail and a 6K export are the same picture.
+// thumbnail and a 6K export are the same picture. Those that move go by the
+// time of the slide, and at its second 0 they are as when it stands still.
 
-import type { PaintProgram } from '@/lib/mockup'
+import { VFX_PROGRAMS, type PaintProgram, type VfxProgram } from '@/lib/mockup'
+import { SHADE_SOURCE, effectSource } from './overlayShaders'
+
+export type Program = PaintProgram | VfxProgram | 'shade'
 
 const PRELUDE = `#version 300 es
 precision highp float;
@@ -17,6 +21,8 @@ uniform int uCount;
 uniform float uParams[40];
 uniform float uSeed;
 uniform float uGrain;
+uniform float uTime;
+uniform bool uMirrored;
 out vec4 fragment;
 
 const float PI = 3.14159265359;
@@ -34,8 +40,10 @@ vec2 hash2(ivec2 p) {
 
 mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 
+/** What the hills of the noise have turned, for them to change into others. */
+float turned = 0.0;
 float slope(ivec2 cell, vec2 d) {
-  float a = hash(cell) * 2.0 * PI;
+  float a = hash(cell) * 2.0 * PI + turned;
   return dot(vec2(cos(a), sin(a)), d);
 }
 /** Gradient noise, about -0.7 to 0.7. */
@@ -56,6 +64,11 @@ float fbm(vec2 p, int octaves) {
     amp *= 0.5;
   }
   return sum;
+}
+
+/** Where something that goes to and fro is, 0 to 1. It leaves from h, and half of them the other way. */
+vec2 stray(vec2 h, float pace) {
+  return 0.5 + 0.5 * sin(asin(clamp(2.0 * h - 1.0, -1.0, 1.0)) + uTime * pace * (0.7 + 0.6 * h.yx) * (step(0.5, fract(h.yx * 97.0)) * 2.0 - 1.0));
 }
 
 vec3 color(int i) { return uColors[clamp(i, 0, uCount - 1)]; }
@@ -94,7 +107,8 @@ const MAIN = `
 void main() {
   float shortSide = min(uSize.x, uSize.y);
   vec2 at = gl_FragCoord.xy * uPixel;
-  at.y = uSize.y - at.y;
+  at.y = (uMirrored ? 2.0 : 1.0) * uSize.y - at.y;
+  if (uMirrored) at = uSize - abs(uSize - at);
   vec2 q = (at - 0.5 * uSize) / shortSide;
   vec3 lab = paint(q, uPixel / shortSide);
   // Grain is measured on the canvas, never finer than an output pixel.
@@ -153,8 +167,9 @@ vec3 paint(vec2 q, float px) {
   // params: angle, sheets, warp, warp scale, falloff, shine
   fold: `
 vec3 paint(vec2 q, float px) {
+  turned = uTime * 0.8;
   vec2 p = rot(uParams[0]) * q;
-  float u = p.x * uParams[1] + uParams[2] * fbm(p * vec2(1.0, 0.7) * uParams[3] + uSeed * 7.3, 2) + uSeed * 0.37;
+  float u = p.x * uParams[1] + uParams[2] * fbm(p * vec2(1.0, 0.7) * uParams[3] + uSeed * 7.3 - uTime * vec2(0.0, 0.12), 2) + uSeed * 0.37 - uTime * 0.07;
   float width = fwidth(u);
   float f = fract(u);
   float lit = 1.0 - pow(f, uParams[4]);
@@ -171,18 +186,20 @@ vec3 paint(vec2 q, float px) {
   // params: shape (0 wave, 1 corner, 2 ripple), scale, spread, softness
   grain: `
 vec3 paint(vec2 q, float px) {
+  turned = uTime * 0.7;
   int shape = int(uParams[0]);
   float f;
   if (shape == 0) {
-    f = 0.5 + uParams[1] * (q.y + 0.17 * sin(q.x * 3.1 + uSeed + 0.6) + 0.07 * sin(q.x * 6.7 - uSeed * 1.7) + 0.10 * noise(q * 1.7 + uSeed));
+    f = 0.5 + uParams[1] * (q.y + 0.17 * sin(q.x * 3.1 + uSeed + 0.6 - uTime * 0.35) + 0.07 * sin(q.x * 6.7 - uSeed * 1.7 + uTime * 0.6) + 0.10 * noise(q * 1.7 + uSeed));
   } else if (shape == 1) {
     vec2 h = canvasHalf();
-    vec2 d = abs(q - h * vec2(0.82, -0.82)) / (2.0 * h);
-    f = 1.0 - uParams[1] * pow(pow(d.x, 2.6) + pow(d.y, 2.6), 1.0 / 2.6);
+    vec2 d = abs(q - h * (vec2(0.82, -0.82) + vec2(-0.34, 0.22) * sin(uTime * vec2(0.52, 0.71)))) / (2.0 * h);
+    f = 1.0 - uParams[1] * (1.0 - 0.14 * sin(uTime * 0.6)) * pow(pow(d.x, 2.6) + pow(d.y, 2.6), 1.0 / 2.6);
   } else {
     float r = length(q - vec2(-0.25, 0.35)) + 0.06 * noise(q * 2.2 + uSeed);
-    f = 0.5 + 0.5 * sin(r * uParams[1] * 6.0 - 1.2 + uSeed);
+    f = 0.5 + 0.5 * sin(r * uParams[1] * 6.0 - 1.2 + uSeed - uTime * 1.1);
   }
+  turned = 0.0;
   // The specks are drawn on the canvas, so they do not change with its size.
   float cell = square(1.0 / 720.0, px, 1.0);
   float speck = hash(ivec2(floor(q / cell)) + ivec2(9000));
@@ -197,7 +214,8 @@ vec3 paint(vec2 q, float px) {
   // params: scale, warp, contrast, sheen
   ink: `
 vec3 paint(vec2 q, float px) {
-  vec2 p = q * uParams[0] + uSeed * 5.1;
+  turned = uTime * 0.27;
+  vec2 p = q * uParams[0] + uSeed * 5.1 - uTime * vec2(0.02, 0.05);
   vec2 a = vec2(fbm(p, 4), fbm(p + vec2(5.2, 1.3), 4));
   vec2 b = vec2(fbm(p + uParams[1] * a + vec2(1.7, 9.2), 4), fbm(p + uParams[1] * a + vec2(8.3, 2.8), 4));
   float f = fbm(p + uParams[1] * b, 5);
@@ -212,10 +230,10 @@ vec3 paint(vec2 q, float px) {
 float cloth(vec2 p) {
   for (int i = 1; i < 6; i++) {
     float k = float(i);
-    p.x += uParams[1] / k * sin(k * 1.35 * p.y + uSeed * 1.1 + 0.4 * k);
-    p.y += uParams[1] / k * cos(k * 1.15 * p.x + uSeed * 1.7 + 0.9 * k);
+    p.x += uParams[1] / k * sin(k * 1.35 * p.y + uSeed * 1.1 + 0.4 * k + uTime * 0.55);
+    p.y += uParams[1] / k * cos(k * 1.15 * p.x + uSeed * 1.7 + 0.9 * k - uTime * 0.4);
   }
-  return 0.5 + 0.5 * sin(p.x + p.y);
+  return 0.5 + 0.5 * sin(p.x + p.y + uTime * 0.3);
 }
 vec3 paint(vec2 q, float px) {
   vec2 p = rot(uParams[4]) * q * uParams[0];
@@ -237,6 +255,7 @@ vec3 paint(vec2 q, float px) {
   rays: `
 float beam(float a, float k) { return noise(vec2(a * k, uSeed * 3.7 + k)) + 0.5; }
 vec3 paint(vec2 q, float px) {
+  turned = uTime * 0.9;
   vec2 d = q - vec2(uParams[0], uParams[1]) * 2.0 * canvasHalf();
   float r = length(d);
   float a = atan(d.x, d.y);
@@ -260,6 +279,7 @@ float bayer(ivec2 p) {
   return (float(v) + 0.5) / 64.0;
 }
 vec3 paint(vec2 q, float px) {
+  turned = uTime * 0.7;
   float cell = square(uParams[1] / 1000.0, px, 2.0);
   vec2 i = floor(q / cell);
   vec2 c = (i + 0.5) * cell;
@@ -268,9 +288,9 @@ vec3 paint(vec2 q, float px) {
   if (shape == 0) {
     vec2 d = c - vec2(0.12, -0.05);
     float r = length(d) + 0.0001;
-    f = 0.5 + 0.5 * sin(3.0 * atan(d.y, d.x) + uParams[2] * log(r) * 2.4 + uSeed) - 0.18 / (r * 9.0 + 1.0);
+    f = 0.5 + 0.5 * sin(3.0 * atan(d.y, d.x) + uParams[2] * log(r) * 2.4 + uSeed - uTime * 1.3) - 0.18 / (r * 9.0 + 1.0);
   } else if (shape == 1) {
-    f = 0.5 + 0.5 * sin(c.y * uParams[2] + 1.6 * sin(c.x * 2.6 + uSeed) + 1.2 * noise(c * 2.0 + uSeed));
+    f = 0.5 + 0.5 * sin(c.y * uParams[2] + 1.6 * sin(c.x * 2.6 + uSeed + uTime * 0.8) + 1.2 * noise(c * 2.0 + uSeed) - uTime * 1.5);
     f = mix(f, 0.5 + c.y, 0.25);
   } else {
     f = 0.5 + 1.1 * fbm(c * uParams[2] * 0.4 + uSeed * 3.0, 3);
@@ -284,6 +304,7 @@ vec3 paint(vec2 q, float px) {
   // params: scale, thinness, glow, strength
   web: `
 vec3 paint(vec2 q, float px) {
+  turned = uTime * 0.28;
   vec2 p = q * uParams[0] + uSeed * 3.3;
   float line = 0.0, haze = 0.0, amp = 1.0;
   for (int i = 0; i < 5; i++) {
@@ -303,6 +324,8 @@ vec3 paint(vec2 q, float px) {
 
   // params: cells across the short side, gap, relief, roundness
   cells: `
+/** Middle of a cell. */
+vec2 seat(ivec2 c) { return 0.12 + 0.76 * stray(hash2(c), 0.55); }
 vec3 paint(vec2 q, float px) {
   vec2 p = (q + 0.02 * vec2(noise(q * 5.0), noise(q * 5.0 + 8.0))) * uParams[0] + uSeed * 9.7;
   ivec2 i = ivec2(floor(p));
@@ -312,14 +335,14 @@ vec3 paint(vec2 q, float px) {
   ivec2 owner = ivec2(0);
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     ivec2 c = ivec2(x, y);
-    vec2 d = vec2(c) + 0.12 + 0.76 * hash2(i + c) - f;
+    vec2 d = vec2(c) + seat(i + c) - f;
     float l = dot(d, d);
     if (l < first) { first = l; near = d; owner = i + c; }
   }
   float edge = 9.0;
   for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
     ivec2 c = ivec2(floor(p + near)) - i + ivec2(x, y);
-    vec2 d = vec2(c) + 0.12 + 0.76 * hash2(i + c) - f;
+    vec2 d = vec2(c) + seat(i + c) - f;
     if (dot(d - near, d - near) > 0.0001) edge = min(edge, dot(0.5 * (near + d), normalize(d - near)));
   }
   float soft = uParams[0] * px * 1.5;
@@ -336,18 +359,19 @@ vec3 paint(vec2 q, float px) {
   // params: scale, thinness, strength
   water: `
 float ripple(vec2 p) {
-  p += 0.35 * vec2(noise(p * 1.1), noise(p * 1.1 + 5.0));
+  p += 0.35 * vec2(noise(p * 1.1), noise(p * 1.1 + 5.0)) + uTime * vec2(0.05, 0.03);
   ivec2 i = ivec2(floor(p));
   vec2 f = fract(p);
   float a = 9.0, b = 9.0;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    vec2 d = vec2(x, y) + hash2(i + ivec2(x, y)) - f;
+    vec2 d = vec2(x, y) + stray(hash2(i + ivec2(x, y)), 1.0) - f;
     float l = length(d);
     if (l < a) { b = a; a = l; } else if (l < b) b = l;
   }
   return 1.0 - clamp(b - a, 0.0, 1.0);
 }
 vec3 paint(vec2 q, float px) {
+  turned = uTime * 0.6;
   vec2 p = q * uParams[0] + uSeed * 4.1;
   float light = pow(ripple(p), uParams[1]) + 0.6 * pow(ripple(rot(0.8) * p * 1.5 + 13.0), uParams[1]);
   float depth = 0.5 + 0.8 * fbm(q * 1.4 + uSeed, 3);
@@ -365,20 +389,28 @@ vec3 paint(vec2 q, float px) {
   vec2 h = canvasHalf();
   vec3 lab = mix(color(0), color(1), smoothstep(-0.9, 0.9, (q.x - q.y) / (h.x + h.y) * 2.0));
   int total = int(uParams[0]);
+  float gap = 1.0 / float(total - 1);
   // Glass sheets standing in a row, seen from one side: the nearest one last.
-  for (int i = 0; i < total; i++) {
-    float t = float(i) / float(total - 1);
+  // The row comes closer, and while its head goes away another one joins it.
+  float steps = uTime * 0.22;
+  for (int i = -1; i < total; i++) {
+    float t = (float(i) + fract(steps)) * gap;
+    float there = smoothstep(-gap, 0.0, t) * (1.0 - smoothstep(1.0, 1.0 + gap, t));
+    if (there <= 0.0) continue;
+    /** The sheet itself, wherever it has got to. */
+    float own = float(i) - floor(steps);
     float near = mix(0.72, 1.22, t);
-    vec2 at = mix(vec2(-0.62, -0.30), vec2(0.60, 0.26), t) * vec2(h.x / 0.6667, 1.0) + 0.02 * vec2(sin(uSeed + float(i) * 2.0), cos(uSeed + float(i)));
+    vec2 at = mix(vec2(-0.62, -0.30), vec2(0.60, 0.26), t) * vec2(h.x / 0.6667, 1.0) + 0.02 * vec2(sin(uSeed + own * 2.0), cos(uSeed + own));
     vec2 p = (q - at) / near;
     p.y += uParams[3] * p.x;
     float d = card(p, vec2(uParams[1], uParams[2]), uParams[5]);
     float soft = 1.2 * px / near;
     float inside = smoothstep(soft, -soft, d);
     // The sheet in front throws a soft shadow over the ones behind.
-    lab.x -= 0.10 * exp(-max(d + 0.02, 0.0) * 14.0) * (1.0 - inside);
+    lab.x -= 0.10 * exp(-max(d + 0.02, 0.0) * 14.0) * (1.0 - inside) * there;
+    inside *= there;
     vec2 uv = p / vec2(uParams[1], uParams[2]) * 0.5 + 0.5;
-    vec3 tint = ramp(0.25 + 0.75 * fract(t * 0.95 + 0.22 * uv.x + 0.13 * uSeed));
+    vec3 tint = ramp(0.25 + 0.75 * fract(own * gap * 0.95 + 0.22 * uv.x + 0.13 * uSeed));
     tint.x += 0.10 * (0.5 - uv.y) + 0.06 * uv.x;
     lab = mix(lab, tint, inside * uParams[4] * mix(1.0, 0.45, smoothstep(0.1, 1.0, uv.y)));
     // Light caught by the edge.
@@ -391,12 +423,12 @@ vec3 paint(vec2 q, float px) {
   fluted: `
 vec3 behind(vec2 p) {
   int kind = int(uParams[2]);
-  if (kind == 1) return ramp(0.5 + 0.5 * sin(length(p - vec2(0.1, 0.55)) * uParams[3] * 6.0 + uSeed));
-  if (kind == 2) return ramp(0.5 + 0.5 * sin((p.y + 0.35 * p.x + 0.12 * sin(p.x * 5.0 + uSeed)) * uParams[3] * 3.0 + uSeed));
+  if (kind == 1) return ramp(0.5 + 0.5 * sin(length(p - vec2(0.1, 0.55)) * uParams[3] * 6.0 + uSeed - uTime));
+  if (kind == 2) return ramp(0.5 + 0.5 * sin((p.y + 0.35 * p.x + 0.12 * sin(p.x * 5.0 + uSeed)) * uParams[3] * 3.0 + uSeed - uTime));
   vec3 lab = color(0);
   for (int i = 1; i < uCount; i++) {
     float k = float(i);
-    vec2 at = 0.46 * vec2(sin(k * 2.4 + uSeed * 1.9), cos(k * 1.7 + 0.8 + uSeed * 1.3));
+    vec2 at = 0.46 * vec2(sin(k * 2.4 + uSeed * 1.9 + uTime * (0.32 + 0.09 * k)), cos(k * 1.7 + 0.8 + uSeed * 1.3 - uTime * (0.55 - 0.07 * k)));
     vec2 d = (p - at) * uParams[3];
     lab = mix(lab, color(i), exp(-2.6 * dot(d, d)));
   }
@@ -419,6 +451,7 @@ vec3 paint(vec2 q, float px) {
   // params: scale, lines, thickness
   contour: `
 vec3 paint(vec2 q, float px) {
+  turned = uTime * 0.4;
   float f = 0.5 + 0.9 * fbm(q * uParams[0] + uSeed * 6.1, 3);
   float level = f * uParams[1];
   float width = max(fwidth(level), 0.0001);
@@ -436,13 +469,53 @@ vec3 paint(vec2 q, float px) {
   vec2 p = rot(uParams[1]) * q * n;
   vec2 c = floor(p) + 0.5;
   vec2 at = rot(-uParams[1]) * c / n;
-  float f = 0.5 + 0.5 * sin(at.x * uParams[2] + 1.5 * sin(at.y * 2.3 + uSeed) + uSeed);
+  float f = 0.5 + 0.5 * sin(at.x * uParams[2] + 1.5 * sin(at.y * 2.3 + uSeed + uTime * 0.6) + uSeed - uTime * 1.2);
   f = clamp(0.5 + (f - 0.5) * uParams[3] + 0.35 * at.y, 0.0, 1.0);
   float r = 0.70 * sqrt(f);
   float soft = n * px;
   float ink = smoothstep(r + soft, r - soft, length(p - c));
   vec3 paper = mix(color(0), color(1), smoothstep(-0.6, 0.6, q.y));
   return mix(paper, mix(color(2), color(3), smoothstep(-0.6, 0.6, q.x)), ink);
+}`,
+
+  // params: drops, size, how far they get
+  globs: `
+vec3 paint(vec2 q, float px) {
+  vec2 room = min(2.0 * canvasHalf(), 1.35) * uParams[2];
+  float field = 0.0, total = 0.0001;
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < int(uParams[0]); i++) {
+    float k = float(i);
+    // Each one wanders around its own place, and they melt when they meet.
+    vec2 at = room * vec2(
+      0.72 * sin(k * 2.39 + uSeed * 1.9) + 0.28 * sin(k * 1.7 + uSeed + uTime * (0.45 + 0.11 * fract(k * 0.618))),
+      0.66 * cos(k * 3.88 + uSeed * 1.3) + 0.34 * cos(k * 2.9 + uSeed + uTime * (0.62 - 0.13 * fract(k * 0.382))));
+    vec2 d = (q - at) / (uParams[1] * (0.72 + 0.5 * fract(k * 0.618 + 0.2 * uSeed)));
+    float near = max(0.0, 1.0 - 0.22 * dot(d, d));
+    near *= near;
+    field += near * sqrt(near);
+    sum += near * color(1 + i % (uCount - 1));
+    total += near;
+  }
+  float level = 0.36;
+  float soft = max(1.2 * fwidth(field), 0.002);
+  return mix(color(0), sum / total, smoothstep(level - soft, level + soft, field));
+}`,
+
+  // params: arms, how much they wind, softness, x and y of the middle
+  spiral: `
+vec3 paint(vec2 q, float px) {
+  vec2 d = q - vec2(uParams[3], uParams[4]) * 2.0 * canvasHalf();
+  float r = length(d);
+  float way = uParams[0] * atan(d.y, d.x) / (2.0 * PI) + uParams[1] * log(r + 0.015) + uSeed * 0.31 + uTime * 0.12;
+  float x = fract(way) * float(uCount);
+  // Towards its middle the bands get narrower than the pixels there are.
+  float width = float(uCount) * px * length(vec2(uParams[0] / (2.0 * PI * r + px), uParams[1] / (r + 0.015)));
+  float soft = clamp(max(uParams[2], width), 0.0, 1.0);
+  int i = int(min(floor(x), float(uCount - 1)));
+  vec3 lab = mix(color(i), color((i + 1) % uCount), smoothstep(1.0 - soft, 1.0, fract(x)));
+  lab.x -= 0.05 * exp(-r * 9.0);
+  return lab;
 }`,
 }
 
@@ -452,4 +525,9 @@ void main() {
   gl_Position = vec4(corner, 0.0, 1.0);
 }`
 
-export const fragmentSource = (program: PaintProgram) => `${PRELUDE}${PROGRAMS[program]}${MAIN}`
+const isPaint = (program: Program): program is PaintProgram => Object.hasOwn(PROGRAMS, program)
+
+export function fragmentSource(program: Program): string {
+  if (isPaint(program)) return `${PRELUDE}${PROGRAMS[program]}${MAIN}`
+  return PRELUDE + (program === 'shade' ? SHADE_SOURCE : effectSource(program, VFX_PROGRAMS[program].blend))
+}

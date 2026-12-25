@@ -6,6 +6,8 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { momentAt, poseAt, scenesOf, type Slide } from '@/lib/mockup'
 import { MockupCanvas } from '../MockupCanvas'
+import { readyToMove } from '../Overlays'
+import { restPainter } from '../painter'
 import { ProjectorContext } from '../projector'
 import { renderSlide, waitForImages } from '../renderSlide'
 import { createReels } from './reels'
@@ -57,6 +59,7 @@ export function openStage(slides: Slide[], host: HTMLElement, { width, height }:
       close() {
         last?.remove()
         reels.close()
+        restPainter()
       },
     }
   }
@@ -105,6 +108,8 @@ export function openStage(slides: Slide[], host: HTMLElement, { width, height }:
     async draw(time) {
       signal.throwIfAborted()
       const { slide, moment, pose } = at(time)
+      const scene = `${slide.id}/${pose.clip?.id ?? ''}`
+      if (scene !== ready) await readyToMove(slide)
       flushSync(() =>
         root.render(
           <ProjectorContext.Provider value={reels.projector}>
@@ -112,7 +117,6 @@ export function openStage(slides: Slide[], host: HTMLElement, { width, height }:
           </ProjectorContext.Provider>,
         ),
       )
-      const scene = `${slide.id}/${pose.clip?.id ?? ''}`
       if (scene !== ready) {
         await waitForImages(box)
         await document.fonts.ready
@@ -128,6 +132,7 @@ export function openStage(slides: Slide[], host: HTMLElement, { width, height }:
       root.unmount()
       canvas.remove()
       reels.close()
+      restPainter()
     },
   }
 }

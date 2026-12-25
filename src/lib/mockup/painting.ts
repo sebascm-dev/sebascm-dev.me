@@ -19,6 +19,8 @@ export type PaintProgram =
   | 'fluted'
   | 'contour'
   | 'halftone'
+  | 'globs'
+  | 'spiral'
 
 export type Painting = {
   program: PaintProgram

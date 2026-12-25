@@ -7,6 +7,7 @@ import { flushSync } from 'react-dom'
 import { resolvePixelRatio, type Pose, type Slide } from '@/lib/mockup'
 import { embedFonts } from './embedFonts'
 import { MockupCanvas } from './MockupCanvas'
+import { readyToMove } from './Overlays'
 import { ProjectorContext, type Projector } from './projector'
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
@@ -87,6 +88,7 @@ export type Still = { moment: number; pose: Pose; reels: { projector: Projector;
  */
 export async function renderSlide(slide: Slide, host: HTMLElement, width: number, still?: Still): Promise<HTMLCanvasElement> {
   const { state } = slide
+  if (still) await readyToMove(slide)
   const container = document.createElement('div')
   container.style.cssText = 'position:fixed;left:-20000px;top:0;pointer-events:none'
   container.setAttribute('aria-hidden', 'true')
