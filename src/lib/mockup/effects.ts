@@ -1,13 +1,11 @@
 // Effects & scenes: VFX overlays, watermark placement and shadow overlays.
-// Everything resolves to plain CSS values, so the canvas only paints layers
-// and each effect can be tested without a browser.
+// Plain data all of it, CSS values or what the painter is told to draw, so that
+// each effect can be tested without a browser.
 
 import type { MockupState } from './state'
 import { svgDataUrl } from './svg'
 
 // ─── Shared helpers ─────────────────────────────────────────────────────────
-
-const T = 'rgba(0, 0, 0, 0)'
 
 const svgUrl = (markup: string) => `url("${svgDataUrl(markup)}")`
 
@@ -43,20 +41,11 @@ export function createRandom(seed: number): () => number {
   }
 }
 
-const round = (value: number, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits
-
 // ─── VFX ────────────────────────────────────────────────────────────────────
 
-export type VfxId =
-  | 'none'
-  | 'tv'
-  | 'vhs'
-  | 'vhs-glitch'
-  | 'noise'
-  | 'light-leak'
-  | 'tech-glitch'
-  | 'particles'
-  | 'glitter'
+/** Effects the editor paints, and that go with the time of the slide. */
+export type VfxProgram = 'tv' | 'vhs' | 'vhs-glitch' | 'light-leak' | 'tech-glitch' | 'particles' | 'glitter'
+export type VfxId = 'none' | 'noise' | VfxProgram
 
 export const VFX_OPTIONS: { id: VfxId; label: string }[] = [
   { id: 'none', label: 'None' },
@@ -70,113 +59,29 @@ export const VFX_OPTIONS: { id: VfxId; label: string }[] = [
   { id: 'glitter', label: 'Glitter' },
 ]
 
-/** One overlay painted across the whole canvas, above the mockup. */
-export type VfxLayer = {
-  background: string
-  opacity: number
-  mixBlendMode?: string
-  backgroundSize?: string
+/** `screen` only adds light; `overlay` darkens too, on either side of a grey that changes nothing. */
+export type VfxBlend = 'screen' | 'overlay'
+
+/** How each one falls on what is under it, and the second of it that a picture which does not move shows. */
+export const VFX_PROGRAMS: Record<VfxProgram, { blend: VfxBlend; still: number }> = {
+  tv: { blend: 'overlay', still: 0.7 },
+  vhs: { blend: 'overlay', still: 0.5 },
+  'vhs-glitch': { blend: 'overlay', still: 0.77 },
+  'light-leak': { blend: 'screen', still: 4.5 },
+  'tech-glitch': { blend: 'screen', still: 1.45 },
+  particles: { blend: 'screen', still: 0 },
+  glitter: { blend: 'screen', still: 0 },
 }
 
-/** Soft bokeh dots, placed deterministically so every render matches. */
-const PARTICLES = (() => {
-  const next = createRandom(7)
-  return Array.from({ length: 26 }, () => {
-    const size = round(0.3 + next() * 1.4)
-    const alpha = round(0.35 + next() * 0.55)
-    return `radial-gradient(circle at ${round(next() * 100)}% ${round(next() * 100)}%, rgba(255, 255, 255, ${alpha}) 0 ${size}%, ${T} ${round(size + 0.35)}%)`
-  }).join(', ')
-})()
+/** What an effect puts over the whole canvas, above the mockup. */
+export type VfxLayer = { blend: VfxBlend; opacity: number } & ({ program: VfxProgram; still: number } | { tile: string; /** Of one repetition, in canvas pixels. */ size: number })
 
-/** Four-pointed sparkles and fine dust, scattered so no grid shows through. */
-function glitterSvg(next: () => number): string {
-  const colours = ['white', 'rgb(255,240,205)', 'rgb(210,235,255)']
-  let shapes = ''
-  for (let i = 0; i < 260; i++) {
-    const [x, y] = [round(next() * 400, 1), round(next() * 400, 1)]
-    const colour = colours[Math.floor(next() * colours.length)]
-    const alpha = round(0.3 + next() * 0.7, 1)
-    if (i % 9) {
-      shapes += `<circle cx='${x}' cy='${y}' r='${round(0.2 + next() * 0.45)}' fill='${colour}' opacity='${alpha}'/>`
-    } else {
-      const r = round(1.6 + next() * 3.4, 1)
-      const c = round(r * 0.09)
-      const at = (dx: number, dy: number) => `${round(x + dx, 1)} ${round(y + dy, 1)}`
-      shapes += `<path d='M${at(0, -r)}Q${at(c, -c)} ${at(r, 0)}Q${at(c, c)} ${at(0, r)}Q${at(-c, c)} ${at(-r, 0)}Q${at(-c, -c)} ${at(0, -r)}Z' fill='${colour}' opacity='${alpha}'/>`
-    }
-  }
-  return `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400' preserveAspectRatio='xMidYMid slice'>${shapes}</svg>`
-}
-
-const GLITTER = `${svgUrl(glitterSvg(createRandom(21)))} center / cover no-repeat`
-
-/**
- * @param intensity 0-100; scales every layer's opacity.
- * @param unit On-screen px of one px of the canvas, so lines and grain keep
- * their size relative to it.
- */
-export function buildVfxLayers(vfx: VfxId, intensity: number, unit = 1): VfxLayer[] {
-  if (vfx === 'none' || intensity <= 0) return []
-  const k = Math.min(1, intensity / 100)
-  const px = (value: number) => `${round(value * unit, 3)}px`
-  const grain = (strength: number): VfxLayer => ({ background: NOISE_TILE, backgroundSize: px(260), opacity: round(k * strength), mixBlendMode: 'overlay' })
-  /** Lines that fade into each other: sharp ones beat against the pixels. */
-  const scanlines = (period: number, alpha: number) => `repeating-linear-gradient(0deg, rgba(0, 0, 0, ${alpha}) 0, rgba(0, 0, 0, 0) ${px(period / 2)}, rgba(0, 0, 0, ${alpha}) ${px(period)})`
-
-  switch (vfx) {
-    case 'noise':
-      return [grain(0.8)]
-    case 'vhs':
-      return [
-        { background: scanlines(4, 0.4), opacity: round(k * 0.7), mixBlendMode: 'multiply' },
-        // Chromatic fringing: red on the left edge, cyan on the right.
-        { background: `linear-gradient(90deg, rgba(255, 0, 80, 0.28), ${T} 18%, ${T} 82%, rgba(0, 200, 255, 0.28))`, opacity: round(k), mixBlendMode: 'screen' },
-        grain(0.35),
-      ]
-    case 'tv':
-      return [
-        { background: scanlines(5.2, 0.6), opacity: round(k * 0.75), mixBlendMode: 'multiply' },
-        { background: `radial-gradient(ellipse at center, ${T} 55%, rgba(0, 0, 0, 0.75) 100%)`, opacity: round(k), mixBlendMode: 'normal' },
-        { background: 'rgba(80, 255, 140, 0.12)', opacity: round(k), mixBlendMode: 'overlay' },
-      ]
-    case 'vhs-glitch':
-      return [
-        { background: scanlines(4, 0.4), opacity: round(k * 0.6), mixBlendMode: 'multiply' },
-        {
-          background: `linear-gradient(180deg, ${T} 17%, rgba(255, 0, 120, 0.4) 17% 19.5%, ${T} 19.5% 45%, rgba(0, 255, 255, 0.35) 45% 46.5%, ${T} 46.5% 70%, rgba(255, 255, 255, 0.3) 70% 71.2%, ${T} 71.2% 86%, rgba(255, 0, 120, 0.3) 86% 87%, ${T} 87%)`,
-          opacity: round(k),
-          mixBlendMode: 'screen',
-        },
-        grain(0.3),
-      ]
-    case 'tech-glitch':
-      return [
-        {
-          background: [
-            'linear-gradient(rgba(0, 255, 255, 0.5), rgba(0, 255, 255, 0.5)) 12% 22% / 18% 3% no-repeat',
-            'linear-gradient(rgba(255, 0, 200, 0.5), rgba(255, 0, 200, 0.5)) 64% 58% / 22% 2% no-repeat',
-            'linear-gradient(rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0.45)) 30% 76% / 9% 4% no-repeat',
-            'linear-gradient(rgba(0, 255, 120, 0.45), rgba(0, 255, 120, 0.45)) 84% 12% / 12% 2.5% no-repeat',
-            'linear-gradient(rgba(255, 0, 200, 0.4), rgba(255, 0, 200, 0.4)) 6% 64% / 7% 6% no-repeat',
-          ].join(', '),
-          opacity: round(k),
-          mixBlendMode: 'screen',
-        },
-        { background: `repeating-linear-gradient(90deg, rgba(0, 255, 255, 0.1) 0, rgba(0, 0, 0, 0) ${px(2.4)} ${px(6)}, rgba(0, 255, 255, 0.1) ${px(8)})`, opacity: round(k), mixBlendMode: 'screen' },
-      ]
-    case 'light-leak':
-      return [
-        {
-          background: `radial-gradient(60% 55% at 0% 0%, rgba(255, 120, 40, 0.95) 0%, ${T} 70%), radial-gradient(50% 45% at 100% 100%, rgba(255, 60, 120, 0.75) 0%, ${T} 70%), radial-gradient(40% 30% at 90% 10%, rgba(255, 220, 120, 0.5) 0%, ${T} 70%)`,
-          opacity: round(0.25 + k * 0.75),
-          mixBlendMode: 'screen',
-        },
-      ]
-    case 'particles':
-      return [{ background: PARTICLES, opacity: round(0.2 + k * 0.8), mixBlendMode: 'screen' }]
-    case 'glitter':
-      return [{ background: GLITTER, opacity: round(0.2 + k * 0.8), mixBlendMode: 'screen' }]
-  }
+/** @param intensity 0-100; how much of the effect there is to see. */
+export function vfxLayer(vfx: VfxId, intensity: number): VfxLayer | null {
+  if (vfx === 'none' || intensity <= 0) return null
+  const opacity = Math.min(1, intensity / 100)
+  if (vfx === 'noise') return { blend: 'overlay', opacity: opacity * 0.8, tile: NOISE_TILE, size: 260 }
+  return { ...VFX_PROGRAMS[vfx], opacity, program: vfx }
 }
 
 // ─── Watermark ──────────────────────────────────────────────────────────────
@@ -233,37 +138,41 @@ export function watermarkParts(state: Pick<MockupState, 'watermarkEnabled' | 'wa
 
 // ─── Shadow scene ───────────────────────────────────────────────────────────
 
-/** Sunlight through plants and windows, drawn by scripts/mockup-shadows.mjs. */
-export const SHADOW_SCENES: { id: string; label: string }[] = [
-  { id: 'blinds', label: 'Persianas' },
-  { id: 'diagonal', label: 'Rayos en diagonal' },
-  { id: 'foliage', label: 'Follaje' },
-  { id: 'dappled', label: 'Luz moteada' },
-  { id: 'leaves-large', label: 'Hojas grandes' },
-  { id: 'monstera', label: 'Monstera' },
-  { id: 'window-skewed', label: 'Ventana en ángulo' },
-  { id: 'palm', label: 'Palmera' },
-  { id: 'window', label: 'Ventana' },
-  { id: 'window-leaves', label: 'Ventana con ramas' },
-  { id: 'window-blinds', label: 'Ventana con persiana' },
-  { id: 'window-panes', label: 'Cristalera' },
-  { id: 'arch', label: 'Arco' },
-  { id: 'leaves', label: 'Hojas' },
-  { id: 'leaves-soft', label: 'Hojas lejanas' },
-  { id: 'branch', label: 'Rama' },
-  { id: 'olive', label: 'Olivo' },
-  { id: 'fern', label: 'Helecho' },
-  { id: 'palm-corner', label: 'Palmera en la esquina' },
-  { id: 'palm-fan', label: 'Palmito' },
-  { id: 'blinds-steep', label: 'Persianas verticales' },
-  { id: 'curtain', label: 'Cortina' },
-  { id: 'corner', label: 'Esquina en sombra' },
+/**
+ * Sunlight through plants and windows, drawn by scripts/mockup-shadows.mjs. In a
+ * film they move: leaves sway in the wind, and what lets the light through goes
+ * to one side as the sun does.
+ */
+export const SHADOW_SCENES: { id: string; label: string; sway?: number; drift?: [x: number, y: number] }[] = [
+  { id: 'blinds', label: 'Persianas', drift: [0.33, 0.94] },
+  { id: 'diagonal', label: 'Rayos en diagonal', drift: [0.88, 0.47] },
+  { id: 'foliage', label: 'Follaje', sway: 1 },
+  { id: 'dappled', label: 'Luz moteada', sway: 1.1 },
+  { id: 'leaves-large', label: 'Hojas grandes', sway: 1.1 },
+  { id: 'monstera', label: 'Monstera', sway: 1.1 },
+  { id: 'window-skewed', label: 'Ventana en ángulo', drift: [0.95, 0.3] },
+  { id: 'palm', label: 'Palmera', sway: 1 },
+  { id: 'window', label: 'Ventana', drift: [0.95, 0.3] },
+  { id: 'window-leaves', label: 'Ventana con ramas', sway: 0.25, drift: [0.95, 0.3] },
+  { id: 'window-blinds', label: 'Ventana con persiana', drift: [0.3, 0.95] },
+  { id: 'window-panes', label: 'Cristalera', drift: [0.95, 0.3] },
+  { id: 'arch', label: 'Arco', drift: [1, 0.1] },
+  { id: 'leaves', label: 'Hojas', sway: 1 },
+  { id: 'leaves-soft', label: 'Hojas lejanas', sway: 1.2 },
+  { id: 'branch', label: 'Rama', sway: 1 },
+  { id: 'olive', label: 'Olivo', sway: 1 },
+  { id: 'fern', label: 'Helecho', sway: 1 },
+  { id: 'palm-corner', label: 'Palmera en la esquina', sway: 1 },
+  { id: 'palm-fan', label: 'Palmito', sway: 1 },
+  { id: 'blinds-steep', label: 'Persianas verticales', drift: [0.96, -0.28] },
+  { id: 'curtain', label: 'Cortina', sway: 0.45, drift: [1, 0] },
+  { id: 'corner', label: 'Esquina en sombra', drift: [0.7, 0.7] },
 ]
+const sceneOf = (id: string) => SHADOW_SCENES.find((s) => s.id === id) ?? SHADOW_SCENES[0]
 
 /** Address of a shadow: white where the light falls and dark where it does not. */
 export function shadowPicture(id: string, mini = false): string {
-  const scene = SHADOW_SCENES.find((s) => s.id === id) ?? SHADOW_SCENES[0]
-  return `/images/mockups/sombras/${scene.id}${mini ? '-mini' : ''}.webp`
+  return `/images/mockups/sombras/${sceneOf(id).id}${mini ? '-mini' : ''}.webp`
 }
 
 /** `shade` darkens where the light does not reach; `glow` brightens where it does. */
@@ -281,4 +190,10 @@ export function shadowLayer(id: string, blend: SceneBlend, opacity: number, mini
     mask: blend === 'glow' ? `${stencil} luminance` : `${stencil} exclude luminance, linear-gradient(#000 0 0)`,
     opacity: Math.min(1, opacity / 100),
   }
+}
+
+/** The same shadow, for the painter to move it. */
+export function shadowStroke(id: string, blend: SceneBlend): { program: 'shade'; params: number[]; picture: string } {
+  const { sway = 0, drift = [0, 0] } = sceneOf(id)
+  return { program: 'shade', params: [blend === 'glow' ? 1 : 0, sway, ...drift], picture: shadowPicture(id) }
 }

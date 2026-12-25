@@ -10,6 +10,7 @@ import {
   createText,
   fontFamily,
   fontWeight,
+  inkRun,
   isInk,
   layoutsFor,
   lineHeightOf,
@@ -102,6 +103,21 @@ describe('Magic inks', () => {
         expect(painting!.params.length).toBeLessThanOrEqual(PAINT_LIMITS.params)
       }
     }
+  })
+
+  it('runs them over the letters in a film, colours faster than drawings', () => {
+    const inks = buildMagicInks([])
+    for (const ink of inks) {
+      expect(inkRun(ink, 0)).toEqual({ x: 0, y: 0 })
+      const { x, y } = inkRun(ink, 1)
+      expect(y, ink.label).toBeGreaterThan(0)
+      // Parts of the picture: past the end of it, it starts again.
+      for (const time of [3, 60, 599]) expect(inkRun(ink, time).y, ink.label).toBeLessThan(1)
+      expect(Number.isInteger(x / y), ink.label).toBe(true)
+    }
+    const speed = (label: string) => inkRun(inks.find((ink) => ink.label === label)!, 1).y
+    expect(speed('Mezcla')).toBeGreaterThan(speed('Cromo'))
+    expect(speed('Cromo')).toBeGreaterThan(speed('Camuflaje'))
   })
 
   it('only uses inks that exist in the templates', () => {

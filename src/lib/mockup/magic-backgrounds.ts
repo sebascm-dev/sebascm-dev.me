@@ -187,6 +187,8 @@ function textures({ a, b, c, night, deep, mid, soft, pale, paper, deepB, softB, 
     ['Anillos', a, make('fluted', [deep, a, soft, a], [9, 0.24, 1, 1.5, 0.14, 0], 0.2, 0.06)],
     ['Relieve', paper, make('contour', [paper, pale, a], [1.3, 15, 1.5], 0.4)],
     ['Semitono', a, make('halftone', [a, b, night, deep], [46, 0.4, 3.6, 1.05], 0.6)],
+    ['Globos', night, make('globs', [night, a, b, softB, soft], [8, 0.135, 0.37], 0.4)],
+    ['Espiral', a, make('spiral', [a, soft, paleB, b], [2, 0.62, 0.5, 0, 0.04], 0.2)],
   ]
 }
 
@@ -221,6 +223,27 @@ export function buildMagicInks(palette: string[]): BackgroundPreset[] {
     ['Semitono', make('halftone', [pale, a, deep, mid], [70, 0.4, 3.6, 1.05], 0.6)],
   ]
   return inks.map(([label, painting], i) => ({ id: `ink-${i}`, label, css: paintingFallback(painting), painting }))
+}
+
+/** Seconds until an ink is back where it was, and the turns it gives meanwhile across and down. */
+const INK_RUN: Partial<Record<Painting['program'], [seconds: number, across: number, down: number]>> = {
+  bands: [4, 1, 1],
+  mesh: [5, 1, 1],
+  glows: [5, 1, 1],
+  silk: [14, 0, 1],
+  fold: [14, 0, 1],
+  fluted: [10, 0, 1],
+}
+const SLOW_RUN: [number, number, number] = [45, 0, 1]
+
+/**
+ * How far an ink has run over the letters in a film, in parts of its picture:
+ * colours and metals go down them, and what has a drawing hardly moves.
+ */
+export function inkRun({ painting }: BackgroundPreset, time: number): { x: number; y: number } {
+  const [seconds, across, down] = (painting && INK_RUN[painting.program]) ?? SLOW_RUN
+  const turn = (time / seconds) % 1
+  return { x: across * turn, y: down * turn }
 }
 
 /** How a background reads, judged by the colour that covers most of it. */

@@ -5,49 +5,44 @@ import {
   SHADOW_SCENES,
   VFX_OPTIONS,
   WATERMARK_KINDS,
-  buildVfxLayers,
   shadowLayer,
   shadowPicture,
+  shadowStroke,
+  vfxLayer,
   watermarkParts,
   watermarkPlacement,
 } from '../mockup/effects'
 
-describe('buildVfxLayers', () => {
+describe('vfxLayer', () => {
+  const EFFECTS = VFX_OPTIONS.map((o) => o.id).filter((id) => id !== 'none')
+
   it('draws nothing for none or at zero intensity', () => {
-    expect(buildVfxLayers('none', 80)).toEqual([])
-    expect(buildVfxLayers('vhs', 0)).toEqual([])
+    expect(vfxLayer('none', 80)).toBeNull()
+    expect(vfxLayer('vhs', 0)).toBeNull()
   })
 
-  it('builds at least one layer for every effect on offer', () => {
-    for (const option of VFX_OPTIONS.filter((o) => o.id !== 'none')) {
-      expect(buildVfxLayers(option.id, 60).length).toBeGreaterThan(0)
+  it('draws every effect on offer, with a program or with a tile', () => {
+    for (const id of EFFECTS) {
+      const layer = vfxLayer(id, 60)!
+      expect(['screen', 'overlay'], id).toContain(layer.blend)
+      if ('tile' in layer) {
+        expect(layer.size).toBeGreaterThan(0)
+        // The exporter takes for a file any address that is not whole.
+        expect(layer.tile).toMatch(/^url\("data:[^"]+"\)$/)
+      } else {
+        expect(layer.program).toBe(id)
+        expect(layer.still).toBeGreaterThanOrEqual(0)
+      }
     }
   })
 
   // Intensity is the one knob: it must visibly scale the effect.
   it('scales the layer opacity with the intensity', () => {
-    const soft = buildVfxLayers('light-leak', 20)[0].opacity
-    const strong = buildVfxLayers('light-leak', 100)[0].opacity
-    expect(strong).toBeGreaterThan(soft)
-    expect(strong).toBeLessThanOrEqual(1)
-  })
-
-  // The same effect is drawn small on screen and at full size in the file.
-  it('keeps lines and grain to scale with the canvas', () => {
-    const [screen] = buildVfxLayers('tv', 60, 0.5)
-    const [file] = buildVfxLayers('tv', 60, 1)
-    expect(screen.background).toContain('2.6px')
-    expect(file.background).toContain('5.2px')
-    expect(buildVfxLayers('noise', 60, 0.5)[0].backgroundSize).toBe('130px')
-  })
-
-  // The exporter looks for addresses with this same expression. A loose quote
-  // makes it take a reference inside the picture for a file, and drop the picture.
-  it('embeds its pictures so that the exporter reads each one whole', () => {
-    for (const { id } of VFX_OPTIONS) {
-      for (const { background } of buildVfxLayers(id, 60)) {
-        for (const [, , address] of background.matchAll(/url\((['"]?)([^'"]+?)\1\)/g)) expect(address, id).toMatch(/^data:/)
-      }
+    for (const id of EFFECTS) {
+      const soft = vfxLayer(id, 20)!.opacity
+      const strong = vfxLayer(id, 100)!.opacity
+      expect(strong, id).toBeGreaterThan(soft)
+      expect(strong, id).toBeLessThanOrEqual(1)
     }
   })
 
@@ -119,5 +114,18 @@ describe('shadow scenes', () => {
     expect(shade.mask).toContain('exclude')
     expect(glow).toMatchObject({ background: '#ffffff', opacity: 0.5 })
     expect(glow.mask).not.toContain('exclude')
+  })
+
+  it('moves every one of them in a film, from the same picture', () => {
+    for (const { id } of SHADOW_SCENES) {
+      const { params, picture } = shadowStroke(id, 'shade')
+      const [glows, sway, x, y] = params
+      expect(glows).toBe(0)
+      expect(sway > 0 || x !== 0 || y !== 0, id).toBe(true)
+      // The way it goes is a direction: how far, the program knows.
+      expect(Math.hypot(x, y), id).toBeLessThanOrEqual(1.01)
+      expect(picture).toBe(shadowPicture(id))
+    }
+    expect(shadowStroke('palm', 'glow').params[0]).toBe(1)
   })
 })

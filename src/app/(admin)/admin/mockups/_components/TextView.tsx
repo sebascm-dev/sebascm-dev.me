@@ -17,6 +17,7 @@ import {
   fontWeight,
   fromRuns,
   highlightLook,
+  inkRun,
   isFlat,
   isGradient,
   isInk,
@@ -69,8 +70,26 @@ export function magicInksFor(palette: string[]): BackgroundPreset[] {
   return inks
 }
 
-/** CSS image of an ink, painted with the pixels it will be shown at. */
-export const inkImage = ({ painting }: BackgroundPreset, width: number) => paintImage(painting!, INK_SIZE, width) ?? `linear-gradient(90deg, ${painting!.colors.join(', ')})`
+/** What shows through the letters of a line, in px from its corner. */
+type Fill = { image: string; x: number; y: number; width: number; height: number }
+
+const inkFallback = ({ painting }: BackgroundPreset) => `linear-gradient(90deg, ${painting!.colors.join(', ')})`
+
+/**
+ * An ink that covers a line, as `cover` would leave it.
+ *
+ * @param pixels Those it is painted with, across.
+ * @param time Seconds since the slide came, or null on one that does not move.
+ */
+function inkFill(ink: BackgroundPreset, line: { width: number; height: number }, pixels: number, time: number | null): Fill {
+  const width = Math.max(line.width, (line.height * INK_SIZE.width) / INK_SIZE.height)
+  const height = (width * INK_SIZE.height) / INK_SIZE.width
+  const place = { x: (line.width - width) / 2, y: (line.height - height) / 2 }
+  const moving = time === null ? null : paintImage(ink.painting!, INK_SIZE, pixels, true)
+  if (!moving) return { image: paintImage(ink.painting!, INK_SIZE, pixels) ?? inkFallback(ink), ...place, width, height }
+  const { x, y } = inkRun(ink, time!)
+  return { image: moving, x: place.x + x * 2 * width, y: place.y + y * 2 * height, width: 2 * width, height: 2 * height }
+}
 
 export const highlightColor = (palette: string[]) => analysePalette(palette).brand[0] ?? DEFAULT_HIGHLIGHT
 
@@ -332,7 +351,7 @@ const NO_PICTURE: CSSProperties = { backgroundImage: undefined, WebkitBackground
 const OVERHANG = 0.35
 
 /** Some characters of a line, drawn over where they are. */
-function PieceView({ fragment: { run: index, text, x, y, height }, run, line, picture, ratio, cut }: { fragment: Fragment; run: TextRun; line: LineContext; picture: string | null; /** Width / height of the picture; null when it stretches. */ ratio: number | null; cut: Cut }) {
+function PieceView({ fragment: { run: index, text, x, y, height }, run, line, fill }: { fragment: Fragment; run: TextRun; line: LineContext; fill: Fill | null }) {
   if (!run) return null
   if (run.style.icon) {
     return (
@@ -345,21 +364,19 @@ function PieceView({ fragment: { run: index, text, x, y, height }, run, line, pi
   // As tall as the letters themselves, and in their font, a line has them exactly where they were.
   const { fontId } = run.style
   const place: CSSProperties = { position: 'absolute', left: 0, top: 0, lineHeight: `${height}px`, fontFamily: fontId && fontFamily(fontId) }
-  if (!picture) return <span style={place}>{letters}</span>
+  if (!fill) return <span style={place}>{letters}</span>
 
   // Each piece shows its own part of the picture behind the whole line.
   const pad = height * OVERHANG
-  const width = ratio === null ? cut.width : Math.max(cut.width, cut.height * ratio)
-  const tall = ratio === null ? cut.height : width / ratio
   return (
     <span
       style={{
         ...place,
         padding: pad,
         margin: -pad,
-        backgroundImage: picture,
-        backgroundSize: `${width}px ${tall}px`,
-        backgroundPosition: `${(cut.width - width) / 2 - x + pad}px ${(cut.height - tall) / 2 - y + pad}px`,
+        backgroundImage: fill.image,
+        backgroundSize: `${fill.width}px ${fill.height}px`,
+        backgroundPosition: `${fill.x - x + pad}px ${fill.y - y + pad}px`,
         WebkitBackgroundClip: 'text',
         backgroundClip: 'text',
       }}
@@ -376,6 +393,8 @@ export function TextLine({
   palette,
   paintWidth,
   moving,
+  time = null,
+  size,
   handlers,
 }: {
   item: TextItem
@@ -386,6 +405,10 @@ export function TextLine({
   paintWidth: number
   /** What its pieces are doing, once they have been measured. */
   moving?: Moving
+  /** Seconds since the slide came, on one that moves. */
+  time?: number | null
+  /** How large it is, once it has been measured. */
+  size?: { width: number; height: number }
   handlers?: TextHandlers
 }) {
   const filterId = `relief${useId().replace(/\W/g, '')}`
@@ -393,7 +416,9 @@ export function TextLine({
   const line = useMemo<LineContext>(() => ({ fontId: item.fontId, weight: item.weight, fill: item.fill, solid, palette }), [item.fontId, item.weight, item.fill, solid, palette])
 
   const ink = isInk(item.fill) ? (magicInksFor(palette).find((i) => i.id === item.fill) ?? magicInksFor(palette)[0]) : null
-  const picture = ink ? inkImage(ink, paintWidth) : isGradient(item.fill) ? item.fill : null
+  const known = moving?.cut ?? size
+  const fill = known && (ink ? inkFill(ink, known, paintWidth, time) : isGradient(item.fill) ? { image: item.fill, x: 0, y: 0, width: known.width, height: known.height } : null)
+  const picture = ink ? (fill?.image ?? paintImage(ink.painting!, INK_SIZE, paintWidth) ?? inkFallback(ink)) : isGradient(item.fill) ? item.fill : null
   const relief = ink !== null && item.depth > 0
   const style: CSSProperties = {
     fontFamily: fontFamily(item.fontId),
@@ -414,8 +439,8 @@ export function TextLine({
     ...(picture
       ? {
           backgroundImage: picture,
-          backgroundSize: 'cover',
-          backgroundPosition: 'center',
+          backgroundSize: fill ? `${fill.width}px ${fill.height}px` : 'cover',
+          backgroundPosition: fill ? `${fill.x}px ${fill.y}px` : 'center',
           WebkitBackgroundClip: 'text',
           backgroundClip: 'text',
           color: 'transparent',
@@ -448,7 +473,7 @@ export function TextLine({
                 pose={moving.pose}
                 before={moving.before}
                 total={moving.total}
-                draw={(fragment) => <PieceView fragment={fragment} run={runs[fragment.run]} line={line} picture={picture} ratio={ink ? INK_SIZE.width / INK_SIZE.height : null} cut={moving.cut!} />}
+                draw={(fragment) => <PieceView fragment={fragment} run={runs[fragment.run]} line={line} fill={fill ?? null} />}
               />
             </span>
           )}
@@ -477,6 +502,7 @@ export const TextBlock = memo(function TextBlock({
   ghost = false,
   follows = false,
   pose = null,
+  time = null,
 }: {
   state: MockupState
   width: number
@@ -489,8 +515,10 @@ export const TextBlock = memo(function TextBlock({
   follows?: boolean
   /** What its pieces are doing; null while it is still. */
   pose?: TextPose | null
+  /** Seconds since the slide came, on one that moves: inks run over the letters. */
+  time?: number | null
 }) {
-  const { block: ref, cuts } = useCuts(pose !== null, state, width)
+  const { block: ref, cuts } = useCuts(pose ? 'pieces' : time === null ? null : 'size', state, width)
   const position = textSide(state)
   const side = position === 'left' || position === 'right'
   const alignment = { left: 'flex-start', center: 'center', right: 'flex-end' }[state.textAlign]
@@ -539,6 +567,8 @@ export const TextBlock = memo(function TextBlock({
           textAlign={state.textAlign}
           fontSize={sizeOf(item)}
           moving={pose ? { pose, cut: cuts?.[i] ?? null, before: counts?.[i] ?? NO_PIECES, total: counts?.at(-1) ?? NO_PIECES } : undefined}
+          time={time}
+          size={cuts?.[i]}
           handlers={handlers}
         />
       ))}

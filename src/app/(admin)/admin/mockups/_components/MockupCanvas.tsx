@@ -11,11 +11,12 @@ import {
   boxShadow,
   buildPortrait,
   buildTransform,
-  buildVfxLayers,
   castsShadow,
+  clamp01,
   currentBackground,
   deviceForSlot,
   findDevice,
+  isInk,
   mockupEm,
   perspectiveLength,
   photoBackdrop,
@@ -28,7 +29,6 @@ import {
   resolveBackground,
   restsOnEdge,
   screenAspect,
-  shadowLayer,
   shadowLayers,
   shadowModeFor,
   shapeSpread,
@@ -49,13 +49,15 @@ import {
   type Placement,
   type Point,
   type Pose,
+  type Painting,
   type Shift,
   type Slide,
-  type VfxLayer,
 } from '@/lib/mockup'
 import { DeviceFrame, type EmptyScreen } from './DeviceFrame'
 import { LensFilter } from './Lens'
-import { paint } from './painter'
+import { LivePicture } from './LivePicture'
+import { EffectLayer, ShadowLayer } from './Overlays'
+import { canPaint, paint } from './painter'
 import { ShapesLayer } from './Shapes'
 import { buildShell, buildWindowShell } from './shells'
 import { TextBlock, type TextHandlers } from './TextView'
@@ -65,6 +67,8 @@ import { WideShadow } from './WideShadow'
 /** Pixels a painted background is drawn with while editing. */
 const PREVIEW_PAINT_WIDTH = 420
 const STAGE_PAINT_WIDTH = 1920
+/** Those of one seen through the glass of a frame, which blurs it. */
+const FROST_PAINT_WIDTH = 360
 /** Part of the canvas a title takes, for the inks that fill its letters. */
 const INK_SHARE = 0.5
 
@@ -106,18 +110,8 @@ export function magicBackgroundsFor(palette: string[], seed = 0): BackgroundPres
   return magic
 }
 
-const blend = (mode: string | undefined) => mode as CSSProperties['mixBlendMode']
-
-function Layers({ layers }: { layers: VfxLayer[] }) {
-  return layers.map((layer, i) => (
-    <div
-      key={i}
-      className="absolute inset-0 pointer-events-none"
-      // backgroundSize goes in the shorthand's wake, or it would be reset by it.
-      style={{ background: layer.background, ...(layer.backgroundSize ? { backgroundSize: layer.backgroundSize } : null), opacity: layer.opacity, mixBlendMode: blend(layer.mixBlendMode) }}
-    />
-  ))
-}
+/** What is behind everything: CSS or, while it moves, a painting at a moment. */
+type Ground = { css: string; live: Painting | null; time: number }
 
 type Turned = Pick<Placement, 'rotateX' | 'rotateY' | 'rotateZ'>
 /** How the composition is seen: moved from its place, in px, and so many times as large. */
@@ -134,7 +128,7 @@ type DeviceViewProps = {
   density: number
   preview: boolean
   empty: EmptyScreen
-  background: string
+  ground: Ground
   /** Where it is in the group for the moment, if not in its place. */
   spot?: PlacedDevice
   turn: Turned
@@ -151,7 +145,7 @@ type DeviceViewProps = {
  * @param middle Middle of the cell of the mockup, from the corner of the frame.
  * @param scale Size of a px of the canvas inside the frame.
  */
-function Frost({ middle, scale, size: { width, height }, background, backdrop, blur }: { middle: Point; scale: number; size: { width: number; height: number }; background: string; backdrop: Shift; blur: number }) {
+function Frost({ middle, scale, size: { width, height }, ground: { css, live, time }, backdrop, blur }: { middle: Point; scale: number; size: { width: number; height: number }; ground: Ground; backdrop: Shift; blur: number }) {
   const seen = backdrop.scale
   const still = scale === 1 && backdrop === UNMOVED
   const from = (axis: 'x' | 'y', length: number) => (still ? `var(--cell-${axis}, ${length / 2}px)` : `(var(--cell-${axis}, ${length / 2}px) + var(--glide-${axis}, 0px)) * ${scale}`)
@@ -163,18 +157,20 @@ function Frost({ middle, scale, size: { width, height }, background, backdrop, b
         height,
         left: `calc(${middle.x}px - ${from('x', width)})`,
         top: `calc(${middle.y}px - ${from('y', height)})`,
-        background,
+        background: css,
         filter: `blur(${blur / seen}px)`,
         ...(still
           ? null
           : { transformOrigin: '0 0', transform: `scale(${scale}) translate(${(width / 2) * (1 - seen) + (backdrop.x / 100) * width}px, ${(height / 2) * (1 - seen)}px) scale(${seen})` }),
       }}
-    />
+    >
+      {live && <LivePicture brush={live} size={{ width, height }} pixels={FROST_PAINT_WIDTH} time={time} />}
+    </div>
   )
 }
 
 /** One device of the composition: placement, 3D, frame style and shadow. */
-function DeviceView({ slide, index, place, width, density, preview, empty, background, spot = place, turn, view, backdrop, handlers }: DeviceViewProps) {
+function DeviceView({ slide, index, place, width, density, preview, empty, ground, spot = place, turn, view, backdrop, handlers }: DeviceViewProps) {
   const { state } = slide
   const media = slide.media[index]
   const ref = deviceForSlot(state, index)
@@ -282,12 +278,12 @@ function DeviceView({ slide, index, place, width, density, preview, empty, backg
               {wideShadow}
               {outerShadow && <div className="absolute inset-0" style={{ borderRadius: outerRadius, boxShadow: outerShadow }} />}
               <div className="absolute inset-0 overflow-clip" style={{ borderRadius: outerRadius }}>
-                {shell.frost && background !== 'transparent' ? (
+                {shell.frost && ground.css !== 'transparent' ? (
                   <Frost
                     middle={{ x: deviceWidth / 2 + shell.padding - (view.x / view.scale + x) / grown, y: deviceHeight / 2 + shell.padding - (view.y / view.scale + y) / grown }}
                     scale={1 / (view.scale * grown)}
                     size={{ width, height }}
-                    background={background}
+                    ground={ground}
                     backdrop={backdrop}
                     blur={shell.frost * em * view.scale}
                   />
@@ -319,9 +315,8 @@ const WIPE_EDGE = 0.25
 /** CSS of an entrance, or of an exit, on the cell of the mockup. */
 function passingStyle(look: MockupLook, body: Body, width: number, height: number): CSSProperties | undefined {
   if (look === STILL) return undefined
-  const { x, y, halfWidth, halfHeight } = body
-  // Turned in 3D it reaches further than it measures.
-  const reach = { x: halfWidth * 1.15 + halfHeight * 0.1, y: halfHeight * 1.15 + halfWidth * 0.1 }
+  const { x, y } = body
+  const reach = reachOf(body)
   /** Shift that takes it out through one of the sides of the canvas. */
   const out = (axis: 'x' | 'y', away: number, at: number, length: number) => {
     if (away === 0) return '0px'
@@ -334,11 +329,34 @@ function passingStyle(look: MockupLook, body: Body, width: number, height: numbe
     transformOrigin: `calc(50% + ${x}px) calc(50% + ${y}px)`,
     filter: look.blur > 0 ? `blur(${(look.blur * (width + height)) / 150}px)` : undefined,
   }
-  if (look.wipe === 1) return style
-  const far = 2 * (width + height)
-  const soft = 2 * reach.x * WIPE_EDGE
-  const edge = (from: number) => `calc(50% + ${x - reach.x - soft + look.wipe * (2 * reach.x + soft) + from}px)`
-  return { ...style, ...maskAround(`linear-gradient(90deg, #000 ${edge(0)}, transparent ${edge(soft)})`, far) }
+  return look.wipe === 1 ? style : { ...style, ...wipedStyle(look.wipe, x, reach.x, 2 * (width + height)) }
+}
+
+/** Turned in 3D it reaches further than it measures. */
+const reachOf = ({ halfWidth, halfHeight }: Body): Point => ({ x: halfWidth * 1.15 + halfHeight * 0.1, y: halfHeight * 1.15 + halfWidth * 0.1 })
+
+/** Uncovers what goes from `x - reach` to `x + reach`, in px from the middle of its box. */
+function wipedStyle(wipe: number, x: number, reach: number, far: number): CSSProperties {
+  const soft = 2 * reach * WIPE_EDGE
+  const edge = (from: number) => `calc(50% + ${x - reach - soft + wipe * (2 * reach + soft) + from}px)`
+  return maskAround(`linear-gradient(90deg, #000 ${edge(0)}, transparent ${edge(soft)})`, far)
+}
+
+/**
+ * The same for the shapes around the mockup, which are all over the canvas:
+ * they come and go with it as if they were one. When it has gone out through a
+ * side, some of them would still be in sight: they fade out on the last stretch.
+ */
+function companyStyle(look: MockupLook, body: Body, width: number, height: number): CSSProperties | undefined {
+  const style = passingStyle(look, body, width, height)
+  if (!style) return undefined
+  const middle = (axis: 'x' | 'y', length: number) => `calc(var(--cell-${axis}, ${length / 2}px) + var(--glide-${axis}, 0px) + ${body[axis]}px)`
+  return {
+    ...style,
+    opacity: look.opacity * clamp01(6 * (1 - Math.max(Math.abs(look.awayX), Math.abs(look.awayY)))),
+    transformOrigin: `${middle('x', width)} ${middle('y', height)}`,
+    ...(look.wipe === 1 ? null : wipedStyle(look.wipe, 0, width / 2, 2 * (width + height))),
+  }
 }
 
 /** A mask that goes as far as `reach` px out of the box, so that shadows and tilted corners are not cut. */
@@ -499,11 +517,18 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide: 
   const preset = currentBackground(state, magic)
   const pixels = paintWidth ?? (preview ? PREVIEW_PAINT_WIDTH : Math.min(state.width, STAGE_PAINT_WIDTH))
   const density = paintWidth ? paintWidth / width : typeof window === 'undefined' ? 1 : window.devicePixelRatio
+  /** Those of what is drawn again at each moment: no more than are seen. */
+  const livePixels = preview ? pixels : Math.min(pixels, Math.ceil(width * density))
+  const time = pose ? pose.at / 1_000 : null
+  // Textures move with the film; lights and clouds of colour stand still.
+  const live = (time !== null && preset?.group === 'texture' && canPaint() && preset.painting) || null
   const background =
+    (live && preset!.css) ??
     (preset?.painting && paint(preset.painting, state, pixels)) ??
     (preset?.photo && photoBackdrop(preset.photo, { width: pixels, height: (pixels * state.height) / state.width }, preset.css)) ??
     preset?.css ??
     resolveBackground(state.backgroundId, { customColor: state.customColor, imageUrl: slide.backgroundImage, magic })
+  const ground: Ground = { css: background, live, time: time ?? 0 }
   const portrait = buildPortrait(pose ? { ...state, ...portraitDuring(state, pose.portrait) } : state, state, preview ? 3 : 5)
   // useId output contains characters like ':' that break inside url(#…).
   const lensId = `lens${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
@@ -566,7 +591,7 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide: 
             density={density}
             preview={preview}
             empty={empty}
-            background={background}
+            ground={ground}
             handlers={handlers}
           />
         ))}
@@ -574,25 +599,29 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide: 
     )
   }
 
+  /** The whole mockup, or one of its devices, as a camera sees it. */
+  const bodyOf = ({ camera }: Pose['seats'][number], index?: number): Body => {
+    const view = viewFrom(camera, camera.place)
+    const spot = index === undefined ? null : (pose?.spots?.[index] ?? group.devices[index])
+    const px = ((width / 100) * camera.zoom) / 100
+    const aspect = spot && slotAspect(state, index!, slide.media[index!].aspect)
+    return {
+      x: view.x + (spot?.x ?? 0) * px,
+      y: view.y + (spot?.y ?? 0) * px,
+      halfWidth: ((spot?.width ?? group.width) * px) / 2,
+      halfHeight: ((spot ? spot.width / aspect! : group.height) * px) / 2,
+    }
+  }
+
+  /** With shapes around it, the mockup comes and goes with them as one. */
+  const together = hasShapes && pose !== undefined && pose.look !== STILL
   const everyDevice = group.devices.map((_, index) => index)
   /** The mockup in its cell. In an animated slide it can come and go, whole or one device after another. */
   const mockup = () => {
     if (!pose) return devicesFrom(state, place, everyDevice)
     const [lead] = pose.seats
-    const bodyOf = ({ camera }: Pose['seats'][number], index?: number): Body => {
-      const view = viewFrom(camera, camera.place)
-      const spot = index === undefined ? null : (pose.spots?.[index] ?? group.devices[index])
-      const px = ((width / 100) * camera.zoom) / 100
-      const aspect = spot && slotAspect(state, index!, slide.media[index!].aspect)
-      return {
-        x: view.x + (spot?.x ?? 0) * px,
-        y: view.y + (spot?.y ?? 0) * px,
-        halfWidth: ((spot?.width ?? group.width) * px) / 2,
-        halfHeight: ((spot ? spot.width / aspect! : group.height) * px) / 2,
-      }
-    }
     return (
-      <div className="absolute inset-0" style={passingStyle(pose.look, bodyOf(lead), width, height)}>
+      <div className="absolute inset-0" style={together ? undefined : passingStyle(pose.look, bodyOf(lead), width, height)}>
         {pose.seats.map((seat, i) => {
           const alone = pose.seats.length > 1
           return (
@@ -612,8 +641,10 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide: 
     paired: paired || ghosts.some(({ line }) => line.paired),
     mini: preview,
     transform: scene,
+    // When each device comes in its turn, they go with the first.
+    passing: pose && !together ? companyStyle(pose.seats[0].look, bodyOf(pose.seats[0]), width, height) : undefined,
   }
-  const shadow = state.sceneId === 'shadow' && <div className="absolute inset-0 pointer-events-none" style={shadowLayer(state.sceneShadowId, state.sceneBlend, state.sceneOpacity, preview && width < 160)} />
+  const shadow = state.sceneId === 'shadow' && <ShadowLayer state={state} pixels={livePixels} time={time} mini={preview && width < 160} />
 
   /**
    * Text and mockup share a line, and what they leave of it is dealt out in
@@ -655,6 +686,7 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide: 
               ghost={part === 'mockup' || part === 'ghost'}
               follows={away !== 0}
               pose={part === 'mockup' || part === 'ghost' ? null : (pose?.text ?? null)}
+              time={part === 'mockup' || part === 'ghost' || !own.state.texts.some(({ fill }) => isInk(fill)) ? null : time}
               handlers={part === 'mockup' || part === 'ghost' ? undefined : handlers}
             />
             {room(own.showMockup ? own.gap : 1, margin * (own.showMockup ? own.state.gapToMockup / 100 : 1))}
@@ -697,7 +729,9 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide: 
             filter: backgroundBlur > 0 ? `blur(${backgroundBlur * unit}px)` : undefined,
             transform: shifted({ x: backdrop.x, scale: backdrop.scale * (backgroundBlur > 0 ? 1.1 : 1) }),
           }}
-        />
+        >
+          {live && <LivePicture brush={live} size={state} pixels={livePixels} time={ground.time} />}
+        </div>
 
         {portrait?.black && <div className="absolute inset-0 pointer-events-none" style={{ background: portrait.black }} />}
 
@@ -708,17 +742,22 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide: 
           />
         )}
 
-        {hasShapes && <ShapesLayer {...shapes} side="back" />}
-
         {state.sceneLayer === 'underlay' && shadow}
 
-        {line(portrait || hasShapes ? 'mockup' : 'both')}
+        {hasShapes ? (
+          <div className="absolute inset-0 pointer-events-none" style={together ? companyStyle(pose.look, bodyOf(pose.seats[0]), width, height) : undefined}>
+            <ShapesLayer {...shapes} side="back" />
+            {line('mockup')}
+            <ShapesLayer {...shapes} side="front" />
+          </div>
+        ) : (
+          line(portrait ? 'mockup' : 'both')
+        )}
         {ghosts.length > 0 && (
           <div ref={ghostsRef} aria-hidden className="absolute inset-0 invisible pointer-events-none">
             {ghosts.map((ghost, i) => line('ghost', ghost.line, i))}
           </div>
         )}
-        {hasShapes && <ShapesLayer {...shapes} side="front" />}
         {hasShapes && !portrait && showText && line('text')}
 
         {state.sceneLayer === 'overlay' && shadow}
@@ -735,8 +774,8 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide: 
 
       {portrait && showText && line('text')}
 
-      {/* In a preview the lines would be too thin to see, and grey it all out */}
-      <Layers layers={buildVfxLayers(state.vfx, state.vfxIntensity, preview ? Math.max(unit, 0.4) : unit)} />
+      {/* In a preview the grain would be too fine to see, and grey it all out */}
+      <EffectLayer state={state} pixels={livePixels} time={time} unit={preview ? Math.max(unit, 0.4) : unit} />
 
       {mark && (
         <div className="absolute pointer-events-none flex" style={watermarkPlacement(state.watermarkPosition, state.watermarkInset)}>
