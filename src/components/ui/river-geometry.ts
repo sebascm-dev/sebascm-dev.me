@@ -249,7 +249,7 @@ export function nearestOnRiver(path: RiverPath, x: number, y: number): RiverHit 
  *   A = lado de la curva: >128 orilla exterior (se erosiona), <128 interior (sedimenta), 0 = fuera del río.
  * Así la GPU anima la corriente siguiendo los meandros sin recalcular geometría en cada fotograma.
  */
-export function buildRiverField(path: RiverPath, width: number, height: number) {
+export function buildRiverField(path: RiverPath, width: number, height: number, bays: RiverBay[] = []) {
   const cols = Math.max(1, Math.ceil(width / RIVER_PIXEL))
   const rows = Math.max(1, Math.ceil(height / RIVER_PIXEL))
   const data = new Uint8Array(cols * rows * 4)
@@ -299,6 +299,7 @@ export function buildRiverField(path: RiverPath, width: number, height: number) 
   }
 
   if (path.sea) pourSea(path.sea, data, nearest, cols, rows)
+  for (const bay of bays) pourBay(path, bay, data, nearest, cols, rows)
   return { data, cols, rows }
 }
 
@@ -328,6 +329,112 @@ function pourSea(sea: RiverSea, data: Uint8Array, nearest: Float32Array, cols: n
       data[index * 4 + 2] = Math.min(255, Math.round(ratio * RIVER_RATIO_SCALE))
     }
   }
+}
+
+/** Remanso: el río se ensancha hacia un lado y forma una poza tranquila con su misma agua y su misma orilla */
+export interface RiverBay {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+/** Media anchura del paso entre el remanso y el cauce */
+const BAY_NECK = 42
+
+/** Distancia hacia dentro de la orilla de un remanso: negativa en tierra */
+function insideBay(x: number, y: number, bay: RiverBay): number {
+  const [hw, hh] = [bay.width / 2, bay.height / 2]
+  const radius = Math.min(hw, hh) * 0.8
+  const qx = Math.abs(x - bay.left - hw) - hw + radius
+  const qy = Math.abs(y - bay.top - hh) - hh + radius
+  return radius - Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - Math.min(Math.max(qx, qy), 0)
+}
+
+/** Añade un remanso al campo del río: el agua entra por el punto del cauce más cercano */
+function pourBay(path: RiverPath, bay: RiverBay, data: Uint8Array, nearest: Float32Array, cols: number, rows: number) {
+  const center = { x: bay.left + bay.width / 2, y: bay.top + bay.height / 2 }
+  const mouth = nearestOnRiver(path, center.x, center.y)
+  if (!mouth) return
+  const BLEND = 0.7
+  // El paso es más ancho que un río fino: se queda corto para no morder la orilla de enfrente
+  const away = Math.hypot(mouth.x - center.x, mouth.y - center.y) || 1
+  const part = Math.max(0, 1 - Math.max(0, BAY_NECK - mouth.half * 0.7) / away)
+  const [toX, toY] = [(mouth.x - center.x) * part, (mouth.y - center.y) * part]
+  const lengthSq = toX * toX + toY * toY || 1
+  const pad = mouth.half * RIVER_REACH
+  const fromCol = Math.max(0, Math.floor((Math.min(bay.left, mouth.x - BAY_NECK) - pad) / RIVER_PIXEL))
+  const toCol = Math.min(cols - 1, Math.ceil((Math.max(bay.left + bay.width, mouth.x + BAY_NECK) + pad) / RIVER_PIXEL))
+  const fromRow = Math.max(0, Math.floor((Math.min(bay.top, mouth.y - BAY_NECK) - pad) / RIVER_PIXEL))
+  const toRow = Math.min(rows - 1, Math.ceil((Math.max(bay.top + bay.height, mouth.y + BAY_NECK) + pad) / RIVER_PIXEL))
+  for (let row = fromRow; row <= toRow; row++) {
+    const y = (row + 0.5) * RIVER_PIXEL
+    for (let col = fromCol; col <= toCol; col++) {
+      const x = (col + 0.5) * RIVER_PIXEL
+      const t = Math.max(0, Math.min(1, ((x - center.x) * toX + (y - center.y) * toY) / lengthSq))
+      const neck = BAY_NECK - Math.hypot(x - center.x - toX * t, y - center.y - toY * t)
+      const open = Math.max(0, 1 - Math.max(insideBay(x, y, bay), neck) / mouth.half)
+      if (open > RIVER_REACH) continue
+      const index = row * cols + col
+      const river = nearest[index]
+      const near = Math.max(0, BLEND - Math.abs(river - open)) / BLEND
+      const ratio = Math.max(0, Math.min(river, open) - (near * near * BLEND) / 4)
+      if (open < river) {
+        // Agua casi parada: la corriente solo se nota cerca del cauce
+        const along = Math.min(65535, Math.round((mouth.along + Math.hypot(x - mouth.x, y - mouth.y) * 0.6) / RIVER_PIXEL))
+        data[index * 4] = along >> 8
+        data[index * 4 + 1] = along & 255
+        data[index * 4 + 3] = 128
+      }
+      nearest[index] = ratio
+      data[index * 4 + 2] = Math.min(255, Math.round(ratio * RIVER_RATIO_SCALE))
+    }
+  }
+}
+
+/** Quita de la ribera lo que quedaría en medio de los remansos y les pone sus propias piedras, juncos y flores */
+export function frameRiverBays(path: RiverPath, bays: RiverBay[], decorations: RiverDecoration[]): RiverDecoration[] {
+  if (bays.length === 0) return decorations
+  const mouths = bays.map((bay) => nearestOnRiver(path, bay.left + bay.width / 2, bay.top + bay.height / 2))
+  const isMouth = (x: number, y: number, i: number) => {
+    const mouth = mouths[i]
+    if (!mouth) return false
+    const [dx, dy] = [bays[i].left + bays[i].width / 2 - mouth.x, bays[i].top + bays[i].height / 2 - mouth.y]
+    const length = Math.hypot(dx, dy) || 1
+    const inland = ((x - mouth.x) * dx + (y - mouth.y) * dy) / length
+    return inland > 0 && Math.abs((x - mouth.x) * dy - (y - mouth.y) * dx) / length < BAY_NECK + 8 && inland < length
+  }
+  const kept = decorations.filter((d) => !bays.some((bay, i) => insideBay(d.x, d.y, bay) > -16 || isMouth(d.x, d.y, i)))
+  bays.forEach((bay, i) => {
+    const random = seededRandom(31 + i * 17)
+    const [cx, cy] = [bay.left + bay.width / 2, bay.top + bay.height / 2]
+    const half = mouths[i]?.half ?? 20
+    const STEPS = 30
+    let run = 0
+    for (let step = 0; step < STEPS; step++) {
+      const [roll, runRoll, sizeRoll, variantRoll, offsetRoll] = Array.from({ length: 5 }, random)
+      if (run <= 0 && runRoll < 0.42) run = 2 + Math.floor(sizeRoll * 4)
+      run -= 1
+      const angle = ((step + offsetRoll * 0.5) / STEPS) * Math.PI * 2
+      const [dx, dy] = [Math.cos(angle) * (bay.width / bay.height), Math.sin(angle)]
+      const length = Math.hypot(dx, dy)
+      const kind: RiverDecoration['kind'] | null = run > 0 ? 'rock' : roll < 0.2 ? 'cattails' : roll < 0.34 ? 'flowers' : roll < 0.4 ? 'reeds' : null
+      if (!kind) continue
+      const offset = kind === 'rock' ? 2 + offsetRoll * 4 : half * 0.4 + 6
+      let reach = 0
+      while (insideBay(cx + (dx / length) * reach, cy + (dy / length) * reach, bay) > -offset) reach += 2
+      const [x, y] = [cx + (dx / length) * reach, cy + (dy / length) * reach]
+      const hit = nearestOnRiver(path, x, y)
+      if (isMouth(x, y, i) || (hit && hit.distance < hit.half * 1.05)) continue
+      kept.push({
+        kind, x, y, along: hit?.along ?? 0,
+        size: kind === 'rock' ? 22 + sizeRoll * 14 : kind === 'flowers' ? 28 : 38,
+        variant: Math.floor(variantRoll * 6),
+        rotation: kind === 'rock' ? Math.floor(roll * 4) * (Math.PI / 2) : (roll - 0.2) * 0.8,
+      })
+    }
+  })
+  return kept
 }
 
 /** ¿Está ya en la playa o en el mar? Ahí no van las piedras ni las matas de la ribera */
@@ -369,12 +476,29 @@ export interface RiverMouth {
 
 /** Sitúa la boca en el tramo que pasa por debajo de `x`, o null si el río no llega hasta ahí */
 export function findRiverMouth(path: RiverPath, x: number, reach: number): RiverMouth | null {
-  const { vertices, lengths } = path
+  const { vertices } = path
   let index = -1
   vertices.forEach((v, i) => {
     if (index < 0 || Math.abs(v.x - x) < Math.abs(vertices[index].x - x)) index = i
   })
   if (index < 0 || Math.abs(vertices[index].x - x) > reach) return null
+  return openMouth(path, index, reach)
+}
+
+/** Abre la boca en la orilla que mira a `inland`, a la altura que le queda más cerca */
+export function mouthFacing(path: RiverPath, inland: Point, reach: number): RiverMouth | null {
+  const { vertices } = path
+  if (vertices.length < 2) return null
+  let index = 0
+  vertices.forEach((v, i) => {
+    const best = vertices[index]
+    if (Math.hypot(v.x - inland.x, v.y - inland.y) < Math.hypot(best.x - inland.x, best.y - inland.y)) index = i
+  })
+  return openMouth(path, index, reach, inland)
+}
+
+/** Boca en un vértice del cauce: hacia arriba o, si se da, hacia `inland` */
+function openMouth({ vertices, lengths }: RiverPath, index: number, reach: number, inland?: Point): RiverMouth | null {
   // Tangente medida en toda la boca: un día suelto no debe torcerla
   let before = index
   let after = index
@@ -384,10 +508,10 @@ export function findRiverMouth(path: RiverPath, x: number, reach: number): River
   const dy = vertices[after].y - vertices[before].y
   const length = Math.hypot(dx, dy)
   if (length === 0) return null
-  const flip = dx > 0 ? 1 : -1
+  const v = vertices[index]
+  const flip = (inland ? dy * (inland.x - v.x) - dx * (inland.y - v.y) : dx) > 0 ? 1 : -1
   const normalX = (dy / length) * flip
   const normalY = (-dx / length) * flip
-  const v = vertices[index]
   return {
     along: lengths[index],
     x: v.x,

@@ -9,7 +9,7 @@ import { heroCritters, type CritterDepth, type CritterSprite } from './critter-l
 const SHADOW_ALPHA = 0.45
 
 /**
- * La tierra va bajo las tarjetas de proyectos (z-20), el agua bajo los nenúfares (z-25) y lo que
+ * La tierra va sobre las pozas de proyecto (z-12), el agua bajo los nenúfares (z-25) y lo que
  * flota bajo los patos (z-38); el aire, sobre todo
  */
 const DEPTHS: { depth: CritterDepth; className: string }[] = [

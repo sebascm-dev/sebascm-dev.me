@@ -127,7 +127,7 @@ function groundAt(pond: Box, hero: DOMRect, x: number, y: number): LeafGround {
  * data-testid porque es el único nombre estable que ya tienen todas.
  */
 const LIT_PIECES = [
-  'hero-terrain', 'hero-duck-home', 'hero-nature-scene',
+  'hero-terrain', 'hero-grove', 'hero-grove-rim', 'hero-grove-image', 'hero-duck-home', 'hero-nature-scene',
   'hero-critters', 'hero-critters-floor', 'hero-critters-water', 'hero-critters-ground',
   'hero-duck', 'hero-duckling',
 ].map((id) => `[data-testid="${id}"]`)

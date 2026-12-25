@@ -1,6 +1,6 @@
 'use client'
 
-// Las pozas de proyecto del recorrido móvil. El claro de hierba va debajo del río; la orilla de la
+// Las pozas de proyecto del recorrido móvil; sus dos lienzos los usa también HeroGroves en escritorio. El claro de hierba va debajo del río; la orilla de la
 // charca, encima de la captura, dentro del hueco que deja cada tablón en HeroJourney.
 
 import { useEffect, useMemo, useRef } from 'react'
@@ -24,7 +24,13 @@ const canvasStyle = (layer: PixelLayer, origin = { left: 0, top: 0 }) => ({
   top: layer.top * RIVER_PIXEL - origin.top,
 })
 
-function Ground({ ground, filter }: { ground: Grove['ground']; filter?: string }) {
+export function Ground({ ground, filter, testId = 'journey-grove', planted = true }: {
+  ground: Grove['ground']
+  filter?: string
+  testId?: string
+  /** Con briznas que mueve el viento */
+  planted?: boolean
+}) {
   const ref = useRef<HTMLCanvasElement>(null)
   const live = useLiveGrass()
 
@@ -33,13 +39,19 @@ function Ground({ ground, filter }: { ground: Grove['ground']; filter?: string }
     if (!ctx) return
     const image = new ImageData(ground.pixels, ground.cols, ground.rows)
     ctx.putImageData(image, 0, 0)
-    return live ? plantMeadow(image, ground).remove : undefined
-  }, [ground, live])
+    return live && planted ? plantMeadow(image, ground).remove : undefined
+  }, [ground, live, planted])
 
-  return <canvas ref={ref} data-testid="journey-grove" width={ground.cols} height={ground.rows} className="absolute" style={{ ...canvasStyle(ground), filter }} />
+  return <canvas ref={ref} data-testid={testId} width={ground.cols} height={ground.rows} className="absolute max-w-none" style={{ ...canvasStyle(ground), filter }} />
 }
 
-function Rim({ rim, plants, pool, filter }: { rim: PixelLayer; plants: GrovePlant[]; pool: { left: number; top: number }; filter?: string }) {
+export function Rim({ rim, plants, pool, filter, testId }: {
+  rim: PixelLayer
+  plants: GrovePlant[]
+  pool: { left: number; top: number }
+  filter?: string
+  testId?: string
+}) {
   const ref = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -78,7 +90,7 @@ function Rim({ rim, plants, pool, filter }: { rim: PixelLayer; plants: GrovePlan
     }
   }, [rim, plants])
 
-  return <canvas ref={ref} width={rim.cols} height={rim.rows} className="absolute max-w-none" style={{ ...canvasStyle(rim, pool), filter }} />
+  return <canvas ref={ref} data-testid={testId} width={rim.cols} height={rim.rows} className="pointer-events-none absolute max-w-none" style={{ ...canvasStyle(rim, pool), filter }} />
 }
 
 export default function ProjectGroves({ spots, slots, axisX, filter }: {

@@ -6,6 +6,7 @@ import {
   Frog,
   RiverFish,
   SHEETS,
+  SWARM,
   Sparrow,
   Turtle,
   createPondLife,
@@ -241,6 +242,18 @@ describe('el conjunto', () => {
     const { animals } = createPondLife(seeded())
     const empty = world({ pond: null, lilypads: [], feeder: null, rock: null, home: null })
     expect(animals.flatMap((animal) => animal.step(0.05, empty))).toEqual([])
+  })
+
+  it('un enjambre de colores revolotea alrededor del picnic', () => {
+    const picnic = { x: 600, y: 600, width: 200, height: 126 }
+    const scene = world({ pond: null, home: null, feeder: null, rock: null, picnic })
+    const { animals } = createPondLife(seeded())
+    let sprites = animals.flatMap((animal) => animal.step(0.05, scene))
+    for (let i = 0; i < 200; i++) sprites = animals.flatMap((animal) => animal.step(0.05, scene))
+    const swarm = sprites.filter(({ src }) => src.includes('butterfly'))
+    expect(swarm).toHaveLength(SWARM)
+    expect(new Set(swarm.map(({ src }) => src)).size).toBeGreaterThan(4)
+    for (const { x, y } of swarm) expect(Math.hypot(x - picnic.x, y - picnic.y)).toBeLessThan(230)
   })
 
   it('las crías persiguen a la mariposa sin salirse de casa', () => {

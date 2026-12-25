@@ -5,6 +5,8 @@
 import { RIVER_BEND_SCALE, RIVER_RATIO_SCALE } from './river-geometry'
 
 export const RIVER_MAX_RIPPLES = 8
+/** Bocas con playa que caben en el río */
+export const RIVER_MAX_MOUTHS = 2
 
 export const RIVER_VERTEX_SHADER = `
 attribute vec2 aPosition;
@@ -27,9 +29,9 @@ varying vec2 vUv;
 uniform sampler2D uField;
 uniform vec2 uSize;
 uniform float uTime;
-// Boca que da al prado: distancia y media longitud (0 = no hay), y normal tierra adentro
-uniform vec4 uMouth;
-uniform vec2 uMouthAt;
+// Bocas con playa, la del prado y la de la manta: distancia y media longitud (0 = no hay), y normal tierra adentro
+uniform vec4 uMouths[${RIVER_MAX_MOUTHS}];
+uniform vec2 uMouthsAt[${RIVER_MAX_MOUTHS}];
 // Cuánto de noche es (0..1): en el móvil la luz se aplica aquí, porque un filtro CSS saldría caro
 uniform float uNight;
 // Distancia recorrida a la que empieza el mar (0 = no hay)
@@ -204,13 +206,15 @@ void paint() {
   // El mar va y viene por la arena
   edge += sea * 0.09 * sin(uTime * 0.8 + noise(vec2(px.x * 0.03, 2.0)) * 6.0);
 
-  // La boca abre una caleta en la orilla de arriba: el agua sube un poco por la arena, con un vaivén lento
+  // Cada boca abre una caleta en su orilla: el agua sube un poco por la arena, con un vaivén lento
   float mouth = 0.0;
-  if (uMouth.y > 0.0 && dot(px - uMouthAt, uMouth.zw) > 0.0) {
-    float span = abs(along - uMouth.x) / uMouth.y + (noise(px * 0.13 + 5.0) - 0.5) * 0.34;
-    mouth = 1.0 - smoothstep(0.62, 1.12, span);
-    edge -= mouth * (0.24 + 0.035 * sin(uTime * 0.9 + noise(px * 0.05) * 5.0));
+  for (int i = 0; i < ${RIVER_MAX_MOUTHS}; i++) {
+    vec4 at = uMouths[i];
+    if (at.y <= 0.0 || dot(px - uMouthsAt[i], at.zw) <= 0.0) continue;
+    float span = abs(along - at.x) / at.y + (noise(px * 0.13 + 5.0) - 0.5) * 0.34;
+    mouth = max(mouth, 1.0 - smoothstep(0.62, 1.12, span));
   }
+  if (mouth > 0.0) edge -= mouth * (0.24 + 0.035 * sin(uTime * 0.9 + noise(px * 0.05) * 5.0));
 
   if (edge < 1.0) {
     gl_FragColor = vec4(waterColor(px, along, ratio, edge, mouth, sea), 1.0);

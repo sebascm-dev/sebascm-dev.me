@@ -1,10 +1,12 @@
-// Poza de proyecto del recorrido móvil: un claro de hierba pegado al río con una charca en la que se ve
+// Poza de proyecto, en el recorrido móvil y en el césped del escritorio: un claro de hierba pegado al río con una charca en la que se ve
 // la captura de la web. Se pinta píxel a píxel con la misma tierra que el prado de los patos, a la
 // medida de cada texto y hasta la orilla que le toque. Módulo puro (sin DOM).
 // Las cajas entran en píxeles CSS relativos al Hero; por dentro todo va en píxeles de arte.
 
+import { paintPlot } from './grove-plots'
+import type { GroveKind } from './grove-theme'
 import type { Side } from './journey-path'
-import { RIVER_PIXEL, type Point } from './river-geometry'
+import { RIVER_PIXEL, type Point, type RiverBay, type RiverMouth } from './river-geometry'
 import {
   BLADE_LIGHT, blendMax, createBrush, EARTH, FLOWERS, GRASS, noise, noiseField, pack, SAND, type Color,
 } from './terrain-brush'
@@ -21,6 +23,14 @@ export interface GroveSpot {
   /** Hueco de la captura; sin captura no hay charca, solo el claro */
   pool: Box | null
   text: Box
+  /** Punto de la orilla hasta el que llega una lengua de hierba, si el río no pasa por su lado */
+  neck?: Point
+  /** Qué sitio es; sin él, una charca suelta */
+  kind?: GroveKind
+  /** El agua la pone el propio río, que se ensancha hasta aquí */
+  bay?: RiverBay
+  /** Playa que se abre en la orilla, al final de la senda */
+  beach?: RiverMouth
 }
 
 export interface PixelLayer {
@@ -43,16 +53,22 @@ export interface GrovePlant extends Point {
 export interface Grove {
   /** Va debajo del río, que le recorta la orilla */
   ground: PixelLayer
-  /** Va encima de la captura: le come las esquinas y le pone orilla */
+  /** Tierra pisada, aparte para que no lo tape la hierba del rincón de al lado */
+  floor: PixelLayer | null
+  /** Va encima de la captura: la orilla que le come las esquinas o las piezas de su rincón */
   rim: PixelLayer | null
   /** Piedras y matas del borde de la charca, de arriba abajo */
   plants: GrovePlant[]
 }
 
-/** Aire alrededor del claro para las briznas que rebosan */
+/** Aire alrededor del claro para las briznas que rebosan; los rincones con más piezas necesitan más */
 const PAD = 22
+const PLOT_PAD = 44
 /** Lo que sobresale la orilla de la charca de la caja de la captura */
 export const RIM_PAD = 14
+
+/** Media anchura de la lengua de hierba que baja a la orilla */
+const NECK_HALF = 17
 
 // Los tonos del agua en la orilla del río
 const FOAM: Color = [214, 243, 232]
@@ -67,6 +83,13 @@ const toArt = (box: Box, growX = 0, growY = growX) => ({
   hh: box.height / RIVER_PIXEL / 2 + growY,
 })
 
+/** Distancia de un punto a un tramo recto */
+function distanceToSegment(x: number, y: number, a: Point, b: Point): number {
+  const [dx, dy] = [b.x - a.x, b.y - a.y]
+  const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)))
+  return Math.hypot(x - a.x - dx * t, y - a.y - dy * t)
+}
+
 /** Píxeles que hay hasta el borde de un rectángulo redondeado (positivo dentro) */
 function insideBox(x: number, y: number, box: ReturnType<typeof toArt>, radius: number): number {
   const r = Math.min(radius, box.hw, box.hh)
@@ -75,19 +98,28 @@ function insideBox(x: number, y: number, box: ReturnType<typeof toArt>, radius: 
   return r - Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - Math.min(Math.max(qx, qy), 0)
 }
 
-/** `axisX` da el eje del río a cada altura (px CSS): la hierba llega hasta él y el agua tapa lo que sobra */
-export function paintGrove(spot: GroveSpot, axisX: (y: number) => number, seed = 1): Grove {
-  const { pool, text, side } = spot
+/**
+ * `axisX` da el eje del río a cada altura (px CSS): la hierba llega hasta él y el agua tapa lo que sobra.
+ * Con null (escritorio) el claro va suelto y solo lo une al río su `neck`.
+ */
+export function paintGrove(spot: GroveSpot, axisX: ((y: number) => number) | null, seed = 1): Grove {
+  const { pool, text, side, kind, bay, beach } = spot
+  // Sin río que se ensanche, la balsa se queda en charca
+  const isPond = !kind || (kind.theme === 'raft' && !bay)
+  const pad = isPond ? PAD : PLOT_PAD
+  const neck = spot.neck && { x: spot.neck.x / RIVER_PIXEL, y: spot.neck.y / RIVER_PIXEL }
   const boxes = pool ? [pool, text] : [text]
+  /** La hierba se abre para abrazar la arena */
+  const neckHalf = beach ? beach.reach / RIVER_PIXEL + 5 : NECK_HALF
   const toRiver = side === 'left' ? 1 : -1
-  const top = Math.floor(Math.min(...boxes.map((b) => b.top)) / RIVER_PIXEL) - PAD
-  const bottom = Math.ceil(Math.max(...boxes.map((b) => b.top + b.height)) / RIVER_PIXEL) + PAD
+  const top = Math.floor(Math.min(...boxes.map((b) => b.top / RIVER_PIXEL), neck?.y ?? Infinity)) - pad
+  const bottom = Math.ceil(Math.max(...boxes.map((b) => (b.top + b.height) / RIVER_PIXEL), neck?.y ?? 0)) + pad
   const rows = bottom - top
-  const axis = Float32Array.from({ length: rows }, (_, y) => axisX((top + y + 0.5) * RIVER_PIXEL) / RIVER_PIXEL)
-  const near = Math.min(...boxes.map((b) => b.left)) / RIVER_PIXEL - PAD
-  const far = Math.max(...boxes.map((b) => b.left + b.width)) / RIVER_PIXEL + PAD
-  const left = Math.floor(side === 'left' ? near : Math.min(near, ...axis))
-  const right = Math.ceil(side === 'left' ? Math.max(far, ...axis) : far)
+  const axis = axisX && Float32Array.from({ length: rows }, (_, y) => axisX((top + y + 0.5) * RIVER_PIXEL) / RIVER_PIXEL)
+  const near = Math.min(...boxes.map((b) => b.left / RIVER_PIXEL), neck?.x ?? Infinity) - pad
+  const far = Math.max(...boxes.map((b) => (b.left + b.width) / RIVER_PIXEL), neck?.x ?? 0) + pad
+  const left = Math.floor(side === 'left' || !axis ? near : Math.min(near, ...axis))
+  const right = Math.ceil(side === 'left' && axis ? Math.max(far, ...axis) : far)
   const cols = right - left
   const size = cols * rows
 
@@ -96,14 +128,15 @@ export function paintGrove(spot: GroveSpot, axisX: (y: number) => number, seed =
   const patch23 = noiseField(cols, rows, 23, seed + 2)
   const patch8 = noiseField(cols, rows, 8, seed + 3)
 
-  const poolArea = pool && toArt(pool, 13)
-  const poolShape = pool && toArt(pool, -1)
+  const poolArea = pool && toArt(bay ?? pool, isPond ? 13 : bay ? 17 : kind?.theme === 'slab' ? 25 : 21)
+  const poolShape = pool && isPond ? toArt(pool, -1) : null
   const poolRadius = poolShape ? poolShape.hh * 0.68 : 0
-  const textArea = toArt(text, 11, 9)
+  const textArea = isPond ? toArt(text, 11, 9) : toArt(text, 5, 8)
   const textShade = toArt(text, 3, 2)
   // Lengua de hierba que une el claro con la orilla
   const middle = (poolArea ?? textArea).cy
   const reach = pool ? 30 : 20
+  const start = { x: textArea.cx, y: middle }
 
   const depths = new Float32Array(size)
   /** Distancia al borde de la charca: negativa dentro del agua */
@@ -119,13 +152,19 @@ export function paintGrove(spot: GroveSpot, axisX: (y: number) => number, seed =
       const wobble = (shape15[index] - 0.5) * 13 + (shape5[index] - 0.5) * 5
       let depth = insideBox(x, y, textArea, 16)
       if (poolArea) depth = blendMax(depth, insideBox(x, y, poolArea, 30), 14)
-      const beyond = (x - (poolArea ?? textArea).cx) * toRiver
-      if (beyond > 0) depth = blendMax(depth, reach - Math.abs(y - middle), 18)
-      const toAxis = (axis[row] - x) * toRiver
-      depth = Math.min(depth + wobble, toAxis + 2)
+      if (neck) depth = blendMax(depth, NECK_HALF - distanceToSegment(x, y, start, neck), 18)
+      if (neck && beach) depth = blendMax(depth, neckHalf - Math.hypot(x - neck.x, y - neck.y), 14)
+      if (axis) {
+        const beyond = (x - (poolArea ?? textArea).cx) * toRiver
+        if (beyond > 0) depth = blendMax(depth, reach - Math.abs(y - middle), 18)
+        const toAxis = (axis[row] - x) * toRiver
+        depth = Math.min(depth + wobble, toAxis + 2)
+      } else {
+        depth += wobble
+      }
       depths[index] = depth
       if (poolShape) banks[index] = -insideBox(x, y, poolShape, poolRadius) - (shape5[index] - 0.5) * 3.4 - (shape15[index] - 0.5) * 3
-      shades[index] = insideBox(x, y, textShade, 10) + (shape5[index] - 0.5) * 5
+      shades[index] = isPond ? insideBox(x, y, textShade, 10) + (shape5[index] - 0.5) * 5 : -1e3
       if (depth <= 0) continue
 
       const checker = (col + row) % 2 ? 1 : 0
@@ -198,9 +237,31 @@ export function paintGrove(spot: GroveSpot, axisX: (y: number) => number, seed =
   })
 
   const ground = { left, top, cols, rows, pixels: new Uint8ClampedArray(pixels.buffer) }
+  if (pool && !isPond) {
+    const onCanvas = (box: Box) => ({
+      left: Math.round(box.left / RIVER_PIXEL) - left,
+      top: Math.round(box.top / RIVER_PIXEL) - top,
+      right: Math.round((box.left + box.width) / RIVER_PIXEL) - left,
+      bottom: Math.round((box.top + box.height) / RIVER_PIXEL) - top,
+    })
+    const [floor, front] = [new Uint32Array(size), new Uint32Array(size)]
+    paintPlot(kind, {
+      floor, front, cols, rows, seed,
+      pool: onCanvas(pool),
+      text: onCanvas(text),
+      shore: neck && { x: neck.x - left, y: neck.y - top },
+      beach: beach && { normalX: beach.normalX, normalY: beach.normalY, reach: beach.reach / RIVER_PIXEL, half: beach.half / RIVER_PIXEL },
+    })
+    // También en el claro: si no, el viento sembraría briznas donde hay suelo
+    floor.forEach((color, i) => {
+      if (color) pixels[i] = color
+    })
+    const layer = (source: Uint32Array<ArrayBuffer>) => ({ left, top, cols, rows, pixels: new Uint8ClampedArray(source.buffer) })
+    return { ground, floor: layer(floor), rim: layer(front), plants: [] }
+  }
   return pool && poolShape
-    ? { ground, rim: paintRim(pool, ground, pixels, banks), plants: placePlants(poolShape, poolRadius, side, seed) }
-    : { ground, rim: null, plants: [] }
+    ? { ground, floor: null, rim: paintRim(pool, ground, pixels, banks), plants: placePlants(poolShape, poolRadius, side, seed) }
+    : { ground, floor: null, rim: null, plants: [] }
 }
 
 /** De dentro afuera: agua honda, agua clara, espuma, arena mojada y tierra */

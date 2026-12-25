@@ -7,7 +7,7 @@ import HeroCritters from '@/components/ui/HeroCritters'
 import HeroGround from '@/components/ui/HeroGround'
 import HeroTerrain from '@/components/ui/HeroTerrain'
 import HeroPondLoader from '@/components/ui/HeroPondLoader'
-import HeroProjectStack from '@/components/ui/HeroProjectStack'
+import HeroGroves from '@/components/ui/HeroGroves'
 import JourneySceneLoader from '@/components/ui/JourneySceneLoader'
 import HeroJourney, { RiverHint } from './HeroJourney'
 import { journeyStops } from '@/lib/journey-stops'
@@ -62,7 +62,7 @@ export default function Hero({
     ? 'Disponible para trabajar'
     : profile?.jobTitle ? `Trabajando en ${profile.jobTitle}` : 'No disponible'
 
-  // Paradas del río en móvil y tableta
+  // Paradas del río en móvil y tableta, y pozas del césped en escritorio
   const stops = journeyStops(projects)
 
   return (
@@ -79,6 +79,9 @@ export default function Hero({
       {/* Animales pequeños de la escena en un único lienzo, y pájaros que cruzan de vez en cuando */}
       <HeroCritters />
       <HeroBirds />
+
+      {/* Últimos proyectos: pozas en el césped. Antes que el prado, que trae las briznas que van encima de las dos */}
+      {stops.length > 0 && <HeroGroves projects={stops} hasRiver={showActivity} />}
 
       {/* Prado de los patos y su bajada: debajo del río, que le abre la orilla */}
       <HeroTerrain />
@@ -97,13 +100,6 @@ export default function Hero({
       <div data-hero-pond className="hero-fade-in absolute inset-x-0 mx-auto -top-[min(9vw,50px)] z-[1] w-[min(100%,560px)] lg:hidden xl:mx-0 xl:left-auto xl:top-0 xl:right-2 xl:z-20 xl:block xl:w-[340px] min-[1400px]:right-8 min-[1400px]:w-[420px] 2xl:right-12 2xl:w-[480px] pointer-events-auto">
         <HeroPondLoader />
       </div>
-
-      {/* Stack de últimos proyectos — desplazado bajo el estanque si hay proyectos publicados */}
-      {projects.length > 0 && (
-        <div className="hidden xl:block absolute top-[340px] right-[8%] z-20 pointer-events-auto">
-          <HeroProjectStack projects={projects} />
-        </div>
-      )}
 
       {/* Luz de noche, nubes, chaparrones, hojas y luciérnagas: por debajo del texto o sin taparlo */}
       <HeroAmbience />

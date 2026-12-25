@@ -8,6 +8,7 @@ import { useReducedMotion } from '@/lib/use-reduced-motion'
 import { heroCritters, type Critter } from './critter-layer'
 import type { DuckSceneObjects, PondRect } from './duck-ai'
 import { createPondLife, isDiurnal, type LifeWorld, type Point } from './pond-life'
+import { groves } from './grove-store'
 import { heroRiver } from './river-store'
 import { BEDTIME } from './day-clock'
 import { heroDirector } from './scene-director'
@@ -25,6 +26,16 @@ interface HeroPondLifeProps {
   onRipple: (u: number, v: number, strength?: number) => void
   /** Gotas, en coordenadas de ventana */
   onSplash: (x: number, y: number) => void
+}
+
+/** La manta, si algún proyecto la tiene */
+function picnicSpot(): LifeWorld['picnic'] {
+  const place = groves().find(({ kind }) => kind.theme === 'blanket')
+  if (!place) return null
+  // Con el rótulo dentro, que tampoco hay que taparlo
+  const { pool, text } = place
+  const height = text.top + text.height - pool.top
+  return { x: pool.left + pool.width / 2, y: pool.top + height / 2, width: pool.width + 24, height: height + 12 }
 }
 
 export default function HeroPondLife({ getPondRect, getSpots, isNavigable, onRipple, onSplash }: HeroPondLifeProps) {
@@ -75,6 +86,7 @@ export default function HeroPondLife({ getPondRect, getSpots, isNavigable, onRip
         feeder: spots?.feeder ?? null,
         rock: spots?.turtleRock ?? null,
         home: spots?.home ?? null,
+        picnic: picnicSpot(),
         requestTurn: (id) => heroDirector.request(id),
         splash: (x, y, strength) => {
           const uv = uvOf(x, y)

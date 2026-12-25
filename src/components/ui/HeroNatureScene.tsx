@@ -9,6 +9,9 @@ import { useHeroMeadow } from './use-hero-meadow'
 import { riverStage, riverVersion, subscribeRiver } from './river-store'
 import type { RiverClearing, RiverPath } from './river-geometry'
 import { findNook, NOOK_PIECES } from './turtle-nook'
+import { groveBox, type GrovePlacement } from './grove-layout'
+import { groves as currentGroves, noGroves, noWoods, subscribeGroves, woods } from './grove-store'
+import type { Tree } from './woods'
 
 export interface SceneParticle {
   id: number
@@ -97,6 +100,9 @@ const RIVER_TIMEOUT_MS = 5000
 /** Ancho del texto de los botones, desde el borde izquierdo del Hero */
 const ACTIONS_WIDTH = 620
 
+/** Lo que tapa la copa de un árbol, sin las puntas */
+const crownBox = ({ x, y, size }: Tree) => ({ left: x - size * 0.34, top: y - size * 0.34, width: size * 0.68, height: size * 0.68 })
+
 /**
  * Calcula las posiciones de todos los elementos naturales del Hero en función del viewport
  * y del estanque real, enmarcando los bordes sin invadir nunca el texto ni la gráfica.
@@ -105,7 +111,9 @@ export function computeSceneLayout(
   viewport: { width: number; height: number },
   pondRect: PondRect | null,
   meadowBox?: StageBox | null,
-  river?: { path: RiverPath; clearings?: RiverClearing[] } | null
+  river?: { path: RiverPath; clearings?: RiverClearing[] } | null,
+  groves: GrovePlacement[] = [],
+  trees: Tree[] = []
 ) {
   const vw = Math.max(1280, viewport.width)
   const vh = Math.max(700, viewport.height)
@@ -165,6 +173,7 @@ export function computeSceneLayout(
     ? findNook(usualNook, {
         path: river.path,
         labels: river.clearings ?? [],
+        groves: [...groves.map(groveBox), ...trees.map(crownBox)].map((box) => ({ ...box, top: box.top + scroll })),
         pond,
         left: heroTextLeft + ACTIONS_WIDTH,
         right: vw - 8,
@@ -216,6 +225,16 @@ export function computeSceneLayout(
       { id: treePond.id, x: treePond.x, y: treePond.y, radius: treePond.radius },
       ...(rockRight ? [{ id: rockRight.id, x: rockRight.x, y: rockRight.y, radius: rockRight.radius }] : []),
       { id: 'tree-nest', x: stage.tree.x, y: stage.tree.y, radius: stage.tree.radius },
+      ...trees.map(({ x, y, size }, i) => ({ id: `tree-${i}`, x, y: y + scroll, radius: Math.round(size * 0.3) })),
+      // Cada poza, con dos círculos: los patos la rodean en vez de pisar la captura
+      ...groves.flatMap(({ pool }, i) => {
+        const radius = pool.height / 2
+        const y = pool.top + radius + scroll
+        return [
+          { id: `grove-${i}-left`, x: pool.left + radius, y, radius },
+          { id: `grove-${i}-right`, x: pool.left + pool.width - radius, y, radius },
+        ]
+      }),
     ],
     nest: { x: nest.x, y: nest.y, radius: nest.radius },
     // Zona de juego: la mitad baja del prado, porque su esquina superior derecha está vacía
@@ -270,9 +289,11 @@ export default function HeroNatureScene({
   const meadow = useHeroMeadow()
   // Toda la escena va en coordenadas del documento, sin scroll: se mueve con la página
   const river = useSyncExternalStore(subscribeRiver, riverVersion, () => 0)
+  const groves = useSyncExternalStore(subscribeGroves, currentGroves, noGroves)
+  const trees = useSyncExternalStore(subscribeGroves, woods, noWoods)
   const layout = useMemo(
-    () => computeSceneLayout(viewport, pondRect && { ...pondRect, top: 0 }, meadow, river ? riverStage() : null),
-    [viewport, pondRect, meadow, river]
+    () => computeSceneLayout(viewport, pondRect && { ...pondRect, top: 0 }, meadow, river ? riverStage() : null, groves, trees),
+    [viewport, pondRect, meadow, river, groves, trees]
   )
 
   // El rincón de la tortuga espera a que haya cauce, que es quien le da sitio; si no lo hay, sale por su cuenta
@@ -561,6 +582,30 @@ export default function HeroNatureScene({
             animationDuration: '6.4s',
           }}
         />
+
+        {/* Los del claro, cada uno de su especie y a su ritmo */}
+        {trees.map(({ kind, x, y, size }, i) => (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            key={`${kind}-${i}`}
+            data-testid="hero-tree"
+            src={`/images/scene/tree-${kind}.webp`}
+            alt=""
+            draggable={false}
+            width={size}
+            height={size}
+            className="hero-fade-in scene-sway pointer-events-none absolute max-w-none drop-shadow-[0_14px_26px_rgba(0,0,0,0.85)]"
+            style={{
+              left: `${x - size / 2}px`,
+              top: `${y - size / 2}px`,
+              width: `${size}px`,
+              height: `${size}px`,
+              imageRendering: 'pixelated',
+              animationDuration: `${6.2 + i * 0.9}s`,
+              animationDelay: `${i * -1.7}s`,
+            }}
+          />
+        ))}
 
         {/* Partículas pixel-art: hojitas al rozar arbustos, semillas al comer y gotas del charco */}
         {particles
