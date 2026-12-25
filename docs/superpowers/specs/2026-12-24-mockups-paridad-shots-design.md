@@ -23,7 +23,8 @@ el 24-12-2026, a 2560 px de ancho:
 
 - **A pantalla completa.** El estudio tapa la barra lateral del panel. Es la
   única forma de tener el mismo espacio y la misma distribución que shots.so.
-  «Panel» vuelve al dashboard.
+  «Panel» vuelve al dashboard, y el botón de al lado (Ctrl B) saca la barra sin
+  salir del estudio. Se recuerda aparte del resto del panel.
 - **Nada de recursos ajenos.** Ni fotos, ni renders, ni iconos de shots.so. De
   allí salen medidas, nombres y comportamiento; lo que se ve es nuestro:
   - Dispositivos: SVG dibujados por funciones puras (`src/lib/mockup/art/`), con

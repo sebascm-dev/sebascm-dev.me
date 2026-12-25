@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { IconSparkles } from '@tabler/icons-react'
+import { useSidebar } from '@/components/admin/Sidebar'
 
 const MESSAGES = [
   'Leyendo el repositorio…',
@@ -14,8 +15,9 @@ const MESSAGES = [
 
 const MESSAGE_INTERVAL_MS = 3500
 
-/** Cubre todo menos la sidebar (w-56) mientras la IA genera el proyecto — evita que parezca colgado */
+/** Cubre todo menos la sidebar (w-56), si está a la vista, mientras la IA genera el proyecto — evita que parezca colgado */
 export function GeneratingOverlay({ active }: { active: boolean }) {
+  const sidebarOpen = useSidebar()?.open ?? true
   // Se remonta cada vez que `active` pasa a true (ver el `key` en ProjectForm), así que el
   // mensaje siempre arranca de nuevo en 0 sin necesitar resetear el estado desde un efecto.
   const [messageIndex, setMessageIndex] = useState(0)
@@ -31,7 +33,7 @@ export function GeneratingOverlay({ active }: { active: boolean }) {
   if (!active) return null
 
   return (
-    <div className="fixed inset-0 left-56 z-40 flex items-center justify-center bg-black/50 backdrop-blur-md">
+    <div className={`fixed inset-0 ${sidebarOpen ? 'left-56' : ''} z-40 flex items-center justify-center bg-black/50 backdrop-blur-md`}>
       <div className="flex flex-col items-center gap-4 text-center px-6">
         <IconSparkles size={28} className="text-[#22d3ee] animate-pulse" />
         <p key={messageIndex} className="animate-char-enter text-white text-sm font-medium">

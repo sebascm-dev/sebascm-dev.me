@@ -2,7 +2,8 @@
 
 import { useCallback, useState } from 'react'
 import Link from 'next/link'
-import { IconArrowsDiagonal, IconChevronLeft, IconHistory, IconPlus, IconTrash } from '@tabler/icons-react'
+import { IconArrowsDiagonal, IconChevronLeft, IconHistory, IconLayoutSidebar, IconPlus, IconTrash } from '@tabler/icons-react'
+import { sidebarHint, useSidebar } from '@/components/admin/Sidebar'
 import { getActiveSlide } from '@/lib/mockup'
 import { toast } from '@/lib/toast'
 import { ago } from './ago'
@@ -24,10 +25,16 @@ const STATUS: Record<SaveStatus, { label: string; color: string; hint: string }>
 
 export function LeftHeader({ onNew }: { onNew: () => void }) {
   const { saveStatus } = useStudio()
+  const sidebar = useSidebar()
   const status = STATUS[saveStatus]
   return (
     <header className="shrink-0 px-1.5 pt-1.5 flex gap-1.5">
       <Pill>
+        {sidebar && (
+          <IconButton title={sidebarHint(sidebar.open)} aria-expanded={sidebar.open} onClick={sidebar.toggle} className="text-[var(--ink-2)] hover:text-[var(--ink)]">
+            <IconLayoutSidebar size={17} />
+          </IconButton>
+        )}
         <Link href="/admin" title={`Volver al panel · ${status.hint}`} className="relative h-8 pl-1.5 pr-3.5 flex items-center gap-1 rounded-full text-[14px] text-[var(--ink-2)] hover:bg-[#222] hover:text-[var(--ink)]">
           <IconChevronLeft size={16} />
           {status.label}

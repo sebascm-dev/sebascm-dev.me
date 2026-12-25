@@ -24,7 +24,8 @@ const SHORTCUTS: Group[] = [
       ['Ctrl P', 'Vista previa'],
       ['Ctrl E', 'Descargar'],
       ['Ctrl ⇧ C', 'Copiar la imagen'],
-      ['Ctrl \\', 'Ocultar los paneles'],
+      ['Ctrl \\', 'Ocultar los ajustes'],
+      ['Ctrl B', 'Panel de administración'],
     ],
   },
   {
