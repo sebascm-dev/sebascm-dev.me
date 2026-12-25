@@ -26,6 +26,10 @@
       border-bottom: 1px solid #262626;
     }
 
+    & > aside[data-closed] {
+      display: none;
+    }
+
     & > aside :is(nav, div, form) {
       display: contents;
     }

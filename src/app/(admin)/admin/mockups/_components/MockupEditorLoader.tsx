@@ -1,12 +1,14 @@
 'use client'
 
 import dynamic from 'next/dynamic'
+import { useSidebar } from '@/components/admin/Sidebar'
 import css from './studio.module.css'
 
 /** Empty frame of the studio, in place while its code arrives. */
 export function MockupEditorSkeleton() {
+  const beside = useSidebar()?.open
   return (
-    <div className={css.root} role="status">
+    <div className={css.root} data-beside={beside || undefined} role="status">
       <span className="sr-only">Cargando el estudio de mockups…</span>
       <div className={css.desk}>
         <div className={`${css.panel} ${css.edge}`} />

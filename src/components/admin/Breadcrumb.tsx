@@ -15,7 +15,7 @@ export function Breadcrumb() {
   const label = labels[pathname] ?? pathname.split('/').pop() ?? 'admin'
 
   return (
-    <p className="font-mono text-sm text-gray-400 mb-6">
+    <p className="font-mono text-sm text-gray-400">
       sebascm.dev / <span className="text-[#22d3ee]">{label}</span>
     </p>
   )
