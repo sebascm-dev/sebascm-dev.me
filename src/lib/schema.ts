@@ -41,7 +41,6 @@ export const profile = pgTable("profile", {
 // Ajustes del sitio público — un solo registro, flags de features
 export const settings = pgTable("settings", {
   id: serial("id").primaryKey(),
-  activityRepoIds: text("activity_repo_ids").array().notNull().default([]),
   activityTooltipEnabled: boolean("activity_tooltip_enabled").default(true),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -65,6 +64,8 @@ export const projects = pgTable("projects", {
   periodEnd: varchar("period_end", { length: 20 }),
   liveUrl: text("live_url"),
   repoUrl: text("repo_url"),
+  // ID de GitHub del repositorio: no cambia aunque se renombre. Vacío en las fichas creadas a mano.
+  repoId: varchar("repo_id", { length: 64 }).unique(),
   published: boolean("published").default(false),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),

@@ -4,8 +4,8 @@ import type { Commit, RepoCreation } from '@/lib/github/types'
 
 vi.mock('next/cache', () => ({ unstable_cache: (fn: unknown) => fn }))
 
-const mockSettings = vi.hoisted(() => vi.fn())
-vi.mock('@/lib/settings', () => ({ getSettings: mockSettings }))
+const mockRepoIds = vi.hoisted(() => vi.fn())
+vi.mock('@/app/actions/projects', () => ({ getPublishedRepoIds: mockRepoIds }))
 
 const mockFetchHeroCommits = vi.hoisted(() => vi.fn())
 
@@ -27,7 +27,7 @@ const commit = (repo: string, committedAt: string, isPrivate = false): Commit =>
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mockSettings.mockResolvedValue({ activityRepoIds: ['id-web', 'id-secret'] })
+  mockRepoIds.mockResolvedValue(['id-web', 'id-secret'])
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-09-16T10:00:00Z'))
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -68,8 +68,8 @@ describe('GET /api/github/activity', () => {
     })
   })
 
-  it.each([null, { activityRepoIds: [] }])('hides the graph without an explicit selection (%j)', async (settings) => {
-    mockSettings.mockResolvedValue(settings)
+  it('hides the graph when no project is visible', async () => {
+    mockRepoIds.mockResolvedValue([])
     const response = await GET()
     await expect(response.json()).resolves.toEqual({ points: [] })
     expect(mockFetchHeroCommits).not.toHaveBeenCalled()

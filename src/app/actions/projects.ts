@@ -2,13 +2,16 @@
 
 import { cache } from 'react'
 import { revalidatePath, unstable_cache, updateTag } from 'next/cache'
-import { eq, desc, and } from 'drizzle-orm'
+import { eq, desc, and, isNotNull, isNull, ne, or } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { projects, projectImages } from '@/lib/schema'
 import { uploadFile, deleteFile } from '@/lib/r2'
 import { getAdminUser } from '@/lib/auth'
 import { detectStackFromRepoUrl } from '@/lib/github/detect-stack'
 import { parseGithubUrl } from '@/lib/github/client'
+import { getActivityRepositories } from '@/lib/github/queries'
+import { isProjectOfRepo } from '@/lib/project-repos'
+import { siteRepoId } from '@/lib/site'
 import { generateProjectBrief } from '@/lib/ai/generate-project-brief'
 
 export type ProjectActionResult = {
@@ -61,7 +64,7 @@ const readRecentPublishedProjects = cache(
       db
         .select()
         .from(projects)
-        .where(eq(projects.published, true))
+        .where(and(eq(projects.published, true), or(isNull(projects.repoId), ne(projects.repoId, siteRepoId))))
         .orderBy(desc(projects.createdAt))
         .limit(limit),
     ['projects-recent-published'],
@@ -93,6 +96,21 @@ const readPublishedProjectSlugs = cache(
   )
 )
 
+const readPublishedRepoIds = cache(
+  unstable_cache(
+    async () => {
+      const rows = await db
+        .select({ repoId: projects.repoId })
+        .from(projects)
+        .where(and(eq(projects.published, true), isNotNull(projects.repoId)))
+        .orderBy(projects.repoId)
+      return rows.map((row) => row.repoId!)
+    },
+    ['projects-published-repo-ids'],
+    { revalidate: 300, tags: [PROJECTS_CACHE_TAG] }
+  )
+)
+
 export async function listProjects() {
   return readProjectsList()
 }
@@ -101,7 +119,12 @@ export async function getProjectWithImages(id: number) {
   return readProjectWithImages(id)
 }
 
-/** Últimos N proyectos publicados, para la home */
+/** Repositorios de los proyectos publicados: los que salen en la gráfica de la portada */
+export async function getPublishedRepoIds() {
+  return readPublishedRepoIds()
+}
+
+/** Últimos N proyectos publicados, para la home (sin este mismo portfolio) */
 export async function getRecentPublishedProjects(limit = 3) {
   return readRecentPublishedProjects(limit)
 }
@@ -117,6 +140,62 @@ export async function getPublishedProjectSlugs() {
 }
 
 // --- Escrituras ---
+
+/** Refresca todo lo que depende de los proyectos: panel, portada, gráfica y ficha pública */
+function revalidateProjects(slug: string) {
+  updateTag(PROJECTS_CACHE_TAG)
+  revalidatePath('/admin/projects')
+  revalidatePath('/api/github/activity')
+  revalidatePath('/')
+  revalidatePath(`/proyectos/${slug}`)
+}
+
+/**
+ * Muestra u oculta un repositorio en la web. La primera vez crea su ficha con lo que ya sabe GitHub;
+ * al ocultarlo la ficha se conserva, para no perder lo escrito.
+ */
+export async function setRepoVisible(repoId: string, visible: boolean): Promise<ProjectActionResult> {
+  const admin = await getAdminUser()
+  if (!admin) return { success: false, error: 'No autorizado.' }
+
+  try {
+    const repo = (await getActivityRepositories()).find((candidate) => candidate.id === repoId)
+    if (!repo) return { success: false, error: 'Ese repositorio ya no está en GitHub. Recarga la página.' }
+
+    // Sin caché: decide si hay que crear la ficha
+    const all = await db.select().from(projects)
+    const existing = all.find((project) => project.repoId === repo.id) ?? all.find((project) => isProjectOfRepo(project, repo))
+    if (existing) {
+      await db.update(projects).set({ repoId, published: visible, updatedAt: new Date() }).where(eq(projects.id, existing.id))
+      revalidateProjects(existing.slug)
+      return { success: true, id: existing.id }
+    }
+    if (!visible) return { success: true }
+
+    const { techs, liveUrl } = await detectStackFromRepoUrl(repo.url)
+    const taken = new Set(all.map((project) => project.slug))
+    const base = slugify(repo.name) || 'proyecto'
+    let slug = base
+    for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`
+
+    const [created] = await db.insert(projects).values({
+      slug,
+      title: repo.name,
+      repoId,
+      repoUrl: repo.url,
+      liveUrl: liveUrl ?? null,
+      techStack: techs,
+      published: true,
+      // La portada ordena por esta fecha: cuenta cuándo nació el proyecto, no cuándo se marcó
+      createdAt: new Date(repo.createdAt),
+    }).returning({ id: projects.id })
+    revalidateProjects(slug)
+    return { success: true, id: created.id }
+  } catch (err) {
+    console.error('[setRepoVisible error]', err)
+    return { success: false, error: 'No se pudo cambiar la visibilidad del proyecto.' }
+  }
+}
 
 export async function saveProject(_prevState: ProjectActionResult, formData: FormData): Promise<ProjectActionResult> {
   const admin = await getAdminUser()
@@ -181,11 +260,8 @@ export async function saveProject(_prevState: ProjectActionResult, formData: For
     await uploadGalleryFiles(formData, 'mockupImages', 'mockup', slug, projectId!)
     await uploadGalleryFiles(formData, 'contentImages', 'content', slug, projectId!)
 
-    updateTag(PROJECTS_CACHE_TAG)
-    revalidatePath('/admin/projects')
+    revalidateProjects(slug)
     revalidatePath(`/admin/projects/${projectId}`)
-    revalidatePath('/')
-    revalidatePath(`/proyectos/${slug}`)
     return { success: true, id: projectId! }
   } catch (err) {
     console.error('[saveProject error]', err)
@@ -225,10 +301,7 @@ export async function deleteProject(id: number): Promise<ProjectActionResult> {
 
     await db.delete(projects).where(eq(projects.id, id))
 
-    updateTag(PROJECTS_CACHE_TAG)
-    revalidatePath('/admin/projects')
-    revalidatePath('/')
-    revalidatePath(`/proyectos/${project.slug}`)
+    revalidateProjects(project.slug)
     return { success: true }
   } catch (err) {
     console.error('[deleteProject error]', err)

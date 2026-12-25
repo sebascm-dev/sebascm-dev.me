@@ -6,6 +6,7 @@ import remarkGfm from 'remark-gfm'
 import rehypeRaw from 'rehype-raw'
 import { IconArrowLeft, IconBrandGithub, IconArrowUpRight } from '@tabler/icons-react'
 import { getPublishedProjectBySlug, getPublishedProjectSlugs } from '@/app/actions/projects'
+import { isPrivateRepo } from '@/lib/github/repo-visibility'
 import { findTechIcon } from '@/lib/tech-icons'
 import { MARKDOWN_COMPONENTS } from '@/lib/markdown-components'
 
@@ -29,6 +30,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   const { slug } = await params
   const project = await getPublishedProjectBySlug(slug)
   if (!project) notFound()
+  const showRepo = Boolean(project.repoUrl) && !(await isPrivateRepo(project))
 
   return (
     <article className="pt-32 pb-24">
@@ -94,9 +96,9 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
               Ver demo <IconArrowUpRight size={14} />
             </a>
           )}
-          {project.repoUrl && (
+          {showRepo && (
             <a
-              href={project.repoUrl}
+              href={project.repoUrl!}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 px-4 py-2 border border-[var(--border)] text-[var(--foreground)]/70 text-sm font-semibold rounded-lg hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"

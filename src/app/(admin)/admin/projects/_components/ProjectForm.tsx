@@ -82,7 +82,11 @@ function SaveButton() {
 
 const initialState: ProjectActionResult = { success: false }
 
-export function ProjectForm({ initialData }: { initialData: Project | null }) {
+export function ProjectForm({ initialData, repoIsPrivate = false }: {
+  initialData: Project | null
+  /** El enlace al código de un repositorio privado no se enseña en la web */
+  repoIsPrivate?: boolean
+}) {
   const router = useRouter()
   const [state, formAction] = useActionState(saveProject, initialState)
   const coverRef = useRef<HTMLInputElement>(null)
@@ -305,6 +309,7 @@ export function ProjectForm({ initialData }: { initialData: Project | null }) {
                         <IconWand size={15} className={isDetecting ? 'animate-pulse' : undefined} />
                       </button>
                     </div>
+                    {repoIsPrivate && <p className="text-[11px] text-gray-500">Es privado: el enlace no saldrá en la web.</p>}
                   </div>
                 </div>
 
@@ -342,7 +347,7 @@ export function ProjectForm({ initialData }: { initialData: Project | null }) {
                     <div className="w-16 h-[38px] bg-[#111] border border-[#1a1a1a] rounded-lg peer-checked:bg-[#22d3ee] peer-checked:border-[#22d3ee] transition-colors duration-200" />
                     <div className="absolute left-[5px] top-1/2 -translate-y-1/2 w-[14px] h-[26px] bg-white/30 rounded-md shadow transition-all duration-200 peer-checked:translate-x-[40px] peer-checked:bg-white" />
                   </label>
-                  <span className="text-sm text-gray-400">Publicado</span>
+                  <span className="text-sm text-gray-400">Visible en la web</span>
                 </div>
               </section>
 
@@ -488,7 +493,7 @@ export function ProjectForm({ initialData }: { initialData: Project | null }) {
               content,
               coverPreview,
               liveUrl,
-              repoUrl,
+              repoUrl: repoIsPrivate ? '' : repoUrl,
             }}
           />
         </div>

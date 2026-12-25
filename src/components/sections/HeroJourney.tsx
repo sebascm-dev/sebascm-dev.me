@@ -27,32 +27,21 @@ function Stop({ stop }: { stop: JourneyStop }) {
         </span>
       )}
       <span data-journey-text className={`relative block px-1 ${LEGIBLE}`}>
-        <span className={`block font-mono text-[15px] font-bold leading-tight text-[#f6f9ee] [overflow-wrap:anywhere] ${stop.href ? '' : 'pr-9'}`}>
+        <span className={`block font-mono text-[15px] font-bold leading-tight text-[#f6f9ee] [overflow-wrap:anywhere] ${stop.building ? 'pr-9' : ''}`}>
           {stop.title}
         </span>
         {stop.summary && <span className="mt-1 block text-[13px] leading-snug text-[#d5e4d0]">{stop.summary}</span>}
-        {stop.href ? (
-          <span className="mt-1.5 flex items-center gap-1 text-[13px] font-bold text-[#8df0ec]">
-            {stop.external ? 'Ver la web' : 'Ver el proyecto'}
-            <IconArrowUpRight size={14} stroke={2.6} aria-hidden="true" />
-          </span>
-        ) : (
-          // Aún en obras: va a su ritmo
-          <span aria-hidden="true" className="journey-turtle absolute -right-1.5 top-0" />
-        )}
+        <span className="mt-1.5 flex items-center gap-1 text-[13px] font-bold text-[#8df0ec]">
+          Ver el proyecto
+          <IconArrowUpRight size={14} stroke={2.6} aria-hidden="true" />
+        </span>
+        {/* Aún en obras: va a su ritmo */}
+        {stop.building && <span aria-hidden="true" className="journey-turtle absolute -right-1.5 top-0" />}
       </span>
     </>
   )
   const link =
     'block rounded-3xl text-inherit no-underline transition-[filter] duration-150 active:brightness-125 focus-visible:outline-2 focus-visible:outline-offset-8 focus-visible:outline-[var(--accent)]'
-  if (!stop.href) return <div>{content}</div>
-  if (stop.external) {
-    return (
-      <a href={stop.href} target="_blank" rel="noopener noreferrer" className={link}>
-        {content}
-      </a>
-    )
-  }
   return (
     <Link href={stop.href} className={link}>
       {content}
