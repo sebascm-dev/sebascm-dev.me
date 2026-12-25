@@ -634,6 +634,9 @@ export function findDevice(id: string): DevicePreset {
   return DEVICES.find((d) => d.id === id) ?? DEVICES[0]
 }
 
+/** One of the finishes of a device; the first, when it does not have the one that is asked for. */
+export const findVariant = ({ variants }: DevicePreset, id?: string): DeviceVariant => variants.find((variant) => variant.id === id) ?? variants[0]
+
 export function findSize(id: string): SizePreset | undefined {
   for (const group of SIZE_GROUPS) {
     const size = group.sizes.find((s) => s.id === id)

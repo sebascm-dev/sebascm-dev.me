@@ -24,6 +24,7 @@ import {
   type Icon,
 } from '@tabler/icons-react'
 import { addressParts, browserBar, browserStyle, windowRatio, type WindowOptions } from '@/lib/mockup'
+import { FlatIcon } from '../Flat'
 
 const REFERENCE_WIDTH = 1440
 
@@ -49,11 +50,13 @@ const TONES: Record<'safari' | 'chrome', { light: Tones; dark: Tones }> = {
 }
 
 type Unit = (px: number) => string
-type BarProps = { u: Unit; tones: Tones; height: number; url: string }
+/** @property pixels Those of a file for each px of the window, for its icons to be drawn as flat pictures. */
+type BarProps = { u: Unit; tones: Tones; height: number; url: string; pixels?: number }
 
-const Glyph = ({ icon: Drawing, size, color, u, stroke = 1.6, dim = false, style }: { icon: Icon; size: number; color: string; u: Unit; stroke?: number; dim?: boolean; style?: CSSProperties }) => (
-  <Drawing stroke={stroke} color={color} style={{ width: u(size), height: u(size), flexShrink: 0, opacity: dim ? 0.45 : 1, ...style }} />
-)
+function Glyph({ icon: Drawing, size, color, u, pixels, stroke = 1.6, dim = false, style }: { icon: Icon; size: number; color: string; u: Unit; pixels?: number; stroke?: number; dim?: boolean; style?: CSSProperties }) {
+  const box = { width: u(size), height: u(size), flexShrink: 0, opacity: dim ? 0.45 : 1, ...style }
+  return pixels ? <FlatIcon icon={Drawing} color={color} stroke={stroke} pixels={size * pixels} style={box} /> : <Drawing stroke={stroke} color={color} style={box} />
+}
 
 function TrafficLights({ u }: { u: Unit }) {
   return (
@@ -65,9 +68,9 @@ function TrafficLights({ u }: { u: Unit }) {
   )
 }
 
-function SafariBar({ u, tones, height, url }: BarProps) {
+function SafariBar({ u, tones, height, url, pixels }: BarProps) {
   const { host } = addressParts(url)
-  const icon = { color: tones.icon, u }
+  const icon = { color: tones.icon, u, pixels }
   return (
     <div
       className="grid items-center"
@@ -108,9 +111,9 @@ const TabFoot = ({ side, color, u }: { side: 'left' | 'right'; color: string; u:
   <span className="absolute bottom-0" style={{ [side]: u(-11), width: u(11.5), height: u(11), background: `radial-gradient(circle at ${side === 'left' ? '0 0' : '100% 0'}, transparent ${u(10.5)}, ${color} ${u(11)})` }} />
 )
 
-function ChromeBar({ u, tones, height, url }: BarProps) {
+function ChromeBar({ u, tones, height, url, pixels }: BarProps) {
   const { host, path } = addressParts(url)
-  const icon = { color: tones.icon, u }
+  const icon = { color: tones.icon, u, pixels }
   const text: CSSProperties = { fontSize: u(15.5), lineHeight: 1.4, fontWeight: 400, letterSpacing: '-0.005em', color: tones.text }
   const strip = height * 0.51
   return (
@@ -150,16 +153,28 @@ function ChromeBar({ u, tones, height, url }: BarProps) {
   )
 }
 
-export function BrowserFrame({ variantId, options, url, radius, shadow, children }: { variantId: string; options: WindowOptions; url: string; radius: number | string; shadow: string; children: ReactNode }) {
+type Props = {
+  variantId: string
+  options: WindowOptions
+  url: string
+  radius: number | string
+  shadow: string
+  /** Pixels of a file it takes across. */
+  pixels?: number
+  children: ReactNode
+}
+
+export function BrowserFrame({ variantId, options, url, radius, shadow, pixels, children }: Props) {
   const { browser, dark } = browserStyle(variantId)
   const u: Unit = (px) => `${Math.round((px * options.scale * 1000) / REFERENCE_WIDTH) / 1000}cqw`
   // Measured before the scale, which `u` already applies.
   const height = browserBar(variantId, 100) * REFERENCE_WIDTH
+  const bar = { u, height, url, pixels: pixels && (pixels * options.scale) / REFERENCE_WIDTH }
   return (
     // The page colour also hides the hairlines that rounding opens between bars.
     <div className="relative overflow-clip leading-[0] text-left" style={{ borderRadius: radius, boxShadow: shadow, background: dark ? '#1c1c1e' : '#ffffff' }}>
-      {browser === 'safari' && <SafariBar u={u} tones={TONES.safari[dark ? 'dark' : 'light']} height={height} url={url} />}
-      {browser === 'chrome' && <ChromeBar u={u} tones={TONES.chrome[dark ? 'dark' : 'light']} height={height} url={url} />}
+      {browser === 'safari' && <SafariBar {...bar} tones={TONES.safari[dark ? 'dark' : 'light']} />}
+      {browser === 'chrome' && <ChromeBar {...bar} tones={TONES.chrome[dark ? 'dark' : 'light']} />}
       <div className="relative" style={{ aspectRatio: windowRatio(options.ratio) ?? undefined }}>
         {children}
       </div>

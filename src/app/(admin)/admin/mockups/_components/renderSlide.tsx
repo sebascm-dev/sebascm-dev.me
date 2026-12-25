@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { resolvePixelRatio, type Pose, type Slide } from '@/lib/mockup'
 import { embedFonts } from './embedFonts'
+import { readyToFlatten } from './Flat'
 import { MockupCanvas } from './MockupCanvas'
 import { readyToMove } from './Overlays'
 import { ProjectorContext, type Projector } from './projector'
@@ -88,7 +89,7 @@ export type Still = { moment: number; pose: Pose; reels: { projector: Projector;
  */
 export async function renderSlide(slide: Slide, host: HTMLElement, width: number, still?: Still): Promise<HTMLCanvasElement> {
   const { state } = slide
-  if (still) await readyToMove(slide)
+  await Promise.all([readyToFlatten(slide), still && readyToMove(slide)])
   const container = document.createElement('div')
   container.style.cssText = 'position:fixed;left:-20000px;top:0;pointer-events:none'
   container.setAttribute('aria-hidden', 'true')
@@ -100,7 +101,7 @@ export async function renderSlide(slide: Slide, host: HTMLElement, width: number
     flushSync(() =>
       root.render(
         <ProjectorContext.Provider value={still?.reels.projector ?? null}>
-          <MockupCanvas slide={slide} width={state.width} paintWidth={width} empty="blank" pose={still?.pose} />
+          <MockupCanvas slide={slide} width={state.width} paintWidth={width} empty="blank" pose={still?.pose} flat="tilted" />
         </ProjectorContext.Provider>,
       ),
     )

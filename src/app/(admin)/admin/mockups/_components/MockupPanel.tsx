@@ -13,6 +13,7 @@ import {
   deviceForSlot,
   deviceRole,
   findDevice,
+  findVariant,
   formatScreen,
   isCombo,
   removeDevice,
@@ -145,7 +146,7 @@ function DeviceButton() {
   const { ref, open, toggle, close } = usePopover()
   const current = deviceForSlot(state, activeSlot)
   const device = findDevice(current.deviceId)
-  const variant = device.variants.find((v) => v.id === current.variantId) ?? device.variants[0]
+  const variant = findVariant(device, current.variantId)
   return (
     <>
       <button ref={ref} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} className="w-full h-12 px-2 flex items-center gap-2.5 rounded-[13px] bg-[var(--control)] text-left transition-colors hover:bg-[#141414]">
@@ -208,7 +209,7 @@ function SlotButton({ index }: { index: number }) {
   return (
     <div className="group relative">
       <button type="button" role="radio" aria-checked={active} title={name} aria-label={name} onClick={() => setActiveSlot(index)} className={cx('w-full h-[52px] grid place-items-center rounded-[13px] transition-colors', active ? 'bg-[#f0f0f0]' : 'bg-[var(--control)] hover:bg-[#141414]')}>
-        <DeviceThumb device={device} variant={device.variants.find((v) => v.id === current.variantId) ?? device.variants[0]} landscape={current.landscape} image={slide.media[index].thumb} imageAspect={slide.media[index].aspect} width={state.count > 3 ? 34 : 46} height={38} />
+        <DeviceThumb device={device} variant={findVariant(device, current.variantId)} landscape={current.landscape} image={slide.media[index].thumb} imageAspect={slide.media[index].aspect} width={state.count > 3 ? 34 : 46} height={38} />
       </button>
       <button
         ref={ref}

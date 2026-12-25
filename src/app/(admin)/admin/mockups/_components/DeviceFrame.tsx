@@ -8,6 +8,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import { IconPhotoPlus } from '@tabler/icons-react'
 import { BARE_FINISH, DEFAULT_WINDOW, PLACEHOLDER_ASPECT, deviceArt, deviceArtUrl, mockupAspect, wallpaperUrl, windowRatio, type Area, type DevicePreset, type DeviceVariant, type WindowOptions } from '@/lib/mockup'
 import { BrowserFrame } from './devices/BrowserFrame'
+import { FlatDrawing } from './Flat'
 import { Projection, type Film } from './Projection'
 import css from './studio.module.css'
 import { cx } from './ui'
@@ -50,6 +51,8 @@ type Props = {
   url?: string
   /** Shown over the screen while the pointer is on the device. */
   hint?: ScreenHint
+  /** Pixels of a file it takes across, for its body to be drawn as a flat picture. */
+  pixels?: number
 }
 
 // Lengths are fractions of the device width expressed in cqw, so the frame
@@ -194,21 +197,26 @@ function Sideways({ aspect, children }: { /** Width / height of the upright devi
 
 export function DeviceFrame({ landscape = false, ...props }: Props) {
   if (!landscape || !props.device.screen) return <UprightFrame {...props} turned={false} />
+  const aspect = mockupAspect(props.device, null, { ...DEFAULT_WINDOW, variantId: props.variant.id })
   return (
-    <Sideways aspect={mockupAspect(props.device, null, { ...DEFAULT_WINDOW, variantId: props.variant.id })}>
-      <UprightFrame {...props} turned />
+    <Sideways aspect={aspect}>
+      <UprightFrame {...props} pixels={props.pixels && props.pixels * aspect} turned />
     </Sideways>
   )
 }
 
 /** A device with a body: its drawing goes over the screenshot, with a hole where the screen is. */
-function DrawnFrame({ device, variant, shadow, children }: Pick<Props, 'device' | 'variant' | 'shadow'> & { children: ReactNode }) {
+function DrawnFrame({ device, variant, shadow, pixels, children }: Pick<Props, 'device' | 'variant' | 'shadow' | 'pixels'> & { children: ReactNode }) {
   const art = deviceArt(device, variant.id)
   if (!art) return null
   const { height, picture, radius: [above, below], corner, margin } = art
   const url = deviceArtUrl(device, variant)
   const across = (value: number) => `${value / 10}%`
   const down = (value: number) => `${(value / height) * 100}%`
+  const body = {
+    className: 'absolute max-w-none pointer-events-none',
+    style: { left: across(-margin), top: down(-margin), width: across(1000 + 2 * margin), height: down(height + 2 * margin) },
+  }
   return (
     <Root style={{ aspectRatio: 1000 / height }}>
       {corner !== undefined && shadow !== 'none' && <div className="absolute inset-0" style={{ borderRadius: cq(corner / 1000), boxShadow: shadow }} />}
@@ -226,12 +234,12 @@ function DrawnFrame({ device, variant, shadow, children }: Pick<Props, 'device' 
       >
         {children}
       </div>
-      {url && <img src={url} alt="" draggable={false} className="absolute max-w-none pointer-events-none" style={{ left: across(-margin), top: down(-margin), width: across(1000 + 2 * margin), height: down(height + 2 * margin) }} />}
+      {url && (pixels ? <FlatDrawing url={url} pixels={pixels * (1 + margin / 500)} {...body} /> : <img src={url} alt="" draggable={false} {...body} />)}
     </Root>
   )
 }
 
-function UprightFrame({ turned, device, variant, image, film, place, matte, radius, em, shadow, light, empty = 'prompt', look = DEFAULT_WINDOW, url = '', hint }: Omit<Props, 'landscape'> & { turned: boolean }) {
+function UprightFrame({ turned, device, variant, image, film, place, matte, radius, em, shadow, light, empty = 'prompt', look = DEFAULT_WINDOW, url = '', hint, pixels }: Omit<Props, 'landscape'> & { turned: boolean }) {
   const fixed = Boolean(device.screen) || (device.kind === 'browser' && windowRatio(look.ratio) !== null)
   const picture = <Screen image={image} film={film} place={place} matte={matte} fixed={fixed} light={light} em={em} empty={empty} backdrop={empty === 'wallpaper' ? wallpaperFor(device, variant) : '#0e0e0e'} hint={hint} />
   const sides = device.screen ? device.screen.width / device.screen.height : 1
@@ -245,7 +253,7 @@ function UprightFrame({ turned, device, variant, image, film, place, matte, radi
 
   if (device.screen) {
     return (
-      <DrawnFrame device={device} variant={variant} shadow={shadow}>
+      <DrawnFrame device={device} variant={variant} shadow={shadow} pixels={pixels}>
         {screen}
       </DrawnFrame>
     )
@@ -256,7 +264,7 @@ function UprightFrame({ turned, device, variant, image, film, place, matte, radi
   return (
     <Root>
       {device.kind === 'browser' ? (
-        <BrowserFrame variantId={variant.id} options={look} url={url} radius={radius} shadow={shadow}>
+        <BrowserFrame variantId={variant.id} options={look} url={url} radius={radius} shadow={shadow} pixels={pixels}>
           {screen}
         </BrowserFrame>
       ) : (

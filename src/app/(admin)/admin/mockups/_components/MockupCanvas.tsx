@@ -16,6 +16,7 @@ import {
   currentBackground,
   deviceForSlot,
   findDevice,
+  findVariant,
   isInk,
   mockupEm,
   perspectiveLength,
@@ -101,6 +102,8 @@ type Props = {
   pose?: Pose
   /** Draws what moves with fewer pixels, for a computer that cannot keep up. */
   lean?: boolean
+  /** Which devices have their body drawn as a flat picture, for a file: all of them, or only those in perspective. */
+  flat?: 'all' | 'tilted'
   /** Present only on the canvas being edited. */
   handlers?: CanvasHandlers
 }
@@ -124,6 +127,8 @@ type View = Point & { scale: number }
 
 const UNMOVED: Shift = { scale: 1, x: 0 }
 
+const inPerspective = ({ rotateX, rotateY }: Turned) => rotateX !== 0 || rotateY !== 0
+
 type DeviceViewProps = {
   slide: Slide
   index: number
@@ -133,6 +138,7 @@ type DeviceViewProps = {
   density: number
   preview: boolean
   lean: boolean
+  flat: boolean
   empty: EmptyScreen
   ground: Ground
   /** Where it is in the group for the moment, if not in its place. */
@@ -176,12 +182,12 @@ function Frost({ middle, scale, size: { width, height }, ground: { css, live, ti
 }
 
 /** One device of the composition: placement, 3D, frame style and shadow. */
-function DeviceView({ slide, index, place, width, density, preview, lean, empty, ground, spot = place, turn, view, backdrop, handlers }: DeviceViewProps) {
+function DeviceView({ slide, index, place, width, density, preview, lean, flat, empty, ground, spot = place, turn, view, backdrop, handlers }: DeviceViewProps) {
   const { state } = slide
   const media = slide.media[index]
   const ref = deviceForSlot(state, index)
   const device = findDevice(ref.deviceId)
-  const variant = device.variants.find((v) => v.id === ref.variantId) ?? device.variants[0]
+  const variant = findVariant(device, ref.variantId)
   const height = (width * state.height) / state.width
   const unit = (width / 100) * (state.zoom / 100)
 
@@ -205,8 +211,8 @@ function DeviceView({ slide, index, place, width, density, preview, lean, empty,
   const y = spot.y * unit
   /** Times it is as large as the box it is laid out in. */
   const grown = spot.width / place.width
-  /** On-screen px a video is drawn with. It goes in steps, not to change with each frame of a zoom. */
-  const seen = Math.min(2 ** (Math.ceil(2 * Math.log2(deviceWidth * density * view.scale * grown)) / 2), lean ? LEAN_VIDEO_WIDTH : Infinity)
+  /** Pixels it is seen with. They go in steps, for what is drawn with them not to change with each frame of a zoom. */
+  const seen = 2 ** (Math.ceil(2 * Math.log2(deviceWidth * density * view.scale * grown)) / 2)
 
   const frame = (
     <DeviceFrame
@@ -214,7 +220,7 @@ function DeviceView({ slide, index, place, width, density, preview, lean, empty,
       variant={variant}
       landscape={ref.landscape}
       image={preview ? (media.thumb ?? media.image) : media.image}
-      film={media.video && { slideId: slide.id, slot: index, footage: media.video, fineness: seen / deviceWidth }}
+      film={media.video && { slideId: slide.id, slot: index, footage: media.video, fineness: Math.min(seen, lean ? LEAN_VIDEO_WIDTH : Infinity) / deviceWidth }}
       place={screen && media.framing && media.aspect ? picturePlace(media.framing, media.aspect, screen) : null}
       matte={media.palette[0]}
       radius={resting ? `${radius}px ${radius}px 0 0` : radius}
@@ -225,6 +231,7 @@ function DeviceView({ slide, index, place, width, density, preview, lean, empty,
       shadow={shell ? 'none' : shadow}
       light={buildLightOverlay(state.lightAngle, state.lightIntensity)}
       empty={empty}
+      pixels={flat ? seen : undefined}
       hint={handlers && { label: media.video ? 'Cambiar el vídeo' : media.image ? 'Cambiar la captura' : 'Elegir una captura', detail: handlers.source, middle: resting ? inSight / 2 : undefined }}
     />
   )
@@ -511,7 +518,7 @@ const DIRECTION = { left: 'row', right: 'row-reverse', top: 'column', bottom: 'c
 
 const shifted = ({ x, scale }: Shift) => (x === 0 && scale === 1 ? undefined : `translateX(${x}%) scale(${scale})`)
 
-const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide: designed, width, preview = false, optics = !preview, paintWidth, empty = 'prompt', pose, lean = false, handlers }, ref) {
+const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide: designed, width, preview = false, optics = !preview, paintWidth, empty = 'prompt', pose, lean = false, flat, handlers }, ref) {
   // At each moment, laid out with the text there is.
   const state = pose ? stateWith(designed.state, pose.clip) : designed.state
   const slide = useMemo(() => (state === designed.state ? designed : { ...designed, state }), [designed, state])
@@ -597,6 +604,7 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide: 
             density={density}
             preview={preview}
             lean={lean}
+            flat={flat === 'all' || (flat === 'tilted' && [camera, pose?.spots?.[index] ?? group.devices[index]].some(inPerspective))}
             empty={empty}
             ground={ground}
             handlers={handlers}

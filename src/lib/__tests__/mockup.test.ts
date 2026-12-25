@@ -34,6 +34,7 @@ import {
   exportFileName,
   findDevice,
   findSize,
+  findVariant,
   fitMockupWidth,
   formatResolution,
   formatScreen,
@@ -311,6 +312,16 @@ describe('device catalogue', () => {
   it('groups phones into the shots.so series', () => {
     const series = new Set(DEVICES.filter((d) => d.category === 'phone').map((d) => d.series))
     expect(series).toEqual(new Set(['Últimos iPhone', 'iPhone anteriores', 'Android']))
+  })
+})
+
+describe('findVariant', () => {
+  const phone = findDevice('iphone-17-pro')
+
+  it('gives the finish asked for, and the first one for any other', () => {
+    expect(findVariant(phone, phone.variants[1].id)).toBe(phone.variants[1])
+    expect(findVariant(phone, 'no-such-finish')).toBe(phone.variants[0])
+    expect(findVariant(phone)).toBe(phone.variants[0])
   })
 })
 
