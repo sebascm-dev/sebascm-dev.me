@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { IconChevronLeft, IconChevronRight, IconDeviceDesktop, IconDeviceIpad, IconDeviceLaptop, IconDeviceMobile, IconDeviceWatch, IconLayoutGridFilled } from '@tabler/icons-react'
-import { DEVICES, DEVICE_CATEGORIES, STYLES, deviceForSlot, formatScreen, setSlotDevice, type DeviceCategoryId, type DevicePreset, type DeviceVariant, type StyleId } from '@/lib/mockup'
+import { DEVICES, DEVICE_CATEGORIES, STYLES, deviceForSlot, findVariant, formatScreen, setSlotDevice, type DeviceCategoryId, type DevicePreset, type DeviceVariant, type StyleId } from '@/lib/mockup'
 import { DeviceThumb, FinishPicture } from './DeviceThumb'
 import { StylePicture } from './pictures'
 import css from './studio.module.css'
@@ -92,7 +92,7 @@ function Finishes({ device, picked, onPick }: { device: DevicePreset; picked: Pi
 }
 
 const DeviceCard = memo(function DeviceCard({ device, picked, onPick }: { device: DevicePreset; /** Its finish when it is the device in use. */ picked: Picked | null; onPick: (device: DevicePreset, finish: Partial<Picked>) => void }) {
-  const variant = device.variants.find((v) => v.id === picked?.variantId) ?? device.variants[0]
+  const variant = findVariant(device, picked?.variantId)
   const letters = device.label.length
   const label = device.isNew && <span className="-mr-1.5 shrink-0 px-[5px] rounded-[5px] bg-[#f0f0f0] text-[10px] leading-[17px] font-medium text-[#0e0e0e]">Nuevo</span>
   return (

@@ -5,6 +5,7 @@
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { momentAt, poseAt, scenesOf, type Slide } from '@/lib/mockup'
+import { readyToFlatten } from '../Flat'
 import { MockupCanvas } from '../MockupCanvas'
 import { readyToMove } from '../Overlays'
 import { restPainter } from '../painter'
@@ -109,11 +110,11 @@ export function openStage(slides: Slide[], host: HTMLElement, { width, height }:
       signal.throwIfAborted()
       const { slide, moment, pose } = at(time)
       const scene = `${slide.id}/${pose.clip?.id ?? ''}`
-      if (scene !== ready) await readyToMove(slide)
+      if (scene !== ready) await Promise.all([readyToFlatten(slide), readyToMove(slide)])
       flushSync(() =>
         root.render(
           <ProjectorContext.Provider value={reels.projector}>
-            <MockupCanvas slide={slide} width={state.width} paintWidth={width} empty="blank" pose={pose} />
+            <MockupCanvas slide={slide} width={state.width} paintWidth={width} empty="blank" pose={pose} flat="all" />
           </ProjectorContext.Provider>,
         ),
       )
