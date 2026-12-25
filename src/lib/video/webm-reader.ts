@@ -17,6 +17,7 @@ const ID = {
   video: 0xe0,
   width: 0xb0,
   height: 0xba,
+  through: 0x53c0,
   cluster: 0x1f43b675,
   time: 0xe7,
   simple: 0xa3,
@@ -63,7 +64,7 @@ function* elementsIn(bytes: Uint8Array, start = 0, end = bytes.length): Generato
 type Track = Omit<PictureTrack, 'places'> & { number: number; codecId: string }
 
 function readTrack(bytes: Uint8Array, entry: Element): { type: number; track: Track } {
-  const track: Track = { number: 0, codecId: '', codec: '', description: undefined, width: 0, height: 0, turn: 0 }
+  const track: Track = { number: 0, codecId: '', codec: '', description: undefined, width: 0, height: 0, turn: 0, through: false }
   let type = 0
   for (const { id, start, end, value } of elementsIn(bytes, entry.start, entry.end)) {
     if (id === ID.number) track.number = value()
@@ -74,6 +75,7 @@ function readTrack(bytes: Uint8Array, entry: Element): { type: number; track: Tr
       for (const inner of elementsIn(bytes, start, end)) {
         if (inner.id === ID.width) track.width = inner.value()
         if (inner.id === ID.height) track.height = inner.value()
+        if (inner.id === ID.through) track.through = inner.value() === 1
       }
     }
   }
@@ -146,6 +148,6 @@ export async function readWebm(file: Source): Promise<FootageFile> {
   if (!found || places.length === 0) return { pictures: null, sound }
   const [first] = places
   const how = decoding(found, await read(first.offset, first.offset + 4))
-  const { width, height, turn } = found
-  return { pictures: how && { ...how, width, height, turn, places }, sound }
+  const { width, height, turn, through } = found
+  return { pictures: how && { ...how, width, height, turn, through, places }, sound }
 }

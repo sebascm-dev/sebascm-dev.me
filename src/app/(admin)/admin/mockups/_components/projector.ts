@@ -27,6 +27,8 @@ export function project(frame: CanvasImageSource, screen: HTMLCanvasElement, tur
   const { width, height } = screen
   const [long, short] = turn % 180 === 0 ? [width, height] : [height, width]
   context.imageSmoothingQuality = 'high'
+  // Nothing of the frame before is left where this one can be seen through.
+  context.globalCompositeOperation = 'copy'
   context.setTransform(new DOMMatrix().translate(width / 2, height / 2).rotate(turn))
   context.drawImage(frame, -long / 2, -short / 2, long, short)
   context.resetTransform()

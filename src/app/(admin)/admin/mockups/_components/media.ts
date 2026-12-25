@@ -2,6 +2,7 @@
 
 import { createFootage, extractPalette, type SlotMedia, type Sound } from '@/lib/mockup'
 import { holdFile } from './files'
+import { isMoving, videoOf } from './moving'
 import { decode } from './soundBank'
 
 /** Side of the square the screenshot is shrunk to before sampling colours. */
@@ -48,19 +49,18 @@ function draw(img: CanvasImageSource, width: number, height: number, sampled = f
 /** Name of a file as a caption: without its extension. */
 export const captionOf = (file: File) => file.name.replace(/\.[a-z0-9]{2,5}$/i, '').trim() || 'Captura'
 
-export async function readImage(file: File): Promise<string> {
-  const image = await readAsDataUrl(file)
-  await loadImage(image)
-  return image
+/** A picture to go behind or among others. One that moves stays as it begins: nobody could tell it when to. */
+export async function readImage(file: File, tallest = Infinity): Promise<string> {
+  const [image, moving] = await Promise.all([readAsDataUrl(file), isMoving(file)])
+  const img = await loadImage(image)
+  const { naturalWidth: width, naturalHeight: height } = img
+  if (height <= tallest && !moving) return image
+  const scale = Math.min(1, tallest / height)
+  return draw(img, Math.round(width * scale), Math.round(height * scale)).canvas.toDataURL('image/png')
 }
 
 /** A picture to write among the words, no heavier than it needs to be. */
-export async function readIcon(file: File): Promise<string> {
-  const image = await readAsDataUrl(file)
-  const img = await loadImage(image)
-  if (img.naturalHeight <= ICON_HEIGHT) return image
-  return draw(img, Math.round((img.naturalWidth / img.naturalHeight) * ICON_HEIGHT), ICON_HEIGHT).canvas.toDataURL('image/png')
-}
+export const readIcon = (file: File) => readImage(file, ICON_HEIGHT)
 
 /** The same picture always gets the same id, whatever its name. */
 async function contentId(file: Blob): Promise<string> {
@@ -74,7 +74,7 @@ function thumbOf(picture: CanvasImageSource, width: number, height: number): str
   return draw(picture, Math.round(width * scale), Math.round(height * scale)).canvas.toDataURL('image/webp', 0.85)
 }
 
-export async function readScreenshot(file: File): Promise<SlotMedia> {
+async function readScreenshot(file: File): Promise<SlotMedia> {
   const [id, image] = await Promise.all([contentId(file), readAsDataUrl(file)])
   const img = await loadImage(image)
   // SVG files without a declared size report zero.
@@ -166,10 +166,11 @@ const longFileId = (file: File) => contentId(new Blob([String(file.size), file.s
 /** Moments of a video its colours are taken from: many begin or end in black. */
 const PALETTE_MOMENTS = [0, 0.35, 0.7]
 
-export async function readVideo(file: File): Promise<SlotMedia> {
+/** @param source What it was made of, if it was: that is what tells it from any other. */
+async function readVideo(file: File, source = file): Promise<SlotMedia> {
   const url = URL.createObjectURL(file)
   try {
-    const [id, video] = await Promise.all([longFileId(file), openVideo(url)])
+    const [id, video] = await Promise.all([longFileId(source), openVideo(url)])
     const { videoWidth: width, videoHeight: height, duration } = video
     if (!width || !height || !(duration > 0)) throw new Error('nothing to see in it')
 
@@ -178,6 +179,7 @@ export async function readVideo(file: File): Promise<SlotMedia> {
     const thumb = thumbOf(canvas, width, height)
 
     const { context } = draw(video, PALETTE_SAMPLE, PALETTE_SAMPLE, true)
+    context.clearRect(0, 0, PALETTE_SAMPLE, PALETTE_SAMPLE)
     const share = Math.ceil(PALETTE_SAMPLE / PALETTE_MOMENTS.length)
     for (const [i, part] of PALETTE_MOMENTS.entries()) {
       await stopAt(video, duration * part)
@@ -192,6 +194,12 @@ export async function readVideo(file: File): Promise<SlotMedia> {
   } finally {
     URL.revokeObjectURL(url)
   }
+}
+
+/** What goes on a device: a screenshot or, along with its file, something that moves. */
+export async function readShot(file: File): Promise<{ shot: SlotMedia; film?: File }> {
+  const film = isVideoFile(file) ? file : await videoOf(file).catch(() => null)
+  return film ? { shot: await readVideo(film, file), film } : { shot: await readScreenshot(file) }
 }
 
 // ─── Sounds ─────────────────────────────────────────────────────────────────

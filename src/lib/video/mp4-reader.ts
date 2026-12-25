@@ -175,7 +175,7 @@ export async function readMp4(source: Source): Promise<FootageFile> {
     const scale = times(find(cursor, track, 'mdia', 'mdhd'))
     const places = placesOf(cursor, tables, scale, lead(cursor, track, scale, clock))
     // Written little by little, its tables are empty, and are all over the file.
-    return places.length > 0 ? { ...how, turn: turnOf(cursor, track), places } : null
+    return places.length > 0 ? { ...how, turn: turnOf(cursor, track), through: false, places } : null
   }
 
   const pictures = tracks.filter((track) => kindOf(track) === 'vide').map(readTrack)

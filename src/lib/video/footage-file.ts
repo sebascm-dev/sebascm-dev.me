@@ -18,6 +18,8 @@ export type PictureTrack = {
   height: number
   /** Degrees it has to be turned, clockwise, to be seen upright. */
   turn: 0 | 90 | 180 | 270
+  /** Whether its pictures may be seen through. How much of each one there is goes apart, and is not told here. */
+  through: boolean
   /** In the order in which they are decoded. */
   places: Place[]
 }

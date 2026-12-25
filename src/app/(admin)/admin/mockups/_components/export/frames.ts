@@ -141,5 +141,6 @@ async function decoderFor(id: string): Promise<Reader | null> {
   const head = new Uint8Array(await file.slice(0, 12).arrayBuffer())
   const read = isMp4(head) ? readMp4 : isWebm(head) ? readWebm : null
   const pictures = read && (await read(sourceOf(file))).pictures
-  return pictures && createDecoder(file, pictures)
+  // It would give the colours alone of those that are seen through.
+  return pictures && !pictures.through ? createDecoder(file, pictures) : null
 }

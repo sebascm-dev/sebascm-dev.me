@@ -43,6 +43,8 @@ async function read(file: string, strip: Strip) {
   canvas.width = Math.max(1, Math.round((HEIGHT * video.videoWidth) / video.videoHeight))
   const context = canvas.getContext('2d')!
   context.imageSmoothingQuality = 'high'
+  // Nothing of one is left in those after it, should they be seen through.
+  context.globalCompositeOperation = 'copy'
   for (const i of spreadOut(strip.frames.length)) {
     await stopAt(video, ((i + 0.5) / strip.frames.length) * video.duration)
     context.drawImage(video, 0, 0, canvas.width, canvas.height)

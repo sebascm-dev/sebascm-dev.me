@@ -66,7 +66,7 @@ import {
 } from '@/lib/mockup'
 import { createReels } from './export/reels'
 import { magicBackgroundsFor } from './MockupCanvas'
-import { captionOf, isPictureFile, isSoundFile, isVideoFile, readImage, readScreenshot, readVideo } from './media'
+import { captionOf, isPictureFile, isSoundFile, isVideoFile, readImage, readShot } from './media'
 import { ClockContext } from './player'
 import type { Projector } from './projector'
 import { NO_PHOTO, PhotoUnavailable, renderSlide } from './renderSlide'
@@ -466,11 +466,12 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
     const chosen = files.filter(isShot)
     if (chosen.length === 0) return
     try {
-      const shots = await Promise.all(chosen.map((file) => (isVideoFile(file) ? readVideo(file) : readScreenshot(file))))
+      const read = await Promise.all(chosen.map(readShot))
+      const shots = read.map(({ shot }) => shot)
       place(shots)
       // The canvas goes first: keeping them can wait, and may well fail.
       await nextTask()
-      const kept = await Promise.all(shots.map((shot, i) => saveCapture(captionOf(chosen[i]), shot, shot.video && chosen[i]).catch(() => null)))
+      const kept = await Promise.all(read.map(({ shot, film }, i) => saveCapture(captionOf(chosen[i]), shot, film).catch(() => null)))
       const fresh = kept.filter((c) => c !== null)
       setCaptures((all) => [...fresh, ...all.filter((c) => fresh.every((f) => f.id !== c.id))])
       // A mockup carries its pictures, but not its videos.
