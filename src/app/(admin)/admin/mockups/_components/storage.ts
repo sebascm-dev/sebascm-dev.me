@@ -54,6 +54,8 @@ async function run<T>(names: StoreName[], mode: IDBTransactionMode, action: (sto
     transaction.oncomplete = () => resolve(request.result)
     transaction.onerror = () => reject(transaction.error)
     transaction.onabort = () => reject(transaction.error)
+    // Nothing else is coming: it does not depend on the page being there to answer.
+    if (mode === 'readwrite') transaction.commit()
   })
 }
 

@@ -242,6 +242,13 @@ const isShot = (file: File) => {
   return false
 }
 
+/** What to say when some of the files chosen could not be read. */
+function unread(files: File[], lost: number): string {
+  if (files.length === 1) return isVideoFile(files[0]) ? 'No se ha podido leer el vídeo. Prueba con un MP4 o un WebM.' : 'No se ha podido leer la imagen.'
+  if (lost === files.length) return 'No se han podido leer los archivos.'
+  return lost === 1 ? 'Uno de los archivos no se ha podido leer.' : `${lost} de los archivos no se han podido leer.`
+}
+
 /** Lets what has just changed get to the screen. */
 const nextTask = () => new Promise((resolve) => setTimeout(resolve))
 
@@ -465,20 +472,18 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
   const readShots = useCallback<Studio['readShots']>(async (files, place) => {
     const chosen = files.filter(isShot)
     if (chosen.length === 0) return
-    try {
-      const read = await Promise.all(chosen.map(readShot))
-      const shots = read.map(({ shot }) => shot)
-      place(shots)
-      // The canvas goes first: keeping them can wait, and may well fail.
-      await nextTask()
-      const kept = await Promise.all(read.map(({ shot, film }, i) => saveCapture(captionOf(chosen[i]), shot, film).catch(() => null)))
-      const fresh = kept.filter((c) => c !== null)
-      setCaptures((all) => [...fresh, ...all.filter((c) => fresh.every((f) => f.id !== c.id))])
-      // A mockup carries its pictures, but not its videos.
-      if (shots.some((shot, i) => shot.video && !kept[i])) toast.error('El vídeo no cabe en este navegador: se perderá al cerrar la página.')
-    } catch {
-      toast.error(chosen.length > 1 ? 'No se han podido leer los archivos.' : isVideoFile(chosen[0]) ? 'No se ha podido leer el vídeo. Prueba con un MP4 o un WebM.' : 'No se ha podido leer la imagen.')
-    }
+    const tried = await Promise.allSettled(chosen.map(async (file) => ({ file, ...(await readShot(file)) })))
+    const read = tried.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []))
+    if (read.length < chosen.length) toast.error(unread(chosen, chosen.length - read.length))
+    if (read.length === 0) return
+    place(read.map(({ shot }) => shot))
+    // The canvas goes first: keeping them can wait, and may well fail.
+    await nextTask()
+    const kept = await Promise.all(read.map(({ file, shot, film }) => saveCapture(captionOf(file), shot, film).catch(() => null)))
+    const fresh = kept.filter((c) => c !== null)
+    setCaptures((all) => [...fresh, ...all.filter((c) => fresh.every((f) => f.id !== c.id))])
+    // A mockup carries its pictures, but not its videos.
+    if (read.some(({ shot }, i) => shot.video && !kept[i])) toast.error('El vídeo no cabe en este navegador: se perderá al cerrar la página.')
   }, [])
   const loadScreenshots = useCallback((files: File[], slot = activeSlot) => readShots(files, (shots) => placeShots(shots, slot)), [activeSlot, readShots, placeShots])
 
@@ -587,7 +592,8 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
       return
     }
     if (savedDoc.current?.id !== doc.id && !doc.slides.some(slideHasContent)) return
-    const timer = setTimeout(() => {
+    const save = () => {
+      clearTimeout(timer)
       setSaveStatus('pending')
       saveDoc(doc)
         .then(() => {
@@ -595,8 +601,17 @@ export function StudioProvider({ host, children }: { host: HTMLElement | null; c
           setSaveStatus('saved')
         })
         .catch(() => setSaveStatus('error'))
-    }, AUTOSAVE_MS)
-    return () => clearTimeout(timer)
+    }
+    const timer = setTimeout(save, AUTOSAVE_MS)
+    // The page may be on its way out: there is no later.
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') save()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
   }, [doc, restored, saveStatus])
 
   // ── Export ───────────────────────────────────────────────────────────────
