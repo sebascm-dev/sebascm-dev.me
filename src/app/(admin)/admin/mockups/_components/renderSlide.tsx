@@ -38,10 +38,24 @@ export async function waitForImages(node: HTMLElement) {
 }
 
 /**
- * Turns the line breaks the browser chose into real ones. The exporter rounds
- * font sizes down, enough to pull a word up a line; this way it cannot.
+ * What the exporter copies of the look of each element. It takes letters down
+ * to less than a whole px when it finds their size under its name; for the
+ * browser it is the same one in capitals.
  */
-function freezeLines(node: HTMLElement) {
+const lookNames = () => Array.from(getComputedStyle(document.documentElement), (name) => (name === 'font-size' ? 'FONT-SIZE' : name))
+
+/** More than what is lost when a width is written down, in px. */
+const HAIR = 0.02
+
+/**
+ * Keeps every text as the browser has laid it out. The exporter gives each box
+ * the width it has, rounded: with a hair less than its letters need, a line
+ * would break once more and an address would lose its end.
+ */
+function holdTexts(node: HTMLElement) {
+  for (const text of node.querySelectorAll<HTMLElement>('.truncate')) if (text.scrollWidth <= text.clientWidth) text.style.overflow = 'visible'
+  const widths = Array.from(node.querySelectorAll<HTMLElement>('[data-text-block], [data-text-line]'), (box) => [box, getComputedStyle(box).width] as const)
+
   const range = document.createRange()
   for (const block of node.querySelectorAll<HTMLElement>('[data-text-line]')) {
     // A single word wider than the block still needs the browser to split it.
@@ -77,6 +91,8 @@ function freezeLines(node: HTMLElement) {
     for (const text of texts) text.node.data = text.frozen
     block.style.whiteSpace = 'pre'
   }
+  // With breaks of their own they would shrink to the longest line, and drag along what is next to them.
+  for (const [box, width] of widths) box.style.width = `calc(${width} + ${HAIR}px)`
 }
 
 /** A moment of an animated slide, in ms since it came, and whoever draws its videos. */
@@ -110,13 +126,14 @@ export async function renderSlide(slide: Slide, host: HTMLElement, width: number
     await still?.reels.show(slide, still.moment)
     const fontEmbedCSS = await embedFonts(node)
     await nextFrame()
-    freezeLines(node)
+    holdTexts(node)
 
     // Loaded on demand: nobody pays for the exporter until the first export.
     const { toCanvas } = await import('html-to-image')
     return await toCanvas(node, {
       pixelRatio: resolvePixelRatio(state.width, width),
       fontEmbedCSS,
+      includeStyleProperties: lookNames(),
     })
   } finally {
     root.unmount()
