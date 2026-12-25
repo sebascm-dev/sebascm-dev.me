@@ -32,13 +32,27 @@ el 24-12-2026, a 2560 px de ancho:
   - Formas 3D: modeladas y renderizadas en Blender (`scripts/mockup-shapes.mjs`).
   - Magic: pinturas con los colores de la captura, dibujadas en WebGL2
     (`magic-backgrounds.ts` y `shaders.ts`). No usa IA.
+  - VFX: programas del mismo pintor (`overlayShaders.ts`). Los suyos son vídeos.
   - Fotos: una selección de Unsplash servida por Lorem Picsum y el buscador
     libre de Openverse, que admite 10 búsquedas al día.
-- **Sigue siendo solo imagen** (alcance acordado el 21-09-2026): sin «Animate»
-  ni vídeo.
+  - Música y efectos: los toca el propio estudio con Web Audio (`synth.ts`,
+    `synthMusic.ts` y `synthEffects.ts`). No hay archivos de audio.
+  - Plantillas animadas: montadas aquí (`film-templates.ts`), con cada corte en
+    un compás de su música.
+- **Imagen y vídeo.** El 21-09-2026 se acordó hacer solo imagen. El 24-12-2026
+  Sebastián pidió replicar también lo que shots.so cobra: el modo «Animate», el
+  vídeo dentro de los dispositivos, la música y las exportaciones. Aquí no
+  tienen precio, marca de agua ni cupo.
+- **Sin dependencias nuevas.** Los archivos de vídeo y los GIF se escriben con
+  código propio (`src/lib/video/`) y se comprimen con los códecs del navegador.
 - **El documento es una lista de diapositivas** y el historial guarda el
   documento entero, así que deshacer también recupera capturas y diapositivas.
-- **Se guarda solo en el navegador** (IndexedDB). Ni R2 ni base de datos.
+- **Se guarda solo en el navegador** (IndexedDB). Ni R2 ni base de datos. Los
+  vídeos y los sonidos propios van aparte: el mockup solo lleva su
+  identificador.
+- **Lo que se ve y lo que se exporta sale del mismo sitio.** `film.ts` son
+  funciones puras que dicen cómo está todo en un instante; el lienzo y el
+  archivo solo lo dibujan.
 - **Se exporta desde un lienzo aparte**, de tamaño fijo y fuera de pantalla: el
   archivo no depende del tamaño de la ventana ni lleva marcas de edición.
 
@@ -52,6 +66,13 @@ el 24-12-2026, a 2560 px de ancho:
 5. Paneles Diapositiva, Mockup y Texto, con sus columnas derechas.
 6. Diapositivas, plantillas, exportación, atajos y guardado local.
 7. Comparación con shots.so y corrección de diferencias.
+8. Modo «Animar»: línea de tiempo, cámara, entradas y salidas, textos y
+   transiciones.
+9. Vídeo en los dispositivos, música y efectos.
+10. Exportación a MP4, WebM y GIF.
+11. Plantillas animadas y hoja «Nuevo».
+12. Efectos, sombras, texturas y tintas que se mueven; modo ligero.
+13. Comparación del modo «Animar» y corrección de diferencias.
 
 ## Comparación con shots.so
 
@@ -65,7 +86,7 @@ dos webs el 24-12-2026, y de contar lo que hay dentro.
 | Ventanas de navegador | Safari, Chrome y Arc, claro y oscuro; escala, 8 proporciones y dirección | Igual |
 | Encuadres de uno solo | Captura 7, móvil 6, portátil 8, reloj 3 | 10, 10, 8 y 5 |
 | Combinaciones | 10, hasta cuatro dispositivos | Igual |
-| Magic | Colores 5-7, auroras 21-22, mallas 14-17, texturas 18; paleta editable | 5-7, 22, 16 y 20; paleta editable |
+| Magic | Colores 5-7, auroras 21-22, mallas 14-17, texturas 18; paleta editable | 5-7, 22, 16 y 22; paleta editable |
 | Fondos | Solid 31, Gradient 21, Glass 11, Cosmic 10, Mystic 15, Radiant 13, Desktop 36, Abstract 24, Earth 22 | 36, 22, 12, 11, 16, 14, 36, 36, 36 y Texture 13 |
 | Color de fondo | Plano o degradado propio de tres puntos | Igual |
 | VFX y efectos de fondo | 9 efectos, 5 ruidos y filtros | Igual |
@@ -79,14 +100,44 @@ dos webs el 24-12-2026, y de contar lo que hay dentro.
 | Lienzo | Mover, acercar e inclinar con ratón, panel táctil o dedos; visor y guías | Igual |
 | Exportar | Todas o una; PNG, JPEG y WebP; 1x, 2x y 3x | Igual, sin marca de agua ni pago |
 
+### Modo «Animar»
+
+| Parte | shots.so | El nuestro |
+|---|---|---|
+| Línea de tiempo | Diapositivas en fila y pistas de texto, animación y audio; dos densidades; añadir al pasar el ratón o con Alt | Igual |
+| Cámara | Movimientos con rampa y 4 curvas; Intro con encuadre inicial y final; efecto Portrait | Igual |
+| Entradas y salidas del mockup | 13 y 13, a la vez o por turnos entre dispositivos | Igual |
+| Textos | 16 entradas, 16 salidas y 6 énfasis; por letra, palabra, línea o bloque, en 4 órdenes | Igual |
+| Entre diapositivas | 5 transiciones con su duración; fondo quieto o con paralaje | Igual |
+| VFX, sombras, texturas y tintas de Magic | Se mueven con la diapositiva | Igual |
+| Formas 3D | Entran y salen con el mockup, como una sola pieza | Igual |
+| Vídeo en el dispositivo | De 0,5× a 2× y recorte por los extremos | Igual, y con su sonido. Los GIF animados también entran como vídeo |
+| Modo ligero («Performance mode») | Lienzo de hasta 1,44 Mpx, vídeos y efectos ligeros y 30 fps | Igual, y se ofrece solo cuando la película va a tirones. No toca los archivos |
+| Plantillas animadas | De pago: solo se ven sus portadas | 6 propias, que toman los colores de la captura |
+| Música y efectos | Piden cuenta | 10 piezas, 29 efectos y archivos propios |
+| Exportar vídeo | De pago. Anuncia hasta 4K, 90 fps y 10 minutos; GIF y vídeo transparente a 1080p | MP4 y WebM hasta 4K y 90 fps, sin límite de duración; WebM transparente; GIF hasta 1080p |
+
+**Sin comparar**, porque exige cuenta o pago: su pestaña de audio con un sonido
+puesto, su ventana de exportar vídeo y lo que ocurre al abrir una de sus
+plantillas animadas. Lo nuestro sigue ahí el estilo del resto.
+
+### Lo que no está
+
+- **Nube y equipo.** Según el plan, shots.so da 2, 5 o 20 GB y un espacio
+  compartido. Los mockups viven en el navegador donde se crean; si se borran sus
+  datos, se pierden.
+
 ### Distinto a propósito
 
-- **Vídeo y animación.** Fuera del alcance, y con ellos su «Performance mode».
-- **Cuenta y nube.** Los mockups viven en el navegador donde se crean; si se
-  borran sus datos, se pierden. «Nuevo» empieza directo y el anterior queda en
+- **«Nuevo»** abre una hoja con tamaños y plantillas; el anterior queda en
   Recientes.
-- **Vista previa** a pantalla completa con flechas entre diapositivas; la suya
-  solo esconde los paneles.
+- **Vista previa** a pantalla completa con flechas entre diapositivas o, en un
+  vídeo, con su barra de tiempo; la suya solo esconde los paneles.
+- **Las entradas y salidas del mockup se ven en la línea de tiempo**, como un
+  fundido sobre el dispositivo, y se alargan arrastrando.
+- **Al elegir una transición**, la vista se para justo antes del corte: así se
+  puede seguir editando la diapositiva.
+- **Borrar una diapositiva** no pide confirmación: se deshace.
 - **«Avanzado»** suma los ejes X e Y y Restablecer a la perspectiva.
 - **«Ordenar» o Intro** devuelve el mockup a su sitio sin tocar zoom ni ángulo.
 - **Lienzos verticales**: el texto pasa arriba en lugar de estrecharse al lado.
@@ -120,3 +171,27 @@ detrás del marco. Y dos más, estas de Chrome:
 - **Con «reducir movimiento», las transiciones se quitan con `transition: none`.**
   Dejarlas en 0,01 ms hace pasar un fotograma por el valor anterior, y lo que se
   mide justo entonces sale mal.
+
+### Vídeo
+
+- **Cada fotograma se dibuja con HTML-in-Canvas** (`drawElementImage`), que de
+  momento solo tiene Chrome: 12 segundos salen en 3. En los demás navegadores se
+  hace una imagen por fotograma, y tarda bastante más.
+- **Un `<canvas>` dentro de otro pierde su posición** al dibujarlo así: el vídeo
+  de los dispositivos necesita su propio `transform`.
+- **Lo que se mueve solo depende del segundo de la diapositiva** y de nada más:
+  VFX, sombras, texturas y tintas salen iguales en pantalla y en el archivo. Se
+  dibujan en un lienzo propio (`LivePicture.tsx`) con un único contexto de WebGL.
+  Las tintas se pintan una vez, en espejo para que no haya costura, y lo que
+  corre es su posición.
+- **Una imagen animada entra como vídeo** (`moving.ts`), sea GIF, APNG o WebP: el
+  navegador la mueve a su aire y no deja pararla. De fondo, de marca de agua o
+  entre las letras se queda en su primer fotograma.
+- **Un WebM de ritmo desigual dice lo que dura cada fotograma** (`BlockDuration`).
+  Con una duración por defecto, Chrome enseña el anterior al parar el vídeo.
+- **Se comprime por programa** (`prefer-software`). Con la gráfica, los colores
+  salían en rango completo y los primeros fotogramas en 4K, borrosos.
+- **WebM transparente**: VP9 con dos codificadores, uno para el color y otro para
+  la transparencia. MP4 no la admite.
+- **GIF transparente**: cada píxel se ve o no se ve, sin término medio. Las
+  sombras salen punteadas.
