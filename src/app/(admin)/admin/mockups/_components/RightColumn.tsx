@@ -195,7 +195,7 @@ function LooksColumn() {
 }
 
 /** Room for the lines of a card, in px. */
-const CARD_TEXT = { width: 172, height: 112 }
+const CARD_TEXT = { width: WIDTH - 28, height: 118 }
 
 /** The user's words dressed by a template, as large as the card allows. */
 const TemplateCard = memo(function TemplateCard({ template, texts, palette, onPick }: { template: TextTemplate; texts: TextItem[]; palette: string[]; onPick: (template: TextTemplate) => void }) {

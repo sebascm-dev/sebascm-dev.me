@@ -4,7 +4,9 @@ import type { ReactNode } from 'react'
 import css from './studio.module.css'
 import { cx } from './ui'
 
-export const CARD_WIDTH = 200
+/** Width of the columns, as in the style sheet, and of what fills them once padded. */
+const COLUMN = 264
+export const CARD_WIDTH = COLUMN - 20
 
 /** Room that a list of cards scrolls in, up to the edges of the column. */
 export const ROOM = 'min-h-0 flex-1 -mx-[10px] px-[10px] pb-14'

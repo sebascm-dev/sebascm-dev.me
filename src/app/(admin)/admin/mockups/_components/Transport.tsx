@@ -75,7 +75,7 @@ function Zoom() {
   const { timeline, setTimeline } = useStudio()
   const zoom = Math.round(zoomFrom(timeline.scale))
   return (
-    <Pill className={cx(css.slider, 'max-[720px]:hidden')}>
+    <Pill className={cx(css.slider, '@max-[612px]:hidden')}>
       <span className="relative block w-[132px] h-8" onDoubleClick={() => setTimeline({ scale: 125 })}>
         <span aria-hidden className="absolute inset-x-1.5 top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-white/[0.09]" />
         <span aria-hidden className="absolute top-1/2 h-[18px] w-7 -translate-y-1/2 rounded-full bg-[#3a3a3a] shadow-[inset_0_0.5px_0_rgba(255,255,255,0.16)]" style={{ left: `calc(6px + ${zoom / 100} * (100% - 40px))` }} />
@@ -97,7 +97,7 @@ function Player() {
   return (
     <div className="flex items-center gap-1.5">
       <Pill>
-        <IconButton title="Al principio" onClick={jump(() => 0)} className="max-[560px]:hidden">
+        <IconButton title="Al principio" onClick={jump(() => 0)} className="@max-[480px]:hidden">
           <IconToStart size={18} />
         </IconButton>
         <IconButton title="Diapositiva anterior (Ctrl+←)" onClick={jump((time) => cutBefore(scenes, time))}>
@@ -108,12 +108,12 @@ function Player() {
         </IconButton>
       </Pill>
       <Pill>
-        <IconButton title={playing ? 'Parar (Espacio)' : 'Reproducir (Espacio)'} onClick={toggle} className="w-20 max-[560px]:w-14">
+        <IconButton title={playing ? 'Parar (Espacio)' : 'Reproducir (Espacio)'} onClick={toggle} className="w-20 @max-[480px]:w-14">
           {playing ? <IconPlayerPauseFilled size={19} /> : <IconPlayerPlayFilled size={19} />}
         </IconButton>
       </Pill>
-      <span className="ml-1.5 text-[14px] tabular-nums min-[561px]:min-w-[86px]" role="timer" aria-live="off">
-        {now} <span className="text-[var(--ink-3)] max-[560px]:hidden">/ {clockTime(filmLength(doc))}</span>
+      <span className="ml-1.5 text-[14px] tabular-nums @min-[480px]:min-w-[86px]" role="timer" aria-live="off">
+        {now} <span className="text-[var(--ink-3)] @max-[480px]:hidden">/ {clockTime(filmLength(doc))}</span>
       </span>
     </div>
   )
@@ -121,18 +121,21 @@ function Player() {
 
 export function Transport() {
   return (
-    // Three columns of which the ones at the sides are alike, so that the player is always in the middle.
-    <div className="absolute inset-x-[11px] bottom-[11px] z-20 h-10 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-      <div className="flex gap-1.5">
-        <Options />
-        <Zoom />
-      </div>
-      <Player />
-      <div className="flex justify-end gap-1.5">
-        <HistoryButtons />
-        <Pill className="max-[560px]:hidden">
-          <ShortcutsButton side="top" />
-        </Pill>
+    // What does not fit under the canvas goes, whatever the window measures: the columns take their part of it.
+    <div className="@container absolute inset-x-[11px] bottom-[11px] z-20">
+      {/* Three columns of which the ones at the sides are alike, so that the player is always in the middle. */}
+      <div className="h-10 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+        <div className="flex gap-1.5">
+          <Options />
+          <Zoom />
+        </div>
+        <Player />
+        <div className="flex justify-end gap-1.5">
+          <HistoryButtons />
+          <Pill className="@max-[480px]:hidden">
+            <ShortcutsButton side="top" />
+          </Pill>
+        </div>
       </div>
     </div>
   )

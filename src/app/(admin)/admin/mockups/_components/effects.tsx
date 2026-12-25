@@ -22,6 +22,7 @@ import {
   type SceneBlend,
 } from '@/lib/mockup'
 import { toast } from '@/lib/toast'
+import { CARD_WIDTH } from './cards'
 import { IconGlint, IconScene } from './icons'
 import { readImage } from './media'
 import { Preview } from './Preview'
@@ -34,7 +35,7 @@ import { Watermark } from './Watermark'
 const WINDOW = 220
 const INSIDE = 200
 const PICTURE = { width: 62, height: 41 }
-const TRIGGER = { width: 96, height: 40 }
+const TRIGGER = { width: (CARD_WIDTH - 8) / 2, height: 40 }
 
 /** Three options per row, each one a picture with its name. */
 function Options<T extends string>({ label, options, value, onPick, picture }: { label: string; options: { id: T; label: string }[]; value: T; onPick: (id: T) => void; picture: (id: T) => ReactNode }) {
