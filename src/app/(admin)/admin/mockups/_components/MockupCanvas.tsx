@@ -1,6 +1,6 @@
 'use client'
 
-import { forwardRef, memo, useId, useLayoutEffect, useMemo, useRef, type CSSProperties, type RefObject } from 'react'
+import { forwardRef, memo, useId, useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import {
   LAPTOP_LID,
   NOISE_KINDS,
@@ -39,6 +39,7 @@ import {
   stateWith,
   strayOf,
   textSide,
+  uncovering,
   watermarkParts,
   watermarkPlacement,
   windowOptions,
@@ -322,10 +323,10 @@ function DeviceView({ slide, index, place, width, density, preview, lean, flat, 
 /** Where something is seen, from the middle of its cell, and half of its size, in px. */
 type Body = Point & { halfWidth: number; halfHeight: number }
 
-/** Part of its width over which a mockup that is being uncovered fades out. */
+/** Part of its width that the edge of a mockup takes while it is uncovered. */
 const WIPE_EDGE = 0.25
 
-/** CSS of an entrance, or of an exit, on the cell of the mockup. */
+/** CSS of an entrance, or of an exit, on the cell of the mockup or on a box around it with the same middle. */
 function passingStyle(look: MockupLook, body: Body, width: number, height: number): CSSProperties | undefined {
   if (look === STILL) return undefined
   const { x, y } = body
@@ -342,18 +343,11 @@ function passingStyle(look: MockupLook, body: Body, width: number, height: numbe
     transformOrigin: `calc(50% + ${x}px) calc(50% + ${y}px)`,
     filter: look.blur > 0 ? `blur(${(look.blur * (width + height)) / 150}px)` : undefined,
   }
-  return look.wipe === 1 ? style : { ...style, ...wipedStyle(look.wipe, x, reach.x, 2 * (width + height)) }
+  return look.wipe === 1 ? style : { ...style, maskImage: uncovering(look.wipe, WIPE_EDGE, `50% + ${x - reach.x}px`, `${2 * reach.x}px`) }
 }
 
 /** Turned in 3D it reaches further than it measures. */
 const reachOf = ({ halfWidth, halfHeight }: Body): Point => ({ x: halfWidth * 1.15 + halfHeight * 0.1, y: halfHeight * 1.15 + halfWidth * 0.1 })
-
-/** Uncovers what goes from `x - reach` to `x + reach`, in px from the middle of its box. */
-function wipedStyle(wipe: number, x: number, reach: number, far: number): CSSProperties {
-  const soft = 2 * reach * WIPE_EDGE
-  const edge = (from: number) => `calc(50% + ${x - reach - soft + wipe * (2 * reach + soft) + from}px)`
-  return maskAround(`linear-gradient(90deg, #000 ${edge(0)}, transparent ${edge(soft)})`, far)
-}
 
 /**
  * The same for the shapes around the mockup, which are all over the canvas:
@@ -368,18 +362,21 @@ function companyStyle(look: MockupLook, body: Body, width: number, height: numbe
     ...style,
     opacity: look.opacity * clamp01(6 * (1 - Math.max(Math.abs(look.awayX), Math.abs(look.awayY)))),
     transformOrigin: `${middle('x', width)} ${middle('y', height)}`,
-    ...(look.wipe === 1 ? null : wipedStyle(look.wipe, 0, width / 2, 2 * (width + height))),
+    ...(look.wipe === 1 ? null : { maskImage: uncovering(look.wipe, WIPE_EDGE, '0px', '100%') }),
   }
 }
 
-/** A mask that goes as far as `reach` px out of the box, so that shadows and tilted corners are not cut. */
-const maskAround = (image: string, reach: number): CSSProperties => ({
-  maskImage: image,
-  maskSize: `calc(100% + ${2 * reach}px) calc(100% + ${2 * reach}px)`,
-  maskPosition: `${-reach}px ${-reach}px`,
-  maskRepeat: 'no-repeat',
-  maskClip: 'no-clip',
-})
+/** What comes and goes as one in the cell of the mockup. While it is uncovered, its box takes in the whole canvas. */
+function Passing({ look, body, width, height, zIndex, children }: { look: MockupLook; body: Body; width: number; height: number; zIndex?: number; children: ReactNode }) {
+  const [x, y] = look.wipe === 1 ? [0, 0] : [width, height]
+  return (
+    <div className="absolute" style={{ inset: `${-y}px ${-x}px`, zIndex, ...passingStyle(look, body, width, height) }}>
+      <div className="absolute" style={{ inset: `${y}px ${x}px` }}>
+        {children}
+      </div>
+    </div>
+  )
+}
 
 // ─── The line that text and mockup share ────────────────────────────────────
 
@@ -636,16 +633,16 @@ const Canvas = forwardRef<HTMLDivElement, Props>(function MockupCanvas({ slide: 
     if (!pose) return devicesFrom(state, place, everyDevice)
     const [lead] = pose.seats
     return (
-      <div className="absolute inset-0" style={together ? undefined : passingStyle(pose.look, bodyOf(lead), width, height)}>
+      <Passing look={together ? STILL : pose.look} body={bodyOf(lead)} width={width} height={height}>
         {pose.seats.map((seat, i) => {
           const alone = pose.seats.length > 1
           return (
-            <div key={i} className="absolute inset-0" style={{ zIndex: alone ? (pose.spots?.[i] ?? group.devices[i]).z : undefined, ...passingStyle(seat.look, bodyOf(seat, alone ? i : undefined), width, height) }}>
+            <Passing key={i} look={seat.look} body={bodyOf(seat, alone ? i : undefined)} width={width} height={height} zIndex={alone ? (pose.spots?.[i] ?? group.devices[i]).z : undefined}>
               {devicesFrom(seat.camera, seat.camera.place, alone ? [i] : everyDevice)}
-            </div>
+            </Passing>
           )
         })}
-      </div>
+      </Passing>
     )
   }
 

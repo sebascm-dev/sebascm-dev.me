@@ -46,6 +46,7 @@ import {
   resolvePixelRatio,
   shadowLayers,
   splitShadow,
+  uncovering,
 } from '../mockup'
 
 const ctx = { customColor: '#ff0000', imageUrl: null, magic: [] }
@@ -178,6 +179,31 @@ describe('mockup units', () => {
     expect(perspectiveLength(100, 10)).toBe(1001)
     expect(perspectiveLength(200, 10)).toBe(500)
     expect(perspectiveLength(0, 10)).toBeNull()
+  })
+})
+
+describe('uncovering', () => {
+  /** How much of it is seen at each point of what is uncovered, 0 to 1. */
+  const stops = (part: number) => Array.from(uncovering(part, 0.25, '10px', '80px').matchAll(/\/ ([\d.e-]+)\) calc\(10px \+ ([\d.e-]+) \* 80px\)/g), ([, seen, at]) => ({ at: Number(at), seen: Number(seen) }))
+
+  it('shows nothing at the start and all of it at the end, from side to side', () => {
+    expect(stops(0).every(({ seen }) => seen === 0)).toBe(true)
+    for (const { seen } of stops(1)) expect(seen).toBeCloseTo(1)
+    for (const part of [0, 0.4, 1]) expect([stops(part)[0].at, stops(part).at(-1)!.at]).toEqual([0, 1])
+  })
+
+  it('has a soft edge that goes from left to right', () => {
+    const [left, whole, gone, right] = stops(0.4)
+    expect([left.seen, whole.seen, gone.seen, right.seen]).toEqual([1, 1, 0, 0])
+    expect(whole.at).toBeCloseTo(0.25)
+    expect(gone.at).toBeCloseTo(0.5)
+  })
+
+  it('brings in what sticks out on the left as its left side comes', () => {
+    // With the edge on its way in, the first stop, and so all before it, is half seen.
+    const [left, gone] = stops(0.1)
+    expect(left).toEqual({ at: 0, seen: 0.5 })
+    expect(gone).toEqual({ at: 0.125, seen: 0 })
   })
 })
 

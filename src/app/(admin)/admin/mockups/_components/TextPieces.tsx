@@ -6,7 +6,7 @@
 // whether it moves or not, and does not jump when it stops.
 
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
-import { PLAIN, type MockupState, type TextLook, type TextPose, type TextUnit } from '@/lib/mockup'
+import { PLAIN, uncovering, type MockupState, type TextLook, type TextPose, type TextUnit } from '@/lib/mockup'
 
 type Box = { x: number; y: number; width: number; height: number }
 
@@ -146,24 +146,20 @@ export function useCuts(wanted: 'pieces' | 'size' | null, state: MockupState, wi
 
 // ─── Drawing ────────────────────────────────────────────────────────────────
 
-/** CSS of what is being done to a piece. Its lengths are in ems, and so follow the size of the letters. */
-export function pieceStyle({ opacity, x, y, scale, rotate, blur, wipe }: TextLook, em = 'em', factor = 1): CSSProperties {
+/** Room around a piece while it is uncovered, in ems: more than any highlight or shadow sticks out of it. */
+export const WIPE_ROOM = 0.6
+
+/** Uncovers a piece, with an edge that takes a fifth of it. */
+export const wipeOf = ({ wipe }: TextLook, from: string, length: string): CSSProperties => ({ maskImage: uncovering(wipe, 0.2, from, length) })
+
+/** CSS of what is being done to a piece, other than uncovering it. Its lengths are in ems, and so follow the size of the letters. */
+export function pieceStyle({ opacity, x, y, scale, rotate, blur }: TextLook, em = 'em', factor = 1): CSSProperties {
   const length = (value: number) => `${Math.round(value * factor * 1000) / 1000}${em}`
   const transform = [x || y ? `translate(${length(x)}, ${length(y)})` : null, rotate ? `rotate(${rotate}deg)` : null, scale === 1 ? null : `scale(${scale})`].filter(Boolean).join(' ')
   return {
     opacity: opacity < 1 ? opacity : undefined,
     transform: transform || undefined,
     filter: blur > 0 ? `blur(${length(blur)})` : undefined,
-    ...(wipe < 1
-      ? {
-          // The edge is soft, and starts and ends out of the piece.
-          maskImage: `linear-gradient(90deg, #000 ${wipe * 120 - 20}%, transparent ${wipe * 120}%)`,
-          maskSize: '100% 300%',
-          maskPosition: '0 50%',
-          maskRepeat: 'no-repeat',
-          maskClip: 'no-clip',
-        }
-      : null),
   }
 }
 
@@ -186,6 +182,18 @@ export function countPieces(cuts: Cut[]): Record<TextUnit, number>[] {
 const at = ({ x, y, width, height }: Box, from: { x: number; y: number }): CSSProperties => ({ position: 'absolute', left: x - from.x, top: y - from.y, width, height })
 const ORIGIN = { x: 0, y: 0 }
 
+/** What is being done to a piece, and its box: with some room around it while it is uncovered, for what sticks out to be masked too. */
+function seen(look: TextLook, box: Box): { box: Box; style?: CSSProperties } {
+  if (look === PLAIN) return { box }
+  if (look.wipe === 1) return { box, style: pieceStyle(look) }
+  // A box of letters is as tall as an em, at the least.
+  const room = box.height * WIPE_ROOM
+  return {
+    box: { x: box.x - room, y: box.y - room, width: box.width + 2 * room, height: box.height + 2 * room },
+    style: { ...pieceStyle(look), ...wipeOf(look, `${room}px`, `${box.width}px`) },
+  }
+}
+
 /**
  * A measured line, piece by piece.
  *
@@ -196,10 +204,7 @@ export function Pieces({ cut, pose, before, total, draw }: { cut: Cut; pose: Tex
   const uses = (unit: TextUnit) => pose.units.includes(unit)
   const [byLine, byWord, byLetter] = [uses('line'), uses('word'), uses('letter')]
   let [word, letter] = [before.word, before.letter]
-  const styleOf = (unit: TextUnit, index: number) => {
-    const look = pose.look(unit, index, total[unit])
-    return look === PLAIN ? undefined : pieceStyle(look)
-  }
+  const view = (unit: TextUnit, index: number, box: Box) => seen(pose.look(unit, index, total[unit]), box)
   const drawn = (fragments: Fragment[], from: Box | typeof ORIGIN) =>
     fragments.map((fragment, i) => (
       <span key={i} style={at(fragment, from)}>
@@ -208,28 +213,32 @@ export function Pieces({ cut, pose, before, total, draw }: { cut: Cut; pose: Tex
     ))
 
   return cut.rows.map((row, r) => {
-    const rowFrom = byLine ? row : ORIGIN
+    const own = byLine ? view('line', before.line + r, row) : null
+    const rowFrom = own?.box ?? ORIGIN
     const words = row.words.map((piece, w) => {
-      const wordFrom = byWord ? piece : rowFrom
-      const wordStyle = byWord ? styleOf('word', word) : undefined
+      const own = byWord ? view('word', word, piece) : null
+      const wordFrom = own?.box ?? rowFrom
       word += 1
       const inside = byLetter
-        ? piece.letters.map((l, i) => (
-            <span key={i} style={{ ...at(l, wordFrom), ...styleOf('letter', letter++) }}>
-              <span style={at(l.fragment, l)}>{draw(l.fragment)}</span>
-            </span>
-          ))
+        ? piece.letters.map((l, i) => {
+            const { box, style } = view('letter', letter++, l)
+            return (
+              <span key={i} style={{ ...at(box, wordFrom), ...style }}>
+                <span style={at(l.fragment, box)}>{draw(l.fragment)}</span>
+              </span>
+            )
+          })
         : drawn(piece.fragments, wordFrom)
-      return byWord ? (
-        <span key={w} style={{ ...at(piece, rowFrom), ...wordStyle }}>
+      return own ? (
+        <span key={w} style={{ ...at(own.box, rowFrom), ...own.style }}>
           {inside}
         </span>
       ) : (
         inside
       )
     })
-    return byLine ? (
-      <span key={r} style={{ ...at(row, ORIGIN), ...styleOf('line', before.line + r) }}>
+    return own ? (
+      <span key={r} style={{ ...at(own.box, ORIGIN), ...own.style }}>
         {words}
       </span>
     ) : (
