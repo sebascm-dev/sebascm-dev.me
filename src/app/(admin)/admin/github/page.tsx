@@ -40,13 +40,13 @@ export default async function GithubPage({ searchParams }: GithubPageProps) {
               <SyncStatus range={range} />
             </Suspense>
             <Link
-              href="/admin/settings#actividad"
+              href="/admin/projects"
               prefetch
-              title="Elegir proyectos de la gráfica pública"
+              title="Elegir qué proyectos se ven en la web"
               className="flex h-8 items-center gap-1.5 rounded-lg border border-white/10 px-2.5 text-xs text-gray-300 transition hover:bg-white/5 hover:text-white"
             >
               <IconAdjustmentsHorizontal size={15} aria-hidden="true" />
-              <span className="sr-only @[38rem]:not-sr-only">Gráfica pública</span>
+              <span className="sr-only @[38rem]:not-sr-only">Proyectos visibles</span>
             </Link>
           </div>
         </header>

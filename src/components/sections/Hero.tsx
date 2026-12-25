@@ -11,7 +11,6 @@ import HeroProjectStack from '@/components/ui/HeroProjectStack'
 import JourneySceneLoader from '@/components/ui/JourneySceneLoader'
 import HeroJourney, { RiverHint } from './HeroJourney'
 import { journeyStops } from '@/lib/journey-stops'
-import { siteUrl } from '@/lib/site'
 import { IconMapPin, IconBrandGithub, IconMail } from '@tabler/icons-react'
 import type { profile as profileTable, projects as projectsTable } from '@/lib/schema'
 import type { InferSelectModel } from 'drizzle-orm'
@@ -20,7 +19,7 @@ import type { HeroPoint } from '@/lib/github/hero'
 type Profile = Pick<InferSelectModel<typeof profileTable>,
   'firstName' | 'lastName1' | 'lastName2' | 'location' | 'province' | 'degree' |
   'jobTitle' | 'bio' | 'available' | 'email' | 'github' | 'linkedin'>
-type Project = Pick<InferSelectModel<typeof projectsTable>, 'id' | 'slug' | 'title' | 'coverUrl'>
+type Project = Pick<InferSelectModel<typeof projectsTable>, 'id' | 'slug' | 'title' | 'description' | 'coverUrl' | 'status'>
 
 interface HeroProps {
   profile?: Profile | null
@@ -64,7 +63,7 @@ export default function Hero({
     : profile?.jobTitle ? `Trabajando en ${profile.jobTitle}` : 'No disponible'
 
   // Paradas del río en móvil y tableta
-  const stops = journeyStops(projects, (showActivity && initialActivityPoints) || [], siteUrl)
+  const stops = journeyStops(projects)
 
   return (
     <section

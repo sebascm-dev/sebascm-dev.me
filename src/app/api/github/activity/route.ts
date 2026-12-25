@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
 import { getPublicHeroPoints } from '@/lib/github/public-activity';
-import { getSettings } from '@/lib/settings';
+import { getPublishedRepoIds } from '@/app/actions/projects';
 
 export const revalidate = 0;
 
 export async function GET() {
   try {
-    const ids = (await getSettings())?.activityRepoIds;
-    if (!ids?.length) return NextResponse.json({ points: [] });
+    const ids = await getPublishedRepoIds();
+    if (!ids.length) return NextResponse.json({ points: [] });
 
     const points = await getPublicHeroPoints(ids);
     return NextResponse.json({ points }, { headers: { 'Cache-Control': 'no-store' } });
