@@ -56,6 +56,7 @@ function createTexture(gl: WebGLRenderingContext, unit: number, image: HTMLImage
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image)
   return texture
 }
@@ -283,7 +284,6 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
     const gl = canvas.getContext('webgl', {
       alpha: true,
       antialias: false,
-      premultipliedAlpha: false,
       powerPreference: 'low-power',
     })
     if (!gl) return sceneReady('pond')

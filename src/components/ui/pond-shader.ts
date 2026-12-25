@@ -45,6 +45,8 @@ export const POND_FRAGMENT_SHADER = `
     precision mediump float;
   #endif
 
+  // El color llega y sale multiplicado por su alfa: si no, en Safari de iPhone el borde que se funde
+  // con el río brilla y se corta en seco
   uniform sampler2D uPond;
   uniform sampler2D uMask;
   uniform float uTime;
@@ -135,6 +137,7 @@ export const POND_FRAGMENT_SHADER = `
     float targetWater = texture2D(uMask, sampleUv).r;
     vec2 safeUv = mix(vUv, sampleUv, smoothstep(0.0, 0.35, targetWater));
     vec4 color = texture2D(uPond, safeUv);
+    color.rgb /= max(color.a, 0.01);
 
     // 4. Cáusticas: dos capas con velocidad constante (nunca multiplicar uTime por un gradiente espacial)
     float basinCaustics = caustics(qUv, uTime * 0.65);
@@ -151,6 +154,6 @@ export const POND_FRAGMENT_SHADER = `
       color.rgb += vec3(0.75, 0.96, 1.0) * twinkle * 0.30 * depth;
     }
 
-    gl_FragColor = vec4(color.rgb, baseSample.a);
+    gl_FragColor = vec4(min(color.rgb, 1.0) * baseSample.a, baseSample.a);
   }
 `
