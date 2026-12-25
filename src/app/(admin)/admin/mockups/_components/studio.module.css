@@ -13,6 +13,9 @@
   --text: #ff00e1;
   --sound: #ff323c;
 
+  /* Of the settings at each side. COLUMN, in cards.tsx, is the same. */
+  --column: 264px;
+
   /* What the admin panel takes at its left, when it is in sight. */
   --beside: 0px;
 
@@ -47,7 +50,7 @@
   position: absolute;
   inset: 0;
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr) 220px;
+  grid-template-columns: var(--column) minmax(0, 1fr) var(--column);
   gap: 3px;
   padding: 6px;
   background: #0d0d0d;
@@ -416,11 +419,11 @@
 /* Over the left column, and wider than it. */
 .library {
   position: fixed;
-  left: 6px;
+  left: calc(6px + var(--beside));
   top: 6px;
   bottom: 6px;
   z-index: 40;
-  width: 271px;
+  width: calc(var(--column) + 51px);
   box-shadow: 0 0 0 6px #0d0d0d, 24px 0 60px -12px rgba(0, 0, 0, 0.7);
 }
 
@@ -640,7 +643,7 @@
    under it and the export button never leaves the screen. */
 @media (max-width: 980px) {
   .desk {
-    grid-template-columns: minmax(0, 1fr) 220px;
+    grid-template-columns: minmax(0, 1fr) var(--column);
     grid-auto-rows: max-content;
     align-content: start;
     overflow-y: auto;

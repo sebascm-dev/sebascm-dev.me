@@ -6,12 +6,13 @@
 import { useDeferredValue, useLayoutEffect, useRef, useState } from 'react'
 import { IconWand } from '@tabler/icons-react'
 import { finderFrame, finderPatch, isMoved, offsetForFrame, padFromTilt, tiltFromPad, type Anchors, type MockupState, type Slide } from '@/lib/mockup'
+import { CARD_WIDTH } from './cards'
 import { anchorOf } from './MockupCanvas'
 import { Preview } from './Preview'
 import { Pad, cx } from './ui'
 import { useStudio } from './useStudio'
 
-const SIDE = 200
+const SIDE = CARD_WIDTH
 
 /** The pad takes the shape of the canvas; next to a tall one, it leaves room at the sides. */
 function useSizes({ width, height }: Pick<MockupState, 'width' | 'height'>) {

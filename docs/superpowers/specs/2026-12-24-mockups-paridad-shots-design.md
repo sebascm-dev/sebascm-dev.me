@@ -130,6 +130,8 @@ plantillas animadas. Lo nuestro sigue ahí el estilo del resto.
 
 ### Distinto a propósito
 
+- **Columnas de 264 px**, y no de 220: Sebastián las pidió más anchas
+  (KUVO-1132). Las miniaturas y las tarjetas crecen con ellas.
 - **«Nuevo»** abre una hoja con tamaños y plantillas; el anterior queda en
   Recientes.
 - **Vista previa** a pantalla completa con flechas entre diapositivas o, en un

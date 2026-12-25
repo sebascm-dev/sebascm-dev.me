@@ -690,7 +690,7 @@ function PopoverPanel({ onClose, anchor, side, width, title, icon, action, child
       const height = node.scrollHeight
       const across = node.offsetWidth
       const along = (start: number, size: number, own: number) => (align === 'start' ? start : align === 'end' ? start + size - own : start + size / 2 - own / 2)
-      // Panels are 220 px columns: side popovers clear the whole column, so
+      // The panels are columns: side popovers clear the whole column, so
       // they always line up whichever control opened them.
       const column = anchor.current?.closest('[data-popover], [data-column]')?.getBoundingClientRect() ?? trigger
       const raw = {
