@@ -159,11 +159,13 @@ que ya están resueltas y no conviene deshacer:
    que cada fuente se ve.
 2. **La librería descarta las fuentes de respaldo de `next/font`**, con las que
    se miden las flechas y los símbolos. Las incluye `embedFonts.ts`.
-3. **La librería encoge hasta 1 px cada tamaño de letra**, y una palabra podía
-   subir de línea. `renderSlide.tsx` fija los saltos antes de exportar.
+3. **La librería encoge hasta 1 px cada tamaño de letra y redondea los anchos**:
+   un texto de varias líneas salía más pequeño y arrastraba al mockup.
+   `renderSlide.tsx` le pasa el tamaño como `FONT-SIZE`, que no reconoce y copia
+   tal cual, y fija antes los anchos y los saltos de línea.
 
 Tampoco admite `backdrop-filter`: el cristal se hace pintando el fondo otra vez
-detrás del marco. Y dos más, estas de Chrome:
+detrás del marco. Y cuatro más, estas de Chrome:
 
 - **`box-shadow` no difumina más de 256 px reales.** A 4K y 6K la sombra salía
   corta. `splitShadow` aparta las capas grandes y `WideShadow.tsx` las pinta con
@@ -171,12 +173,21 @@ detrás del marco. Y dos más, estas de Chrome:
 - **Con «reducir movimiento», las transiciones se quitan con `transition: none`.**
   Dejarlas en 0,01 ms hace pasar un fotograma por el valor anterior, y lo que se
   mide justo entonces sale mal.
+- **Los dibujos en perspectiva salen mal al pintarlos en un lienzo**: los
+  degradados se descolocan y los trazos engordan. `Flat.tsx` dibuja antes en
+  plano el cuerpo del dispositivo y los iconos de la ventana. Sus lienzos piden
+  `willReadFrequently`; sin ello, el vídeo tarda hasta cuarenta veces más.
+- **En pantalla, nada se enmascara fuera de la caja de su elemento.** Mientras un
+  mockup o un texto se descubre, su caja abarca lo que le sobresale: la sombra,
+  las esquinas inclinadas o el resplandor. Se amplía con relleno y margen
+  negativo; un borde se redondea a píxeles enteros y mueve el contenido.
 
 ### Vídeo
 
 - **Cada fotograma se dibuja con HTML-in-Canvas** (`drawElementImage`), que de
-  momento solo tiene Chrome: 12 segundos salen en 3. En los demás navegadores se
-  hace una imagen por fotograma, y tarda bastante más.
+  momento solo tiene Chrome: 12 segundos salen en 4 a 1080p y 30 fps, y en 20 a
+  4K y 60 fps. En los demás navegadores se hace una imagen por fotograma, y tarda
+  bastante más.
 - **Un `<canvas>` dentro de otro pierde su posición** al dibujarlo así: el vídeo
   de los dispositivos necesita su propio `transform`.
 - **Lo que se mueve solo depende del segundo de la diapositiva** y de nada más:
