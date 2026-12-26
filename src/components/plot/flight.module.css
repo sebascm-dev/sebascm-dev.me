@@ -2,15 +2,7 @@
 
 .flight {
   position: relative;
-  z-index: 0;
-  clear: left;
-  width: 100vw;
   height: calc(var(--length) * 100svh);
-  /* De borde a borde: se sale de la columna del texto */
-  margin-left: calc(-1 * max(1.5rem, (100vw - 42rem) / 2 + 1.5rem));
-}
-@media (min-width: 1024px) {
-  .flight { margin-left: calc(-1 * (var(--x) + (192 + var(--aside)) * var(--px))); }
 }
 .stage {
   position: sticky;
@@ -18,6 +10,16 @@
   height: 100svh;
   overflow: hidden;
   contain: strict;
+  /* La cámara mide por el alto de la pantalla */
+  perspective: 150svh;
+}
+.mark {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: calc(192 * var(--px));
+  height: calc(120 * var(--px));
+  visibility: hidden;
 }
 .world,
 .land {
@@ -25,8 +27,16 @@
   transform-style: preserve-3d;
   will-change: transform;
 }
-.world { left: 50%; top: 50%; width: 0; height: 0; }
+/* Antes de que llegue JavaScript, de frente a la portada: es donde la deja la bajada desde el Hero */
+.world {
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  transform: translate3d(calc(var(--x) + 96 * var(--px) - 50vw), calc(var(--y) + (60 - var(--home-y)) * var(--px) - 50svh), 0);
+}
 .land { left: 0; top: 0; width: 0; height: 0; }
+.turf,
 .earth,
 .canopy,
 .cloud {
@@ -36,20 +46,32 @@
   image-rendering: pixelated;
   pointer-events: none;
 }
+.turf,
 .earth {
   width: calc(2240 * var(--px));
   height: calc(1920 * var(--px));
   max-width: none;
   translate: -50% -50%;
 }
+/* La misma hierba del lienzo, para que solo falten las cosas mientras se pinta */
+.turf { background: url(/images/plots/turf.webp) 0 0 / calc(320 * var(--px)) auto; }
+.earth {
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+.earth[data-ready] { opacity: 1; }
 .canopy,
 .cloud {
+  translate: calc(var(--at-x) * var(--px)) calc(var(--at-y) * var(--px)) calc(var(--z) * var(--rise, 1) * var(--px) + 2px);
   width: calc(var(--w) * var(--px));
   height: calc(var(--h) * var(--px));
   background-repeat: no-repeat;
   background-size: 100% 100%;
   will-change: transform, opacity;
 }
+.land .canopy,
+.cloud { opacity: 0; }
+.canopy[data-rises] { --rise: 0; }
 .cloud {
   background-image: url(/images/plots/clouds.webp);
   background-size: 300% 100%;
@@ -75,14 +97,26 @@
   0%, 100% { opacity: 0.12; }
   50% { opacity: 1; }
 }
+.home,
 .shot {
   position: absolute;
   left: calc(var(--at-x) * var(--px));
   top: calc(var(--at-y) * var(--px));
+}
+.home {
+  --at-x: -96;
+  --at-y: calc(var(--home-y) - 60);
   transform: translateZ(1px);
   will-change: transform;
 }
-.shot figure { margin: 0 !important; z-index: 0; }
+.shot { transform-style: preserve-3d; }
+/* Se dibuja a su tamaño de lectura (`--px` propio) y se encoge para ponerla en el valle: así llega nítida */
+.shot figure {
+  margin: 0;
+  transform: translateZ(1px) scale(var(--shrink, 1));
+  transform-origin: 0 0;
+  will-change: transform;
+}
 /* Los árboles de cada captura, siempre en el lado contrario a la senda */
 .mirrored figure > :last-child { scale: -1 1; }
 .guide {
@@ -113,6 +147,7 @@
 
 /* ---------------------------------------------------------------- Lo que va delante del objetivo */
 
+.vignette,
 .dusk,
 .fog,
 .bars {
@@ -122,9 +157,11 @@
 }
 /* La luz de la hora va aquí, de una vez: un filtro en cada árbol que se mueve saldría caro */
 .stage [data-plot-art],
-.stage [data-plot-print] img { filter: none !important; }
-/* De noche, y siempre un poco en las esquinas */
-.dusk { background: radial-gradient(ellipse at center, transparent 52%, rgb(4 10 12 / 0.55) 115%), rgb(6 11 20 / calc(var(--night, 0) * 0.42)); }
+.stage [data-plot-sign],
+.stage :is([data-plot-cover], [data-plot-print]) img { filter: none !important; }
+/* Siempre un poco en las esquinas, y de noche entera */
+.vignette { background: radial-gradient(ellipse at center, transparent 52%, rgb(4 10 12 / 0.55) 115%); }
+.dusk { background: rgb(6 11 20 / calc(var(--night, 0) * 0.46)); opacity: 0.28; }
 /* La bruma del horizonte, y el sol que entra por una esquina */
 .fog { background: radial-gradient(ellipse 70% 90% at 12% -10%, rgb(255 226 160 / calc(0.34 - var(--night, 0) * 0.34)), transparent), linear-gradient(rgb(150 186 184 / calc(0.62 - var(--night, 0) * 0.5)), rgb(80 120 118 / calc(0.24 - var(--night, 0) * 0.16)) 20%, transparent 46%); opacity: 0; }
 /* Franjas de cine mientras la cámara viaja */
@@ -142,24 +179,31 @@
 
 /* ---------------------------------------------------------------- Texto de cada escena */
 
+.words { display: contents; }
 .stage [data-plot-words] {
   position: absolute;
   inset: 0 0 0 auto;
+  margin: 0;
   width: 52%;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  padding: 0 max(2.5rem, 5vw) 0 9vw;
+  justify-content: safe center;
+  overflow: clip;
+  padding: 11svh max(2.5rem, 5vw) 11svh 9vw;
   background: linear-gradient(to left, rgb(6 13 14 / 0.94) 58%, rgb(6 13 14 / 0.7) 78%, transparent);
   opacity: 0;
   font-size: clamp(1rem, 0.5vw + 0.6rem, 1.3rem);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.7);
 }
 .stage [data-plot-words]:empty { display: none; }
 .stage [data-plot-words][data-side='left'] {
   inset: 0 auto 0 0;
-  padding: 0 9vw 0 max(2.5rem, 5vw);
+  padding: 11svh 9vw 11svh max(2.5rem, 5vw);
   background: linear-gradient(to right, rgb(6 13 14 / 0.94) 58%, rgb(6 13 14 / 0.7) 78%, transparent);
 }
+/* Si no cabe, se desplaza y se pierde por los bordes */
+.stage [data-plot-words][data-long] { mask-image: linear-gradient(transparent, #000 11svh calc(100% - 9svh), transparent); }
+.stage [data-plot-words] > * { flex: none; }
 .stage [data-plot-words] > * + * { margin-top: 1.1em; }
 .stage [data-plot-words] > :is(h1, h2, h3) {
   margin-top: 0;
@@ -168,6 +212,20 @@
   letter-spacing: -0.025em;
   text-wrap: balance;
 }
+.stage [data-plot-words] > :is(h1, h2, h3) + h3 { font-size: clamp(1.3rem, 1.7vw, 2rem); margin-top: 0.9em; }
+.stage [data-plot-words='intro'] { opacity: 1; }
+.stage [data-plot-words='intro'] > * + * { margin-top: 1.75rem; }
+@media (min-width: 1024px) {
+  /* Junto a la portada, el texto empieza donde acaba su claro */
+  .stage [data-plot-words='intro'],
+  .stage [data-plot-words='home'] {
+    left: calc(var(--x) + (192 + var(--aside) * 0.2) * var(--px));
+    width: auto;
+    padding-left: calc(var(--aside) * 0.8 * var(--px));
+    padding-right: max(2rem, 100vw - var(--x) - (192 + var(--aside)) * var(--px) - var(--text));
+    background: linear-gradient(to right, transparent, rgb(6 13 14 / 0.72) calc(var(--aside) * 0.7 * var(--px)), rgb(6 13 14 / 0.9) 60%);
+  }
+}
 @media (max-width: 1023px) {
   .stage [data-plot-words],
   .stage [data-plot-words][data-side='left'] {
@@ -175,43 +233,67 @@
     width: auto;
     height: 50svh;
     justify-content: flex-start;
-    padding: 9svh 1.5rem 1.5rem;
+    padding: 9svh 1.5rem 2.5rem;
     background: linear-gradient(to top, rgb(6 13 14 / 0.96) 72%, transparent);
   }
+  .stage [data-plot-words='intro'],
+  .stage [data-plot-words='home'] {
+    top: calc(var(--y) + 171 * var(--px));
+    height: auto;
+    padding-top: 2.2rem;
+    background: linear-gradient(to top, rgb(6 13 14 / 0.96) 82%, transparent);
+  }
+  .stage [data-plot-words][data-long] { mask-image: linear-gradient(transparent, #000 8svh calc(100% - 3rem), transparent); }
+  .stage :is([data-plot-words='intro'], [data-plot-words='home'])[data-long] { mask-image: linear-gradient(transparent, #000 2rem calc(100% - 3rem), transparent); }
   .stage [data-plot-words] > :is(h1, h2, h3) { font-size: 1.75rem; }
 }
 
 /* ---------------------------------------------------------------- Sin movimiento: texto y capturas, uno al lado de otro */
 
 @media (prefers-reduced-motion: reduce) {
-  .flight { height: auto; width: auto; margin-left: 0; }
-  .stage { position: static; height: auto; overflow: visible; contain: none; }
-  .world { display: contents; }
+  .flight { height: auto; }
+  .stage {
+    position: static;
+    height: auto;
+    overflow: visible;
+    contain: none;
+    perspective: none;
+    display: grid;
+    justify-items: center;
+    row-gap: 2rem;
+    padding: var(--y) 1.5rem 8rem;
+  }
+  .mark,
   .land,
+  .world > .canopy,
+  .vignette,
   .dusk,
   .fog,
   .bars,
   .guide,
   .flock { display: none; }
-  .stage {
-    display: grid;
-    justify-items: center;
-    row-gap: 2rem;
-  }
+  .world { display: contents; }
+  .home,
   .shot {
     position: relative;
     left: 0;
     top: 0;
     transform: none;
-    margin-block: calc(40 * var(--px));
-    order: calc(var(--row) * 2);
+    order: calc(var(--row) * 2 - 2);
   }
+  .home {
+    order: 0;
+    width: calc(192 * var(--px));
+    height: calc(182 * var(--px));
+  }
+  .shot { margin-block: calc(40 * var(--px)); }
+  .shot figure { transform: none; }
   .mirrored figure > :last-child { scale: none; }
-  .stage [data-plot-words],
-  .stage [data-plot-words][data-side='left'] {
+  .stage [data-plot-words][data-plot-words][data-side] {
     position: relative;
     inset: auto;
-    width: auto;
+    width: 100%;
+    max-width: 42rem;
     height: auto;
     padding: 0;
     background: none;
@@ -219,14 +301,15 @@
     order: calc(var(--row) * 2 - 1);
   }
   @media (min-width: 1024px) {
-    .flight { margin-left: calc((-192 - var(--aside)) * var(--px)); }
     .stage {
-      grid-template-columns: calc(192 * var(--px)) minmax(0, 1fr);
+      grid-template-columns: calc(192 * var(--px)) minmax(0, var(--text));
       column-gap: calc(var(--aside) * var(--px));
       align-items: center;
+      justify-content: start;
+      padding-inline: var(--x) 0;
     }
+    .home { grid-column: 1; grid-row: 1 / span var(--rows); align-self: start; }
     .shot { grid-column: 1; grid-row: var(--row); }
-    .stage [data-plot-words],
-    .stage [data-plot-words][data-side='left'] { grid-column: 2; grid-row: var(--row) / span var(--rows); }
+    .stage [data-plot-words][data-plot-words][data-side] { grid-column: 2; grid-row: var(--row) / span var(--rows); }
   }
 }

@@ -60,6 +60,6 @@ export async function drawEarth(canvas: HTMLCanvasElement, theme: GroveTheme, si
     }))
     canvas.dataset.ready = ''
   } catch {
-    // Sin el dibujo se ve la hierba de la página: el vuelo sigue teniendo sentido
+    // Sin el dibujo queda la hierba: el vuelo sigue teniendo sentido
   }
 }

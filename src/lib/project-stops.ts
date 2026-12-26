@@ -1,4 +1,4 @@
-// Las capturas de una ficha, repartidas por el texto: cada una se queda junto a lo que explica y se pinta en su
+// El texto de una ficha, por escenas, y sus capturas: cada una se queda junto a lo que explica y se pinta en su
 // propia parada de la senda (components/plot/PlotFlight). Módulo puro.
 
 import type { Element, ElementContent, Root, RootContent } from 'hast'
@@ -87,31 +87,42 @@ export function planStops(blocks: RootContent[], { slug, title, content, mockups
   return written
 }
 
+/** Junto a la portada, con sus capturas, o con el valle de fondo */
+export type SceneKind = 'home' | 'shots' | 'view'
+export type Side = 'left' | 'right'
+
 export interface Scene {
+  kind: SceneKind
   pictures: Picture[]
   hasWords: boolean
+  /** Dónde va el texto */
+  side: Side
 }
 
-/** Complemento de rehype: junta las filas seguidas que llevan capturas en un solo recorrido, con el texto de cada una
- * dentro; `collect` recibe sus escenas y devuelve su número */
-export function rehypeStops({ images, collect }: { images: Images; collect: (scenes: Scene[]) => number }) {
+/** Apartados que se leen sin moverse de la portada; los demás ya van de camino */
+const HOME_ROWS = 2
+
+/** Complemento de rehype: deja el texto entero en un recorrido (`plot-flight`), con cada apartado en su panel.
+ * `collect` recibe las escenas, una por panel */
+export function rehypeStops({ images, collect }: { images: Images; collect: (scenes: Scene[]) => void }) {
   return (root: Root) => {
-    const runs: { isFlight: boolean; rows: Row[] }[] = []
-    for (const row of planStops(root.children, images)) {
-      const isFlight = row.pictures.length > 0
-      if (runs.at(-1)?.isFlight !== isFlight) runs.push({ isFlight, rows: [] })
-      runs.at(-1)!.rows.push(row)
-    }
-    root.children = runs.flatMap(({ isFlight, rows }): RootContent[] => {
-      if (!isFlight) return rows.flatMap(({ nodes }) => nodes)
-      let row = 1
-      const words = rows.map(({ nodes, pictures }, i): Element => {
-        const style = `--row:${row};--rows:${pictures.length}`
-        row += pictures.length
-        return { type: 'element', tagName: 'div', properties: { dataPlotWords: '', dataSide: i % 2 ? 'left' : 'right', style }, children: nodes as ElementContent[] }
-      })
-      const index = collect(rows.map(({ nodes, pictures }) => ({ pictures, hasWords: nodes.length > 0 })))
-      return [{ type: 'element', tagName: 'plot-flight', properties: { index }, children: words }]
+    const rows = planStops(root.children, images)
+    const written = rows.filter(({ nodes, pictures }) => nodes.length > 0 || pictures.length > 0)
+    const firstShots = written.findIndex(({ pictures }) => pictures.length > 0)
+    let away = 0
+    // La portada ocupa la primera fila, con la introducción
+    let row = 2
+    const scenes = written.map(({ nodes, pictures }, i): Scene => {
+      const kind = pictures.length > 0 ? 'shots' : i < HOME_ROWS && (firstShots < 0 || i < firstShots) ? 'home' : 'view'
+      return { kind, pictures, hasWords: nodes.length > 0, side: kind === 'home' || away++ % 2 ? 'right' : 'left' }
     })
+    const panels = written.map(({ nodes, pictures }, i): Element => {
+      const rowsTaken = Math.max(1, pictures.length)
+      const style = `--row:${row};--rows:${rowsTaken}`
+      row += rowsTaken
+      return { type: 'element', tagName: 'div', properties: { dataPlotWords: scenes[i].kind, dataSide: scenes[i].side, style }, children: nodes as ElementContent[] }
+    })
+    collect(scenes)
+    root.children = [{ type: 'element', tagName: 'plot-flight', properties: {}, children: panels }]
   }
 }

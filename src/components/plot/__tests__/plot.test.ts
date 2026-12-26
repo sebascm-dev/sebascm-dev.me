@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { ALONG, AROUND, COVER, EDGE, plotTheme } from '@/lib/project-plot'
+import { AROUND, BESIDE, COVER, plotTheme } from '@/lib/project-plot'
 import { groveKinds } from '@/components/ui/grove-theme'
 import { cameraMove, type Rect } from '../camera'
 
@@ -36,9 +36,9 @@ describe('el sitio de cada proyecto', () => {
   })
 
   it('todas sus piezas están dibujadas', () => {
-    const props = [AROUND, ALONG, EDGE].flatMap((group) => Object.values(group).flat())
+    const props = [...Object.values(AROUND).flat(), ...Object.values(BESIDE).flat(2)]
     const files = props.map(({ src }) => src)
-    for (const theme of Object.keys(AROUND)) files.push(`/images/plots/plot-${theme}.webp`, `/images/plots/plot-${theme}-front.webp`, `/images/plots/path-${theme}.webp`)
+    for (const theme of Object.keys(AROUND)) files.push(`/images/plots/plot-${theme}.webp`, `/images/plots/plot-${theme}-front.webp`, `/images/plots/bend-${theme}.webp`)
     expect([...new Set(files)].filter((file) => !existsSync(`public${file}`))).toEqual([])
   })
 
