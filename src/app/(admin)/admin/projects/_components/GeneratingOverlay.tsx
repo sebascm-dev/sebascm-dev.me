@@ -8,8 +8,9 @@ const MESSAGES = [
   'Leyendo el repositorio…',
   'Entendiendo el negocio del cliente…',
   'Traduciendo lo técnico a beneficios…',
-  'Eligiendo el nombre del proyecto…',
+  'Eligiendo las escenas y sus capturas…',
   'Escribiendo el caso de éxito…',
+  'Revisando que no salga nada privado…',
   'Puliendo los últimos detalles…',
 ]
 
