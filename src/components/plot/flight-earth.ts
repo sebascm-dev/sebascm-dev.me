@@ -1,8 +1,7 @@
-// El suelo del valle: hierba, senda, bosque lejano y lo que crece a ras de tierra, en un solo lienzo de un píxel por
-// píxel de arte. La tarjeta gráfica lo amplía sin difuminarlo y ocupa muy poca memoria.
+// Terreno y senda en lienzos independientes a la escala del pixel art.
 
 import type { GroveTheme, Prop } from '@/lib/project-plot'
-import { PERIOD } from './flight-path'
+import { entranceX, PERIOD, trailX } from './flight-path'
 import { CANOPIES, FLORA, FOREST } from './flight-woods'
 
 /** Tres repeticiones a lo alto y siete hierbas a lo ancho; el centro es el (0, 0) del valle */
@@ -15,19 +14,22 @@ function load(src: string): Promise<HTMLImageElement> {
   return image.decode().then(() => image)
 }
 
-export async function drawEarth(canvas: HTMLCanvasElement, theme: GroveTheme, signal: AbortSignal) {
+export async function drawEarth(canvas: HTMLCanvasElement, trail: HTMLCanvasElement, theme: GroveTheme, signal: AbortSignal) {
   const props = [...FLORA, ...FOREST]
   const files = ['/images/plots/turf.webp', `/images/plots/bend-${theme}.webp`, ...new Set(props.map(({ src }) => src))]
   try {
     const images = new Map(await Promise.all(files.map(async (src) => [src, await load(src)] as const)))
     if (signal.aborted) return
-    Object.assign(canvas, EARTH)
+    const width = matchMedia('(max-width: 700px)').matches ? 960 : EARTH.width
+    canvas.width = width
+    canvas.height = EARTH.height
+    canvas.style.width = width + 'px'
     const pen = canvas.getContext('2d')
     if (!pen) return
     pen.imageSmoothingEnabled = false
     pen.fillStyle = pen.createPattern(images.get(files[0])!, 'repeat')!
     pen.fillRect(0, 0, EARTH.width, EARTH.height)
-    pen.translate(EARTH.width / 2, EARTH.height / 2)
+    pen.translate(width / 2, EARTH.height / 2)
 
     /** Lo que asoma por un extremo entra por el otro */
     const everywhere = (draw: (shift: number) => void) => [-2, -1, 0, 1, 2].forEach((copy) => draw(copy * PERIOD))
@@ -51,7 +53,7 @@ export async function drawEarth(canvas: HTMLCanvasElement, theme: GroveTheme, si
       pen.fillStyle = dark
       pen.fillRect(side > 0 ? 230 : -EARTH.width / 2, -EARTH.height / 2, EARTH.width / 2 - 230, EARTH.height)
     }
-    everywhere((shift) => pen.drawImage(images.get(files[1])!, -TRAIL_WIDTH / 2, shift))
+
     everywhere((shift) => CANOPIES.forEach(({ x, y, width, z }) => shade(x + z * 0.16, y + shift + z * 0.24, width * 0.52, 0.5)))
     everywhere((shift) => FLORA.forEach((prop) => put(prop, shift)))
     everywhere((shift) => [...FOREST].sort((a, b) => a.y - b.y).forEach((prop) => {
@@ -59,6 +61,29 @@ export async function drawEarth(canvas: HTMLCanvasElement, theme: GroveTheme, si
       put(prop, shift)
     }))
     canvas.dataset.ready = ''
+    trail.width = TRAIL_WIDTH
+    trail.height = EARTH.height
+    const path = trail.getContext('2d')
+    if (!path) return
+    const bend = images.get(files[1])!
+    let previous = -1
+    const start = 138
+    // Tras las dos primeras vueltas la misma textura sirve para todo el valle.
+    return (snap: number) => {
+      const offset = Math.min(snap, PERIOD * 2)
+      if (previous === offset) return
+      previous = offset
+      path.clearRect(0, 0, trail.width, trail.height)
+      const origin = trail.height / 2 - offset
+      for (let y = -40; y < start && origin + y < trail.height; y++) {
+        const shift = Math.round(entranceX(y) - trailX(y))
+        path.globalAlpha = Math.min(1, (y + 40) / 22)
+        path.drawImage(bend, 0, (y + PERIOD) % PERIOD, TRAIL_WIDTH, 1, shift, origin + y, TRAIL_WIDTH, 1)
+      }
+      path.globalAlpha = 1
+      path.drawImage(bend, 0, start, TRAIL_WIDTH, PERIOD - start, 0, origin + start, TRAIL_WIDTH, PERIOD - start)
+      for (let top = origin + PERIOD; top < trail.height; top += PERIOD) path.drawImage(bend, 0, top)
+    }
   } catch {
     // Sin el dibujo queda la hierba: el vuelo sigue teniendo sentido
   }

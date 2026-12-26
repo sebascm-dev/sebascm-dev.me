@@ -23,7 +23,7 @@ export default function PlotStop({ picture, theme, shape, index }: { picture: Pi
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img {...art} data-plot-art="" src={`${file}.webp`} alt="" />
       <div data-plot-print="" className={`${styles.print} ${styles[theme] ?? ''}`}>
-        <div data-plot-paint="" className={`${styles.paint} ${shape === 'tall' ? styles.paintTall : ''}`}>
+        <div data-plot-paint="" className={styles.paint}>
         {picture.own ? (
           <Image src={picture.url} alt={picture.alt} fill sizes={SIZES[shape]} quality={90} className="object-cover object-top" />
         ) : (

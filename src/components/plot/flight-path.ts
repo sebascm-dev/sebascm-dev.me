@@ -17,6 +17,9 @@ const SIDE = 92
 
 export const trailX = (y: number) => BEND * Math.cos((y / STEP) * Math.PI)
 
+/** El guía y la primera curva salen del mismo punto bajo el cartel. */
+export const entranceX = (y: number) => trailX(y) * ramp(y, 48, 138)
+
 export interface ScenePlan {
   kind: SceneKind
   shapes: StopShape[]
@@ -46,9 +49,9 @@ export interface Flight {
 /** Lo que dura la portada con su primer texto, y con cada uno de los siguientes */
 const OPENING = 0.42
 const HOLD = 0.62
-const TRAVEL = 0.95
+const TRAVEL = 1.12
 /** Entre dos capturas del mismo texto el paseo es más corto */
-const STROLL = 0.6
+const STROLL = 0.86
 /** La vuelta que se da a la portada de un texto a otro */
 const TURN = 0.4
 const CLOSING = 0.3
@@ -58,8 +61,8 @@ export function planFlight(plan: ScenePlan[], reads: number[] = []): Flight {
   const shots: Shot[] = []
   let [t, slot] = [0, 0]
   const scenes = plan.map(({ kind, shapes, hasWords, side }, scene) => {
-    const read = reads[scene] ?? 0
-    const start = scene === 0 ? 0 : t + (kind === 'home' ? TURN : TRAVEL)
+    const read = Number.isFinite(reads[scene]) ? Math.max(0, reads[scene]) : 0
+    const start = scene === 0 ? 0 : t + (kind === 'home' ? TURN : slot === 0 ? 1.55 : TRAVEL)
     if (kind !== 'shots') {
       if (kind === 'view') slot++
       t = start + (scene === 0 ? OPENING : HOLD) + read
@@ -102,27 +105,16 @@ export interface View {
 
 /** Cómo se mueve la cámara mientras enseña una captura: nunca se queda quieta del todo */
 const HOLDS: [Turn, Turn][] = [
-  [{ pitch: 20, roll: -5, zoom: 0.9 }, { pitch: 3, roll: 1, zoom: 1 }],
-  [{ pitch: 7, roll: 6, zoom: 1.06 }, { pitch: 8, roll: -2.5, zoom: 0.96 }],
-  [{ pitch: 28, roll: 1, zoom: 0.88 }, { pitch: 2, roll: -1, zoom: 1 }],
-  [{ pitch: 8, roll: -8, zoom: 0.94 }, { pitch: 5, roll: 2.5, zoom: 1 }],
+  [{ pitch: 12, roll: -2, zoom: 0.93 }, { pitch: 5, roll: 1, zoom: 1 }],
+  [{ pitch: 10, roll: 2, zoom: 0.94 }, { pitch: 6, roll: -1, zoom: 1 }],
 ]
-/** La vuelta a la portada: empieza de frente, donde la deja la bajada desde el Hero */
 const HOME_HOLDS: [Turn, Turn][] = [
-  [{ pitch: 0, roll: 0, zoom: 1 }, { pitch: 16, roll: -3, zoom: 0.96 }],
-  [{ pitch: 25, roll: -7, zoom: 0.9 }, { pitch: 14, roll: -1, zoom: 0.98 }],
-  [{ pitch: 12, roll: 6, zoom: 1 }, { pitch: 27, roll: 3, zoom: 0.9 }],
+  [{ pitch: 0, roll: 0, zoom: 1 }, { pitch: 6, roll: -1, zoom: 0.99 }],
+  [{ pitch: 8, roll: -1.5, zoom: 0.98 }, { pitch: 10, roll: 0, zoom: 0.96 }],
+  [{ pitch: 11, roll: 1, zoom: 0.95 }, { pitch: 15, roll: 1.5, zoom: 0.89 }],
 ]
-/** Aumento respecto a la vista de dron */
-const VIEW_HOLDS: [Turn, Turn][] = [
-  [{ pitch: 40, roll: -7, zoom: 1.5 }, { pitch: 34, roll: -2, zoom: 1.75 }],
-  [{ pitch: 32, roll: 8, zoom: 1.8 }, { pitch: 38, roll: 3, zoom: 1.5 }],
-]
-/** Cómo va de una escena a otra: grúa, vuelo rasante y espiral. Aumento respecto a la vista de dron */
-const TRAVELS: Turn[] = [
-  { zoom: 1.35, pitch: 40, roll: 9 },
-  { zoom: 2.4, pitch: 50, roll: 5 },
-  { zoom: 1.7, pitch: 26, roll: 26 },
+const VIEW_HOLD: [Turn, Turn] = [
+  { pitch: 23, roll: -2, zoom: 1.65 }, { pitch: 21, roll: 2, zoom: 1.65 },
 ]
 type Turn = Pick<Pose, 'pitch' | 'roll' | 'zoom'>
 
@@ -134,36 +126,41 @@ export interface Key extends Pose {
 }
 
 export function flightKeys({ shots, scenes, end }: Flight, view: View): Key[] {
-  const narrow = isNarrow(view)
   /** Vista de dron: caben dos paradas a lo alto */
   const aerial = view.height / (view.px * PERIOD)
   const keys: Key[] = []
   /** Lo que pasa en cada parada, en orden; entre dos, la cámara levanta el vuelo */
-  let last: { y: number; scene: number; to: number; zoom: number } | null = null
+  let last: { y: number; scene: number; to: number } | null = null
   const hold = (scene: number, { x, y, from, to }: { x: number; y: number; from: number; to: number }, [start, stop]: [Turn, Turn], zoom: number, sag = 0) => {
     const { kind } = scenes[scene]
     const at = { x, ...frame(scenes[scene], view) }
-    if (last && !(kind === 'home')) {
+    if (last && kind !== 'home') {
       const isSame = last.scene === scene
-      const move = TRAVELS[scene % TRAVELS.length]
+      const through = kind === 'view' || scenes[last.scene].kind === 'view'
+      const departure = scenes[last.scene].kind === 'home'
       const middle = (last.y + y) / 2
       const lean = x < 0 ? -1 : 1
+      const previous = keys[keys.length - 1]
+      const cruise = Math.min(previous.zoom, zoom * start.zoom)
+      const altitude = Math.min(aerial * 1.58, cruise * (through ? 1 : 0.84))
       keys.push({
         t: (last.to + from) / 2,
-        x: trailX(middle) * 0.6, y: middle,
-        ...(isSame ? { ax: at.ax, ay: at.ay, zoom: Math.min(last.zoom, zoom) * 0.72, pitch: 24, roll: lean * 5 } : { ax: 0.5, ay: narrow ? 0.46 : 0.5, zoom: aerial * move.zoom, pitch: move.pitch, roll: lean * move.roll }),
+        x: departure ? entranceX(middle) : trailX(middle) * 0.45, y: middle,
+        ax: mix(previous.ax, at.ax, 0.5), ay: mix(previous.ay, at.ay, 0.5),
+        zoom: isSame ? Math.min(cruise * 0.78, aerial * 1.9) : altitude,
+        pitch: through ? 24 : departure ? 26 : 20, roll: lean * 3,
       })
     }
     const pose = (t: number, k: number, drop: number): Key => ({ t, ...at, y: y + drop, pitch: mix(start.pitch, stop.pitch, k), roll: mix(start.roll, stop.roll, k), zoom: zoom * mix(start.zoom, stop.zoom, k) })
     // Las de móvil se recorren de arriba abajo
-    keys.push(pose(from, 0, -sag), pose(mix(from, to, 0.55), kind === 'shots' ? 0.8 : 0.6, 0), pose(to, 1, sag / 3))
-    last = { y, scene, to, zoom }
+    keys.push(pose(from, 0, -sag), pose(mix(from, to, 0.55), kind === 'shots' ? 0.8 : 0.6, 0), pose(to, 1, kind === 'view' ? sag : sag / 3))
+    last = { y, scene, to }
   }
 
-  let [homes, views] = [0, 0]
+  let homes = 0
   scenes.forEach((scene, i) => {
     if (scene.kind === 'home') hold(i, { x: 0, y: HOME_Y, from: scene.from, to: scene.to }, HOME_HOLDS[homes === 0 ? homes++ : 1 + ((homes++ - 1) % 2)], 1)
-    else if (scene.kind === 'view') hold(i, { x: trailX(scene.y) * 0.3, ...scene }, VIEW_HOLDS[views++ % VIEW_HOLDS.length], aerial)
+    else if (scene.kind === 'view') hold(i, { x: trailX(scene.y) * 0.3, ...scene }, VIEW_HOLD, aerial, 58)
     else shots.forEach((shot, n) => shot.scene === i && hold(i, shot, HOLDS[n % HOLDS.length], fitZoom(shot, view), shot.height > shot.width ? 12 : 0))
   })
   // Al final sigue bajando un poco, sin despedirse
@@ -226,7 +223,7 @@ export function guidePath({ shots, scenes, end }: Flight): (t: number) => { x: n
     const y = along(t)
     const rest = rests.reduce((a, b) => (Math.abs(b.y - y) < Math.abs(a.y - y) ? b : a))
     // Dentro del claro la senda sale del centro
-    const path = trailX(y) * ramp(y, door, HOME_Y + 298)
+    const path = entranceX(y)
     const near = Math.max(0, 1 - Math.max(0, Math.abs(y - rest.y) - 4) / 60)
     return { x: mix(path, rest.x, near * near * (3 - 2 * near)), y }
   }

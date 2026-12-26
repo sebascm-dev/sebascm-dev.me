@@ -14,13 +14,15 @@
   background: #16211f;
 }
 /* Aparte: si no, las capturas heredarían el píxel gordo */
-.page::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: url(/images/plots/turf.webp) 0 0 / calc(320 * var(--px)) auto;
-  image-rendering: pixelated;
+@media (prefers-reduced-motion: reduce) {
+  .page::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: url(/images/plots/turf.webp) 0 0 / calc(320 * var(--px)) auto;
+    image-rendering: pixelated;
+  }
 }
 @media (min-width: 640px) {
   .page {
@@ -73,7 +75,6 @@
   width: calc(var(--w) * var(--px));
   height: calc(var(--h) * var(--px));
   background-repeat: no-repeat;
-  filter: drop-shadow(0 calc(4 * var(--px)) calc(5 * var(--px)) rgb(0 0 0 / 0.6));
 }
 .shade {
   left: calc(var(--x) + var(--at-x) * var(--px));
@@ -209,15 +210,8 @@
 .paint {
   position: absolute;
   inset: 0;
-  /* Para la máscara: la captura va suave */
-  image-rendering: pixelated;
-  mask-image: url(/images/plots/reveal-wide.webp);
-  mask-size: 100% 1600%;
-  mask-repeat: no-repeat;
-  mask-position: 0 100%;
 }
 .paint img { image-rendering: auto; }
-.paintTall { mask-image: url(/images/plots/reveal-tall.webp); }
 /* Quien enseña el camino (FlightCamera) */
 .duck {
   position: absolute;
@@ -256,5 +250,73 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .sways { animation: none; }
+}
+
+/* Caras del soporte. Las aristas inferiores descansan en el suelo del valle. */
+@media (prefers-reduced-motion: no-preference) {
+  .home, .around { transform-style: preserve-3d; }
+  .art { mask-image: linear-gradient(black 61%, transparent 85%); }
+  .stop, .home {
+    --lift: calc(5 * var(--px));
+    --edge: #574a45;
+  }
+  .stop:has(.raft), .home:has(.raft) { --edge: #674328; }
+  .stop:has(.blanket), .home:has(.blanket) {
+    --edge: #79392f;
+    --lift: var(--px);
+  }
+  .stop::before, .stop::after, .home::before, .home::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    width: var(--lift);
+    height: calc(var(--h, 120) * var(--px));
+    background: var(--edge);
+    transform-origin: left;
+    transform: rotateY(-90deg);
+  }
+  .stop::after, .home::after { left: 100%; }
+  .print, .cover {
+    transform: translateZ(var(--lift));
+  }
+  .stopArt:nth-of-type(2), .art:nth-of-type(2) {
+    transform: translateZ(calc(var(--lift) + 0.25px));
+  }
+  .print::before, .cover::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--edge);
+    z-index: -1;
+  }
+  .sign {
+    transform-style: preserve-3d;
+    transform: translateZ(calc(10 * var(--px))) rotateX(-12deg);
+    filter: none;
+  }
+  .sign::after, .stop > .around::before, .home > .around::before {
+    content: '';
+    position: absolute;
+    top: 100%;
+    width: 100%;
+    left: 0;
+    height: var(--lift);
+    background: var(--edge);
+    transform-origin: top;
+    transform: translateZ(var(--lift)) rotateX(-90deg);
+  }
+  .home > .around::before { top: calc(120 * var(--px)); }
+  .sign::after {
+    background: #593617;
+    transform: rotateX(-90deg);
+  }
+  .prop {
+    transform-origin: center bottom;
+    translate: 0 0 calc(3 * var(--px));
+    rotate: x -24deg;
+  }
+}
+@media (pointer: coarse) {
   .sways { animation: none; }
 }

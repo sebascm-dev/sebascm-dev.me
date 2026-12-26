@@ -10,6 +10,7 @@
   height: 100svh;
   overflow: hidden;
   contain: strict;
+  background: #16211f url(/images/plots/turf.webp) center / calc(320 * var(--px)) auto;
   /* La cámara mide por el alto de la pantalla */
   perspective: 150svh;
 }
@@ -36,6 +37,7 @@
   transform: translate3d(calc(var(--x) + 96 * var(--px) - 50vw), calc(var(--y) + (60 - var(--home-y)) * var(--px) - 50svh), 0);
 }
 .land { left: 0; top: 0; width: 0; height: 0; }
+.trail,
 .turf,
 .earth,
 .canopy,
@@ -46,8 +48,7 @@
   image-rendering: pixelated;
   pointer-events: none;
 }
-.turf,
-.earth {
+.turf {
   width: calc(2240 * var(--px));
   height: calc(1920 * var(--px));
   max-width: none;
@@ -55,11 +56,25 @@
 }
 /* La misma hierba del lienzo, para que solo falten las cosas mientras se pinta */
 .turf { background: url(/images/plots/turf.webp) 0 0 / calc(320 * var(--px)) auto; }
-.earth {
+.earth,
+.trail {
+  max-width: none;
+  translate: -50% -50%;
+  height: 1920px;
   opacity: 0;
   transition: opacity 0.6s;
 }
-.earth[data-ready] { opacity: 1; }
+.earth[data-ready],
+.earth[data-ready] + .trail { opacity: 1; }
+.trail { width: 240px; }
+.turf:has(+ .earth[data-ready]) {
+  visibility: hidden;
+  transition: visibility 0s 0.65s;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shot { display: none; }
+  .home, .shot figure { transform-style: preserve-3d; }
+}
 .canopy,
 .cloud {
   translate: calc(var(--at-x) * var(--px)) calc(var(--at-y) * var(--px)) calc(var(--z) * var(--rise, 1) * var(--px) + 2px);
@@ -67,7 +82,6 @@
   height: calc(var(--h) * var(--px));
   background-repeat: no-repeat;
   background-size: 100% 100%;
-  will-change: transform, opacity;
 }
 .land .canopy,
 .cloud { opacity: 0; }
@@ -149,8 +163,7 @@
 
 .vignette,
 .dusk,
-.fog,
-.bars {
+.fog {
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -164,19 +177,6 @@
 .dusk { background: rgb(6 11 20 / calc(var(--night, 0) * 0.46)); opacity: 0.28; }
 /* La bruma del horizonte, y el sol que entra por una esquina */
 .fog { background: radial-gradient(ellipse 70% 90% at 12% -10%, rgb(255 226 160 / calc(0.34 - var(--night, 0) * 0.34)), transparent), linear-gradient(rgb(150 186 184 / calc(0.62 - var(--night, 0) * 0.5)), rgb(80 120 118 / calc(0.24 - var(--night, 0) * 0.16)) 20%, transparent 46%); opacity: 0; }
-/* Franjas de cine mientras la cámara viaja */
-.bars { --closed: 0; }
-.bars::before,
-.bars::after {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto;
-  height: 8.5svh;
-  background: #050a0a;
-  transform: translateY(calc((var(--closed) - 1) * 100%));
-}
-.bars::after { inset: auto 0 0; transform: translateY(calc((1 - var(--closed)) * 100%)); }
-
 /* ---------------------------------------------------------------- Texto de cada escena */
 
 .words { display: contents; }
@@ -269,7 +269,6 @@
   .vignette,
   .dusk,
   .fog,
-  .bars,
   .guide,
   .flock { display: none; }
   .world { display: contents; }

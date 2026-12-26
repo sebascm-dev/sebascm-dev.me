@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { camera, curve, flightKeys, guidePath, HOME_Y, PERIOD, planFlight, presence, STEP, type ScenePlan } from '../flight-path'
+import { camera, curve, entranceX, trailX, flightKeys, guidePath, HOME_Y, PERIOD, planFlight, presence, STEP, type ScenePlan } from '../flight-path'
 import { CANOPIES } from '../flight-woods'
 
 const plan: ScenePlan[] = [
@@ -105,4 +105,25 @@ describe('plano secuencia', () => {
     const f = curve([0, 1, 2], [0, 10, 10])
     expect([f(-1), f(0), f(1), f(1.5), f(3)]).toEqual([0, 0, 10, 10, 10])
   })
+})
+
+it('une el cartel con la curva sin saltos laterales', () => {
+  expect(entranceX(HOME_Y + 134)).toBe(0)
+  expect(entranceX(138)).toBe(trailX(138))
+  for (let y = -26; y < 150; y++) expect(Math.abs(entranceX(y + 1) - entranceX(y))).toBeLessThan(1)
+})
+
+it.each(views)('avanza sin detenerse en dos textos sin imagen a $width px', (view) => {
+  const story = planFlight([plan[0], plan[3], plan[3], plan[2]])
+  const pose = camera(flightKeys(story, view))
+  for (const { from, to } of story.scenes.filter(({ kind }) => kind === 'view')) {
+    for (let t = from; t < to; t += 0.02) {
+      expect(pose(t + 0.02).y).toBeGreaterThan(pose(t).y)
+      expect(Math.abs(pose(t).roll)).toBeLessThan(4)
+    }
+  }
+})
+
+it('conserva el recorrido si un panel no se puede medir al montar', () => {
+  expect(planFlight(plan, [NaN, Infinity, -1])).toEqual(flight)
 })
