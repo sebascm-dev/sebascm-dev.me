@@ -9,6 +9,7 @@ import {
   IconPhoto, IconAlignLeft, IconFileText, IconWand, IconSparkles,
 } from '@tabler/icons-react'
 import { saveProject, detectProjectStack, generateProjectFromRepo, type ProjectActionResult } from '@/app/actions/projects'
+import { captureMarkers } from '@/lib/capture-markers'
 import { toast } from '@/lib/toast'
 import dynamic from 'next/dynamic'
 import { ImageGallery } from './ImageGallery'
@@ -59,12 +60,6 @@ function linesToArray(value: string): string[] {
   return value.split('\n').map((line) => line.trim()).filter(Boolean)
 }
 
-/** Los marcadores <!-- CAPTURA: ... --> son invisibles al renderizar el markdown — esto los
- * saca para mostrarlos como checklist, porque si no no hay forma de saber dónde van las imágenes. */
-function extractCapturaMarkers(content: string): string[] {
-  return [...content.matchAll(/<!--\s*CAPTURA:\s*(.*?)\s*-->/g)].map((match) => match[1])
-}
-
 function SaveButton() {
   const { pending } = useFormStatus()
   return (
@@ -88,7 +83,6 @@ export function ProjectForm({ initialData, repoIsPrivate = false }: {
   repoIsPrivate?: boolean
 }) {
   const router = useRouter()
-  const [state, formAction] = useActionState(saveProject, initialState)
   const coverRef = useRef<HTMLInputElement>(null)
   // Si arrancó en modo creación (sin initialData) o edición — fijo al montar. router.refresh()
   // vuelve a pasar un initialData con referencia nueva cada vez; si esto dependiera de esa prop
@@ -113,8 +107,15 @@ export function ProjectForm({ initialData, repoIsPrivate = false }: {
   const [liveUrl, setLiveUrl] = useState(initialData?.liveUrl ?? '')
   const [repoUrl, setRepoUrl] = useState(initialData?.repoUrl ?? '')
   const [content, setContent] = useState(initialData?.content ?? '')
+  const [state, formAction] = useActionState(async (previous: ProjectActionResult, formData: FormData) => {
+    const result = await saveProject(previous, formData)
+    // La captura recién subida ya ocupa su hueco en el texto
+    if (result.content !== undefined) setContent(result.content)
+    return result
+  }, initialState)
   const [authorNotes, setAuthorNotes] = useState('')
   const [mockupIdeas, setMockupIdeas] = useState<string[]>([])
+  const [notices, setNotices] = useState<string[]>([])
   const [isDetecting, startDetecting] = useTransition()
   const [isGenerating, startGenerating] = useTransition()
 
@@ -139,6 +140,7 @@ export function ProjectForm({ initialData, repoIsPrivate = false }: {
       if (result.periodStart) setPeriodStart(result.periodStart)
       if (result.periodEnd) setPeriodEnd(result.periodEnd)
       if (result.mockupIdeas) setMockupIdeas(result.mockupIdeas)
+      setNotices(result.notices ?? [])
       if (!liveUrl.trim() && result.liveUrl) setLiveUrl(result.liveUrl)
       if (result.techStack) {
         const known = new Set(techStack.map((tech) => tech.toLowerCase()))
@@ -170,7 +172,7 @@ export function ProjectForm({ initialData, repoIsPrivate = false }: {
       if (additions.length > 0) parts.push(`stack: ${additions.join(', ')}`)
       if (filledLiveUrl) parts.push(`URL en vivo: ${result.liveUrl}`)
       if (parts.length > 0) toast.success(`Detectado — ${parts.join(' · ')}`)
-      else toast.info('No encontré nada nuevo para agregar.')
+      else toast.info('No he encontrado nada nuevo que añadir.')
     })
   }
 
@@ -187,7 +189,7 @@ export function ProjectForm({ initialData, repoIsPrivate = false }: {
 
   const mockups = initialData?.images?.filter((image) => image.kind === 'mockup') ?? []
   const contentImages = initialData?.images?.filter((image) => image.kind === 'content') ?? []
-  const captureMarkers = extractCapturaMarkers(content)
+  const captures = captureMarkers(content)
 
   return (
     <>
@@ -419,6 +421,17 @@ export function ProjectForm({ initialData, repoIsPrivate = false }: {
                 </div>
               </section>
 
+              {notices.length > 0 && (
+                <section className="space-y-2">
+                  <p className={sectionLabel}>Antes de publicar</p>
+                  <ul className="space-y-1 rounded-lg border border-amber-400/30 bg-amber-400/5 px-3 py-2">
+                    {notices.map((notice) => (
+                      <li key={notice} className="text-xs text-amber-100/80">{notice}</li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
               {/* CONTENIDO */}
               <section className="space-y-2">
                 <p className={sectionLabel}>
@@ -456,12 +469,21 @@ export function ProjectForm({ initialData, repoIsPrivate = false }: {
 
               <section className="space-y-2">
                 <p className={sectionLabel}>Imágenes del contenido</p>
-                <p className="text-xs text-gray-600">Subí la imagen y copiá su markdown para pegarlo donde quieras dentro del contexto de arriba.</p>
-                {captureMarkers.length > 0 && (
-                  <ul className="rounded-lg border border-[#1a1a1a] bg-[#111] px-3 py-2 space-y-1">
-                    {captureMarkers.map((marker, i) => (
-                      <li key={`${marker}-${i}`} className="text-xs text-gray-400 pl-3 relative before:content-['—'] before:absolute before:left-0 before:text-[#22d3ee]">
-                        {marker}
+                <p className="text-xs text-gray-600">Cada hueco del texto tiene su captura: al subirla, sale en la ficha junto a lo que explica. Las que subas sueltas ocupan los huecos libres, y los mockups, los apartados que se queden sin imagen.</p>
+                {captures.length > 0 && (
+                  <ul className="rounded-lg border border-[#1a1a1a] bg-[#111] px-3 py-2 space-y-3">
+                    {captures.map(({ caption, notes }, i) => (
+                      <li key={`${caption}-${i}`} className="text-xs text-gray-400 pl-3 relative before:content-['—'] before:absolute before:left-0 before:text-[#22d3ee]">
+                        <span className="flex items-start justify-between gap-3">
+                          {caption}
+                          <label className="shrink-0 cursor-pointer text-[#22d3ee] hover:underline focus-within:underline">
+                            <input type="file" name={`capture-${i}`} accept="image/*" className="sr-only" aria-label={`Subir captura: ${caption}`} onChange={(e) => e.target.form?.requestSubmit()} />
+                            Subir
+                          </label>
+                        </span>
+                        {notes.map((note) => (
+                          <span key={note} className="mt-0.5 block text-[11px] leading-snug text-gray-500">{note}</span>
+                        ))}
                       </li>
                     ))}
                   </ul>

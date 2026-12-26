@@ -10,6 +10,7 @@ import { getAdminUser } from '@/lib/auth'
 import { detectStackFromRepoUrl } from '@/lib/github/detect-stack'
 import { parseGithubUrl } from '@/lib/github/client'
 import { getActivityRepositories } from '@/lib/github/queries'
+import { fillMarkers } from '@/lib/capture-markers'
 import { isProjectOfRepo } from '@/lib/project-repos'
 import { siteRepoId } from '@/lib/site'
 import { generateProjectBrief } from '@/lib/ai/generate-project-brief'
@@ -18,6 +19,8 @@ export type ProjectActionResult = {
   success: boolean
   error?: string
   id?: number
+  /** El texto, si al subir una captura ha ocupado su hueco */
+  content?: string
 }
 
 function slugify(value: string): string {
@@ -141,13 +144,19 @@ export async function getPublishedProjectSlugs() {
 
 // --- Escrituras ---
 
+/** La ficha se guarda dos veces: suelta y como se abre desde el Hero */
+function revalidateProjectPage(slug: string) {
+  revalidatePath(`/proyectos/${slug}`)
+  revalidatePath(`/(.)proyectos/${slug}`)
+}
+
 /** Refresca todo lo que depende de los proyectos: panel, portada, gráfica y ficha pública */
 function revalidateProjects(slug: string) {
   updateTag(PROJECTS_CACHE_TAG)
   revalidatePath('/admin/projects')
   revalidatePath('/api/github/activity')
   revalidatePath('/')
-  revalidatePath(`/proyectos/${slug}`)
+  revalidateProjectPage(slug)
 }
 
 /**
@@ -256,21 +265,35 @@ export async function saveProject(_prevState: ProjectActionResult, formData: For
       projectId = created.id
     }
 
+    // --- Imágenes subidas a un hueco del texto: cada una ocupa el suyo ---
+    const captures = new Map<number, string>()
+    for (const [field, file] of formData) {
+      const index = field.match(/^capture-(\d+)$/)?.[1]
+      if (!index || typeof file === 'string' || file.size === 0) continue
+      const [url] = await uploadGalleryFiles([file], 'content', slug, projectId!)
+      captures.set(Number(index), url)
+    }
+    let content = values.content
+    if (content && captures.size > 0) {
+      content = fillMarkers(content, captures)
+      await db.update(projects).set({ content }).where(eq(projects.id, projectId!))
+    }
+
     // --- Galería (mockups + imágenes del contenido) ---
-    await uploadGalleryFiles(formData, 'mockupImages', 'mockup', slug, projectId!)
-    await uploadGalleryFiles(formData, 'contentImages', 'content', slug, projectId!)
+    await uploadGalleryFiles(formData.getAll('mockupImages') as File[], 'mockup', slug, projectId!)
+    await uploadGalleryFiles(formData.getAll('contentImages') as File[], 'content', slug, projectId!)
 
     revalidateProjects(slug)
     revalidatePath(`/admin/projects/${projectId}`)
-    return { success: true, id: projectId! }
+    return { success: true, id: projectId!, ...(captures.size > 0 && { content: content ?? '' }) }
   } catch (err) {
     console.error('[saveProject error]', err)
     return { success: false, error: 'Error al guardar el proyecto.' }
   }
 }
 
-async function uploadGalleryFiles(formData: FormData, field: string, kind: 'mockup' | 'content', slug: string, projectId: number) {
-  const files = formData.getAll(field) as File[]
+async function uploadGalleryFiles(files: File[], kind: 'mockup' | 'content', slug: string, projectId: number): Promise<string[]> {
+  const urls: string[] = []
   const existingCount = await db.$count(projectImages, and(eq(projectImages.projectId, projectId), eq(projectImages.kind, kind)))
 
   let sortOrder = existingCount
@@ -280,7 +303,9 @@ async function uploadGalleryFiles(formData: FormData, field: string, kind: 'mock
     const key = `proyectos/${slug}/${kind}-${Date.now()}-${file.name}`
     const uploaded = await uploadFile(buffer, key, file.type)
     await db.insert(projectImages).values({ projectId, url: uploaded.url, key: uploaded.key, kind, sortOrder: sortOrder++ })
+    urls.push(uploaded.url)
   }
+  return urls
 }
 
 export async function deleteProject(id: number): Promise<ProjectActionResult> {
@@ -322,7 +347,7 @@ export async function deleteProjectImage(imageId: number, projectSlug: string): 
 
     updateTag(PROJECTS_CACHE_TAG)
     revalidatePath('/admin/projects')
-    revalidatePath(`/proyectos/${projectSlug}`)
+    revalidateProjectPage(projectSlug)
     return { success: true }
   } catch (err) {
     console.error('[deleteProjectImage error]', err)
@@ -341,7 +366,7 @@ export type DetectStackResult = {
 export async function detectProjectStack(repoUrl: string): Promise<DetectStackResult> {
   const admin = await getAdminUser()
   if (!admin) return { success: false, error: 'No autorizado.' }
-  if (!repoUrl.trim()) return { success: false, error: 'Pegá primero la URL del repositorio.' }
+  if (!repoUrl.trim()) return { success: false, error: 'Pega primero la URL del repositorio.' }
 
   const result = await detectStackFromRepoUrl(repoUrl.trim())
   if (result.error) return { success: false, error: result.error }
@@ -362,18 +387,20 @@ export type GenerateFromRepoResult = {
   periodEnd?: string | null
   content?: string
   mockupIdeas?: string[]
+  /** Lo que ha cambiado la revisión de privacidad y lo que conviene mirar antes de publicar */
+  notices?: string[]
   error?: string
 }
 
 /**
  * Lee el repo y le pide a OpenAI una ficha completa: título, descripción, highlights,
- * funcionalidades, stack con rol, estado, período y el contexto en markdown. No genera
- * portada — esa se sube a mano.
+ * funcionalidades, stack, estado, período y el texto por escenas, con los huecos de sus capturas.
+ * Pasa una revisión de privacidad. No genera portada: esa se sube a mano.
  */
 export async function generateProjectFromRepo(repoUrl: string, authorNotes?: string): Promise<GenerateFromRepoResult> {
   const admin = await getAdminUser()
   if (!admin) return { success: false, error: 'No autorizado.' }
-  if (!repoUrl.trim()) return { success: false, error: 'Pegá primero la URL del repositorio.' }
+  if (!repoUrl.trim()) return { success: false, error: 'Pega primero la URL del repositorio.' }
   if (!process.env.OPENAI_API_KEY) return { success: false, error: 'Falta configurar OPENAI_API_KEY en el servidor.' }
 
   const parsed = parseGithubUrl(repoUrl.trim())
@@ -403,5 +430,6 @@ export async function generateProjectFromRepo(repoUrl: string, authorNotes?: str
     periodEnd: brief.period.end,
     content: brief.content,
     mockupIdeas: brief.mockupIdeas,
+    notices: brief.notices,
   }
 }
