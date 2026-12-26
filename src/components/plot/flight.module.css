@@ -1,0 +1,232 @@
+/* El vuelo sobre el valle (PlotFlight). La escena se queda fija mientras el scroll mueve la cámara */
+
+.flight {
+  position: relative;
+  z-index: 0;
+  clear: left;
+  width: 100vw;
+  height: calc(var(--length) * 100svh);
+  /* De borde a borde: se sale de la columna del texto */
+  margin-left: calc(-1 * max(1.5rem, (100vw - 42rem) / 2 + 1.5rem));
+}
+@media (min-width: 1024px) {
+  .flight { margin-left: calc(-1 * (var(--x) + (192 + var(--aside)) * var(--px))); }
+}
+.stage {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: hidden;
+  contain: strict;
+}
+.world,
+.land {
+  position: absolute;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.world { left: 50%; top: 50%; width: 0; height: 0; }
+.land { left: 0; top: 0; width: 0; height: 0; }
+.earth,
+.canopy,
+.cloud {
+  position: absolute;
+  left: 0;
+  top: 0;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.earth {
+  width: calc(2240 * var(--px));
+  height: calc(1920 * var(--px));
+  max-width: none;
+  translate: -50% -50%;
+}
+.canopy,
+.cloud {
+  width: calc(var(--w) * var(--px));
+  height: calc(var(--h) * var(--px));
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  will-change: transform, opacity;
+}
+.cloud {
+  background-image: url(/images/plots/clouds.webp);
+  background-size: 300% 100%;
+}
+/* Luciérnagas a media altura: cada capa lleva un puñado y parpadea a su aire */
+.sparks {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: var(--night, 0);
+}
+.sparks::before {
+  content: '';
+  position: absolute;
+  width: var(--px);
+  height: var(--px);
+  border-radius: 50%;
+  box-shadow: var(--dots);
+  animation: blink 3.4s ease-in-out infinite;
+}
+.sparks:nth-child(odd)::before { animation-delay: -1.9s; }
+@keyframes blink {
+  0%, 100% { opacity: 0.12; }
+  50% { opacity: 1; }
+}
+.shot {
+  position: absolute;
+  left: calc(var(--at-x) * var(--px));
+  top: calc(var(--at-y) * var(--px));
+  transform: translateZ(1px);
+  will-change: transform;
+}
+.shot figure { margin: 0 !important; z-index: 0; }
+/* Los árboles de cada captura, siempre en el lado contrario a la senda */
+.mirrored figure > :last-child { scale: -1 1; }
+.guide {
+  position: absolute;
+  width: 0;
+  height: 0;
+  will-change: transform;
+}
+.flock {
+  position: absolute;
+  width: 0;
+  height: 0;
+  will-change: transform, opacity;
+}
+.swallow {
+  position: absolute;
+  left: calc(var(--at-x) * var(--px));
+  top: calc(var(--at-y) * var(--px));
+  width: calc(32 * var(--px));
+  height: calc(32 * var(--px));
+  background: url(/images/scene/bird-swallow.webp) 0 0 / 800% 100% no-repeat;
+  image-rendering: pixelated;
+  animation: flap 0.62s steps(8, jump-none) infinite;
+}
+@keyframes flap {
+  to { background-position: 100% 0; }
+}
+
+/* ---------------------------------------------------------------- Lo que va delante del objetivo */
+
+.dusk,
+.fog,
+.bars {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+/* La luz de la hora va aquí, de una vez: un filtro en cada árbol que se mueve saldría caro */
+.stage [data-plot-art],
+.stage [data-plot-print] img { filter: none !important; }
+/* De noche, y siempre un poco en las esquinas */
+.dusk { background: radial-gradient(ellipse at center, transparent 52%, rgb(4 10 12 / 0.55) 115%), rgb(6 11 20 / calc(var(--night, 0) * 0.42)); }
+/* La bruma del horizonte, y el sol que entra por una esquina */
+.fog { background: radial-gradient(ellipse 70% 90% at 12% -10%, rgb(255 226 160 / calc(0.34 - var(--night, 0) * 0.34)), transparent), linear-gradient(rgb(150 186 184 / calc(0.62 - var(--night, 0) * 0.5)), rgb(80 120 118 / calc(0.24 - var(--night, 0) * 0.16)) 20%, transparent 46%); opacity: 0; }
+/* Franjas de cine mientras la cámara viaja */
+.bars { --closed: 0; }
+.bars::before,
+.bars::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 8.5svh;
+  background: #050a0a;
+  transform: translateY(calc((var(--closed) - 1) * 100%));
+}
+.bars::after { inset: auto 0 0; transform: translateY(calc((1 - var(--closed)) * 100%)); }
+
+/* ---------------------------------------------------------------- Texto de cada escena */
+
+.stage [data-plot-words] {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 52%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 max(2.5rem, 5vw) 0 9vw;
+  background: linear-gradient(to left, rgb(6 13 14 / 0.94) 58%, rgb(6 13 14 / 0.7) 78%, transparent);
+  opacity: 0;
+  font-size: clamp(1rem, 0.5vw + 0.6rem, 1.3rem);
+}
+.stage [data-plot-words]:empty { display: none; }
+.stage [data-plot-words][data-side='left'] {
+  inset: 0 auto 0 0;
+  padding: 0 9vw 0 max(2.5rem, 5vw);
+  background: linear-gradient(to right, rgb(6 13 14 / 0.94) 58%, rgb(6 13 14 / 0.7) 78%, transparent);
+}
+.stage [data-plot-words] > * + * { margin-top: 1.1em; }
+.stage [data-plot-words] > :is(h1, h2, h3) {
+  margin-top: 0;
+  font-size: clamp(2rem, 3.1vw, 3.6rem);
+  line-height: 1.06;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+@media (max-width: 1023px) {
+  .stage [data-plot-words],
+  .stage [data-plot-words][data-side='left'] {
+    inset: auto 0 0;
+    width: auto;
+    height: 50svh;
+    justify-content: flex-start;
+    padding: 9svh 1.5rem 1.5rem;
+    background: linear-gradient(to top, rgb(6 13 14 / 0.96) 72%, transparent);
+  }
+  .stage [data-plot-words] > :is(h1, h2, h3) { font-size: 1.75rem; }
+}
+
+/* ---------------------------------------------------------------- Sin movimiento: texto y capturas, uno al lado de otro */
+
+@media (prefers-reduced-motion: reduce) {
+  .flight { height: auto; width: auto; margin-left: 0; }
+  .stage { position: static; height: auto; overflow: visible; contain: none; }
+  .world { display: contents; }
+  .land,
+  .dusk,
+  .fog,
+  .bars,
+  .guide,
+  .flock { display: none; }
+  .stage {
+    display: grid;
+    justify-items: center;
+    row-gap: 2rem;
+  }
+  .shot {
+    position: relative;
+    left: 0;
+    top: 0;
+    transform: none;
+    margin-block: calc(40 * var(--px));
+    order: calc(var(--row) * 2);
+  }
+  .mirrored figure > :last-child { scale: none; }
+  .stage [data-plot-words],
+  .stage [data-plot-words][data-side='left'] {
+    position: relative;
+    inset: auto;
+    width: auto;
+    height: auto;
+    padding: 0;
+    background: none;
+    opacity: 1;
+    order: calc(var(--row) * 2 - 1);
+  }
+  @media (min-width: 1024px) {
+    .flight { margin-left: calc((-192 - var(--aside)) * var(--px)); }
+    .stage {
+      grid-template-columns: calc(192 * var(--px)) minmax(0, 1fr);
+      column-gap: calc(var(--aside) * var(--px));
+      align-items: center;
+    }
+    .shot { grid-column: 1; grid-row: var(--row); }
+    .stage [data-plot-words],
+    .stage [data-plot-words][data-side='left'] { grid-column: 2; grid-row: var(--row) / span var(--rows); }
+  }
+}

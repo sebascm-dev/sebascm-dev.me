@@ -31,6 +31,9 @@ export interface GroveSpot {
   bay?: RiverBay
   /** Playa que se abre en la orilla, al final de la senda */
   beach?: RiverMouth
+  /** Cuánto más de cerca se ve que en el Hero; lo usan los dibujos de la ficha (make-plot-closeups) */
+  zoom?: number
+  isPrinted?: boolean
 }
 
 export interface PixelLayer {
@@ -103,10 +106,10 @@ function insideBox(x: number, y: number, box: ReturnType<typeof toArt>, radius: 
  * Con null (escritorio) el claro va suelto y solo lo une al río su `neck`.
  */
 export function paintGrove(spot: GroveSpot, axisX: ((y: number) => number) | null, seed = 1): Grove {
-  const { pool, text, side, kind, bay, beach } = spot
+  const { pool, text, side, kind, bay, beach, zoom = 1, isPrinted } = spot
   // Sin río que se ensanche, la balsa se queda en charca
   const isPond = !kind || (kind.theme === 'raft' && !bay)
-  const pad = isPond ? PAD : PLOT_PAD
+  const pad = isPond ? PAD : PLOT_PAD * zoom
   const neck = spot.neck && { x: spot.neck.x / RIVER_PIXEL, y: spot.neck.y / RIVER_PIXEL }
   const boxes = pool ? [pool, text] : [text]
   /** La hierba se abre para abrazar la arena */
@@ -128,7 +131,7 @@ export function paintGrove(spot: GroveSpot, axisX: ((y: number) => number) | nul
   const patch23 = noiseField(cols, rows, 23, seed + 2)
   const patch8 = noiseField(cols, rows, 8, seed + 3)
 
-  const poolArea = pool && toArt(bay ?? pool, isPond ? 13 : bay ? 17 : kind?.theme === 'slab' ? 25 : 21)
+  const poolArea = pool && toArt(bay ?? pool, isPond ? 13 : (bay ? 17 : kind?.theme === 'slab' ? 25 : 21) * zoom)
   const poolShape = pool && isPond ? toArt(pool, -1) : null
   const poolRadius = poolShape ? poolShape.hh * 0.68 : 0
   const textArea = isPond ? toArt(text, 11, 9) : toArt(text, 5, 8)
@@ -246,7 +249,7 @@ export function paintGrove(spot: GroveSpot, axisX: ((y: number) => number) | nul
     })
     const [floor, front] = [new Uint32Array(size), new Uint32Array(size)]
     paintPlot(kind, {
-      floor, front, cols, rows, seed,
+      floor, front, cols, rows, seed, zoom, isPrinted,
       pool: onCanvas(pool),
       text: onCanvas(text),
       shore: neck && { x: neck.x - left, y: neck.y - top },

@@ -15,6 +15,7 @@ import HeroNatureScene, { type SceneParticle, type WetFootprint } from './HeroNa
 import HeroPondLife from './HeroPondLife'
 import { linkProgram } from './gl-program'
 import { registerPondRipples } from './pond-ripples'
+import { cancelSceneFrame, sceneFrame } from './scene-clock'
 import { sceneReady } from './scene-ready'
 import {
   POND_FRAGMENT_SHADER,
@@ -310,19 +311,19 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
       gl.uniform1f(uTime, elapsedSec)
       gl.uniform4fv(uRipples, ripplesRef.current)
       gl.drawArrays(gl.TRIANGLES, 0, 6)
-      rafId = window.requestAnimationFrame(renderFrame)
+      rafId = sceneFrame(renderFrame)
     }
 
     const startLoop = () => {
       if (program && textures.length > 0 && !disposed && visible && !document.hidden && rafId === 0) {
-        rafId = window.requestAnimationFrame(renderFrame)
+        rafId = sceneFrame(renderFrame)
       }
     }
 
     const onVisibilityChange = () => {
       if (document.hidden) {
         if (rafId) {
-          window.cancelAnimationFrame(rafId)
+          cancelSceneFrame(rafId)
           rafId = 0
         }
       } else {
@@ -337,7 +338,7 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
               visible = entries[0]?.isIntersecting ?? true
               if (visible) startLoop()
               else if (rafId) {
-                window.cancelAnimationFrame(rafId)
+                cancelSceneFrame(rafId)
                 rafId = 0
               }
             },
@@ -401,7 +402,7 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
 
     return () => {
       disposed = true
-      if (rafId) window.cancelAnimationFrame(rafId)
+      if (rafId) cancelSceneFrame(rafId)
       observer?.disconnect()
       document.removeEventListener('visibilitychange', onVisibilityChange)
       for (const tex of textures) gl.deleteTexture(tex)

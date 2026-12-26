@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest'
+import { camera, curve, flightKeys, guidePath, PERIOD, planFlight, presence, STEP } from '../flight-path'
+import { CANOPIES } from '../flight-woods'
+
+const flight = planFlight([
+  { shapes: ['wide', 'tall'], hasWords: true },
+  { shapes: ['wide'], hasWords: true },
+  { shapes: ['tall', 'wide', 'wide'], hasWords: false },
+])
+const views = [{ width: 1600, height: 850, px: 4, path: 0.3 }, { width: 402, height: 760, px: 1.68, path: 0.5 }, { width: 2560, height: 1300, px: 5, path: 0.3 }]
+const times = Array.from({ length: 1200 }, (_, i) => -1 + (i / 1199) * (flight.end + 2))
+
+describe('plano secuencia', () => {
+  it('las capturas se alternan a los lados de la senda y avanzan hacia el horizonte', () => {
+    expect(flight.shots.map(({ y }) => y)).toEqual([0, 1, 2, 3, 4, 5].map((i) => 0 - i * STEP))
+    expect(flight.shots.map(({ x }) => Math.sign(x))).toEqual([-1, 1, -1, 1, -1, 1])
+    flight.shots.slice(1).forEach((shot, i) => expect(shot.from).toBeGreaterThan(flight.shots[i].to))
+  })
+
+  it.each(views)('empieza y acaba encajado con la página en $width×$height', (view) => {
+    const pose = camera(flightKeys(flight, view))
+    for (const t of [-1, flight.end + 1]) expect(pose(t)).toMatchObject({ zoom: 1, pitch: 0, roll: 0, ax: view.path, ay: 0.5 })
+  })
+
+  it.each(views)('cada captura se puede leer mientras la cámara está con ella en $width×$height', (view) => {
+    const pose = camera(flightKeys(flight, view))
+    for (const { x, y, from, to, width, height } of flight.shots) {
+      const at = pose(from + (to - from) * 0.6)
+      expect(Math.abs(at.x - x)).toBeLessThan(2)
+      expect(Math.abs(at.y - y)).toBeLessThan(14)
+      expect(Math.abs(at.roll)).toBeLessThan(4)
+      expect(at.pitch).toBeLessThan(16)
+      expect(width * view.px * at.zoom).toBeLessThanOrEqual(view.width * 0.93)
+      expect(height * view.px * at.zoom).toBeLessThanOrEqual(view.height * 0.8)
+    }
+  })
+
+  it.each(views)('no da tirones en $width×$height', (view) => {
+    const pose = camera(flightKeys(flight, view))
+    times.slice(1).forEach((t, i) => {
+      const [a, b] = [pose(times[i]), pose(t)]
+      expect(Math.abs(b.roll - a.roll)).toBeLessThan(2)
+      expect(Math.abs(b.pitch - a.pitch)).toBeLessThan(2.5)
+      expect(Math.abs(Math.log(b.zoom / a.zoom))).toBeLessThan(0.06)
+    })
+  })
+
+  it.each(views)('ninguna copa tapa la captura en $width×$height', (view) => {
+    const pose = camera(flightKeys(flight, view))
+    const depth = view.height * 1.5
+    /** Ampliación de lo que está a esa altura, con la cámara casi de frente */
+    const grow = (zoom: number, z: number) => depth / (depth - depth * (1 - 1 / zoom) - z * view.px)
+    flight.shots.forEach(({ x, y, from, to, width, height }) => {
+      const at = pose(from + (to - from) * 0.55)
+      for (const copy of [-1, 0, 1]) for (const tree of CANOPIES) {
+        const scale = grow(at.zoom, tree.z) / at.zoom
+        const base = Math.round(at.y / PERIOD) * PERIOD + copy * PERIOD
+        // Descontando la parte vacía del dibujo
+        const [dx, dy, half] = [(tree.x - at.x) * scale + at.x - x, (tree.y + base - at.y) * scale + at.y - y, tree.width * 0.44 * scale]
+        const isOver = scale > 0 && Math.abs(dx) < width / 2 + half && Math.abs(dy) < height / 2 + half
+        expect(isOver, `${tree.src} (${tree.x}, ${tree.y}) sobre la captura de y=${y}`).toBe(false)
+      }
+    })
+  })
+
+  it('el guía va siempre hacia delante y espera junto a cada captura', () => {
+    const at = guidePath(flight)
+    times.slice(1).forEach((t, i) => expect(at(t).y).toBeLessThanOrEqual(at(times[i]).y + 1e-6))
+    for (const { x, y, from, to, width, height } of flight.shots) {
+      const place = at((from + to) / 2)
+      expect(place.y - y - height / 2).toBeCloseTo(26, 0)
+      expect(Math.abs(place.x - x)).toBeLessThan(width / 2)
+    }
+  })
+
+  it('dos textos nunca se ven a la vez', () => {
+    for (const t of times) expect(flight.scenes.filter(({ from, to }) => presence(t, from, to) > 0.1).length).toBeLessThanOrEqual(1)
+  })
+
+  it('la curva pasa por los puntos sin pasarse', () => {
+    const f = curve([0, 1, 2], [0, 10, 10])
+    expect([f(-1), f(0), f(1), f(1.5), f(3)]).toEqual([0, 0, 10, 10, 10])
+  })
+})

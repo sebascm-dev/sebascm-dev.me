@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { useReducedMotion } from '@/lib/use-reduced-motion'
+import { cancelSceneFrame, sceneFrame } from './scene-clock'
 import { useWideScene } from './use-wide-scene'
 import {
   DuckController,
@@ -384,7 +385,8 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
 
         const draw = (now: number) => {
           if (disposed) return
-          const dt = (now - lastTime) / 1000
+          // Con tope: al volver de la ficha de un proyecto, siguen donde estaban
+          const dt = Math.min(0.1, (now - lastTime) / 1000)
           lastTime = now
 
           envTick += dt
@@ -396,7 +398,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
           renderPose(reducedMotion ? 0 : dt)
 
           if (!reducedMotion && !document.hidden) {
-            rafId = window.requestAnimationFrame(draw)
+            rafId = sceneFrame(draw)
           } else {
             rafId = 0
           }
@@ -405,14 +407,14 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
         const startLoop = () => {
           if (!disposed && !reducedMotion && !document.hidden && rafId === 0) {
             lastTime = performance.now()
-            rafId = window.requestAnimationFrame(draw)
+            rafId = sceneFrame(draw)
           }
         }
 
         const onVisibilityChange = () => {
           if (document.hidden) {
             if (rafId) {
-              window.cancelAnimationFrame(rafId)
+              cancelSceneFrame(rafId)
               rafId = 0
             }
           } else {
@@ -443,7 +445,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
 
     return () => {
       disposed = true
-      if (rafId) window.cancelAnimationFrame(rafId)
+      if (rafId) cancelSceneFrame(rafId)
       if (dragRef.current) {
         if (dragRef.current.holdTimer !== null) {
           window.clearTimeout(dragRef.current.holdTimer)

@@ -5,6 +5,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { heroCritters, type CritterDepth, type CritterSprite } from './critter-layer'
+import { cancelSceneFrame, sceneFrame } from './scene-clock'
 
 const SHADOW_ALPHA = 0.45
 
@@ -136,20 +137,20 @@ export default function HeroCritters() {
         own.forEach((sprite) => paint(surface.ctx, sprite, false))
         surface.dirty = own.map(boxOf)
       }
-      rafId = heroCritters.isEmpty ? 0 : window.requestAnimationFrame(draw)
+      rafId = heroCritters.isEmpty ? 0 : sceneFrame(draw)
     }
 
     const wake = () => {
       if (rafId || heroCritters.isEmpty) return
       last = performance.now()
-      rafId = window.requestAnimationFrame(draw)
+      rafId = sceneFrame(draw)
     }
 
     const unsubscribe = heroCritters.subscribe(wake)
     wake()
     return () => {
       unsubscribe()
-      window.cancelAnimationFrame(rafId)
+      cancelSceneFrame(rafId)
     }
   }, [hydrated])
 

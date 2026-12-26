@@ -32,6 +32,7 @@ import { heroCritters } from './critter-layer'
 import { computeSceneLayout } from './HeroNatureScene'
 import { POND_MASK_SRC, POND_TEXTURE_SRC } from './pond-shader'
 import { heroRiver } from './river-store'
+import { cancelSceneFrame, sceneFrame } from './scene-clock'
 import { sceneSky } from './scene-sky'
 import { useHeroMeadow } from './use-hero-meadow'
 import { useNight } from './use-night'
@@ -370,7 +371,7 @@ export default function HeroAmbience() {
     let last = performance.now()
 
     const frame = (now: number) => {
-      rafId = window.requestAnimationFrame(frame)
+      rafId = sceneFrame(frame)
       const dt = Math.min(0.05, Math.max(0, now - last) / 1000)
       last = now
       elapsed += dt
@@ -384,8 +385,8 @@ export default function HeroAmbience() {
       }
       drops.forEach((drop) => paintDrop(air, drop))
     }
-    rafId = window.requestAnimationFrame(frame)
-    return () => window.cancelAnimationFrame(rafId)
+    rafId = sceneFrame(frame)
+    return () => cancelSceneFrame(rafId)
   }, [raining, box])
 
   // Hojas: las pinta la capa de animales, que ya sabe de alturas y sombras

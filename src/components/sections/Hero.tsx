@@ -9,6 +9,8 @@ import HeroTerrain from '@/components/ui/HeroTerrain'
 import HeroPondLoader from '@/components/ui/HeroPondLoader'
 import HeroGroves from '@/components/ui/HeroGroves'
 import JourneySceneLoader from '@/components/ui/JourneySceneLoader'
+import PlotPreload from '@/components/plot/PlotPreload'
+import { plotTheme } from '@/lib/project-plot'
 import HeroJourney, { RiverHint } from './HeroJourney'
 import { journeyStops } from '@/lib/journey-stops'
 import { IconMapPin, IconBrandGithub, IconMail } from '@tabler/icons-react'
@@ -64,6 +66,7 @@ export default function Hero({
 
   // Paradas del río en móvil y tableta, y pozas del césped en escritorio
   const stops = journeyStops(projects)
+  const plots = projects.slice(0, stops.length).map((project) => ({ theme: plotTheme(project, projects), cover: project.coverUrl ?? undefined }))
 
   return (
     <section
@@ -82,6 +85,8 @@ export default function Hero({
 
       {/* Últimos proyectos: pozas en el césped. Antes que el prado, que trae las briznas que van encima de las dos */}
       {stops.length > 0 && <HeroGroves projects={stops} hasRiver={showActivity} />}
+
+      {plots.length > 0 && <PlotPreload plots={plots} />}
 
       {/* Prado de los patos y su bajada: debajo del río, que le abre la orilla */}
       <HeroTerrain />

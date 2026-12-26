@@ -10,6 +10,7 @@ import { BLADE_LOOK, createGround, sliceArea, type Ground, type GroundArea, type
 import HeroGrass, { useLiveGrass } from './HeroGrass'
 import { RIVER_PIXEL } from './river-geometry'
 import { riverStage, riverVersion, subscribeRiver } from './river-store'
+import { cancelSceneFrame, sceneFrame } from './scene-clock'
 import { offsetBox } from './scene-measure'
 import { isSceneCovered, sceneBusy, sceneReady } from './scene-ready'
 import { useHeroMeadow } from './use-hero-meadow'
@@ -130,14 +131,14 @@ export default function HeroGround() {
       }
       if (queue.length === 0 && !current.planted) plant()
       if (queue.length > 0) {
-        rafId = window.requestAnimationFrame(loop)
+        rafId = sceneFrame(loop)
         return
       }
       sceneReady('ground')
       if (!live) sceneReady('grass')
     }
-    rafId = window.requestAnimationFrame(loop)
-    return () => window.cancelAnimationFrame(rafId)
+    rafId = sceneFrame(loop)
+    return () => cancelSceneFrame(rafId)
   }, [frame, meadow, night, river, live])
 
   useEffect(

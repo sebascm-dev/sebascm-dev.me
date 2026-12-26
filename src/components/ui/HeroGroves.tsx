@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import Image from 'next/image'
-import Link from 'next/link'
+import PlotLink from '@/components/plot/PlotLink'
 import type { JourneyStop } from '@/lib/journey-stops'
 import { paintGrove } from './grove'
 import { MAX_GROVES, placeGroves, type GroveOrder, type GrovePlacement } from './grove-layout'
@@ -104,9 +104,8 @@ function Place({ project, place, painted }: {
       className={`absolute ${place ? 'hero-fade-in' : 'invisible'}`}
       style={pool && { left: pool.left, top: pool.top, width: pool.width }}
     >
-      <Link
+      <PlotLink
         href={project.href}
-        prefetch
         aria-label={project.title}
         data-grove-theme={kind?.theme}
         className="hero-grove pointer-events-auto block rounded-3xl text-inherit no-underline focus-visible:outline-2 focus-visible:outline-offset-8 focus-visible:outline-[var(--accent)]"
@@ -135,7 +134,7 @@ function Place({ project, place, painted }: {
         {project.building && text && pool && (
           <span aria-hidden="true" className="journey-turtle absolute" style={{ left: text.left - pool.left + text.width + 2, top: text.top - pool.top - 10 }} />
         )}
-      </Link>
+      </PlotLink>
     </li>
   )
 }

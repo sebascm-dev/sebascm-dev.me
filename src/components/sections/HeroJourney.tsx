@@ -1,5 +1,5 @@
 import Image from 'next/image'
-import Link from 'next/link'
+import PlotLink from '@/components/plot/PlotLink'
 import {
   IconArrowUp, IconArrowUpRight, IconBrandGithub, IconBrandLinkedin, IconChevronDown, IconFileDownload, IconMail, IconMapPin,
 } from '@tabler/icons-react'
@@ -43,9 +43,9 @@ function Stop({ stop }: { stop: JourneyStop }) {
   const link =
     'block rounded-3xl text-inherit no-underline transition-[filter] duration-150 active:brightness-125 focus-visible:outline-2 focus-visible:outline-offset-8 focus-visible:outline-[var(--accent)]'
   return (
-    <Link href={stop.href} className={link}>
+    <PlotLink href={stop.href} className={link}>
       {content}
-    </Link>
+    </PlotLink>
   )
 }
 
