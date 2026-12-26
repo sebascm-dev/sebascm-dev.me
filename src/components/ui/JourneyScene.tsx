@@ -26,6 +26,7 @@ import {
 import { pondRipple } from './pond-ripples'
 import { RIVER_PIXEL } from './river-geometry'
 import { heroRiver } from './river-store'
+import { cancelSceneFrame, sceneFrame } from './scene-clock'
 import { sceneReady } from './scene-ready'
 import { paintTerrain } from './terrain'
 import { BEDTIME } from './day-clock'
@@ -209,7 +210,7 @@ function Family({ layout, route, still, night }: {
     let rafId = 0
     let last = performance.now()
     const frame = (now: number) => {
-      rafId = window.requestAnimationFrame(frame)
+      rafId = sceneFrame(frame)
       if (document.hidden) return
       const dt = Math.min(0.05, Math.max(0, now - last) / 1000)
       last = now
@@ -222,8 +223,8 @@ function Family({ layout, route, still, night }: {
         else heroRiver.ripple(x + box.left, y + box.top, strength)
       }
     }
-    rafId = window.requestAnimationFrame(frame)
-    return () => window.cancelAnimationFrame(rafId)
+    rafId = sceneFrame(frame)
+    return () => cancelSceneFrame(rafId)
   }, [layout, route, still])
 
   const sprite = (name: string, cell: number) => ({

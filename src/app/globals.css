@@ -707,6 +707,95 @@ html.custom-cursor :is(
   }
 }
 
+/* ------------------------------------------------ La cámara que baja a un proyecto (components/plot/camera.ts)
+   Las dos fotos se mueven a la par: la captura coincide siempre, y la ficha se funde encima del Hero desde su centro */
+
+@property --dive-view {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+/* Lo que tarda en desvanecerse cada borde de la ficha: sin esto se vería el canto recto de la foto al acercarse */
+@property --dive-edge {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+html[data-dive]::view-transition {
+  background: #0e1615;
+  pointer-events: none;
+}
+html[data-dive]::view-transition-group(root) {
+  animation-duration: 0s;
+}
+html[data-dive]::view-transition-image-pair(root) {
+  isolation: auto;
+}
+html[data-dive]::view-transition-old(root),
+html[data-dive]::view-transition-new(root) {
+  mix-blend-mode: normal;
+  transform-origin: 0 0;
+  animation: dive-hero 680ms cubic-bezier(0.55, 0, 0.12, 1) both;
+}
+html[data-dive='in']::view-transition-new(root),
+html[data-dive='warm']::view-transition-new(root),
+html[data-dive='out']::view-transition-old(root) {
+  z-index: 1;
+  mask-image:
+    radial-gradient(circle at var(--dive-x, 50%) var(--dive-y, 50%), #000 calc(var(--dive-view) * 0.5), transparent var(--dive-view)),
+    linear-gradient(90deg, transparent, #000 var(--dive-edge), #000 calc(100% - var(--dive-edge)), transparent),
+    linear-gradient(transparent, #000 var(--dive-edge), #000 calc(100% - var(--dive-edge)), transparent);
+  mask-composite: intersect;
+  animation-name: dive-plot, dive-show;
+  animation-timing-function: cubic-bezier(0.55, 0, 0.12, 1), linear;
+}
+html[data-dive='out']::view-transition-old(root),
+html[data-dive='out']::view-transition-new(root) {
+  animation-duration: 560ms;
+  animation-direction: reverse;
+  animation-timing-function: cubic-bezier(0.7, 0, 0.35, 1);
+}
+/* La toma de prueba (`warmUp`): las dos fotos son la misma y ninguna se mueve */
+html[data-dive='warm']::view-transition-old(root),
+html[data-dive='warm']::view-transition-new(root) {
+  animation-duration: 140ms;
+}
+@keyframes dive-hero {
+  from { transform: none; }
+  to { transform: var(--dive-hero); }
+}
+@keyframes dive-plot {
+  from { transform: var(--dive-plot); }
+  to { transform: none; }
+}
+@keyframes dive-show {
+  0%, 12% { opacity: 0; --dive-view: 30vmax; --dive-edge: 34%; }
+  45% { opacity: 1; }
+  60% { --dive-edge: 22%; }
+  100% { opacity: 1; --dive-view: 240vmax; --dive-edge: 0%; }
+}
+/* Como el resto de la web, sin barra de desplazamiento: así mide lo mismo que la ficha abierta directamente */
+[data-plot-overlay] {
+  scrollbar-width: none;
+}
+[data-plot-overlay]::-webkit-scrollbar {
+  display: none;
+}
+/* El cursor no es parte del paisaje: ni crece ni se aleja */
+html[data-dive] [data-testid='custom-cursor'] {
+  view-transition-name: cursor;
+}
+html[data-dive]::view-transition-group(cursor) {
+  z-index: 2;
+  animation: none;
+}
+html[data-dive]::view-transition-old(cursor) {
+  display: none;
+}
+html[data-dive]::view-transition-new(cursor) {
+  animation: none;
+}
+
 /* ------------------------------------------------ Río vertical de móvil y tableta */
 
 .journey-turtle {

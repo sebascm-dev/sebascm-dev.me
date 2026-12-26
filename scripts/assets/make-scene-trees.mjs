@@ -4,6 +4,7 @@
  *   tree-pine.webp     72×72   pino: ramas en estrella, piso sobre piso
  *   tree-olive.webp    72×72   olivo de hoja plateada, con aceitunas
  *   tree-orange.webp   64×64   naranjo cargado de naranjas
+ *   tree-*-near.webp   al doble, con más ramas y hojas: los mismos árboles vistos desde la ficha del proyecto
  *
  * Uso: node scripts/assets/make-scene-trees.mjs
  *
@@ -52,11 +53,11 @@ function drawLeaf(canvas, cx, cy, angle, length, width, colors, level) {
 }
 
 /** Copa de hojas en varias cúpulas [x, y, radio]: primero las de fuera; las centrales tapan. */
-function drawCanopy(canvas, random, domes, colors, leaf, base) {
+function drawCanopy(canvas, random, domes, colors, leaf, base, zoom) {
   const middle = canvas.width / 2;
   for (const [cx, cy, radius] of domes) {
     forEachCell(canvas, (x, y) => {
-      if (Math.hypot(x - cx, y - cy) < radius - 1 + (smoothNoise(x, y, 6, cx) - 0.5) * 4) canvas.set(x, y, colors[0]);
+      if (Math.hypot(x - cx, y - cy) < radius - 1 + (smoothNoise(x, y, 6 * zoom, cx) - 0.5) * 4) canvas.set(x, y, colors[0]);
     });
     for (let ring = radius; ring > 0; ring -= leaf * 0.62) {
       const count = Math.max(3, Math.round((TAU * ring) / (leaf * 0.72)));
@@ -73,12 +74,26 @@ function drawCanopy(canvas, random, domes, colors, leaf, base) {
   }
 }
 
+const scale = (domes, zoom) => domes.map((dome) => dome.map((value) => value * zoom));
+
+/** Fruta redonda de cerca, con su brillo y la sombra que echa en las hojas. `colors`, del más oscuro al más claro. */
+function drawFruit(canvas, x, y, radius, colors, shadow) {
+  const reach = Math.ceil(radius * 1.6);
+  for (let oy = -reach; oy <= reach; oy++) {
+    for (let ox = -reach; ox <= reach; ox++) {
+      const light = -(ox + oy) / radius;
+      if (Math.hypot(ox, oy) <= radius) canvas.set(x + ox, y + oy, tone(colors, (colors.length - 1) * (0.5 + light * 0.36)));
+      else if (Math.hypot(ox - radius * 0.4, oy - radius * 0.5) <= radius) canvas.set(x + ox, y + oy, shadow);
+    }
+  }
+}
+
 /** Pino: pisos de ramas en estrella, cada uno girado sobre el de debajo y con su sombra. */
-function buildPine() {
-  const canvas = createCanvas(72, 72);
+function buildPine(zoom) {
+  const canvas = createCanvas(72 * zoom, 72 * zoom);
   const random = createRandom(23);
-  const [cx, cy] = [35, 35];
-  const tiers = [[34, 19], [28, 16], [21.5, 13], [15, 10], [8.5, 7]];
+  const [cx, cy] = [35 * zoom, 35 * zoom];
+  const tiers = [[34, 19], [28, 16], [21.5, 13], [15, 10], [8.5, 7]].map(([radius, count]) => [radius * zoom, Math.round(count * (1 + (zoom - 1) * 0.35))]);
   tiers.forEach(([radius, count], tier) => {
     const turn = tier * 0.42 + 0.2;
     const branches = Array.from({ length: count }, (_, i) => ({
@@ -87,7 +102,7 @@ function buildPine() {
     }));
     for (const pass of ["shadow", "branch"]) {
       for (const { angle, length } of branches) {
-        const drop = pass === "shadow" ? 2 : 0;
+        const drop = pass === "shadow" ? 2 * zoom : 0;
         if (pass === "shadow" && tier === 0) continue;
         // Agujas a los dos lados, más cortas hacia la punta
         for (let along = 1; along <= length; along += 1) {
@@ -111,38 +126,44 @@ function buildPine() {
 }
 
 /** Olivo: ramos sueltos de hoja fina y plateada, con el tronco asomando por los huecos y aceitunas. */
-function buildOlive() {
-  const canvas = createCanvas(72, 72);
+function buildOlive(zoom) {
+  const canvas = createCanvas(72 * zoom, 72 * zoom);
   const random = createRandom(58);
   const domes = [[22, 17, 12], [46, 15, 12], [59, 31, 11], [55, 51, 12], [35, 58, 11], [15, 48, 11], [11, 31, 10], [26, 33, 14], [44, 31, 13], [36, 45, 13]];
-  drawCanopy(canvas, random, domes, OLIVE, 5, 2.3);
+  drawCanopy(canvas, random, scale(domes, zoom), OLIVE, zoom > 1 ? 7 : 5, 2.3, zoom);
   for (const [from, to] of [[[35, 38], [24, 24]], [[36, 38], [51, 26]], [[36, 39], [48, 50]], [[35, 40], [22, 46]]]) {
-    drawLine(canvas, from, to, (t) => (random() < 0.62 ? BARK[t < 0.4 ? 2 : 1] : null));
+    for (let side = 0; side < zoom; side++) drawLine(canvas, [from[0] * zoom + side, from[1] * zoom], [to[0] * zoom + side, to[1] * zoom], (t) => (random() < 0.62 ? BARK[t < 0.4 ? 2 : 1] : null));
   }
   // El envés plateado de las hojas que mueve el aire
-  for (let i = 0; i < 70; i++) {
-    const [x, y] = [8 + Math.floor(random() * 56), 8 + Math.floor(random() * 56)];
+  for (let i = 0; i < 70 * zoom ** 2; i++) {
+    const [x, y] = [8 + Math.floor(random() * 56 * zoom), 8 + Math.floor(random() * 56 * zoom)];
     if (!canvas.get(x - 3, y) || !canvas.get(x + 3, y) || !canvas.get(x, y - 3) || !canvas.get(x, y + 3)) continue;
-    const level = x + y < 80 ? 5 : 4;
+    const level = x + y < 80 * zoom ? 5 : 4;
     canvas.set(x, y, OLIVE[level]);
     canvas.set(x + (random() < 0.5 ? 1 : -1), y - 1, OLIVE[level]);
   }
-  for (let i = 0; i < 30; i++) {
-    const [x, y] = [9 + Math.floor(random() * 54), 9 + Math.floor(random() * 54)];
+  for (let i = 0; i < 30 * zoom; i++) {
+    const [x, y] = [9 + Math.floor(random() * 54 * zoom), 9 + Math.floor(random() * 54 * zoom)];
     if (!canvas.get(x - 3, y) || !canvas.get(x + 4, y) || !canvas.get(x, y - 3) || !canvas.get(x, y + 4)) continue;
-    for (const [ox, oy, shade] of [[0, 0, 2], [1, 0, 1], [0, 1, 1], [1, 1, 0]]) canvas.set(x + ox, y + oy, FRUIT[shade]);
+    if (zoom > 1) drawFruit(canvas, x, y, 1.8, FRUIT, OLIVE[0]);
+    else for (const [ox, oy, shade] of [[0, 0, 2], [1, 0, 1], [0, 1, 1], [1, 1, 0]]) canvas.set(x + ox, y + oy, FRUIT[shade]);
   }
   addOutline(canvas, OUTLINE.olive);
   return canvas;
 }
 
 /** Naranjo: copa redonda y prieta, con naranjas repartidas. */
-function buildOrange() {
-  const canvas = createCanvas(64, 64);
+function buildOrange(zoom) {
+  const canvas = createCanvas(64 * zoom, 64 * zoom);
   const random = createRandom(77);
   const domes = [[19, 16, 13], [43, 16, 13], [50, 36, 12], [40, 49, 12], [20, 47, 12], [12, 31, 11], [31, 31, 17]];
-  drawCanopy(canvas, random, domes, CITRUS, 5.6, 2.6);
+  drawCanopy(canvas, random, scale(domes, zoom), CITRUS, zoom > 1 ? 8.4 : 5.6, 2.6, zoom);
   for (const [x, y] of [[18, 13], [34, 10], [47, 19], [10, 28], [26, 25], [41, 31], [53, 37], [18, 41], [32, 43], [44, 50], [25, 54]]) {
+    if (zoom > 1) {
+      drawFruit(canvas, x * zoom, y * zoom, 2.4 * zoom, ORANGE, CITRUS[0]);
+      drawLeaf(canvas, x * zoom + 2, y * zoom - 2.6 * zoom, -0.5, 8, 4.5, CITRUS, 5);
+      continue;
+    }
     for (let oy = -2; oy <= 3; oy++) {
       for (let ox = -2; ox <= 3; ox++) {
         if (Math.hypot(ox, oy) <= 2.3) canvas.set(x + ox, y + oy, ORANGE[ox + oy > 1 ? 1 : ox + oy < -1 ? 3 : 2]);
@@ -157,5 +178,6 @@ function buildOrange() {
 }
 
 for (const [name, build] of Object.entries({ "tree-pine": buildPine, "tree-olive": buildOlive, "tree-orange": buildOrange })) {
-  await saveCanvas(build(), path.join(SCENE_DIR, `${name}.webp`));
+  await saveCanvas(build(1), path.join(SCENE_DIR, `${name}.webp`));
+  await saveCanvas(build(2), path.join(SCENE_DIR, `${name}-near.webp`));
 }

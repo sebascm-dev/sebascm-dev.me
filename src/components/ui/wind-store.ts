@@ -6,6 +6,7 @@ import { afterPaint } from './gl-program'
 import { createGrassField, type GrassField, type GrassPlot } from './grass-field'
 import type { GroundBox } from './ground'
 import { RIVER_PIXEL } from './river-geometry'
+import { cancelSceneFrame, sceneFrame } from './scene-clock'
 import { isSceneCovered, sceneReady } from './scene-ready'
 import { sceneSky } from './scene-sky'
 import { isGustOver, MAX_GUSTS, nextGustDelay, planGust, type Gust } from './wind'
@@ -74,7 +75,7 @@ function easeLight(seconds: number): [number, number, number] {
 }
 
 function frame(ms: number) {
-  rafId = window.requestAnimationFrame(frame)
+  rafId = sceneFrame(frame)
   const view = visiblePart()
   if (!view) return
   const from = Math.floor(view.top / RIVER_PIXEL)
@@ -127,7 +128,7 @@ export function attachGrass(canvas: HTMLCanvasElement, layer: GrassLayer): () =>
     const now = performance.now() / 1000
     if (fields.size === 0) {
       nextGust = now + FIRST_GUST
-      rafId = window.requestAnimationFrame(frame)
+      rafId = sceneFrame(frame)
     }
     fields.set(layer, field)
     for (const [plot, entry] of plots) {
@@ -146,7 +147,7 @@ export function attachGrass(canvas: HTMLCanvasElement, layer: GrassLayer): () =>
     field.dispose()
     if (fields.get(layer) === field) fields.delete(layer)
     if (fields.size > 0) return
-    window.cancelAnimationFrame(rafId)
+    cancelSceneFrame(rafId)
     gusts = []
     light = null
   }

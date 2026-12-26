@@ -21,6 +21,7 @@ import {
 } from './river-geometry'
 import { RIVER_FRAGMENT_SHADER, RIVER_MAX_MOUTHS, RIVER_MAX_RIPPLES, RIVER_VERTEX_SHADER } from './river-shader'
 import { registerRiver } from './river-store'
+import { cancelSceneFrame, sceneFrame } from './scene-clock'
 import { sceneReady } from './scene-ready'
 import { useHeroMeadow } from './use-hero-meadow'
 
@@ -251,7 +252,7 @@ export default function HeroRiver({
     }
 
     const loop = (now: number) => {
-      rafId = window.requestAnimationFrame(loop)
+      rafId = sceneFrame(loop)
       if (document.hidden || now - last < FRAME_MS) return
       last = now
       render(now)
@@ -259,7 +260,7 @@ export default function HeroRiver({
 
     render(last, true)
     onReady?.(true)
-    if (!reducedMotion) rafId = window.requestAnimationFrame(loop)
+    if (!reducedMotion) rafId = sceneFrame(loop)
 
     void loadDecorations().then((images) => {
       if (cancelled) return
@@ -269,7 +270,7 @@ export default function HeroRiver({
 
     return () => {
       cancelled = true
-      if (rafId) window.cancelAnimationFrame(rafId)
+      if (rafId) cancelSceneFrame(rafId)
       gl.deleteTexture(texture)
       gl.deleteBuffer(buffer)
     }
