@@ -67,6 +67,9 @@ function veil(pixels: Uint32Array, cols: number, rows: number, x: number, y: num
 }
 
 /** De cerca, la captura deja de ser una pantalla: está estampada en la tela, con su hilo, sus arrugas y el borde gastado */
+/** Cuánto se nota lo que hay debajo de la captura: del todo en el canto y casi nada en el centro, que es lo que se lee */
+const grip = (inward: number, reach: number) => 1 - 0.82 * Math.min(1, Math.max(0, inward / reach))
+
 function printOnCloth({ front, cols, rows, pool, seed, zoom }: Plot) {
   const [folds, creases, fine] = [26, 11, 3].map((scale, i) => noiseField(cols, rows, scale, seed + 70 + i))
   for (let y = pool.top; y < pool.bottom; y++) {
@@ -80,7 +83,7 @@ function printOnCloth({ front, cols, rows, pool, seed, zoom }: Plot) {
       if (edge < fine[i] * 3.4 * zoom - zoom) veil(front, cols, rows, x, y, CLOTH[(x + y) % 2 ? 1 : 0], edge < fine[i] * 2 * zoom - zoom ? 215 : 110)
       else {
         const light = slope + thread
-        veil(front, cols, rows, x, y, light > 0 ? CLOTH[2] : [22, 20, 30], Math.round(Math.min(70, 20 + Math.abs(light) * (light > 0 ? 1.1 : 1.9))))
+        veil(front, cols, rows, x, y, light > 0 ? CLOTH[2] : [22, 20, 30], Math.round(Math.min(70, 20 + Math.abs(light) * (light > 0 ? 1.1 : 1.9)) * grip(edge, 9 * zoom)))
       }
     }
   }
@@ -235,14 +238,14 @@ function paintBlanket(floor: Brush, front: Brush, plot: Plot, keepsake: GroveKin
   for (const part of [1 / 3, 2 / 3]) {
     const x = Math.round(cloth.left + width * part)
     for (let y = pool.top; y < pool.bottom; y++) {
-      veil(plot.front, cols, rows, x, y, [10, 14, 20], 46)
-      veil(plot.front, cols, rows, x + 1, y, [255, 250, 230], 22)
+      veil(plot.front, cols, rows, x, y, [10, 14, 20], plot.isPrinted ? 16 : 46)
+      veil(plot.front, cols, rows, x + 1, y, [255, 250, 230], plot.isPrinted ? 8 : 22)
     }
   }
   const fold = Math.round(cloth.top + height / 2)
   for (let x = pool.left; x < pool.right; x++) {
-    veil(plot.front, cols, rows, x, fold, [10, 14, 20], 46)
-    veil(plot.front, cols, rows, x, fold + 1, [255, 250, 230], 22)
+    veil(plot.front, cols, rows, x, fold, [10, 14, 20], plot.isPrinted ? 16 : 46)
+    veil(plot.front, cols, rows, x, fold + 1, [255, 250, 230], plot.isPrinted ? 8 : 22)
   }
   front.pebble(cloth.left + 2 * zoom, cloth.top + 2 * zoom, 4 * zoom, 3.4 * zoom)
   front.pebble(cloth.left + 3 * zoom, cloth.bottom - 2 * zoom, 3.4 * zoom, 2.9 * zoom)
@@ -273,7 +276,7 @@ function mushroom({ set }: Brush, x: number, y: number, radius: number, zoom: nu
 function paintSlab(floor: Brush, front: Brush, plot: Plot) {
   const { pool, cols, rows, seed, zoom, isPrinted } = plot
   /** En una losa pequeña, desconchones pequeños: la captura tiene que verse */
-  const wear = zoom > 1 ? 1 : 0.42
+  const wear = zoom > 1 ? 0.62 : 0.3
   const [cx, cy] = [(pool.left + pool.right) / 2, (pool.top + pool.bottom) / 2]
   const [hw, hh] = [(pool.right - pool.left) / 2, (pool.bottom - pool.top) / 2]
   const [broad, middle, fine] = [16 * zoom, 7 * zoom, 3].map((scale, i) => noiseField(cols, rows, scale, seed + 40 + i))
@@ -326,8 +329,8 @@ function paintSlab(floor: Brush, front: Brush, plot: Plot) {
         if (left < 0) front.set(x, y, left > -1.4 && (x + y) % 2 ? SLAB_SIDE : base)
         // La pintura cubre poco: el grano, los poros y la luz de la losa pasan a través
         else if (left < 5 * wear && pit > 0.42) veil(plot.front, cols, rows, x, y, base, 205)
-        else if (pit > 0.77) veil(plot.front, cols, rows, x, y, base, 165)
-        else veil(plot.front, cols, rows, x, y, light > 0.16 ? SLAB[2] : light > -0.14 ? SLAB[0] : SLAB_SIDE, Math.round((left < 9 * wear ? 92 : 52) + Math.min(22, Math.abs(light) * 26)))
+        else if (left < 11 * wear && pit > 0.7) veil(plot.front, cols, rows, x, y, base, 150)
+        else veil(plot.front, cols, rows, x, y, light > 0.16 ? SLAB[2] : light > -0.14 ? SLAB[0] : SLAB_SIDE, Math.round((60 + Math.min(26, Math.abs(light) * 30)) * grip(left, 16 * wear)))
       } else if (left < 0) front.set(x, y, base)
       else if (left < 2.6) veil(plot.front, cols, rows, x, y, base, left < 1.2 ? 170 : 95)
       else if (middle[at(x, y)] * 0.6 + fine[at(x, y)] * 0.4 > 0.66) veil(plot.front, cols, rows, x, y, base, 70)
@@ -341,6 +344,8 @@ function paintSlab(floor: Brush, front: Brush, plot: Plot) {
       x += Math.cos(angle)
       y += Math.sin(angle)
       const [px, py] = [Math.round(x), Math.round(y)]
+      // En la ficha se paran al llegar a la captura: cruzarían lo que hay que leer
+      if (isPrinted && worn(px, py) > 7 * wear) break
       const alpha = Math.round(190 * (1 - (step / length) * 0.7))
       veil(plot.front, cols, rows, px, py, [40, 33, 33], alpha)
       // De cerca la grieta es más ancha; de lejos la remata un filo de luz

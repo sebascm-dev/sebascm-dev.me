@@ -1,25 +1,49 @@
 import { describe, expect, it } from 'vitest'
-import { camera, curve, flightKeys, guidePath, PERIOD, planFlight, presence, STEP } from '../flight-path'
+import { camera, curve, flightKeys, guidePath, HOME_Y, PERIOD, planFlight, presence, STEP, type ScenePlan } from '../flight-path'
 import { CANOPIES } from '../flight-woods'
 
-const flight = planFlight([
-  { shapes: ['wide', 'tall'], hasWords: true },
-  { shapes: ['wide'], hasWords: true },
-  { shapes: ['tall', 'wide', 'wide'], hasWords: false },
-])
-const views = [{ width: 1600, height: 850, px: 4, path: 0.3 }, { width: 402, height: 760, px: 1.68, path: 0.5 }, { width: 2560, height: 1300, px: 5, path: 0.3 }]
-const times = Array.from({ length: 1200 }, (_, i) => -1 + (i / 1199) * (flight.end + 2))
+const plan: ScenePlan[] = [
+  { kind: 'home', shapes: [], hasWords: true, side: 'right' },
+  { kind: 'home', shapes: [], hasWords: true, side: 'right' },
+  { kind: 'shots', shapes: ['wide', 'tall'], hasWords: true, side: 'left' },
+  { kind: 'view', shapes: [], hasWords: true, side: 'right' },
+  { kind: 'shots', shapes: ['wide'], hasWords: true, side: 'left' },
+  { kind: 'shots', shapes: ['tall', 'wide', 'wide'], hasWords: false, side: 'right' },
+  { kind: 'view', shapes: [], hasWords: true, side: 'left' },
+]
+const flight = planFlight(plan)
+const views = [{ width: 1600, height: 850, px: 4, home: { ax: 0.31, ay: 0.4 } }, { width: 402, height: 760, px: 1.68, home: { ax: 0.5, ay: 0.26 } }, { width: 2560, height: 1300, px: 5, home: { ax: 0.35, ay: 0.36 } }]
+const times = Array.from({ length: 2400 }, (_, i) => -1 + (i / 2399) * (flight.end + 2))
 
 describe('plano secuencia', () => {
-  it('las capturas se alternan a los lados de la senda y avanzan hacia el horizonte', () => {
-    expect(flight.shots.map(({ y }) => y)).toEqual([0, 1, 2, 3, 4, 5].map((i) => 0 - i * STEP))
-    expect(flight.shots.map(({ x }) => Math.sign(x))).toEqual([-1, 1, -1, 1, -1, 1])
+  it('las capturas se alternan a los lados de la senda y bajan, como el scroll', () => {
+    // La tercera parada y la última son vistas del valle
+    expect(flight.shots.map(({ y }) => y / STEP)).toEqual([1, 2, 4, 5, 6, 7])
+    expect(flight.shots.map(({ x }) => Math.sign(x))).toEqual([1, -1, -1, 1, -1, 1])
     flight.shots.slice(1).forEach((shot, i) => expect(shot.from).toBeGreaterThan(flight.shots[i].to))
   })
 
-  it.each(views)('empieza y acaba encajado con la página en $width×$height', (view) => {
+  it.each(views)('empieza de frente a la portada, donde la deja la bajada desde el Hero, en $width×$height', (view) => {
+    expect(camera(flightKeys(flight, view))(0)).toMatchObject({ x: 0, y: HOME_Y, zoom: 1, pitch: 0, roll: 0, ...view.home })
+  })
+
+  it.each(views)('la cámara nunca va hacia arriba en $width×$height', (view) => {
     const pose = camera(flightKeys(flight, view))
-    for (const t of [-1, flight.end + 1]) expect(pose(t)).toMatchObject({ zoom: 1, pitch: 0, roll: 0, ax: view.path, ay: 0.5 })
+    // El repaso de una captura de móvil sí puede subir un poco
+    times.slice(1).forEach((t, i) => expect(pose(t).y - pose(times[i]).y).toBeGreaterThan(-1))
+    expect(pose(flight.end).y).toBeGreaterThan(pose(0).y + STEP * 7)
+  })
+
+  it('un texto que no cabe alarga su escena y retrasa las siguientes', () => {
+    const longer = planFlight(plan, [0, 0.8])
+    expect(longer.scenes[1].to - flight.scenes[1].to).toBeCloseTo(0.8)
+    expect(longer.end - flight.end).toBeCloseTo(0.8)
+  })
+
+  it('sin capturas ni texto se queda en la portada', () => {
+    const alone = planFlight(plan.slice(0, 1))
+    for (const view of views) expect(camera(flightKeys(alone, view))(alone.end).y).toBeLessThan(HOME_Y + 40)
+    expect(guidePath(alone)(alone.end).y).toBeCloseTo(HOME_Y + 134)
   })
 
   it.each(views)('cada captura se puede leer mientras la cámara está con ella en $width×$height', (view) => {
@@ -65,7 +89,7 @@ describe('plano secuencia', () => {
 
   it('el guía va siempre hacia delante y espera junto a cada captura', () => {
     const at = guidePath(flight)
-    times.slice(1).forEach((t, i) => expect(at(t).y).toBeLessThanOrEqual(at(times[i]).y + 1e-6))
+    times.slice(1).forEach((t, i) => expect(at(t).y).toBeGreaterThanOrEqual(at(times[i]).y - 1e-6))
     for (const { x, y, from, to, width, height } of flight.shots) {
       const place = at((from + to) / 2)
       expect(place.y - y - height / 2).toBeCloseTo(26, 0)

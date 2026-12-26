@@ -1,6 +1,6 @@
 'use client'
 
-// Lo que cambia en el paisaje de la ficha: la luz de la hora, las mariposas y el gorrión de día, y las
+// Lo que cambia en el paisaje de la ficha: la luz de la hora y, junto a la portada, las mariposas de día y las
 // luciérnagas de noche. Todo son animaciones del navegador: no hay ningún bucle propio.
 
 import { useEffect, useMemo, useRef } from 'react'
@@ -9,7 +9,6 @@ import { BEDTIME } from '@/components/ui/day-clock'
 import { useNight } from '@/components/ui/use-night'
 import { useReducedMotion } from '@/lib/use-reduced-motion'
 import type { GroveTheme } from '@/lib/project-plot'
-import styles from './plot.module.css'
 
 interface Critter {
   sheet: string
@@ -123,24 +122,26 @@ function Firefly({ seed }: { seed: number }) {
   )
 }
 
-export default function PlotLife({ theme }: { theme: GroveTheme }) {
+/** La luz de la hora, para toda la ficha */
+export default function PlotLife() {
+  const night = useNight()
+  const filter = sceneFilter(night, false)
+  if (!filter) return null
+  return (
+    <style>{`article[data-plot-theme]{--night:${night}}[data-plot-art]{filter:${filter}}[data-plot-sign]{filter:brightness(${(1 - night * 0.25).toFixed(2)})}[data-plot-cover] img,[data-plot-print] img{filter:brightness(${(1 - night * 0.26).toFixed(2)}) saturate(${(1 - night * 0.12).toFixed(2)})}`}</style>
+  )
+}
+
+export function PlotCritters({ theme }: { theme: GroveTheme }) {
   const night = useNight()
   const still = useReducedMotion()
   const flyers = useMemo(() => butterflies(theme), [theme])
-  const filter = sceneFilter(night, false)
 
+  if (still) return null
   return (
-    <>
-      {filter && (
-        <style>{`article[data-plot-theme]{--night:${night}}[data-plot-art]{filter:${filter}}[data-plot-sign]{filter:brightness(${(1 - night * 0.25).toFixed(2)})}[data-plot-cover] img,[data-plot-print] img{filter:brightness(${(1 - night * 0.26).toFixed(2)}) saturate(${(1 - night * 0.12).toFixed(2)})}`}</style>
-      )}
-      <div aria-hidden="true" className={styles.dusk} style={{ opacity: night * 0.5 }} />
-      {!still && (
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[3]">
-          {night < BEDTIME && flyers.map((critter, i) => <Flyer key={i} critter={critter} />)}
-          {night > 0.4 && Array.from({ length: FIREFLIES }, (_, i) => <Firefly key={i} seed={i + 1} />)}
-        </div>
-      )}
-    </>
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[3]">
+      {night < BEDTIME && flyers.map((critter, i) => <Flyer key={i} critter={critter} />)}
+      {night > 0.4 && Array.from({ length: FIREFLIES }, (_, i) => <Firefly key={i} seed={i + 1} />)}
+    </div>
   )
 }

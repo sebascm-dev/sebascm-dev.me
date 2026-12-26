@@ -13,6 +13,15 @@
   min-height: 100svh;
   background: #16211f;
 }
+/* Aparte: si no, las capturas heredarían el píxel gordo */
+.page::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url(/images/plots/turf.webp) 0 0 / calc(320 * var(--px)) auto;
+  image-rendering: pixelated;
+}
 @media (min-width: 640px) {
   .page {
     --px: 2.5px;
@@ -41,39 +50,11 @@
 
 /* ---------------------------------------------------------------- Paisaje */
 
-.ground,
-.scenery,
 .art,
-.prop {
+.prop,
+.shade {
   position: absolute;
   pointer-events: none;
-}
-.ground {
-  inset: 0;
-  z-index: -3;
-  background: url(/images/plots/turf.webp) calc(var(--x) - 40 * var(--px)) 0 / calc(320 * var(--px)) auto;
-  image-rendering: pixelated;
-}
-/* La hierba no puede llevar un filtro: es tan alta como la página */
-.dusk {
-  position: absolute;
-  inset: 0;
-  z-index: -2;
-  pointer-events: none;
-  background: rgb(6 11 20);
-}
-.path {
-  position: absolute;
-  bottom: 0;
-  top: calc(var(--y) + 200 * var(--px));
-  left: calc(var(--x) + 44 * var(--px));
-  width: calc(104 * var(--px));
-  background-size: 100% auto;
-  image-rendering: pixelated;
-}
-.scenery {
-  inset: 0;
-  z-index: -1;
 }
 .art,
 .prop {
@@ -94,10 +75,12 @@
   background-repeat: no-repeat;
   filter: drop-shadow(0 calc(4 * var(--px)) calc(5 * var(--px)) rgb(0 0 0 / 0.6));
 }
-/* Solo asoma la copa: el tronco queda fuera de la pantalla */
-.edge {
-  left: auto;
-  right: calc((0 - var(--at-x) - var(--w)) * var(--px));
+.shade {
+  left: calc(var(--x) + var(--at-x) * var(--px));
+  top: calc(var(--y) + var(--at-y) * var(--px));
+  width: calc(var(--w) * var(--px));
+  aspect-ratio: 1;
+  background: radial-gradient(circle, rgb(4 12 14 / 0.62) 30%, transparent 70%);
 }
 /* Se mecen partiendo de rectas y cuando la cámara ya ha llegado: antes, cada planta sería una capa más que mover */
 .sways { animation: sway 6s ease-in-out infinite; }
@@ -107,30 +90,29 @@
   25% { transform: rotate(0.9deg); }
   75% { transform: rotate(-0.9deg); }
 }
-@media (min-width: 1024px) {
-  /* De noche, la senda se hunde en la hierba oscura: un filtro en algo tan alto saldría caro */
-  .path { opacity: calc(1 - var(--night, 0) * 0.36); }
-}
 @media (max-width: 1023px) {
-  .stretch,
   .wide { display: none; }
-  .path { opacity: 0.35; }
 }
 
-/* La hierba se apaga al llegar al pie de página */
+/* El valle se apaga al llegar al pie de página */
 .end {
   position: absolute;
+  z-index: 1;
   inset: auto 0 0;
   height: 9rem;
   pointer-events: none;
   background: linear-gradient(to top, var(--background), transparent);
 }
 
-/* ---------------------------------------------------------------- Captura */
+/* ---------------------------------------------------------------- Portada */
 
-.stage {
+/* Aquí dentro todo se mide desde la esquina de la captura: dónde cae en la pantalla lo dice la cámara */
+.home {
+  --x: 0px;
+  --y: 0px;
   position: relative;
-  height: calc(var(--y) + 182 * var(--px));
+  width: calc(192 * var(--px));
+  height: calc(182 * var(--px));
 }
 .cover {
   position: absolute;
@@ -141,11 +123,7 @@
   overflow: hidden;
   background: #1c2a2a top / cover no-repeat;
 }
-.front {
-  z-index: 1;
-}
-/* Con filtro, el grupo pasa a ser la referencia de lo que lleva dentro: por eso ocupa lo mismo que la página */
-.stretch,
+/* Con filtro, el grupo pasa a ser la referencia de lo que lleva dentro */
 .around {
   position: absolute;
   inset: 0;
@@ -196,42 +174,6 @@
   white-space: nowrap;
 }
 
-/* ---------------------------------------------------------------- Texto */
-
-.text {
-  position: relative;
-  z-index: 2;
-  max-width: 42rem;
-  margin: 0 auto;
-  padding: 1.5rem 1.5rem 6rem;
-  text-shadow: 0 1px 2px rgb(0 0 0 / 0.7);
-}
-/* Bajo las letras la hierba se queda en sombra, como en la presentación del Hero */
-.text::before {
-  content: '';
-  position: absolute;
-  inset: -3rem -5rem 0;
-  z-index: -1;
-  background: rgb(8 14 15 / 0.66);
-  mask: linear-gradient(to right, transparent, #000 5rem calc(100% - 5rem), transparent), linear-gradient(transparent, #000 7rem calc(100% - 8rem), transparent);
-  mask-composite: intersect;
-}
-@media (min-width: 1024px) {
-  .stage {
-    position: absolute;
-    inset: 0;
-    height: auto;
-  }
-  .text {
-    width: var(--text);
-    max-width: none;
-    margin: 0;
-    margin-left: calc(var(--x) + (192 + var(--aside)) * var(--px));
-    padding: calc(var(--y) - 0.5rem) 0 8rem;
-  }
-  .text::before { inset: 0 -5rem; }
-}
-
 /* ---------------------------------------------------------------- Captura de cada parada del vuelo */
 
 .stop {
@@ -276,25 +218,7 @@
 }
 .paint img { image-rendering: auto; }
 .paintTall { mask-image: url(/images/plots/reveal-tall.webp); }
-@media (min-width: 1024px) {
-  /* El vuelo no puede empezar hasta que se acaba el claro de la portada */
-  .past {
-    float: left;
-    width: 0;
-    height: calc(204 * var(--px));
-  }
-}
-
-/* Quien enseña el camino (PlotGuide y FlightCamera) */
-.guide {
-  position: absolute;
-  z-index: 3;
-  top: 0;
-  left: 0;
-  width: 0;
-  height: 0;
-  pointer-events: none;
-}
+/* Quien enseña el camino (FlightCamera) */
 .duck {
   position: absolute;
   left: calc(-21 * var(--px));
@@ -310,17 +234,13 @@
   background: radial-gradient(circle, rgb(236 255 166) calc(1.4 * var(--px)), rgb(214 255 120 / 0.42) calc(1.6 * var(--px)), rgb(190 240 90 / 0.14) 45%, transparent 70%);
   animation: hover 2.8s ease-in-out infinite;
 }
-@media (max-width: 1023px) {
-  /* En la página no le queda sitio: el texto ocupa la senda. Solo sale en el vuelo */
-  .page > .guide { display: none; }
-}
 @keyframes hover {
   0%, 100% { translate: 0 calc(-3 * var(--px)); opacity: 0.7; }
   50% { translate: calc(2 * var(--px)) calc(3 * var(--px)); opacity: 1; }
 }
 
 /* Al llegar con la cámara, el texto espera a que se pose */
-:global(html[data-dive='in']) .text { animation: arrive 420ms cubic-bezier(0.2, 0.7, 0.3, 1) 330ms backwards; }
+:global(html[data-dive='in']) .page :global([data-plot-words='intro']) { animation: arrive 420ms cubic-bezier(0.2, 0.7, 0.3, 1) 330ms backwards; }
 @keyframes arrive {
   from { opacity: 0; transform: translateY(14px); }
 }

@@ -30,7 +30,7 @@ export default function PlotPreload({ plots }: { plots: { theme: GroveTheme; cov
     if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return
     const load = () => {
       for (const { theme, cover } of plots) {
-        const scene = [`plot-${theme}`, `plot-${theme}-front`, `path-${theme}`, 'plank', 'plank-grain', 'turf'].map((name) => `/images/plots/${name}.webp`)
+        const scene = [`plot-${theme}`, `plot-${theme}-front`, `bend-${theme}`, 'plank', 'plank-grain', 'turf'].map((name) => `/images/plots/${name}.webp`)
         for (const src of [...scene, ...AROUND[theme].map((prop) => prop.src)]) fetchImage(src, (image) => (image.src = src))
         if (!cover) continue
         const { props } = getImageProps({ ...COVER_IMAGE, src: cover, alt: '', fill: true })

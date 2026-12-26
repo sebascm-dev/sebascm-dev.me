@@ -1,19 +1,29 @@
-// El plano secuencia de una ficha: por dónde vuela la cámara sobre el valle y en qué momento pasa cada cosa. El
-// tiempo `t` se mide en pantallas de scroll desde que la escena se queda fija. Las posiciones, en píxeles de arte; se
-// avanza hacia arriba, que es hacia el horizonte cuando la cámara se inclina. Módulo puro.
+// El plano secuencia de una ficha: por dónde vuela la cámara sobre el valle y en qué momento pasa cada cosa. Sale de
+// la portada, tal como la deja la bajada desde el Hero, y sigue la senda hacia abajo, igual que el scroll. El tiempo
+// `t` se mide en pantallas de scroll; las posiciones, en píxeles de arte. Módulo puro.
 
 import { STOP_SIZE } from '@/lib/project-plot'
-import type { StopShape } from '@/lib/project-stops'
+import type { SceneKind, Side, StopShape } from '@/lib/project-stops'
 
-/** De una captura a la siguiente. La senda serpentea y cada captura queda en el hueco de una curva */
+/** De una parada a la siguiente. La senda serpentea y cada captura queda en el hueco de una curva */
 export const STEP = 320
-/** Cada dos capturas el terreno se repite */
+/** Cada dos paradas el terreno se repite */
 export const PERIOD = STEP * 2
+/** Centro de la portada: su claro acaba justo donde la senda pasa por debajo */
+export const HOME_Y = -160
 /** Lo que se aparta la senda hacia cada lado; igual que en make-plot-closeups */
 const BEND = 52
 const SIDE = 92
 
 export const trailX = (y: number) => BEND * Math.cos((y / STEP) * Math.PI)
+
+export interface ScenePlan {
+  kind: SceneKind
+  shapes: StopShape[]
+  hasWords: boolean
+  /** Dónde va el texto; la captura, al otro lado */
+  side: Side
+}
 
 export interface Shot {
   x: number
@@ -28,32 +38,43 @@ export interface Shot {
 
 export interface Flight {
   shots: Shot[]
-  /** Cuándo está cada texto en pantalla */
-  scenes: { from: number; to: number; hasWords: boolean }[]
+  /** Cuándo está cada texto en pantalla, y a qué altura del valle */
+  scenes: { kind: SceneKind; from: number; to: number; hasWords: boolean; side: Side; y: number }[]
   end: number
 }
 
-const OPENING = 1.15
-const CLOSING = 1.2
+/** Lo que dura la portada con su primer texto, y con cada uno de los siguientes */
+const OPENING = 0.42
 const HOLD = 0.62
 const TRAVEL = 0.95
 /** Entre dos capturas del mismo texto el paseo es más corto */
 const STROLL = 0.6
+/** La vuelta que se da a la portada de un texto a otro */
+const TURN = 0.4
+const CLOSING = 0.3
 
-export function planFlight(scenes: { shapes: StopShape[]; hasWords: boolean }[]): Flight {
+/** `reads`: pantallas de más que pide cada texto por no caber entero */
+export function planFlight(plan: ScenePlan[], reads: number[] = []): Flight {
   const shots: Shot[] = []
-  let t = OPENING - TRAVEL
-  const spans = scenes.map(({ shapes, hasWords }, scene) => {
-    shapes.forEach((shape, i) => {
-      const at = shots.length
-      const from = t + (i === 0 ? TRAVEL : STROLL)
-      t = from + HOLD
-      shots.push({ x: at % 2 ? SIDE : -SIDE, y: 0 - at * STEP, ...STOP_SIZE[shape], scene, from, to: t })
-    })
-    const own = shots.filter((shot) => shot.scene === scene)
-    return { from: own[0].from, to: own.at(-1)!.to, hasWords }
+  let [t, slot] = [0, 0]
+  const scenes = plan.map(({ kind, shapes, hasWords, side }, scene) => {
+    const read = reads[scene] ?? 0
+    const start = scene === 0 ? 0 : t + (kind === 'home' ? TURN : TRAVEL)
+    if (kind !== 'shots') {
+      if (kind === 'view') slot++
+      t = start + (scene === 0 ? OPENING : HOLD) + read
+      return { kind, from: start, to: t, hasWords, side, y: kind === 'home' ? HOME_Y : slot * STEP }
+    }
+    t = start - STROLL
+    for (const shape of shapes) {
+      slot++
+      const from = t + STROLL
+      t = from + HOLD + read / shapes.length
+      shots.push({ x: slot % 2 ? SIDE : -SIDE, y: slot * STEP, ...STOP_SIZE[shape], scene, from, to: t })
+    }
+    return { kind, from: start, to: t, hasWords, side, y: slot * STEP }
   })
-  return { shots, scenes: spans, end: t + CLOSING }
+  return { shots, scenes, end: t + CLOSING }
 }
 
 export interface Pose {
@@ -63,7 +84,7 @@ export interface Pose {
   /** Dónde cae ese punto en la pantalla, de 0 a 1 */
   ax: number
   ay: number
-  /** 1 es el tamaño del paisaje de la página */
+  /** 1 es el tamaño con el que se llega del Hero */
   zoom: number
   /** Grados: inclinación hacia el horizonte y giro */
   pitch: number
@@ -73,26 +94,37 @@ export interface Pose {
 export interface View {
   width: number
   height: number
-  /** Lo que ocupa un píxel de arte en la página */
+  /** Lo que ocupa un píxel de arte con aumento 1 */
   px: number
-  /** Dónde cae la senda de la página, de 0 a 1: el vuelo empieza y acaba encajado con ella */
-  path: number
+  /** Dónde cae el centro de la portada al llegar, de 0 a 1 */
+  home: { ax: number; ay: number }
 }
 
 /** Cómo se mueve la cámara mientras enseña una captura: nunca se queda quieta del todo */
-const HOLDS: [Partial<Pose>, Partial<Pose>][] = [
+const HOLDS: [Turn, Turn][] = [
   [{ pitch: 20, roll: -5, zoom: 0.9 }, { pitch: 3, roll: 1, zoom: 1 }],
-  [{ pitch: 7, roll: 6, zoom: 1.08 }, { pitch: 9, roll: -2.5, zoom: 0.96 }],
-  [{ pitch: 30, roll: 1, zoom: 0.88 }, { pitch: 2, roll: -1, zoom: 1.02 }],
-  [{ pitch: 8, roll: -8, zoom: 0.94 }, { pitch: 5, roll: 2.5, zoom: 1.03 }],
+  [{ pitch: 7, roll: 6, zoom: 1.06 }, { pitch: 8, roll: -2.5, zoom: 0.96 }],
+  [{ pitch: 28, roll: 1, zoom: 0.88 }, { pitch: 2, roll: -1, zoom: 1 }],
+  [{ pitch: 8, roll: -8, zoom: 0.94 }, { pitch: 5, roll: 2.5, zoom: 1 }],
 ]
-
-/** Cómo va de una a otra: grúa, vuelo rasante y espiral. `low` es el aumento respecto a la vista de dron */
-const TRAVELS = [
-  { zoom: 1.45, pitch: 47, roll: 10 },
-  { zoom: 3.4, pitch: 60, roll: 5 },
-  { zoom: 1.9, pitch: 28, roll: 30 },
+/** La vuelta a la portada: empieza de frente, donde la deja la bajada desde el Hero */
+const HOME_HOLDS: [Turn, Turn][] = [
+  [{ pitch: 0, roll: 0, zoom: 1 }, { pitch: 16, roll: -3, zoom: 0.96 }],
+  [{ pitch: 25, roll: -7, zoom: 0.9 }, { pitch: 14, roll: -1, zoom: 0.98 }],
+  [{ pitch: 12, roll: 6, zoom: 1 }, { pitch: 27, roll: 3, zoom: 0.9 }],
 ]
+/** Aumento respecto a la vista de dron */
+const VIEW_HOLDS: [Turn, Turn][] = [
+  [{ pitch: 40, roll: -7, zoom: 1.5 }, { pitch: 34, roll: -2, zoom: 1.75 }],
+  [{ pitch: 32, roll: 8, zoom: 1.8 }, { pitch: 38, roll: 3, zoom: 1.5 }],
+]
+/** Cómo va de una escena a otra: grúa, vuelo rasante y espiral. Aumento respecto a la vista de dron */
+const TRAVELS: Turn[] = [
+  { zoom: 1.35, pitch: 40, roll: 9 },
+  { zoom: 2.4, pitch: 50, roll: 5 },
+  { zoom: 1.7, pitch: 26, roll: 26 },
+]
+type Turn = Pick<Pose, 'pitch' | 'roll' | 'zoom'>
 
 const isNarrow = ({ width }: View) => width < 1024
 const mix = (a: number, b: number, k: number) => a + (b - a) * k
@@ -102,62 +134,53 @@ export interface Key extends Pose {
 }
 
 export function flightKeys({ shots, scenes, end }: Flight, view: View): Key[] {
-  const { height, px, path } = view
   const narrow = isNarrow(view)
-  /** Vista de dron: caben tres capturas a lo alto */
-  const aerial = height / (px * 640)
-  const ground = (y: number): Pose => ({ x: trailX(y), y, ax: path, ay: 0.5, zoom: 1, pitch: 0, roll: 0 })
-  const [first, last] = [shots[0], shots[shots.length - 1]]
-  const reach = Math.min(shots.length - 1, 2) * STEP
-  const keys: Key[] = [
-    { t: -1, ...ground(first.y + STEP) },
-    { t: -0.55, ...ground(first.y + STEP) },
-    { t: 0.42, x: 0, y: first.y - reach / 2, ax: 0.5, ay: 0.56, zoom: aerial, pitch: 44, roll: -9 },
-  ]
-
-  shots.forEach((shot, i) => {
-    const before = shots[i - 1]
-    if (before) {
-      const isSame = before.scene === shot.scene
-      const move = TRAVELS[shot.scene % TRAVELS.length]
-      const y = (before.y + shot.y) / 2
-      const lean = shot.x > before.x ? 1 : -1
-      const fit = Math.min(fitZoom(before, view), fitZoom(shot, view))
+  /** Vista de dron: caben dos paradas a lo alto */
+  const aerial = view.height / (view.px * PERIOD)
+  const keys: Key[] = []
+  /** Lo que pasa en cada parada, en orden; entre dos, la cámara levanta el vuelo */
+  let last: { y: number; scene: number; to: number; zoom: number } | null = null
+  const hold = (scene: number, { x, y, from, to }: { x: number; y: number; from: number; to: number }, [start, stop]: [Turn, Turn], zoom: number, sag = 0) => {
+    const { kind } = scenes[scene]
+    const at = { x, ...frame(scenes[scene], view) }
+    if (last && !(kind === 'home')) {
+      const isSame = last.scene === scene
+      const move = TRAVELS[scene % TRAVELS.length]
+      const middle = (last.y + y) / 2
+      const lean = x < 0 ? -1 : 1
       keys.push({
-        t: (before.to + shot.from) / 2,
-        x: trailX(y), y,
-        ax: isSame ? frame(shot, scenes, narrow).ax : 0.5,
-        ay: isSame ? frame(shot, scenes, narrow).ay : 0.56,
-        ...(isSame ? { zoom: fit * 0.72, pitch: 26, roll: lean * 5 } : { zoom: aerial * move.zoom, pitch: move.pitch, roll: lean * move.roll }),
+        t: (last.to + from) / 2,
+        x: trailX(middle) * 0.6, y: middle,
+        ...(isSame ? { ax: at.ax, ay: at.ay, zoom: Math.min(last.zoom, zoom) * 0.72, pitch: 24, roll: lean * 5 } : { ax: 0.5, ay: narrow ? 0.46 : 0.5, zoom: aerial * move.zoom, pitch: move.pitch, roll: lean * move.roll }),
       })
     }
-    const zoom = fitZoom(shot, view)
-    const isTall = shot.height > shot.width
-    const [start, stop] = HOLDS[i % HOLDS.length]
-    const at = { x: shot.x, ...frame(shot, scenes, narrow) }
+    const pose = (t: number, k: number, drop: number): Key => ({ t, ...at, y: y + drop, pitch: mix(start.pitch, stop.pitch, k), roll: mix(start.roll, stop.roll, k), zoom: zoom * mix(start.zoom, stop.zoom, k) })
     // Las de móvil se recorren de arriba abajo
-    keys.push({ t: shot.from, ...at, y: shot.y - (isTall ? 12 : 0), pitch: start.pitch!, roll: start.roll!, zoom: zoom * start.zoom! })
-    keys.push({ t: mix(shot.from, shot.to, 0.55), ...at, y: shot.y, pitch: mix(start.pitch!, stop.pitch!, 0.8), roll: mix(start.roll!, stop.roll!, 0.8), zoom: zoom * mix(start.zoom!, stop.zoom!, 0.8) })
-    keys.push({ t: shot.to, ...at, y: shot.y + (isTall ? 4 : 0), pitch: stop.pitch!, roll: stop.roll!, zoom: zoom * stop.zoom! })
-  })
+    keys.push(pose(from, 0, -sag), pose(mix(from, to, 0.55), kind === 'shots' ? 0.8 : 0.6, 0), pose(to, 1, sag / 3))
+    last = { y, scene, to, zoom }
+  }
 
-  keys.push(
-    { t: end - 0.62, x: 0, y: last.y + reach / 2 - STEP * 0.4, ax: 0.5, ay: 0.56, zoom: aerial * 1.1, pitch: 42, roll: 8 },
-    { t: end + 0.35, ...ground(last.y - STEP) },
-    { t: end + 1, ...ground(last.y - STEP) },
-  )
-  return keys
+  let [homes, views] = [0, 0]
+  scenes.forEach((scene, i) => {
+    if (scene.kind === 'home') hold(i, { x: 0, y: HOME_Y, from: scene.from, to: scene.to }, HOME_HOLDS[homes === 0 ? homes++ : 1 + ((homes++ - 1) % 2)], 1)
+    else if (scene.kind === 'view') hold(i, { x: trailX(scene.y) * 0.3, ...scene }, VIEW_HOLDS[views++ % VIEW_HOLDS.length], aerial)
+    else shots.forEach((shot, n) => shot.scene === i && hold(i, shot, HOLDS[n % HOLDS.length], fitZoom(shot, view), shot.height > shot.width ? 12 : 0))
+  })
+  // Al final sigue bajando un poco, sin despedirse
+  const final = keys[keys.length - 1]
+  return [...keys, { ...final, t: end + 0.6, y: final.y + 26, pitch: final.pitch + 5 }]
 }
 
-/** A qué lado queda la captura: el texto va al otro, y en pantallas estrechas, debajo */
-function frame(shot: Shot, scenes: Flight['scenes'], narrow: boolean) {
-  if (narrow) return { ax: 0.5, ay: scenes[shot.scene].hasWords ? 0.3 : 0.5 }
-  return { ax: !scenes[shot.scene].hasWords ? 0.5 : shot.scene % 2 ? 0.735 : 0.265, ay: 0.5 }
+/** Dónde queda en la pantalla lo que se enseña: el texto va al otro lado, y en pantallas estrechas, debajo */
+function frame({ kind, hasWords, side }: Flight['scenes'][number], view: View) {
+  if (kind === 'home') return view.home
+  if (isNarrow(view)) return { ax: 0.5, ay: hasWords ? 0.3 : 0.5 }
+  return { ax: !hasWords ? 0.5 : side === 'left' ? 0.735 : 0.265, ay: 0.5 }
 }
 
 /** Lo que hay que acercarse para que la captura llene su parte de la pantalla */
-function fitZoom(shot: Shot, view: View) {
-  const [w, h] = isNarrow(view) ? [0.84, 0.44] : [0.41, 0.7]
+export function fitZoom(shot: Pick<Shot, 'width' | 'height'>, view: View) {
+  const [w, h] = isNarrow(view) ? [0.84, 0.44] : [0.43, 0.72]
   return Math.min((w * view.width) / (shot.width * view.px), (h * view.height) / (shot.height * view.px))
 }
 
@@ -188,23 +211,24 @@ export function camera(keys: Key[]): (t: number) => Pose {
   return (t) => ({ x: x(t), y: y(t), ax: ax(t), ay: ay(t), zoom: Math.exp(zoom(t)), pitch: pitch(t), roll: roll(t) })
 }
 
-/** Por dónde va el guía: abre camino por la senda y espera junto a cada captura */
-export function guidePath({ shots, end }: Flight): (t: number) => { x: number; y: number } {
-  // Al pie de la captura, en la esquina que da a la senda
-  const side = (shot: Shot) => shot.x - Math.sign(shot.x) * (shot.width / 2 - 6)
-  const foot = (shot: Shot) => shot.y + shot.height / 2 + 26
-  const stops = shots.flatMap((shot) => [
-    { t: shot.from - 0.12, x: side(shot), y: foot(shot) },
-    { t: shot.to - 0.04, x: side(shot), y: foot(shot) },
-  ])
-  const [start, finish] = [shots[0].y + STEP, shots[shots.length - 1].y - STEP]
-  const along = curve([-0.8, ...stops.map(({ t }) => t), end + 0.3], [start, ...stops.map(({ y }) => y), finish])
-  /** Cuánto se aparta de la senda, y hasta dónde */
+/** Por dónde va el guía: espera al pie de la portada, abre camino por la senda y para junto a cada captura */
+export function guidePath({ shots, scenes, end }: Flight): (t: number) => { x: number; y: number } {
+  const homes = scenes.filter(({ kind }) => kind === 'home')
+  const door = HOME_Y + 134
+  const rests = [
+    { from: -1, to: homes[homes.length - 1].to, x: 0, y: door },
+    // Al pie de la captura, en la esquina que da a la senda
+    ...shots.map(({ x, y, width, height, from, to }) => ({ from: from - 0.12, to: to - 0.04, x: x - Math.sign(x) * (width / 2 - 6), y: y + height / 2 + 26 })),
+    ...scenes.filter(({ kind }) => kind === 'view').map(({ from, to, y }) => ({ from: from - 0.12, to, x: trailX(y), y })),
+  ].sort((a, b) => a.from - b.from)
+  const along = curve(rests.flatMap(({ from, to }) => [from, to]).concat(end + 1), rests.flatMap(({ y }) => [y, y]).concat(rests[rests.length - 1].y))
   return (t) => {
     const y = along(t)
-    const shot = shots.reduce((a, b) => (Math.abs(foot(b) - y) < Math.abs(foot(a) - y) ? b : a))
-    const near = Math.max(0, 1 - Math.max(0, Math.abs(y - foot(shot)) - 4) / 60)
-    return { x: mix(trailX(y), side(shot), near * near * (3 - 2 * near)), y }
+    const rest = rests.reduce((a, b) => (Math.abs(b.y - y) < Math.abs(a.y - y) ? b : a))
+    // Dentro del claro la senda sale del centro
+    const path = trailX(y) * ramp(y, door, HOME_Y + 298)
+    const near = Math.max(0, 1 - Math.max(0, Math.abs(y - rest.y) - 4) / 60)
+    return { x: mix(path, rest.x, near * near * (3 - 2 * near)), y }
   }
 }
 

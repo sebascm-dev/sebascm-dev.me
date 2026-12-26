@@ -11,6 +11,9 @@ const near = (kind: 'pine' | 'olive' | 'orange', x: number, y: number, z: number
   src: `/images/scene/tree-${kind}-near.webp`, x, y, z, width: size, height: size,
 })
 
+/** Altura de los árboles de la portada, por orden */
+export const HOME_TREES = [34, 56, 70, 44]
+
 /** `y` va de 0 a -640. Las capturas están en (-92, 0) y (92, -320) */
 export const CANOPIES: Canopy[] = [
   near('olive', 206, -30, 46, 150),

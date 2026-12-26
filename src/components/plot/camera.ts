@@ -43,10 +43,11 @@ function heroSpot(href: string): { rect: Rect; image: string | null } | null {
 
 const cover = () => document.querySelector<HTMLElement>('[data-plot-overlay] [data-plot-cover]')
 
-/** La captura de la ficha. Si se ha bajado mucho leyendo, la cámara sale como si estuviera justo encima */
+/** El sitio de la portada en la pantalla cuando se llega. Al irse vale también con la cámara lejos de ella: lo que se
+ *  esté viendo se encoge hacia su sitio del Hero */
 function coverRect(): Rect | null {
-  const rect = cover() && visibleRect(cover()!)
-  return rect && { ...rect, top: Math.max(rect.top, -rect.height * 0.8) }
+  const mark = document.querySelector('[data-plot-overlay] [data-flight-mark]')
+  return mark && visibleRect(mark)
 }
 
 const wait = (ms: number) => new Promise<false>((resolve) => window.setTimeout(() => resolve(false), ms))

@@ -1,13 +1,15 @@
-// El tramo de la ficha que se recorre volando: las capturas repartidas por el valle y el texto de cada una. Lo mueve
-// FlightCamera con el scroll. Con los movimientos reducidos no hay vuelo: se ve en dos columnas, texto y capturas.
+// La ficha entera es un solo plano: sale de la portada, donde la deja la bajada desde el Hero, y sigue la senda valle
+// abajo, con las capturas repartidas por él y el texto de cada una. Lo mueve FlightCamera con el scroll. Con los
+// movimientos reducidos no hay vuelo: se ve en dos columnas, capturas y texto.
 
 import type { ReactNode } from 'react'
-import type { GroveTheme } from '@/lib/project-plot'
+import { AROUND, COVER, isTree, type GroveTheme } from '@/lib/project-plot'
 import type { Scene, StopShape } from '@/lib/project-stops'
 import FlightCamera from './FlightCamera'
-import { planFlight } from './flight-path'
-import { CANOPIES, CLOUDS, SPARKS } from './flight-woods'
+import { HOME_Y, PERIOD, planFlight, type ScenePlan } from './flight-path'
+import { CANOPIES, CLOUDS, HOME_TREES, SPARKS, type Canopy } from './flight-woods'
 import PlotStop from './PlotStop'
+import plot from './plot.module.css'
 import styles from './flight.module.css'
 
 /** Copias del bosque alrededor de la cámara: las que caben a la vista */
@@ -18,67 +20,81 @@ const SWALLOWS = [{ x: 0, y: 0 }, { x: -46, y: 26 }, { x: 40, y: 38 }]
 const spark = ([x, y]: readonly [number, number]) =>
   [`0 calc(0.5 * var(--px)) #f4ffc4`, `calc(7 * var(--px)) calc(2.5 * var(--px)) rgb(204 255 96 / 0.55)`].map((light) => `calc(${x} * var(--px)) calc(${y} * var(--px)) ${light}`).join(',')
 
+/** Algo con altura: la cámara lo deshace cuando está a punto de tocar el objetivo */
+function high({ x, y, z, width, height }: Pick<Canopy, 'x' | 'y' | 'z' | 'width' | 'height'>) {
+  return {
+    'data-flight-high': z,
+    'data-x': x,
+    'data-y': y,
+    style: { ['--w' as string]: width, ['--h' as string]: height, ['--at-x' as string]: x - width / 2, ['--at-y' as string]: y - height / 2, ['--z' as string]: z },
+  }
+}
+
 interface Props {
   scenes: Scene[]
   theme: GroveTheme
   shapes: Record<string, StopShape>
-  /** Número de su primera captura en la ficha */
-  first: number
-  /** Los textos, uno por escena */
+  home: ReactNode
+  /** Lo primero que se lee, junto a la portada */
+  intro: ReactNode
+  /** Los demás textos, uno por escena */
   children: ReactNode
 }
 
-export default function PlotFlight({ scenes, theme, shapes, first, children }: Props) {
-  const plan = scenes.map(({ pictures, hasWords }) => ({ shapes: pictures.map(({ url }) => shapes[url] ?? 'wide'), hasWords }))
+export default function PlotFlight({ scenes, theme, shapes, home, intro, children }: Props) {
+  const plan: ScenePlan[] = [
+    { kind: 'home', shapes: [], hasWords: true, side: 'right' },
+    ...scenes.map(({ kind, pictures, hasWords, side }) => ({ kind, shapes: pictures.map(({ url }) => shapes[url] ?? 'wide'), hasWords, side })),
+  ]
   const { shots, end } = planFlight(plan)
   const pictures = scenes.flatMap((scene) => scene.pictures)
+  const rows = scenes.reduce<number[]>((all, scene) => [...all, all[all.length - 1] + Math.max(1, scene.pictures.length)], [2])
+  const shotRows = scenes.flatMap((scene, i) => scene.pictures.map((_, n) => rows[i] + n))
+  const shotShapes = plan.flatMap((scene) => scene.shapes)
+  const homeRows = plan.filter(({ kind }) => kind === 'home').length
   return (
     <section data-plot-flight="" className={styles.flight} style={{ ['--length' as string]: (end + 1).toFixed(3) }}>
       <div data-flight-stage="" className={styles.stage}>
-        <div data-flight-world="" className={styles.world}>
+        {/* Dónde está la portada al llegar: con ella encaja la bajada desde el Hero */}
+        <span aria-hidden="true" data-flight-mark="" className={styles.mark} />
+        <div data-flight-world="" className={styles.world} style={{ ['--home-y' as string]: HOME_Y }}>
           <div aria-hidden="true" data-flight-land="" className={styles.land}>
+            <div className={styles.turf} />
             <canvas className={styles.earth} />
             {COPIES.flatMap((copy) => [
-              ...CANOPIES.map(({ src, x, y, z, width, height }, i) => (
-                <span
-                  key={`tree-${copy}-${i}`}
-                  data-flight-high={z}
-                  data-x={x}
-                  data-y={y + copy * 640}
-                  data-plot-art=""
-                  className={styles.canopy}
-                  style={{ ['--w' as string]: width, ['--h' as string]: height, backgroundImage: `url(${src})` }}
-                />
-              )),
-              ...CLOUDS.map(({ x, y, z, size, cell }, i) => (
-                <span
-                  key={`cloud-${copy}-${i}`}
-                  data-flight-high={z}
-                  data-x={x}
-                  data-y={y + copy * 640}
-                  className={styles.cloud}
-                  style={{ ['--w' as string]: size, ['--h' as string]: size * 0.625, backgroundPosition: `${cell * 50}% 0` }}
-                />
-              )),
+              ...CANOPIES.map((tree, i) => {
+                const { style, ...rest } = high({ ...tree, y: tree.y + copy * PERIOD })
+                return <span key={`tree-${copy}-${i}`} {...rest} data-plot-art="" className={styles.canopy} style={{ ...style, backgroundImage: `url(${tree.src})` }} />
+              }),
+              ...CLOUDS.map(({ x, y, z, size, cell }, i) => {
+                const { style, ...rest } = high({ x, y: y + copy * PERIOD, z, width: size, height: size * 0.625 })
+                return <span key={`cloud-${copy}-${i}`} {...rest} className={styles.cloud} style={{ ...style, backgroundPosition: `${cell * 50}% 0` }} />
+              }),
               ...SPARKS.map(({ z, dots }, i) => (
                 <span
                   key={`sparks-${copy}-${i}`}
                   className={styles.sparks}
-                  style={{ transform: `translate3d(0, calc(${copy * 640} * var(--px)), calc(${z} * var(--px)))`, ['--dots' as string]: dots.map(spark).join(',') }}
+                  style={{ transform: `translate3d(0, calc(${copy * PERIOD} * var(--px)), calc(${z} * var(--px)))`, ['--dots' as string]: dots.map(spark).join(',') }}
                 />
               )),
             ])}
           </div>
+          <div data-flight-home="" className={styles.home} style={{ ['--rows' as string]: homeRows }}>{home}</div>
           {pictures.map((picture, i) => (
             <div
               key={`${picture.url}-${i}`}
               data-flight-shot=""
-              className={`${styles.shot} ${i % 2 ? styles.mirrored : ''}`}
-              style={{ ['--at-x' as string]: shots[i].x - shots[i].width / 2, ['--at-y' as string]: shots[i].y - shots[i].height / 2, ['--row' as string]: i + 1 }}
+              className={`${styles.shot} ${shots[i].x < 0 ? '' : styles.mirrored}`}
+              style={{ ['--at-x' as string]: shots[i].x - shots[i].width / 2, ['--at-y' as string]: shots[i].y - shots[i].height / 2, ['--row' as string]: shotRows[i] }}
             >
-              <PlotStop picture={picture} theme={theme} shape={plan.flatMap((scene) => scene.shapes)[i]} index={first + i} />
+              <PlotStop picture={picture} theme={theme} shape={shotShapes[i]} index={i} />
             </div>
           ))}
+          {/* Los árboles de la portada se levantan del suelo en cuanto la cámara se mueve */}
+          {AROUND[theme].filter(isTree).map((tree, i) => {
+            const { style, ...rest } = high({ ...tree, x: tree.x - COVER.width / 2, y: tree.y - COVER.height / 2 + HOME_Y, z: HOME_TREES[i % HOME_TREES.length] })
+            return <span key={`home-${i}`} aria-hidden="true" {...rest} data-rises="" data-plot-art="" className={`${styles.canopy} ${tree.wideOnly ? plot.wide : ''}`} style={{ ...style, backgroundImage: `url(${tree.src})` }} />
+          })}
           <div aria-hidden="true" data-flight-guide="" className={styles.guide} />
           <div aria-hidden="true" data-flight-flock="" className={styles.flock}>
             {SWALLOWS.map(({ x, y }, i) => (
@@ -86,10 +102,14 @@ export default function PlotFlight({ scenes, theme, shapes, first, children }: P
             ))}
           </div>
         </div>
-        <div aria-hidden="true" className={styles.dusk} />
+        <div aria-hidden="true" className={styles.vignette} />
+        <div aria-hidden="true" data-flight-dusk="" className={styles.dusk} />
         <div aria-hidden="true" data-flight-fog="" className={styles.fog} />
         <div aria-hidden="true" data-flight-bars="" className={styles.bars} />
-        {children}
+        <div className={`prose-dark ${styles.words}`}>
+          <div data-plot-words="intro" data-side="right" style={{ ['--row' as string]: 1, ['--rows' as string]: 1 }}>{intro}</div>
+          {children}
+        </div>
       </div>
       <FlightCamera plan={plan} theme={theme} />
     </section>

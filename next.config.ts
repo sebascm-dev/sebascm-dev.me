@@ -23,6 +23,8 @@ const nextConfig: NextConfig = {
     },
   },
   images: {
+    // Las capturas de las fichas llevan letra pequeña: a 75 se emborrona
+    qualities: [75, 90],
     formats: ['image/avif', 'image/webp'],
     remotePatterns: [
       {

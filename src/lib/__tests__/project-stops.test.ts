@@ -58,15 +58,35 @@ describe('capturas junto al texto', () => {
   })
 })
 
-describe('recorridos', () => {
-  it('las escenas seguidas van en un solo vuelo, y lo que no lleva capturas se queda en la página', () => {
-    const flights: Scene[][] = []
-    const root = { type: 'root' as const, children: [title('Cliente'), words('…'), title('Reservas'), words('…'), image('a.webp'), image('b.webp'), title('Agenda'), words('…'), image('c.webp'), title('Estado'), words('…')] }
-    rehypeStops({ images: { slug: 'x', title: 'X', content: ['a.webp', 'b.webp', 'c.webp'], mockups: [] }, collect: (scenes) => flights.push(scenes) - 1 })(root)
-    expect(root.children.map((child) => (child as Element).tagName)).toEqual(['h3', 'p', 'plot-flight', 'h3', 'p'])
-    expect(flights[0].map(({ pictures }) => pictures.length)).toEqual([2, 1])
-    const panels = (root.children[2] as Element).children as Element[]
-    expect(panels.map(({ properties }) => [properties.dataSide, properties.style])).toEqual([['right', '--row:1;--rows:2'], ['left', '--row:3;--rows:1']])
+describe('escenas', () => {
+  const run = (children: RootContent[], content: string[] = []) => {
+    const scenes: Scene[] = []
+    const root = { type: 'root' as const, children }
+    rehypeStops({ images: { slug: 'x', title: 'X', content, mockups: [] }, collect: (found) => scenes.push(...found) })(root)
+    expect(root.children.map((child) => (child as Element).tagName)).toEqual(['plot-flight'])
+    return { scenes, panels: (root.children[0] as Element).children as Element[] }
+  }
+
+  it('toda la ficha es un recorrido: primero la portada, luego las capturas y el valle', () => {
+    const { scenes, panels } = run(
+      [title('Cliente'), words('…'), title('Reservas'), words('…'), image('a.webp'), image('b.webp'), title('Agenda'), words('…'), image('c.webp'), title('Estado'), words('…')],
+      ['a.webp', 'b.webp', 'c.webp']
+    )
+    expect(scenes.map(({ kind, side, pictures }) => [kind, side, pictures.length])).toEqual([['home', 'right', 0], ['shots', 'left', 2], ['shots', 'right', 1], ['view', 'left', 0]])
+    expect(panels.map(({ properties }) => [properties.dataPlotWords, properties.dataSide, properties.style])).toEqual([
+      ['home', 'right', '--row:2;--rows:1'],
+      ['shots', 'left', '--row:3;--rows:2'],
+      ['shots', 'right', '--row:5;--rows:1'],
+      ['view', 'left', '--row:6;--rows:1'],
+    ])
+  })
+
+  it('sin capturas, a partir del tercer apartado ya se va de camino', () => {
+    expect(run(['Uno', 'Dos', 'Tres'].flatMap((name) => [title(name), words('…')])).scenes.map(({ kind }) => kind)).toEqual(['home', 'home', 'view'])
+  })
+
+  it('sin texto ni capturas no hay más escenas que la portada', () => {
+    expect(run([]).scenes).toEqual([])
   })
 })
 
