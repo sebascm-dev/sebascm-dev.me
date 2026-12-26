@@ -32,7 +32,7 @@ export default function PlotPreload({ plots }: { plots: { theme: GroveTheme; cov
       for (const { theme, cover } of plots) {
         const scene = [`plot-${theme}`, `plot-${theme}-front`, `bend-${theme}`, 'plank', 'plank-grain', 'turf'].map((name) => `/images/plots/${name}.webp`)
         for (const src of [...scene, ...AROUND[theme].map((prop) => prop.src)]) fetchImage(src, (image) => (image.src = src))
-        if (!cover) continue
+        if (!cover || matchMedia('(pointer: coarse)').matches) continue
         const { props } = getImageProps({ ...COVER_IMAGE, src: cover, alt: '', fill: true })
         fetchImage(cover, (image) => {
           image.sizes = COVER_IMAGE.sizes

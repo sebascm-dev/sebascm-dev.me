@@ -14,6 +14,8 @@ import styles from './flight.module.css'
 
 /** Copias del bosque alrededor de la cámara: las que caben a la vista */
 const COPIES = [-1, 0, 1]
+// Cada copia se centra en el mismo origen que el lienzo.
+const centered = (y: number) => y < -PERIOD / 2 ? y + PERIOD : y
 const SWALLOWS = [{ x: 0, y: 0 }, { x: -46, y: 26 }, { x: 40, y: 38 }]
 
 /** Un punto de luz y su halo */
@@ -61,13 +63,14 @@ export default function PlotFlight({ scenes, theme, shapes, home, intro, childre
           <div aria-hidden="true" data-flight-land="" className={styles.land}>
             <div className={styles.turf} />
             <canvas className={styles.earth} />
+            <canvas className={styles.trail} />
             {COPIES.flatMap((copy) => [
               ...CANOPIES.map((tree, i) => {
-                const { style, ...rest } = high({ ...tree, y: tree.y + copy * PERIOD })
+                const { style, ...rest } = high({ ...tree, y: centered(tree.y) + copy * PERIOD })
                 return <span key={`tree-${copy}-${i}`} {...rest} data-plot-art="" className={styles.canopy} style={{ ...style, backgroundImage: `url(${tree.src})` }} />
               }),
               ...CLOUDS.map(({ x, y, z, size, cell }, i) => {
-                const { style, ...rest } = high({ x, y: y + copy * PERIOD, z, width: size, height: size * 0.625 })
+                const { style, ...rest } = high({ x, y: centered(y) + copy * PERIOD, z, width: size, height: size * 0.625 })
                 return <span key={`cloud-${copy}-${i}`} {...rest} className={styles.cloud} style={{ ...style, backgroundPosition: `${cell * 50}% 0` }} />
               }),
               ...SPARKS.map(({ z, dots }, i) => (
@@ -105,7 +108,6 @@ export default function PlotFlight({ scenes, theme, shapes, home, intro, childre
         <div aria-hidden="true" className={styles.vignette} />
         <div aria-hidden="true" data-flight-dusk="" className={styles.dusk} />
         <div aria-hidden="true" data-flight-fog="" className={styles.fog} />
-        <div aria-hidden="true" data-flight-bars="" className={styles.bars} />
         <div className={`prose-dark ${styles.words}`}>
           <div data-plot-words="intro" data-side="right" style={{ ['--row' as string]: 1, ['--rows' as string]: 1 }}>{intro}</div>
           {children}

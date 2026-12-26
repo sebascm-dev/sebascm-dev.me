@@ -1,8 +1,7 @@
 'use client'
 
 // La cámara que recorre el valle con el scroll. Va un poco por detrás del dedo, como una de verdad, y solo hay
-// bucle mientras le queda camino. Todo lo que mueve son transformaciones y opacidades: nada obliga a repintar salvo
-// los brochazos de la captura, que van a saltos.
+// bucle mientras le queda camino.
 
 import { useEffect, useRef } from 'react'
 import { BEDTIME } from '@/components/ui/day-clock'
@@ -14,10 +13,8 @@ import { drawEarth } from './flight-earth'
 import { DUCK_CELL, WALK_FRAMES, heading, SITTING, turnTowards } from './guide-steps'
 import plot from './plot.module.css'
 
-/** Fotogramas de la hoja con la que se pinta una captura */
-const STROKES = 15
 /** Segundos que tarda la cámara en recuperar dos tercios de lo que le falta */
-const LAG = 0.13
+const LAG = 0.085
 const LINE_DELAY = 0.11
 /** A partir de aquí ya son nubes: se deshacen antes, que de cerca solo empañan */
 const SKY = 300
@@ -36,11 +33,13 @@ export default function FlightCamera({ plan, theme }: { plan: ScenePlan[]; theme
     const section = ref.current?.parentElement
     if (still || !section) return
     const find = <T extends HTMLElement>(name: string) => [...section.querySelectorAll<T>(`[data-flight-${name}]`)]
-    const [[stage], [mark], [world], [land], [home], [dusk], [fog], [bars], [guide], [flock]] = ['stage', 'mark', 'world', 'land', 'home', 'dusk', 'fog', 'bars', 'guide', 'flock'].map((name) => find(name))
-    const canvas = land.querySelector('canvas')!
+    const [[stage], [mark], [world], [land], [home], [dusk], [fog], [guide], [flock]] = ['stage', 'mark', 'world', 'land', 'home', 'dusk', 'fog', 'guide', 'flock'].map((name) => find(name))
+    const [canvas, trail] = land.querySelectorAll('canvas')
+    let updateTrail: ((snap: number) => void) | undefined
     const shots = find('shot')
     const figures = shots.map((shot) => shot.querySelector<HTMLElement>('figure')!)
     const paints = shots.map((shot) => shot.querySelector<HTMLElement>('[data-plot-paint]')!)
+    const alphas = paints.map(() => -1)
     const pictures = paints.map((frame) => frame.querySelector('img'))
     const high = find('high').map((element) => ({
       element, x: Number(element.dataset.x), y: Number(element.dataset.y), z: Number(element.dataset.flightHigh), rises: 'rises' in element.dataset, shown: '',
@@ -52,6 +51,7 @@ export default function FlightCamera({ plan, theme }: { plan: ScenePlan[]; theme
     let pose = camera(flightKeys(flight, { width: 1600, height: 850, px: 4, home: { ax: 0.3, ay: 0.4 } }))
     let [width, height, px, depth] = [0, 0, 0, 0]
     let t: number | null = null
+    let target: number | null = null
     let [before, frame, turn, walked, risen, bloomed] = [0, 0, 0, 0, -1, 0]
     let duck = lead(-1)
 
@@ -61,7 +61,8 @@ export default function FlightCamera({ plan, theme }: { plan: ScenePlan[]; theme
     const settle = () => {
       if (document.documentElement.dataset.dive) waiting = window.setTimeout(settle, 80)
       else
-        void drawEarth(canvas, theme, stop.signal).then(() => {
+        void drawEarth(canvas, trail, theme, stop.signal).then((update) => {
+          updateTrail = update
           if (stop.signal.aborted) return
           bloomed = performance.now()
           wake()
@@ -71,13 +72,15 @@ export default function FlightCamera({ plan, theme }: { plan: ScenePlan[]; theme
     const measure = () => {
       const [frameBox, box] = [stage.getBoundingClientRect(), mark.getBoundingClientRect()]
       ;[width, height, px] = [stage.offsetWidth, stage.offsetHeight, box.width / COVER.width]
-      if (!width || !px) return
+      if (!width || !height || !px) return
+      // Se amplifica el lienzo ya pintado, sin crear una superficie del tamaño del valle a escala de pantalla.
+      canvas.style.transform = trail.style.transform = `scale(${px})`
       depth = height * 1.5
       stage.style.perspective = `${depth}px`
       for (const word of words) {
         const { paddingTop, paddingBottom } = getComputedStyle(word.panel)
-        const inner = word.lines.reduce((sum, line) => sum + line.offsetHeight + parseFloat(getComputedStyle(line).marginTop), 0)
-        word.over = Math.max(0, inner - word.panel.clientHeight + parseFloat(paddingTop) + parseFloat(paddingBottom))
+        const inner = word.lines.reduce((sum, line) => sum + line.offsetHeight + (parseFloat(getComputedStyle(line).marginTop) || 0), 0)
+        word.over = Math.max(0, inner - word.panel.clientHeight + (parseFloat(paddingTop) || 0) + (parseFloat(paddingBottom) || 0))
         word.panel.toggleAttribute('data-long', word.over > 0)
       }
       // Un texto que no cabe pasa al ritmo del scroll: el vuelo le hace sitio
@@ -103,6 +106,7 @@ export default function FlightCamera({ plan, theme }: { plan: ScenePlan[]; theme
 
       // El suelo y el bosque siguen a la cámara a saltos de un dibujo entero: no se nota y nunca se acaban
       const snap = Math.round(at.y / PERIOD) * PERIOD
+      updateTrail?.(snap)
       land.style.transform = `translate3d(0, ${snap * px}px, 0)`
       const rise = Number(ramp(t!, 0, 0.5).toFixed(3))
       const bloom = bloomed ? clamp((now - bloomed) / BLOOM) : 0
@@ -115,7 +119,7 @@ export default function FlightCamera({ plan, theme }: { plan: ScenePlan[]; theme
         const gap = depth - push - turned * Math.sin(pitch) - dz * Math.cos(pitch)
         // Lo que está a punto de tocar el objetivo se deshace
         const nearest = item.z > SKY ? 0.4 : 0.12
-        const shown = isCleared || gap < depth * nearest ? '0' : (clamp((gap / depth - nearest) / 0.3) * (item.rises ? 1 : bloom)).toFixed(2)
+        const shown = isCleared || gap < depth * nearest ? '0' : (clamp((gap / depth - nearest) / 0.3) * (item.rises ? 1 : bloom * (1 - ramp(Math.abs(y - at.y), 490, 630)))).toFixed(2)
         if (shown === item.shown) continue
         item.shown = shown
         item.element.style.opacity = shown
@@ -127,12 +131,16 @@ export default function FlightCamera({ plan, theme }: { plan: ScenePlan[]; theme
 
       let near = 0
       flight.shots.forEach(({ y, from }, i) => {
-        shots[i].style.visibility = Math.abs(y - at.y) < sight ? 'visible' : 'hidden'
-        if (from - t! < 3 && pictures[i]?.loading === 'lazy') pictures[i]!.loading = 'eager'
-        const stroke = Math.round(clamp((t! - from + 0.3) / 0.4) * STROKES)
-        const isDone = stroke === STROKES
-        paints[i].style.maskImage = isDone ? 'none' : ''
-        if (!isDone) paints[i].style.maskPosition = `0 ${((stroke / STROKES) * 100).toFixed(2)}%`
+        const visible = Math.abs(y - at.y) < Math.min(sight, 900)
+        const display = visible ? 'block' : 'none'
+        if (shots[i].style.display !== display) shots[i].style.display = display
+        if (!visible) return
+        if (Math.abs(from - t!) < 2 && pictures[i]?.loading === 'lazy') pictures[i]!.loading = 'eager'
+        const opacity = ramp(t!, from - 0.96, from - 0.34)
+        if (alphas[i] !== opacity) {
+          alphas[i] = opacity
+          paints[i].style.opacity = opacity.toFixed(3)
+        }
       })
 
       flight.scenes.forEach(({ from, to }, i) => {
@@ -145,6 +153,8 @@ export default function FlightCamera({ plan, theme }: { plan: ScenePlan[]; theme
         if (!word) return
         const leaving = 1 - ramp(t!, finish - 0.02, finish + 0.2)
         const shown = presence(t!, start, finish)
+        word.panel.style.willChange = t! > start - 0.8 && t! < finish + 0.4 ? 'opacity' : ''
+        if (shown === 0 && word.panel.style.visibility === 'hidden') return
         word.panel.style.opacity = shown.toFixed(3)
         word.panel.style.visibility = shown > 0 ? 'visible' : 'hidden'
         word.panel.style.pointerEvents = shown > 0.6 ? 'auto' : 'none'
@@ -156,10 +166,9 @@ export default function FlightCamera({ plan, theme }: { plan: ScenePlan[]; theme
         })
       })
 
-      bars.style.setProperty('--closed', (1 - near).toFixed(3))
-      fog.style.opacity = clamp(at.pitch / 48).toFixed(3)
+      fog.style.opacity = clamp(0.035 + at.pitch / 65).toFixed(3)
       // De noche, lo que se está leyendo queda alumbrado
-      dusk.style.opacity = (1 - near * 0.72).toFixed(3)
+      dusk.style.opacity = (0.4 - near * 0.12).toFixed(3)
 
       const next = lead(t!)
       const [dx, dy] = [next.x - duck.x, next.y - duck.y]
@@ -174,8 +183,8 @@ export default function FlightCamera({ plan, theme }: { plan: ScenePlan[]; theme
       if (body) body.style.backgroundPosition = `${-turn * DUCK_CELL * px}px ${-(step > 0.15 ? Math.floor(walked / 3) % WALK_FRAMES : isResting ? SITTING : 0) * DUCK_CELL * px}px`
 
       // Las golondrinas cruzan por delante cada vez que la cámara levanta el vuelo
-      const pass = ((t! * 0.62) % 1 + 1) % 1
-      flock.style.opacity = (1 - near).toFixed(2)
+      const pass = ((t! * 0.42) % 1 + 1) % 1
+      flock.style.opacity = ((1 - near) * ramp(pass, 0, 0.22) * (1 - ramp(pass, 0.78, 1))).toFixed(2)
       flock.style.transform = `translate3d(${(at.x + (pass - 0.5) * 620) * px}px, ${(at.y + 40 - pass * 150) * px}px, ${70 * px}px) rotate(76deg)`
       return bloomed > 0 && bloom < 1
     }
@@ -183,16 +192,18 @@ export default function FlightCamera({ plan, theme }: { plan: ScenePlan[]; theme
     const tick = (now: number) => {
       frame = 0
       // Sin medir todavía no se sabe por dónde va
-      if (!height) return
+      if (!width || !height || !px) return
       const goal = clamp(-section.getBoundingClientRect().top / height, 0, flight.end + 0.6)
       const seconds = Math.min(0.05, before ? (now - before) / 1000 : 0.016)
       before = now
-      // Con un salto grande no se recorre todo: aparece cerca y llega
-      if (t === null) t = goal
-      else if (Math.abs(goal - t) > 2.5) t = goal - Math.sign(goal - t) * 0.8
-      t += (goal - t) * (1 - Math.exp(-seconds / LAG))
-      const isDone = Math.abs(goal - t) < 0.0004
-      if (isDone) t = goal
+      // Dos filtros en serie suavizan la aceleración de la rueda y el frenado del gesto táctil.
+      if (t === null || target === null) t = target = goal
+      const blend = 1 - Math.exp(-seconds / LAG)
+      target += (goal - target) * blend
+      const limit = seconds * (2.1 + Math.max(0, Math.abs(goal - t) - 3) * 1.6)
+      t += clamp((target - t) * blend, -limit, limit)
+      const isDone = Math.abs(goal - t) < 0.0002 && Math.abs(goal - target) < 0.0002
+      if (isDone) t = target = goal
       const isBlooming = paint(now)
       if (!isDone || isBlooming) frame = requestAnimationFrame(tick)
       else before = 0
@@ -218,6 +229,24 @@ export default function FlightCamera({ plan, theme }: { plan: ScenePlan[]; theme
     settle()
     return () => {
       stop.abort()
+      delete canvas.dataset.ready
+      canvas.width = trail.width = 0
+      for (const shot of shots) {
+        shot.style.display = ''
+      }
+      home.style.visibility = ''
+      for (const figure of figures) {
+        figure.style.removeProperty('--px')
+        figure.style.removeProperty('--shrink')
+      }
+      for (const { panel, lines } of words) {
+        for (const property of ['opacity', 'visibility', 'pointer-events', 'will-change']) panel.style.removeProperty(property)
+        for (const line of lines) {
+          line.style.opacity = ''
+          line.style.translate = ''
+        }
+      }
+      for (const paint of paints) paint.style.opacity = ''
       clearTimeout(waiting)
       observer.disconnect()
       document.removeEventListener('scroll', wake, { capture: true })
