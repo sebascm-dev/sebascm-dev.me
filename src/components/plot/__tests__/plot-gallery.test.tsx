@@ -166,3 +166,38 @@ it('en pantalla completa amplía al tocar la imagen, cierra al tocar fuera y dif
   fireEvent.click(zoomBtn, { detail: 1, clientX: 200, clientY: 120 })
   expect(dialog.hasAttribute('open')).toBe(false)
 })
+
+it('permite agarrar y arrastrar la tira de miniaturas sin disparar un clic accidental', () => {
+  const media = Array.from({ length: 8 }, (_, i) => ({
+    kind: 'image' as const,
+    src: '/tira-' + i + '.webp',
+    label: 'Captura ' + i,
+  }))
+  const { container } = render(<PlotGallery theme="slab" title="Demo" media={media} preview />)
+  const strip = container.querySelector<HTMLElement>('[data-scrollable="true"]')!
+  expect(strip).toBeTruthy()
+  expect(strip.querySelectorAll('button')).toHaveLength(8)
+
+  Object.defineProperty(strip, 'clientWidth', { configurable: true, value: 400 })
+  Object.defineProperty(strip, 'scrollWidth', { configurable: true, value: 800 })
+  strip.scrollLeft = 0
+
+  const thumb2 = screen.getByRole('button', { name: 'Captura 2' })
+  // Arrastrar 90 px hacia la izquierda desplaza scrollLeft +90 y bloquea el clic al soltar.
+  fireEvent.pointerDown(thumb2, { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 240 })
+  fireEvent.pointerMove(window, { pointerId: 1, pointerType: 'mouse', clientX: 150 })
+  expect(strip.dataset.dragging).toBe('true')
+  expect(strip.scrollLeft).toBe(90)
+  fireEvent.pointerUp(window, { pointerId: 1, pointerType: 'mouse', clientX: 150 })
+  expect(strip.dataset.dragging).toBeUndefined()
+  fireEvent.click(thumb2, { detail: 1 })
+  expect(screen.getByAltText('Captura 0')).toBeTruthy()
+
+  // Un clic normal tras el arrastre selecciona directamente cualquier miniatura de la tira.
+  const thumb6 = screen.getByRole('button', { name: 'Captura 6' })
+  fireEvent.pointerDown(thumb6, { pointerId: 2, pointerType: 'mouse', button: 0, clientX: 300 })
+  fireEvent.pointerUp(window, { pointerId: 2, pointerType: 'mouse', clientX: 301 })
+  fireEvent.click(thumb6, { detail: 1 })
+  expect(screen.getByAltText('Captura 6')).toBeTruthy()
+  expect(thumb6.getAttribute('aria-pressed')).toBe('true')
+})

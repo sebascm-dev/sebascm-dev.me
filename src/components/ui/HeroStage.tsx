@@ -3,6 +3,7 @@
 // Escenario fijo del ecosistema: el charco y el árbol con el nido de la cigüeña.
 
 import { useEffect, useSyncExternalStore } from 'react'
+import { useRouter } from 'next/navigation'
 import { SCENE_MIN_WIDTH, STORK_SIZE, type computeStage } from './scene-stage'
 import { storkNest } from './stork-nest'
 
@@ -19,6 +20,7 @@ export default function HeroStage({
   perch: { x: number; y: number }
   viewportWidth: number
 }) {
+  const router = useRouter()
   const { tree, stork, puddle } = stage
   const atHome = useSyncExternalStore(storkNest.subscribe, () => storkNest.atHome, () => true)
 
@@ -65,7 +67,7 @@ export default function HeroStage({
         {atHome && (
           <span
             data-testid="hero-stork"
-            className="scene-stork absolute"
+            className="scene-stork pointer-events-none absolute"
             style={{
               ...PIXELATED,
               left: stork.x - STORK_SIZE / 2 - (tree.x - tree.width / 2),
@@ -77,6 +79,18 @@ export default function HeroStage({
             }}
           />
         )}
+        {/* Acceso discreto al login al pulsar el nido de la cigüeña */}
+        <button
+          type="button"
+          tabIndex={-1}
+          data-testid="hero-stork-nest"
+          className="pointer-events-auto absolute left-[60%] top-[60%] h-[36%] w-[36%] -translate-x-1/2 -translate-y-1/2 cursor-default rounded-full"
+          onPointerDown={() => router.prefetch?.('/login')}
+          onClick={(event) => {
+            event.stopPropagation()
+            router.push('/login')
+          }}
+        />
       </div>
     </>
   )

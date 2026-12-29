@@ -1,7 +1,14 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import HeroPond from '../HeroPond'
 import { POND_FRAGMENT_SHADER, POND_MAX_RIPPLES, POND_TEXTURE_SRC, POND_VERTEX_SHADER } from '../pond-shader'
+
+const mockPush = vi.fn()
+const mockPrefetch = vi.fn()
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: mockPush, prefetch: mockPrefetch }),
+}))
 
 function mockReducedMotion(reduced: boolean) {
   vi.stubGlobal('matchMedia', (query: string) => ({
@@ -14,6 +21,8 @@ function mockReducedMotion(reduced: boolean) {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  mockPush.mockReset()
+  mockPrefetch.mockReset()
 })
 
 describe('HeroPond', () => {
@@ -49,5 +58,16 @@ describe('HeroPond', () => {
     expect(POND_FRAGMENT_SHADER).toContain('uniform sampler2D uPond')
     expect(POND_FRAGMENT_SHADER).toContain('uniform sampler2D uMask')
     expect(POND_FRAGMENT_SHADER).toContain(`uniform vec4 uRipples[${POND_MAX_RIPPLES}]`)
+  })
+
+  it('navigates to /login when clicking the stork nest in the tree', () => {
+    mockReducedMotion(false)
+    render(<HeroPond />)
+
+    const nest = screen.getByTestId('hero-stork-nest')
+    fireEvent.pointerDown(nest)
+    expect(mockPrefetch).toHaveBeenCalledWith('/login')
+    fireEvent.click(nest)
+    expect(mockPush).toHaveBeenCalledWith('/login')
   })
 })
