@@ -62,6 +62,11 @@ export default function HeroGround() {
   const work = useRef<{ key: string; ground: Ground; queue: GroundArea[]; planted: boolean } | null>(null)
   const workerRef = useRef<Worker | null>(null)
   const jobIdRef = useRef(0)
+  // El hilo principal lleva la cuenta real de qué `key` ya llegó a pintarse y sembrarse en este lienzo:
+  // si un segundo trabajo (p. ej. al llegar el río tras volver de /login) cancela el primero en vuelo,
+  // el worker sabe que debe devolver igualmente el lienzo entero y las briznas.
+  const paintedKeyRef = useRef<string | null>(null)
+  const plantedKeyRef = useRef<string | null>(null)
   const grass = useRef<GrassHandle | null>(null)
   const [frame, setFrame] = useState<Frame | null>(null)
   const meadow = useHeroMeadow()
@@ -161,18 +166,20 @@ export default function HeroGround() {
         sceneBusy('ground')
         worker.onmessage = (event: MessageEvent<GroundWorkerResponse>) => {
           if (cancelled || event.data.id !== id) return
-          const { cols, rows, area, pixels, blades } = event.data
+          const { key: doneKey, full, cols, rows, area, pixels, blades } = event.data
           resize(canvas, ctx, cols, rows)
           if (area.width > 0 && area.height > 0 && pixels.length > 0) {
             const image = new ImageData(pixels, area.width, area.height)
             ctx.putImageData(image, area.x, area.y)
+            if (full) paintedKeyRef.current = doneKey
             if (!blades) grass.current?.repaint(area.x, area.y, image)
           }
           if (blades) {
             const old = grass.current
-            const full = { x: 0, y: 0, width: cols, height: rows }
-            grass.current = live ? registerGrass({ area: full, source: canvas, blades, ...BLADE_LOOK }, 'ground', !old) : null
+            const fullArea = { x: 0, y: 0, width: cols, height: rows }
+            grass.current = live ? registerGrass({ area: fullArea, source: canvas, blades, ...BLADE_LOOK }, 'ground', !old) : null
             old?.remove()
+            plantedKeyRef.current = doneKey
           }
           sceneReady('ground')
           if (!live) sceneReady('grass')
@@ -183,7 +190,14 @@ export default function HeroGround() {
           workerRef.current = null
           runMainThread()
         }
-        const request: GroundWorkerRequest = { id, key, spec, path: plainPath, live }
+        const request: GroundWorkerRequest = {
+          id,
+          key,
+          spec,
+          path: plainPath,
+          needsFull: paintedKeyRef.current !== key,
+          needsBlades: live && plantedKeyRef.current !== key,
+        }
         worker.postMessage(request)
         return () => {
           cancelled = true
@@ -206,6 +220,8 @@ export default function HeroGround() {
     () => () => {
       workerRef.current?.terminate()
       workerRef.current = null
+      paintedKeyRef.current = null
+      plantedKeyRef.current = null
       grass.current?.remove()
       grass.current = null
       if (work.current) work.current.planted = false

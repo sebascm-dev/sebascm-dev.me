@@ -78,9 +78,9 @@ function JourneyFooter({ name, linkedin, hasCv, company }: FooterProps) {
     <footer
       data-journey-footer
       role="contentinfo"
-      className={`pointer-events-auto pb-[calc(1rem+env(safe-area-inset-bottom))] pl-1 pt-[104px] ${LEGIBLE}`}
+      className={`pointer-events-auto pb-[calc(1rem+env(safe-area-inset-bottom))] pt-[104px] text-center ${LEGIBLE}`}
     >
-      <nav aria-label="Pie de página" className="flex flex-wrap gap-x-4">
+      <nav aria-label="Pie de página" className="flex flex-wrap justify-center gap-x-5">
         <a href={linkedin} target="_blank" rel="noopener noreferrer" className={link}>
           <IconBrandLinkedin size={18} aria-hidden="true" />
           LinkedIn
@@ -146,8 +146,8 @@ export default function HeroJourney({ stops, email, github, location, ...footer 
       <div aria-hidden="true" className="h-16" />
       <div aria-hidden="true" data-journey-nest className="h-[min(64vw,250px)]" />
 
-      <section aria-labelledby="journey-contact" className="pb-9 pl-1 pt-5">
-        <div data-ground-quiet className="pointer-events-auto max-w-[calc(100%-62px)]">
+      <section aria-labelledby="journey-contact" className="pb-9 pr-[62px] pt-5">
+        <div data-ground-quiet className="pointer-events-auto mx-auto flex w-fit max-w-full flex-col items-center">
           <div className="mb-3 flex items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/images/scene/mailbox.webp" alt="" width={43} height={50} className="shrink-0" style={{ imageRendering: 'pixelated' }} />
@@ -159,7 +159,7 @@ export default function HeroJourney({ stops, email, github, location, ...footer 
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap justify-center gap-2">
             <a
               href={`mailto:${email}`}
               className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--accent)]/40 bg-[#0c2a30] px-4 text-sm font-semibold text-[var(--accent)]"
