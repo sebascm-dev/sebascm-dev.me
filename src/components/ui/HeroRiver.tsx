@@ -35,8 +35,8 @@ const SHEETS: Record<RiverDecoration['kind'], { src: string; frame?: number }> =
 }
 /** Dónde cae la boca respecto al centro del prado, en fracción de su ancho: bajo la comida */
 const MOUTH_IN_MEADOW = 0.14
-/** ~30 fps bastan para el agua y ahorran batería */
-const FRAME_MS = 32
+/** Tope a 60 fps: agua fluida en 60 Hz sin duplicar el consumo a 120 Hz */
+const FRAME_MS = 1000 / 60
 /** Margen (px) que se pinta por encima y por debajo de la pantalla, para que un scroll rápido no lo pille sin agua */
 const VIEW_MARGIN = 260
 
@@ -253,7 +253,7 @@ export default function HeroRiver({
 
     const loop = (now: number) => {
       rafId = sceneFrame(loop)
-      if (document.hidden || now - last < FRAME_MS) return
+      if (document.hidden || now - last < FRAME_MS - 3) return
       last = now
       render(now)
     }

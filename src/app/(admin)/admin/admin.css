@@ -1,6 +1,6 @@
 /* Estilos exclusivos del panel /admin: evita enviar utilidades y animaciones de administración a las rutas públicas */
 @import "tailwindcss/theme.css" layer(theme);
-@import "tailwindcss/utilities.css" source("./") layer(utilities);
+@import "tailwindcss/utilities.css" layer(utilities) source("./");
 @source "../../../components/admin";
 
 @theme inline {

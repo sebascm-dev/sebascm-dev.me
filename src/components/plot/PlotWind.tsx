@@ -13,6 +13,8 @@ import { rustlePlants } from '@/components/ui/wind-rustle'
 import { drawTrail } from './ant-trail'
 import styles from './project-sheet.module.css'
 
+const PLOT_FRAME_MS = 1000 / 60 - 3
+
 export default function PlotWind() {
   const ref = useRef<HTMLDivElement>(null)
   const turf = useRef<HTMLCanvasElement>(null)
@@ -72,11 +74,11 @@ export default function PlotWind() {
     function tick(ms: number) {
       frame = requestAnimationFrame(tick)
       if (doc.documentElement.dataset.dive) return
-      if (ctx && height > 650 && ms - lastTrail >= 32) {
+      if (ctx && height > 650 && ms - lastTrail >= PLOT_FRAME_MS) {
         drawTrail(ctx, ms / 1000)
         lastTrail = ms
       }
-      if (!width || !height || ms - last < (clock.active.length ? 32 : 64)) return
+      if (!width || !height || ms - last < PLOT_FRAME_MS) return
       if (!started) {
         started = true
         void createGrassField(canvas)
