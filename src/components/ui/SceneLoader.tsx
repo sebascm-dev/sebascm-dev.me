@@ -10,11 +10,11 @@ import { LOADER_SPRITES } from './loader-sprites'
 import { coverScene, isSceneReady, onSceneReady, scenePieces } from './scene-ready'
 
 /** Menos de esto parecería un parpadeo. Se cuenta desde que empieza a cargar la página */
-const MIN_MS = 900
+const MIN_MS = 350
 /** Pase lo que pase no tapa la página más de esto. Es menos que lo que espera el recambio en CSS (`scene-loader-giveup`) */
-const MAX_MS = 5500
+const MAX_MS = 3800
 /** Lo que tarda en abrirse, con algo de margen por si no llega el aviso del final */
-const LEAVE_MS = 1100
+const LEAVE_MS = 900
 /** Píxeles de pantalla por píxel de arte: algo más grande que en la escena, que aquí es la protagonista */
 const PIXEL = 3
 /** Avance con el que se sirve la página, antes de que haya nada que contar */

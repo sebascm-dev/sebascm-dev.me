@@ -14,6 +14,7 @@ import HeroDuckLayer, { type HeroDuckHandle } from './HeroDuckLayer'
 import HeroNatureScene, { type SceneParticle, type WetFootprint } from './HeroNatureScene'
 import HeroPondLife from './HeroPondLife'
 import { linkProgram } from './gl-program'
+import { extractPondDepth, loadPondAsset, POND_MASK_SAMPLE_H, POND_MASK_SAMPLE_W } from './pond-assets'
 import { registerPondRipples } from './pond-ripples'
 import { cancelSceneFrame, sceneFrame } from './scene-clock'
 import { sceneReady } from './scene-ready'
@@ -33,22 +34,10 @@ export interface HeroPondHandle {
   addRipple: (u: number, v: number, strength?: number) => void
 }
 
-const NAV_SAMPLE_W = 64
-const NAV_SAMPLE_H = 51
 /** ~30 fps igual que HeroRiver: evita quemar GPU a 120 Hz en móviles ProMotion */
 const POND_FRAME_MS = 32
 const IGNORE_CRUMB_SELECTOR =
   'a, button, input, textarea, select, h1, h2, h3, p, span, [role="button"], [data-cursor="pointer"]'
-
-function loadImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image()
-    img.decoding = 'async'
-    img.onload = () => resolve(img)
-    img.onerror = () => reject(new Error(`Failed to load ${src}`))
-    img.src = src
-  })
-}
 
 function createTexture(gl: WebGLRenderingContext, unit: number, image: HTMLImageElement): WebGLTexture | null {
   const texture = gl.createTexture()
@@ -64,24 +53,10 @@ function createTexture(gl: WebGLRenderingContext, unit: number, image: HTMLImage
   return texture
 }
 
-/** Extrae el canal azul (cuenca profunda navegable) de pond-mask.png para guiar al pato 3D */
+/** Extrae el canal azul (cuenca profunda navegable) de pond-mask para guiar al pato 3D */
 function extractDepthNavGrid(maskImage: HTMLImageElement) {
-  try {
-    const offscreen = document.createElement('canvas')
-    offscreen.width = NAV_SAMPLE_W
-    offscreen.height = NAV_SAMPLE_H
-    const ctx = offscreen.getContext('2d', { willReadFrequently: true })
-    if (!ctx) return null
-    ctx.drawImage(maskImage, 0, 0, NAV_SAMPLE_W, NAV_SAMPLE_H)
-    const { data } = ctx.getImageData(0, 0, NAV_SAMPLE_W, NAV_SAMPLE_H)
-    const depth = new Uint8Array(NAV_SAMPLE_W * NAV_SAMPLE_H)
-    for (let i = 0; i < depth.length; i++) {
-      depth[i] = data[i * 4 + 2]
-    }
-    return createMaskNavGrid(depth, NAV_SAMPLE_W, NAV_SAMPLE_H)
-  } catch {
-    return null
-  }
+  const depth = extractPondDepth(maskImage)
+  return depth ? createMaskNavGrid(depth, POND_MASK_SAMPLE_W, POND_MASK_SAMPLE_H) : null
 }
 
 /**
@@ -357,8 +332,8 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
       // El programa se compila mientras llegan las imágenes
       const [linked, pondImg, maskImg] = await Promise.all([
         linkProgram(gl, POND_VERTEX_SHADER, POND_FRAGMENT_SHADER),
-        loadImage(POND_TEXTURE_SRC),
-        loadImage(POND_MASK_SRC),
+        loadPondAsset(POND_TEXTURE_SRC),
+        loadPondAsset(POND_MASK_SRC),
       ])
       if (disposed) return gl.deleteProgram(linked)
       const nav = extractDepthNavGrid(maskImg)

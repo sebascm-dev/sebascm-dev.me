@@ -5,6 +5,7 @@
 
 import type * as THREE from 'three'
 import type { DuckPose } from './duck-ai'
+import type { DuckThree } from './duck-three'
 
 /** Ala abierta en dos tramos: el brazo gira en el hombro y la mano, en la muñeca */
 export interface WingFan {
@@ -46,7 +47,7 @@ export interface DuckRig {
 export const DUCK_WORLD_SCALE = 0.72
 
 /** Utilidades comunes de los modelos voxel: materiales recortados por el agua, cajas y limpieza */
-function createVoxelKit(three: typeof THREE, waterClipPlane: THREE.Plane) {
+function createVoxelKit(three: DuckThree, waterClipPlane: THREE.Plane) {
   const geometries: THREE.BufferGeometry[] = []
   const materials: THREE.Material[] = []
 
@@ -127,7 +128,7 @@ function createVoxelKit(three: typeof THREE, waterClipPlane: THREE.Plane) {
  * como sobre el agua del estanque: plumaje blanco luminoso, alas gris perla para contraste,
  * pico y patitas palmeadas naranjas que asoman al caminar y se sumergen bajo el plano y=0 al nadar.
  */
-export function createVoxelDuck(three: typeof THREE, waterClipPlane: THREE.Plane): DuckRig {
+export function createVoxelDuck(three: DuckThree, waterClipPlane: THREE.Plane): DuckRig {
   const { trackGeo, trackMat, voxelMat, box, createWingFan, dispose } = createVoxelKit(three, waterClipPlane)
 
   const bodyMat = voxelMat(0xffffff)          // Blanco nieve puro principal
@@ -298,7 +299,7 @@ export function createVoxelDuck(three: typeof THREE, waterClipPlane: THREE.Plane
  * alitas mínimas y pico pequeño. Está modelado en las mismas unidades que la madre: el tamaño en
  * pantalla lo decide quien lo use con `rig.root.scale` después de aplicar la pose.
  */
-export function createVoxelDuckling(three: typeof THREE, waterClipPlane: THREE.Plane): DuckRig {
+export function createVoxelDuckling(three: DuckThree, waterClipPlane: THREE.Plane): DuckRig {
   const { trackGeo, trackMat, voxelMat, box, createWingFan, dispose } = createVoxelKit(three, waterClipPlane)
 
   const downMat = voxelMat(0xfbc52d)      // Plumón amarillo principal

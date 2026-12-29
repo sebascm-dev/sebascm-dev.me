@@ -62,6 +62,94 @@ export interface ScaledHeroPoint extends HeroPoint {
   level: number
 }
 
+/**
+ * Representación compacta de HeroPoint[] para serialización RSC en el HTML de `/`:
+ * evita repetir 364 fechas, nombres de repositorios y objetos vacíos (~90 % menos bytes).
+ */
+export interface CompactHeroPoints {
+  /** Primer `end` de la serie (YYYY-MM-DD); los siguientes avanzan día a día */
+  s: string
+  /** Catálogo único de repos: [nombre, privado (0 | 1)] */
+  r: [string, 0 | 1][]
+  /** Por día: [commits, smoothed×100, repos (0 = igual que el día anterior), dayCommits?, newRepos?, repoSites?] */
+  d: [number, number, 0 | number[], number[]?, number[]?, Record<string, string>?][]
+}
+
+export function compactHeroPoints(points: HeroPoint[]): CompactHeroPoints {
+  if (!points.length) return { s: '', r: [], d: [] }
+  const catalog: [string, 0 | 1][] = []
+  const indexOf = new Map<string, number>()
+  const idFor = (name: string, isPrivate: boolean) => {
+    const existing = indexOf.get(name)
+    if (existing !== undefined) {
+      if (isPrivate) catalog[existing][1] = 1
+      return existing
+    }
+    const id = catalog.length
+    indexOf.set(name, id)
+    catalog.push([name, isPrivate ? 1 : 0])
+    return id
+  }
+
+  let prevReposKey = ''
+  const days: CompactHeroPoints['d'] = points.map((point) => {
+    const flatRepos: number[] = []
+    for (const repo of point.repos) flatRepos.push(idFor(repo.name, repo.isPrivate), repo.commits)
+    const reposKey = flatRepos.join(',')
+    const reposEntry: 0 | number[] = reposKey === prevReposKey && prevReposKey !== '' ? 0 : flatRepos
+    prevReposKey = reposKey
+
+    const flatDay: number[] = []
+    for (const [name, count] of Object.entries(point.dayCommits)) flatDay.push(idFor(name, false), count)
+    const newIds = point.newRepos.map((name) => idFor(name, false))
+
+    const tuple: CompactHeroPoints['d'][number] = [point.commits, Math.round(point.smoothed * 100), reposEntry]
+    if (flatDay.length || newIds.length || point.repoSites) tuple.push(flatDay)
+    if (newIds.length || point.repoSites) tuple.push(newIds)
+    if (point.repoSites) tuple.push(point.repoSites)
+    return tuple
+  })
+
+  return { s: points[0].end, r: catalog, d: days }
+}
+
+export function expandHeroPoints(input: HeroPoint[] | CompactHeroPoints): HeroPoint[] {
+  if (Array.isArray(input)) return input
+  if (!input.d.length) return []
+  const catalog = input.r
+  let prevRepos: HeroRepo[] = []
+  let end = input.s
+  return input.d.map(([commits, smoothed100, reposEntry, flatDay, newIds, repoSites], i) => {
+    if (i > 0) end = addDays(end, 1)
+    let repos: HeroRepo[]
+    if (reposEntry === 0) {
+      repos = prevRepos
+    } else {
+      repos = []
+      for (let j = 0; j < reposEntry.length; j += 2) {
+        const [name, priv] = catalog[reposEntry[j]]
+        repos.push({ name, commits: reposEntry[j + 1], isPrivate: priv === 1 })
+      }
+      prevRepos = repos
+    }
+    const dayCommits: Record<string, number> = {}
+    if (flatDay) {
+      for (let j = 0; j < flatDay.length; j += 2) dayCommits[catalog[flatDay[j]][0]] = flatDay[j + 1]
+    }
+    const newRepos = newIds ? newIds.map((id) => catalog[id][0]) : []
+    return {
+      start: addDays(end, -(ROLLING_DAYS - 1)),
+      end,
+      commits,
+      smoothed: smoothed100 / 100,
+      repos,
+      newRepos,
+      ...(repoSites ? { repoSites } : {}),
+      dayCommits,
+    }
+  })
+}
+
 const dayOf = (iso: string) => madridDate(new Date(iso))
 
 /** The last HERO_DAYS days, ending today (Madrid) */

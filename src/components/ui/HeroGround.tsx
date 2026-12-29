@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import CloudShadows from './CloudShadows'
 import { BLADE_LOOK, createGround, sliceArea, type Ground, type GroundArea, type GroundBox } from './ground'
+import type { GroundWorkerRequest, GroundWorkerResponse } from './ground.worker'
 import HeroGrass, { useLiveGrass } from './HeroGrass'
 import { RIVER_PIXEL } from './river-geometry'
 import { riverStage, riverVersion, subscribeRiver } from './river-store'
@@ -18,9 +19,9 @@ import { useNight } from './use-night'
 import { useWindRustle } from './wind-rustle'
 import { registerGrass, type GrassHandle } from './wind-store'
 
-/** Tiempo que se pinta como mucho en cada fotograma, a la vista o tras la pantalla de carga, y tamaño de las franjas */
+/** Tiempo que se pinta como mucho en cada fotograma en fallback sin Worker */
 const BUDGET_MS = 5
-const COVERED_BUDGET_MS = 28
+const COVERED_BUDGET_MS = 16
 const SLICE_PIXELS = 12_000
 
 interface Frame {
@@ -59,6 +60,8 @@ function resize(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, cols: 
 export default function HeroGround() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const work = useRef<{ key: string; ground: Ground; queue: GroundArea[]; planted: boolean } | null>(null)
+  const workerRef = useRef<Worker | null>(null)
+  const jobIdRef = useRef(0)
   const grass = useRef<GrassHandle | null>(null)
   const [frame, setFrame] = useState<Frame | null>(null)
   const meadow = useHeroMeadow()
@@ -93,56 +96,116 @@ export default function HeroGround() {
     // Si solo ha cambiado el río, no hace falta repintar el resto
     const key = JSON.stringify(spec)
     const stage = river ? riverStage() : null
-    if (work.current?.key !== key) {
-      const ground = createGround(spec)
-      ground.flood(stage?.path ?? null)
-      resize(canvas, ctx, ground.cols, ground.rows)
-      const slices = sliceArea({ x: 0, y: 0, width: ground.cols, height: ground.rows }, SLICE_PIXELS)
-      const hidden = Math.max(0, -canvas.getBoundingClientRect().top) / RIVER_PIXEL
-      const first = Math.max(0, slices.findIndex(({ y, height }) => y + height > hidden))
-      work.current = { key, ground, queue: [...slices.slice(first), ...slices.slice(0, first)], planted: false }
-    } else {
-      const dirty = work.current.ground.flood(stage?.path ?? null)
-      if (dirty) work.current.queue.push(...sliceArea(dirty, SLICE_PIXELS))
-    }
-    const current = work.current
-    const { ground, queue } = current
+    const plainPath = stage?.path
+      ? { vertices: stage.path.vertices, lengths: stage.path.lengths, total: stage.path.total }
+      : null
 
-    const draw = (area: GroundArea) => {
-      const pixels = new ImageData(ground.paint(area), area.width, area.height)
-      ctx.putImageData(pixels, area.x, area.y)
-      if (current.planted) grass.current?.repaint(area.x, area.y, pixels)
-    }
-    /** Con el suelo ya pintado se siembra. Lo que hubiera de antes aguanta hasta entonces */
-    const plant = () => {
-      current.planted = true
-      const old = grass.current
-      const area = { x: 0, y: 0, width: ground.cols, height: ground.rows }
-      grass.current = live ? registerGrass({ area, source: canvas, blades: ground.sprout(), ...BLADE_LOOK }, 'ground', !old) : null
-      old?.remove()
-    }
-
+    let cancelled = false
     let rafId = 0
-    if (queue.length > 0) sceneBusy('ground')
-    const loop = () => {
-      const until = performance.now() + (isSceneCovered() ? COVERED_BUDGET_MS : BUDGET_MS)
-      while (queue.length > 0 && performance.now() < until) {
-        draw(queue.shift()!)
+
+    const runMainThread = () => {
+      if (work.current?.key !== key) {
+        const ground = createGround(spec)
+        ground.flood(stage?.path ?? null)
+        resize(canvas, ctx, ground.cols, ground.rows)
+        const slices = sliceArea({ x: 0, y: 0, width: ground.cols, height: ground.rows }, SLICE_PIXELS)
+        const hidden = Math.max(0, -canvas.getBoundingClientRect().top) / RIVER_PIXEL
+        const first = Math.max(0, slices.findIndex(({ y, height }) => y + height > hidden))
+        work.current = { key, ground, queue: [...slices.slice(first), ...slices.slice(0, first)], planted: false }
+      } else {
+        const dirty = work.current.ground.flood(stage?.path ?? null)
+        if (dirty) work.current.queue.push(...sliceArea(dirty, SLICE_PIXELS))
       }
-      if (queue.length === 0 && !current.planted) plant()
-      if (queue.length > 0) {
-        rafId = sceneFrame(loop)
-        return
+      const current = work.current
+      const { ground, queue } = current
+
+      const draw = (area: GroundArea) => {
+        const pixels = new ImageData(ground.paint(area), area.width, area.height)
+        ctx.putImageData(pixels, area.x, area.y)
+        if (current.planted) grass.current?.repaint(area.x, area.y, pixels)
       }
-      sceneReady('ground')
-      if (!live) sceneReady('grass')
+      /** Con el suelo ya pintado se siembra. Lo que hubiera de antes aguanta hasta entonces */
+      const plant = () => {
+        current.planted = true
+        const old = grass.current
+        const area = { x: 0, y: 0, width: ground.cols, height: ground.rows }
+        grass.current = live ? registerGrass({ area, source: canvas, blades: ground.sprout(), ...BLADE_LOOK }, 'ground', !old) : null
+        old?.remove()
+      }
+
+      if (queue.length > 0) sceneBusy('ground')
+      const loop = () => {
+        const until = performance.now() + (isSceneCovered() ? COVERED_BUDGET_MS : BUDGET_MS)
+        while (queue.length > 0 && performance.now() < until) {
+          draw(queue.shift()!)
+        }
+        if (queue.length === 0 && !current.planted) plant()
+        if (queue.length > 0) {
+          rafId = sceneFrame(loop)
+          return
+        }
+        sceneReady('ground')
+        if (!live) sceneReady('grass')
+      }
+      rafId = sceneFrame(loop)
     }
-    rafId = sceneFrame(loop)
-    return () => cancelSceneFrame(rafId)
+
+    // Ejecuta el cálculo puro en un Web Worker para no bloquear la hidratación ni generar Long Tasks
+    if (typeof Worker !== 'undefined') {
+      try {
+        if (!workerRef.current) {
+          workerRef.current = new Worker(new URL('./ground.worker.ts', import.meta.url), { type: 'module' })
+        }
+        const worker = workerRef.current
+        const id = ++jobIdRef.current
+        sceneBusy('ground')
+        worker.onmessage = (event: MessageEvent<GroundWorkerResponse>) => {
+          if (cancelled || event.data.id !== id) return
+          const { cols, rows, area, pixels, blades } = event.data
+          resize(canvas, ctx, cols, rows)
+          if (area.width > 0 && area.height > 0 && pixels.length > 0) {
+            const image = new ImageData(pixels, area.width, area.height)
+            ctx.putImageData(image, area.x, area.y)
+            if (!blades) grass.current?.repaint(area.x, area.y, image)
+          }
+          if (blades) {
+            const old = grass.current
+            const full = { x: 0, y: 0, width: cols, height: rows }
+            grass.current = live ? registerGrass({ area: full, source: canvas, blades, ...BLADE_LOOK }, 'ground', !old) : null
+            old?.remove()
+          }
+          sceneReady('ground')
+          if (!live) sceneReady('grass')
+        }
+        worker.onerror = () => {
+          if (cancelled) return
+          workerRef.current?.terminate()
+          workerRef.current = null
+          runMainThread()
+        }
+        const request: GroundWorkerRequest = { id, key, spec, path: plainPath, live }
+        worker.postMessage(request)
+        return () => {
+          cancelled = true
+          if (rafId) cancelSceneFrame(rafId)
+        }
+      } catch {
+        workerRef.current?.terminate()
+        workerRef.current = null
+      }
+    }
+
+    runMainThread()
+    return () => {
+      cancelled = true
+      if (rafId) cancelSceneFrame(rafId)
+    }
   }, [frame, meadow, night, river, live])
 
   useEffect(
     () => () => {
+      workerRef.current?.terminate()
+      workerRef.current = null
       grass.current?.remove()
       grass.current = null
       if (work.current) work.current.planted = false

@@ -3,7 +3,7 @@
 // como ShaderMaterial bajo el pato 3D para mantener la misma agua y estelas interactivas.
 
 export const POND_TEXTURE_SRC = '/images/pond-outlet.webp'
-export const POND_MASK_SRC = '/images/pond-mask-outlet.png'
+export const POND_MASK_SRC = '/images/pond-mask-outlet.webp'
 /**
  * Desagüe por el que nace el río del Hero, en fracciones de la imagen: centro (u, v), algo por dentro
  * del borde para que el estanque tape el empalme, y media anchura relativa al ancho.

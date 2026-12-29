@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { buildDailyPoints, HERO_DAYS, heroHistoryWindow, heroWindow, repoActivity, scaleActivity, yDomainMax } from '../hero'
+import {
+  buildDailyPoints,
+  compactHeroPoints,
+  expandHeroPoints,
+  HERO_DAYS,
+  heroHistoryWindow,
+  heroWindow,
+  repoActivity,
+  scaleActivity,
+  yDomainMax,
+} from '../hero'
 import type { Commit, RepoCreation } from '../types'
 
 const commit = (repo: string, committedAt: string, isPrivate = false): Commit => ({
@@ -261,5 +271,34 @@ describe('yDomainMax', () => {
     const floor = Math.log1p(10) * 1.25
     expect(yDomainMax([0.2, 0.5])).toBeCloseTo(floor)
     expect(yDomainMax([])).toBeCloseTo(floor)
+  })
+})
+
+describe('compactHeroPoints / expandHeroPoints', () => {
+  it('reconstructs daily series losslessly (within 0.01 smoothed precision) while shrinking JSON size', () => {
+    const points = buildDailyPoints(
+      [
+        commit('web', '2026-03-02T10:00:00Z'),
+        commit('secret', '2026-03-02T12:00:00Z', true),
+        commit('web', '2026-03-05T09:00:00Z'),
+      ],
+      [{ ...creation('web', '2026-03-02T08:00:00Z'), homepageUrl: 'https://sebascm-dev.com' }],
+      { start: '2026-03-01', end: '2026-03-10' }
+    )
+    const compact = compactHeroPoints(points)
+    const expanded = expandHeroPoints(compact)
+
+    expect(JSON.stringify(compact).length).toBeLessThan(JSON.stringify(points).length * 0.5)
+    expect(expanded).toHaveLength(points.length)
+    expanded.forEach((p, i) => {
+      expect(p.start).toBe(points[i].start)
+      expect(p.end).toBe(points[i].end)
+      expect(p.commits).toBe(points[i].commits)
+      expect(p.smoothed).toBeCloseTo(points[i].smoothed, 2)
+      expect(p.repos).toEqual(points[i].repos)
+      expect(p.newRepos).toEqual(points[i].newRepos)
+      expect(p.repoSites).toEqual(points[i].repoSites)
+      expect(p.dayCommits).toEqual(points[i].dayCommits)
+    })
   })
 })

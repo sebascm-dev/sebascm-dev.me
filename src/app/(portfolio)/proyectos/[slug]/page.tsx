@@ -3,7 +3,7 @@ import { getPublishedProjectSlugs } from '@/app/actions/projects'
 import { loadPlot } from '@/lib/load-plot'
 
 // Las acciones de proyectos invalidan /proyectos/[slug] al guardar o borrar imágenes.
-export const revalidate = 300
+export const revalidate = 3600
 
 export async function generateStaticParams() {
   try {
