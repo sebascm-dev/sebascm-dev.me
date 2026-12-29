@@ -2,6 +2,8 @@ import PlotPage from '@/components/plot/PlotPage'
 import { getPublishedProjectSlugs } from '@/app/actions/projects'
 import { loadPlot } from '@/lib/load-plot'
 
+export { projectMetadata as generateMetadata } from '@/lib/project-metadata'
+
 // Las acciones de proyectos invalidan /proyectos/[slug] al guardar o borrar imágenes.
 export const revalidate = 3600
 

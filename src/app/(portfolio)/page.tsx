@@ -9,6 +9,14 @@ import { compactHeroPoints } from '@/lib/github/hero'
 import { getPublicHeroPoints } from '@/lib/github/public-activity'
 import { getSettings } from '@/lib/settings'
 import { MAX_STOPS } from '@/lib/journey-stops'
+import { socialMetadata } from '@/lib/social-metadata'
+import { about } from '@/data/about'
+
+export const metadata = socialMetadata(
+  `${about.name} · Portfolio`,
+  'Desarrollo aplicaciones web y automatizaciones a medida. Descubre mis proyectos y cómo resolví cada reto.',
+  '/',
+)
 
 // The profile, project and settings actions invalidate this route on save.
 export const revalidate = 300
