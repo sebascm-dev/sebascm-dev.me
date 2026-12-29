@@ -31,8 +31,9 @@ import { useThumbStrip } from './useThumbStrip'
 import { holdCover } from './camera'
 import styles from './project-sheet.module.css'
 
-const VISIBLE = 4
-const FRAME_SIZES = '(min-width: 701px) and (min-height: 591px) 55vw, 90vw'
+const VISIBLE_DESKTOP = 4
+const VISIBLE_MOBILE = 3
+const FRAME_SIZES = '(min-width: 701px) and (min-height: 591px) 55vw, 96vw'
 const GalleryContext = createContext<{ selected: number; select: (i: number) => void } | null>(null)
 export const useGallery = () => useContext(GalleryContext)!
 
@@ -398,8 +399,11 @@ export function PlotGallery({
   useLayoutEffect(() => {
     if (opening && cover.current) return holdCover(cover.current)
   }, [opening])
-  const first = Math.min(Math.floor(index / VISIBLE) * VISIBLE, Math.max(media.length - VISIBLE, 0))
-  const thumbSizes = preview ? '112px' : '(min-width: 701px) 10vw, 20vw'
+  const first = Math.min(
+    Math.floor(index / VISIBLE_DESKTOP) * VISIBLE_DESKTOP,
+    Math.max(media.length - VISIBLE_DESKTOP, 0),
+  )
+  const thumbSizes = preview ? '112px' : '(min-width: 701px) 10vw, 30vw'
   // Mantén los mismos nodos decodificados al cambiar de foto y adelanta dos pasos al recorrer la galería.
   const warm = media.length > 1
     ? [
@@ -411,7 +415,9 @@ export function PlotGallery({
   const [decoded, setDecoded] = useState<Set<string>>(() => new Set())
   const change = (step: number) => setSelected((index + step + media.length) % media.length)
   const gestures = useGallerySwipe(media, index, setSelected)
-  const scrollableThumbs = media.length > VISIBLE
+  // En móvil la tira muestra 3 miniaturas en vez de 4, así que con 4 elementos ya necesita scroll horizontal.
+  const scrollableThumbs = media.length > VISIBLE_MOBILE
+  const thumbScrollMode = media.length > VISIBLE_DESKTOP ? 'true' : scrollableThumbs ? 'compact' : undefined
   const thumbStrip = useThumbStrip(index, media.length, scrollableThumbs)
   const key = (event: KeyboardEvent) => {
     if (media.length < 2 || (event.target as HTMLElement).tagName === 'VIDEO') return
@@ -464,7 +470,7 @@ export function PlotGallery({
                   </div>
                 )
               }
-              if (!active && !warm.includes(i) && (i < first || i >= first + VISIBLE))
+              if (!active && !warm.includes(i) && (i < first || i >= first + VISIBLE_DESKTOP))
                 return null
               return (
                 <Image
@@ -515,8 +521,8 @@ export function PlotGallery({
               <div
                 {...thumbStrip}
                 className={styles.thumbs}
-                data-scrollable={scrollableThumbs || undefined}
-                style={{ '--visible': Math.min(media.length, VISIBLE) } as CSSProperties}
+                data-scrollable={thumbScrollMode}
+                style={{ '--thumb-count': media.length } as CSSProperties}
               >
                 {media.map((entry, i) => (
                   <button
