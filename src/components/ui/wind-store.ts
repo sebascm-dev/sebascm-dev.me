@@ -14,9 +14,8 @@ import { windClock } from './wind-clock'
 /** El suelo va debajo del prado y de las pozas; la hierba de estos, encima de ellos */
 export type GrassLayer = 'ground' | 'meadow'
 
-/** Con ráfaga hace falta soltura; la brisa sola es tan lenta que con la mitad de fotogramas basta */
-const GUST_MS = 1000 / 30
-const BREEZE_MS = 1000 / 15
+/** Tope a 60 fps para que tanto la brisa como las ráfagas fluyan a la par que el resto de la escena */
+const WIND_FRAME_MS = 1000 / 60
 /** Lo que tarda en brotar la hierba de una parcela nueva, en segundos */
 const SPROUT_SECONDS = 0.9
 /** Filas de más que se pintan por encima y por debajo de lo que se ve, para que aguanten el scroll */
@@ -76,7 +75,7 @@ function easeLight(seconds: number): [number, number, number] {
 
 function frame(ms: number) {
   rafId = sceneFrame(frame)
-  const interval = (windClock.active.length > 0 ? GUST_MS : BREEZE_MS) - 3
+  const interval = WIND_FRAME_MS - 3
   if (!scrollDirty && ms - last < interval) return
   scrollDirty = false
   const view = visiblePart()

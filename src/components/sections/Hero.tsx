@@ -11,14 +11,15 @@ import HeroGroves from '@/components/ui/HeroGroves'
 import JourneySceneLoader from '@/components/ui/JourneySceneLoader'
 import HeroJourney, { RiverHint } from './HeroJourney'
 import { journeyStops } from '@/lib/journey-stops'
-import { IconMapPin, IconBrandGithub, IconMail } from '@tabler/icons-react'
+import { buildWhatsAppUrl } from '@/lib/contact'
+import { IconMapPin, IconBrandGithub, IconBrandWhatsapp, IconMail } from '@tabler/icons-react'
 import type { profile as profileTable, projects as projectsTable } from '@/lib/schema'
 import type { InferSelectModel } from 'drizzle-orm'
 import type { CompactHeroPoints, HeroPoint } from '@/lib/github/hero'
 
 type Profile = Pick<InferSelectModel<typeof profileTable>,
   'firstName' | 'lastName1' | 'lastName2' | 'location' | 'province' | 'degree' |
-  'jobTitle' | 'bio' | 'available' | 'email' | 'github' | 'linkedin'>
+  'jobTitle' | 'bio' | 'available' | 'email' | 'phone' | 'github' | 'linkedin'>
 type Project = Pick<InferSelectModel<typeof projectsTable>, 'id' | 'slug' | 'title' | 'description' | 'coverUrl' | 'status'>
 
 interface HeroProps {
@@ -64,6 +65,12 @@ export default function Hero({
 
   // Paradas del río en móvil y tableta, y pozas del césped en escritorio
   const stops = journeyStops(projects)
+
+  // Enlace directo a WhatsApp con el teléfono del perfil (cae a correo si aún no hay teléfono configurado)
+  const whatsappUrl = buildWhatsAppUrl(
+    profile?.phone,
+    `Hola ${firstName}, he visto tu portfolio y me gustaría contarte un proyecto.`
+  )
 
   return (
     <section
@@ -179,11 +186,17 @@ export default function Hero({
                 Ver GitHub
               </a>
               <a
-                href={`mailto:${profile?.email || about.email}`}
+                href={whatsappUrl ?? `mailto:${profile?.email || about.email}`}
+                target={whatsappUrl ? '_blank' : undefined}
+                rel={whatsappUrl ? 'noopener noreferrer' : undefined}
                 className="relative overflow-hidden inline-flex items-center gap-2 justify-center px-4 lg:px-6 py-2.5 max-lg:min-h-11 rounded-lg border border-white/15 bg-white/[0.06] backdrop-blur-xl text-[var(--foreground)]/70 font-semibold text-sm hover:bg-white/10 hover:text-[var(--foreground)] transition-colors"
               >
                 <div className="pointer-events-none absolute inset-x-2 top-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent" />
-                <IconMail size={16} />
+                {whatsappUrl ? (
+                  <IconBrandWhatsapp size={16} aria-hidden="true" />
+                ) : (
+                  <IconMail size={16} aria-hidden="true" />
+                )}
                 Cuéntame tu Proyecto
               </a>
               <span className="hidden lg:flex items-center gap-1.5 text-[var(--foreground)]/30 text-xs ml-2">

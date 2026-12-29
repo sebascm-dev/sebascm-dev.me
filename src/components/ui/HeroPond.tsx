@@ -34,8 +34,8 @@ export interface HeroPondHandle {
   addRipple: (u: number, v: number, strength?: number) => void
 }
 
-/** ~30 fps igual que HeroRiver: evita quemar GPU a 120 Hz en móviles ProMotion */
-const POND_FRAME_MS = 32
+/** Tope a 60 fps: mantiene la fluidez en 60 Hz y evita quemar GPU a 120 Hz en móviles ProMotion */
+const POND_FRAME_MS = 1000 / 60
 const IGNORE_CRUMB_SELECTOR =
   'a, button, input, textarea, select, h1, h2, h3, p, span, [role="button"], [data-cursor="pointer"]'
 

@@ -38,6 +38,8 @@ const PIXELATED = { imageRendering: 'pixelated' as const }
 /** Lado de cada celda de las hojas de sprites, en píxeles de arte */
 const DUCK_CELL = 56
 const DUCKLING_CELL = 42
+/** Tope a 60 fps: movimiento fluido en 60 Hz sin duplicar el trabajo en pantallas ProMotion de 120 Hz */
+const FAMILY_FRAME_MS = 1000 / 60
 
 /* ------------------------------------------------------------- Medidas */
 
@@ -215,7 +217,7 @@ function Family({ layout, route, still, night }: {
     let last = performance.now()
     const frame = (now: number) => {
       rafId = sceneFrame(frame)
-      if (document.hidden || now - last < 30) return
+      if (document.hidden || now - last < FAMILY_FRAME_MS - 3) return
       const dt = Math.min(0.05, Math.max(0, now - last) / 1000)
       last = now
       const box = root.getBoundingClientRect()
