@@ -15,6 +15,7 @@ import HeroGrass, { useLiveGrass } from './HeroGrass'
 import { plantMeadow } from './meadow-grass'
 import ProjectGroves from './ProjectGroves'
 import type { Box, GroveSpot } from './grove'
+import type { GroveTheme, Keepsake } from './grove-theme'
 import {
   axisXAt,
   buildFamilyRoute,
@@ -70,12 +71,15 @@ function measure(root: HTMLElement): SceneLayout | null {
         const child = element.querySelector<HTMLElement>(selector)
         return child && offsetBox(root, child)
       }
+      const theme = element.dataset.groveTheme as GroveTheme | undefined
+      const keepsake = element.dataset.groveKeepsake as Keepsake | undefined
       return {
         side: element.dataset.journeyStop as Side,
         top: box.top,
         bottom: box.top + box.height,
         pool: part('[data-journey-pool]'),
         text: part('[data-journey-text]') ?? box,
+        ...(theme ? { kind: { theme, keepsake } } : {}),
       }
     }),
     nest: { top: nest.top, height: nest.height },
@@ -211,7 +215,7 @@ function Family({ layout, route, still, night }: {
     let last = performance.now()
     const frame = (now: number) => {
       rafId = sceneFrame(frame)
-      if (document.hidden) return
+      if (document.hidden || now - last < 30) return
       const dt = Math.min(0.05, Math.max(0, now - last) / 1000)
       last = now
       const box = root.getBoundingClientRect()

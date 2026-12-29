@@ -166,6 +166,69 @@ function approachWithoutSnapshot(overlay: HTMLElement) {
   }
 }
 
+/** Vuelta simétrica a `approachWithoutSnapshot` para WebKit, sin capturar lienzos. */
+function retreatWithoutSnapshot(href: string, go: () => void) {
+  const root = document.documentElement
+  const overlay = document.querySelector<HTMLElement>('[data-plot-overlay]')
+  const hero = document.getElementById('hero')
+  if (root.dataset.dive || !overlay?.animate || !hero || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    go()
+    return
+  }
+  const origin = heroSpot(href)
+  const stage = overlay.querySelector<HTMLElement>('[data-project-stage]')
+  const target = coverRect()
+  pauseScene('camera')
+  root.dataset.dive = 'out'
+  const animations: Animation[] = []
+
+  if (origin && target && stage) {
+    const bounds = hero.getBoundingClientRect()
+    const { rect } = origin
+    const x = rect.left + rect.width / 2 - target.left - target.width / 2
+    const y = rect.top + rect.height / 2 - target.top - target.height / 2
+    const pivot = `${rect.left + rect.width / 2 - bounds.left}px ${rect.top + rect.height / 2 - bounds.top}px`
+    const timing = { duration: 460, easing: 'cubic-bezier(.7,0,.35,1)', fill: 'forwards' as const }
+    animations.push(
+      overlay.animate([
+        { opacity: 1, offset: 0 },
+        { opacity: 1, offset: .34 },
+        { opacity: 0, offset: .91 },
+        { opacity: 0 },
+      ], { duration: timing.duration, fill: 'forwards' }),
+      hero.animate([
+        { transformOrigin: pivot, transform: `translate(${-x}px,${-y}px) scale(${target.width / rect.width})` },
+        { transformOrigin: pivot, transform: 'none' },
+      ], timing),
+      stage.animate([
+        { transform: 'none' },
+        { transform: `translate(${x}px,${y}px) scale(${rect.width / target.width})` },
+      ], timing),
+    )
+  } else {
+    animations.push(
+      overlay.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, easing: 'ease-out', fill: 'forwards' }),
+    )
+  }
+
+  let finished = false
+  const settle = () => {
+    if (finished) return
+    finished = true
+    const arrival = new Promise<true>((resolve) => {
+      landed = () => resolve(true)
+    })
+    go()
+    void Promise.race([arrival, wait(500)]).then(() => {
+      animations.forEach((animation) => animation.cancel())
+      if (root.dataset.dive === 'out') delete root.dataset.dive
+      resumeScene('camera')
+    })
+  }
+  animations[animations.length - 1].onfinish = settle
+  animations[animations.length - 1].oncancel = settle
+}
+
 let warm = false
 
 /** La primera vez que se usa la cámara, la tarjeta gráfica tiene que preparar sus efectos y da un tirón. Al acercar
@@ -236,5 +299,5 @@ export function dive(direction: DiveDirection, href: string, go: () => void) {
 export function returnToHero() {
   const href = window.location.pathname
   if (canDive(href)) dive('out', href, () => window.history.back())
-  else window.history.back()
+  else retreatWithoutSnapshot(href, () => window.history.back())
 }

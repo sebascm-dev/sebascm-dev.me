@@ -35,6 +35,8 @@ export interface HeroPondHandle {
 
 const NAV_SAMPLE_W = 64
 const NAV_SAMPLE_H = 51
+/** ~30 fps igual que HeroRiver: evita quemar GPU a 120 Hz en móviles ProMotion */
+const POND_FRAME_MS = 32
 const IGNORE_CRUMB_SELECTOR =
   'a, button, input, textarea, select, h1, h2, h3, p, span, [role="button"], [data-cursor="pointer"]'
 
@@ -292,6 +294,7 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
     let disposed = false
     let rafId = 0
     let visible = true
+    let lastDraw = -Infinity
     let textures: WebGLTexture[] = []
     let buffer: WebGLBuffer | null = null
     let program: WebGLProgram | null = null
@@ -304,6 +307,9 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
         rafId = 0
         return
       }
+      rafId = sceneFrame(renderFrame)
+      if (now - lastDraw < POND_FRAME_MS - 3) return
+      lastDraw = now
       const elapsedSec = (now - startTimeRef.current) / 1000
       gl.viewport(0, 0, canvas.width, canvas.height)
       gl.clearColor(0, 0, 0, 0)
@@ -311,7 +317,6 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
       gl.uniform1f(uTime, elapsedSec)
       gl.uniform4fv(uRipples, ripplesRef.current)
       gl.drawArrays(gl.TRIANGLES, 0, 6)
-      rafId = sceneFrame(renderFrame)
     }
 
     const startLoop = () => {
@@ -441,12 +446,12 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
         duckRef.current?.handlePondClick(event.clientX, event.clientY)
       }}
     >
-      {/* Halo ambiental muy sutil bajo el agua para integrarlo en el fondo oscuro */}
+      {/* Halo ambiental muy sutil bajo el agua para integrarlo en el fondo oscuro (sin blur-2xl en GPU móvil) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-[14%_8%_10%_10%] rounded-full blur-2xl"
+        className="pointer-events-none absolute inset-[8%_4%_4%_6%] rounded-full"
         style={{
-          background: 'radial-gradient(ellipse at center, rgba(34, 211, 238, 0.12) 0%, transparent 72%)',
+          background: 'radial-gradient(ellipse at center, rgba(34, 211, 238, 0.11) 0%, transparent 72%)',
         }}
       />
 
@@ -465,12 +470,12 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
         }`}
       />
 
-      {/* Canvas WebGL con shader de agua (solo anima donde la máscara marca agua) */}
+      {/* Canvas WebGL con shader de agua (en móvil usa media resolución: sigue siendo 2× la rejilla pixel-art) */}
       {!reducedMotion && (
         <canvas
           ref={canvasRef}
-          width={POND_WIDTH}
-          height={POND_HEIGHT}
+          width={viewport.width < 1024 ? POND_WIDTH / 2 : POND_WIDTH}
+          height={viewport.width < 1024 ? POND_HEIGHT / 2 : POND_HEIGHT}
           aria-hidden="true"
           className={`pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-300 ${
             webglReady ? 'opacity-100' : 'opacity-0'

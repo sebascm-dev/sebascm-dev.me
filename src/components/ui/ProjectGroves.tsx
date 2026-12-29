@@ -101,12 +101,13 @@ export default function ProjectGroves({ spots, slots, axisX, filter }: {
   filter?: string
 }) {
   const groves = useMemo(() => spots.map((spot, i) => paintGrove(spot, axisX, i * 7 + 1)), [spots, axisX])
-  return groves.map(({ ground, rim, plants }, i) => {
+  return groves.map(({ ground, floor, rim, plants }, i) => {
     const { pool } = spots[i]
     const slot = slots[i]
     return (
       <span key={i}>
         <Ground ground={ground} filter={filter} />
+        {floor && <Ground ground={floor} filter={filter} planted={false} />}
         {rim && pool && slot && createPortal(<Rim rim={rim} plants={plants} pool={pool} filter={filter} />, slot)}
       </span>
     )
