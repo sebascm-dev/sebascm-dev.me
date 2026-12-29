@@ -5,6 +5,7 @@
 // alrededor, así que los textos y tablones no dependen de ella: sin JavaScript se leen igual.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { useReducedMotion } from '@/lib/use-reduced-motion'
 import HeroRiver from './HeroRiver'
 import { playDuckQuack } from './duck-sound'
@@ -282,6 +283,7 @@ function Family({ layout, route, still, night }: {
 /* ------------------------------------------------------------ Conjunto */
 
 export default function JourneyScene() {
+  const router = useRouter()
   const reducedMotion = useReducedMotion()
   const night = useNight()
   const rootRef = useRef<HTMLDivElement>(null)
@@ -364,7 +366,7 @@ export default function JourneyScene() {
           <div className="scene-gust absolute" style={{ left: tree.x - treeSide / 2, top: tree.y - treeSide / 2, width: treeSide, height: treeSide }}>
             <Prop src="tree-nest" x={treeSide / 2} y={treeSide / 2} width={treeSide} height={treeSide} />
             <span
-              className="scene-stork absolute"
+              className="scene-stork pointer-events-none absolute"
               style={{
                 ...PIXELATED,
                 left: treeSide * 0.6 - 48,
@@ -373,6 +375,18 @@ export default function JourneyScene() {
                 height: 96,
                 backgroundImage: 'url(/images/scene/stork-sit.webp)',
                 backgroundSize: '384px 96px',
+              }}
+            />
+            {/* Acceso discreto al login al pulsar el nido de la cigüeña */}
+            <button
+              type="button"
+              tabIndex={-1}
+              data-testid="journey-stork-nest"
+              className="pointer-events-auto absolute left-[60%] top-[60%] h-[36%] w-[36%] -translate-x-1/2 -translate-y-1/2 cursor-default rounded-full"
+              onPointerDown={() => router.prefetch?.('/login')}
+              onClick={(event) => {
+                event.stopPropagation()
+                router.push('/login')
               }}
             />
           </div>

@@ -27,6 +27,7 @@ import {
 import type { GalleryItem } from '@/lib/public-project'
 import type { GroveTheme } from '@/lib/project-plot'
 import { neighbor, useGallerySwipe } from './useGallerySwipe'
+import { useThumbStrip } from './useThumbStrip'
 import { holdCover } from './camera'
 import styles from './project-sheet.module.css'
 
@@ -410,6 +411,8 @@ export function PlotGallery({
   const [decoded, setDecoded] = useState<Set<string>>(() => new Set())
   const change = (step: number) => setSelected((index + step + media.length) % media.length)
   const gestures = useGallerySwipe(media, index, setSelected)
+  const scrollableThumbs = media.length > VISIBLE
+  const thumbStrip = useThumbStrip(index, media.length, scrollableThumbs)
   const key = (event: KeyboardEvent) => {
     if (media.length < 2 || (event.target as HTMLElement).tagName === 'VIDEO') return
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
@@ -510,17 +513,20 @@ export function PlotGallery({
                 <IconChevronLeft size={18} />
               </button>
               <div
+                {...thumbStrip}
                 className={styles.thumbs}
-                style={{ gridTemplateColumns: `repeat(${Math.min(media.length, VISIBLE)},minmax(0,1fr))` }}
+                data-scrollable={scrollableThumbs || undefined}
+                style={{ '--visible': Math.min(media.length, VISIBLE) } as CSSProperties}
               >
-                {media.slice(first, first + VISIBLE).map((entry, offset) => (
+                {media.map((entry, i) => (
                   <button
                     type="button"
                     key={entry.src}
+                    data-thumb={i}
                     className={styles.thumb}
                     aria-label={entry.label}
-                    aria-pressed={first + offset === index}
-                    onClick={() => setSelected(first + offset)}
+                    aria-pressed={i === index}
+                    onClick={() => setSelected(i)}
                   >
                     {entry.kind === 'video' ? (
                       <VideoThumbnail src={entry.src} />
@@ -529,6 +535,7 @@ export function PlotGallery({
                         src={entry.src}
                         alt=""
                         fill
+                        draggable={false}
                         sizes={thumbSizes}
                       />
                     )}
