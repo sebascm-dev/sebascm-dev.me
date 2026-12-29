@@ -23,6 +23,7 @@ import {
 } from '@tabler/icons-react'
 import type { GalleryItem } from '@/lib/public-project'
 import type { GroveTheme } from '@/lib/project-plot'
+import { neighbor, useGallerySwipe } from './useGallerySwipe'
 import { holdCover } from './camera'
 import styles from './project-sheet.module.css'
 
@@ -64,12 +65,16 @@ function VideoThumbnail({ src }: { src: string }) {
   )
 }
 
-function ProjectVideo({ src, poster }: { src: string; poster?: string }) {
+function ProjectVideo({ src, poster, active }: { src: string; poster?: string; active: boolean }) {
   const { ref, start } = useOpeningFrame()
   const [playing, setPlaying] = useState(false)
   const [muted, setMuted] = useState(false)
   const [ready, setReady] = useState(false)
   const [failed, setFailed] = useState(false)
+  useLayoutEffect(() => {
+    const video = ref.current
+    if (!active && video && !video.paused) video.pause()
+  }, [active, ref])
   const toggle = () => {
     const video = ref.current
     if (!video) return
@@ -88,6 +93,7 @@ function ProjectVideo({ src, poster }: { src: string; poster?: string }) {
       <video
         ref={ref}
         src={src}
+        aria-hidden={active ? undefined : true}
         poster={ready ? undefined : poster}
         playsInline
         disablePictureInPicture
@@ -130,7 +136,9 @@ function ProjectVideo({ src, poster }: { src: string; poster?: string }) {
   )
 }
 
-function ImageZoom({ src, label }: { src: string; label: string }) {
+function ImageZoom({ media, index }: { media: GalleryItem[]; index: number }) {
+  const { label } = media[index]
+  const neighbors = [neighbor(media, index, -1, true), neighbor(media, index, 1, true)]
   const ref = useRef<HTMLDialogElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
@@ -234,8 +242,16 @@ function ImageZoom({ src, label }: { src: string; label: string }) {
                 if (!closing.current && !scroll.current?.getAnimations?.().length) setZoom(!zoom)
               }}
             >
-              <Image key={src} fill loading="eager" src={src} sizes={FRAME_SIZES} alt={label} style={{ objectFit: 'contain' }} />
-              <Image key={'original-' + src} fill unoptimized loading="eager" src={src} alt="" style={{ objectFit: 'contain' }} />
+              {media.map((entry, i) => {
+                const active = i === index
+                if (!active && !neighbors.includes(i)) return null
+                return (
+                  <span key={entry.src} data-slide={i} className={styles.slide} style={{ opacity: active ? 1 : 0 }}>
+                    <Image fill loading="eager" src={entry.src} sizes={FRAME_SIZES} alt={active ? label : ''} style={{ objectFit: 'contain' }} />
+                    {active && <Image fill unoptimized loading="eager" src={entry.src} alt="" style={{ objectFit: 'contain' }} />}
+                  </span>
+                )
+              })}
             </button>
           </div>
         )}
@@ -275,34 +291,7 @@ export function PlotGallery({
   const warm = media.length > 1 ? [(index + media.length - 1) % media.length, (index + 1) % media.length] : []
   const [decoded, setDecoded] = useState<Set<string>>(() => new Set())
   const change = (step: number) => setSelected((index + step + media.length) % media.length)
-  const swipe = useRef<{ x: number; y: number; fullscreen: boolean } | null>(null)
-  const suppressTap = useRef(false)
-  const slide = useRef<{ direction: number; fullscreen: boolean } | null>(null)
-  const surface = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const node = surface.current!
-    // Cancel only horizontal drags so browser inertia doesn't swallow the next tap.
-    const move = (event: TouchEvent) => {
-      const start = swipe.current
-      if (!start || !event.cancelable || event.touches.length !== 1) return
-      const touch = event.touches[0]
-      const dx = Math.abs(touch.clientX - start.x)
-      if (dx > 8 && dx > Math.abs(touch.clientY - start.y) * 1.4) event.preventDefault()
-    }
-    node.addEventListener('touchmove', move, { passive: false })
-    return () => node.removeEventListener('touchmove', move)
-  }, [])
-  useLayoutEffect(() => {
-    const motion = slide.current
-    slide.current = null
-    if (!motion) return
-    const target = surface.current?.querySelector<HTMLElement>(
-      motion.fullscreen ? 'dialog[open] [aria-pressed="false"]' : '[data-gallery-frame="true"]',
-    )
-    if (!target?.animate || target.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    target.animate([{ transform: `translateX(${motion.direction * 8}%)`, opacity: 0.6 }, { transform: 'none', opacity: 1 }],
-      { duration: 180, easing: 'ease-out' })
-  }, [index])
+  const gestures = useGallerySwipe(media, index, setSelected)
   const key = (event: KeyboardEvent) => {
     if (media.length < 2 || (event.target as HTMLElement).tagName === 'VIDEO') return
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
@@ -315,50 +304,20 @@ export function PlotGallery({
     <section
       className={styles.gallery}
       aria-label="Galería del proyecto"
+      // WebKit can restore :focus-visible to the section after a touch closes the dialog.
+      onPointerDownCapture={(event) => { event.currentTarget.dataset.pointer = 'true' }}
+      onKeyDownCapture={(event) => { delete event.currentTarget.dataset.pointer }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) delete event.currentTarget.dataset.pointer
+      }}
       onKeyDown={key}
       tabIndex={media.length > 1 ? 0 : undefined}
     >
       <div className={styles.stage} data-theme={theme} data-project-stage="">
         <div className={styles.screen} data-project-frame="">
           <div
-            ref={surface}
+            {...gestures}
             className={styles.surface}
-            onPointerDown={() => { suppressTap.current = false }}
-            onTouchStart={(event) => {
-              suppressTap.current = false
-              swipe.current = null
-              if (media.length < 2 || event.touches.length !== 1) return
-              const target = event.target as HTMLElement
-              const fullscreen = !!target.closest('dialog')
-              if (fullscreen && !target.closest('[aria-pressed="false"]')) return
-              const touch = event.touches[0]
-              swipe.current = { x: touch.clientX, y: touch.clientY, fullscreen }
-            }}
-            onTouchCancel={() => { swipe.current = null }}
-            onTouchEnd={(event) => {
-              const start = swipe.current
-              swipe.current = null
-              if (!start || event.touches.length || !event.changedTouches.length) return
-              const touch = event.changedTouches[0]
-              const dx = touch.clientX - start.x
-              if (Math.abs(dx) < 36 || Math.abs(dx) < Math.abs(touch.clientY - start.y) * 1.4) return
-              suppressTap.current = true
-              const direction = dx < 0 ? 1 : -1
-              for (let step = 1; step < media.length; step++) {
-                const next = (index + step * direction + media.length) % media.length
-                if (start.fullscreen && media[next].kind !== 'image') continue
-                slide.current = { direction, fullscreen: start.fullscreen }
-                setSelected(next)
-                break
-              }
-            }}
-            onClickCapture={(event) => {
-              if (suppressTap.current && event.detail > 0) {
-                event.stopPropagation()
-                event.preventDefault()
-              }
-              suppressTap.current = false
-            }}
             data-project-surface=""
             data-video={item?.kind === 'video'}
             data-entrance={index === 0 ? entrance : 'done'}
@@ -376,7 +335,15 @@ export function PlotGallery({
             )}
             {media.map((entry, i) => {
               const active = i === index
-              if (entry.kind !== 'image' || (!active && !warm.includes(i) && (i < first || i >= first + VISIBLE)))
+              if (entry.kind === 'video') {
+                if (!active && !warm.includes(i)) return null
+                return (
+                  <div key={entry.src} data-slide={i} className={styles.slide} inert={!active} style={{ opacity: active ? 1 : 0 }}>
+                    <ProjectVideo active={active} src={entry.src} poster={media.find(({ kind }) => kind === 'image')?.src} />
+                  </div>
+                )
+              }
+              if (!active && !warm.includes(i) && (i < first || i >= first + VISIBLE))
                 return null
               return (
                 <Image
@@ -387,6 +354,7 @@ export function PlotGallery({
                   aria-hidden={!active}
                   fill
                   sizes={FRAME_SIZES}
+                  data-slide={i}
                   data-gallery-frame={active}
                   loading="eager"
                   fetchPriority={active ? 'high' : 'low'}
@@ -400,14 +368,7 @@ export function PlotGallery({
                 />
               )
             })}
-            {item?.kind === 'image' && <ImageZoom src={item.src} label={item.label} />}
-            {item?.kind === 'video' && (
-              <ProjectVideo
-                key={item.src}
-                src={item.src}
-                poster={media.find(({ kind }) => kind === 'image')?.src}
-              />
-            )}
+            {item?.kind === 'image' && <ImageZoom media={media} index={index} />}
             {!item && (
               <div className={styles.empty}>
                 <IconDeviceDesktop size={34} aria-hidden="true" />

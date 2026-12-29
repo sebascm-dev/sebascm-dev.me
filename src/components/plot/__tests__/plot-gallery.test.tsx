@@ -21,6 +21,26 @@ it('desliza en ambos sentidos, vuelve al inicio y respeta el desplazamiento vert
   expect(screen.getByAltText('Foto 2')).toBeTruthy()
 })
 
+it('mueve las dos capas con el dedo, invierte el sentido y restaura la foto si se cancela', () => {
+  const media = [1, 2, 3].map(i => ({ kind: 'image' as const, label: 'Foto ' + i, src: '/' + i + '.webp' }))
+  const { container } = render(<PlotGallery theme="slab" title="Agenda" media={media} preview />)
+  const frame = container.querySelector('[data-project-surface]')!
+  const layer = (i: number) => frame.querySelector<HTMLElement>(`[data-slide="${i}"]`)!
+  frame.getBoundingClientRect = () => new DOMRect(0, 0, 300, 180)
+  const touch = (clientX: number) => ({ touches: [{ clientX, clientY: 80 }] })
+  fireEvent.touchStart(frame, touch(150))
+  fireEvent.touchMove(frame, touch(80))
+  expect(layer(0).style.transform).toBe('translateX(-70px)')
+  expect(layer(1).style.transform).toBe('translateX(230px)')
+  fireEvent.touchMove(frame, touch(190))
+  expect(layer(1).style.transform).toBe('')
+  expect(layer(2).style.transform).toBe('translateX(-260px)')
+  fireEvent.touchCancel(frame)
+  expect(layer(0).style.transform).toBe('')
+  expect(frame.querySelector('[data-dragging]')).toBeNull()
+  expect(screen.getByAltText('Foto 1')).toBeTruthy()
+})
+
 it('reutiliza las imágenes de la tira y las vecinas sin descargar el álbum completo', () => {
   const media = Array.from({ length: 10 }, (_, i) => ({
     kind: 'image' as const, src: '/foto-' + i + '.webp', label: 'Foto ' + i,

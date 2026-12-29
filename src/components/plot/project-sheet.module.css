@@ -78,6 +78,7 @@
 .mediaPanel, .infoPanel { min-width: 0; }
 .switch { display: none; }
 .gallery { display: grid; gap: 0; }
+.gallery[data-pointer]:focus-visible { outline: none; }
 .stage {
   display: grid;
   place-items: center;
@@ -258,7 +259,8 @@
   .panels[data-panel='gallery'] .story:not(:has(.lede)),
   .panels[data-panel='gallery'] .links:not(:has(a)) { display: none; }
   .panels[data-panel='gallery'] .links { justify-content: center; margin-top: .35rem; }
-  .summary .action { min-height: 44px; padding-inline: 1rem; font-size: .88rem; }
+  .summary .action { position: relative; min-height: 36px; padding: .35rem .75rem; font-size: .8125rem; }
+  .summary .action::after { content: ''; position: absolute; inset: -5px -1px; }
   .panels[data-panel='summary']:has(.story section, .specifics) :is(.status, .lede, .links),
   .panels[data-panel='summary']:has(.specifics) .story:not(:has(section)) { display: none; }
   .stage { padding-block: min(13%, 7dvh); }
@@ -391,7 +393,10 @@
 
 /* El vídeo 16:9 ocupa la altura del marco 8:5 sin recortar los laterales. */
 .surface { inset-inline: -5.5556%; }
-.surface[data-video='true'] { overflow: hidden; }
+.surface { overflow: clip; }
+.slide { position: absolute; inset: 0; }
+.slide[inert] { pointer-events: none; }
+.surface [data-dragging] { opacity: 1 !important; }
 .enlarge { position:absolute; inset:0; display:flex; align-items:flex-start; justify-content:flex-end; padding:.5rem; cursor:zoom-in; }
 .enlarge svg, .closeZoom { color:white; background:#0b1415ce; border-radius:50%; padding:8px; width:38px; height:38px; }
 @media (hover:hover) { .enlarge:not(:hover,:focus-visible) svg { opacity:0; } }
