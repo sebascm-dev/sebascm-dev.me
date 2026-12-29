@@ -8,6 +8,7 @@ export type ScenePiece = 'ground' | 'grass' | 'terrain' | 'river' | 'pond' | 'du
 
 const ready = new Set<ScenePiece>()
 const listeners = new Set<() => void>()
+const uncoverListeners = new Set<() => void>()
 let covered = false
 
 /** La pieza ya está pintada, o se sabe que en este navegador no va a salir */
@@ -44,5 +45,23 @@ export function scenePieces(width: number, hasActivity: boolean): ScenePiece[] {
 /** Mientras la pantalla de carga tapa la escena se puede pintar sin miramientos: no hay nada que vaya a dar tirones */
 export const isSceneCovered = () => covered
 export function coverScene(isCovered: boolean) {
+  const wasCovered = covered
   covered = isCovered
+  if (wasCovered && !isCovered) {
+    const waiting = [...uncoverListeners]
+    uncoverListeners.clear()
+    waiting.forEach((listener) => listener())
+  }
+}
+
+/** Ejecuta `listener` en cuanto la cortina empieza a abrirse (o de inmediato si no está tapada) */
+export function onSceneUncovered(listener: () => void): () => void {
+  if (!covered) {
+    listener()
+    return () => {}
+  }
+  uncoverListeners.add(listener)
+  return () => {
+    uncoverListeners.delete(listener)
+  }
 }

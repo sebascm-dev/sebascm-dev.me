@@ -1,0 +1,157 @@
+/* Estilos exclusivos del panel /admin: evita enviar utilidades y animaciones de administración a las rutas públicas */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" source("./") layer(utilities);
+@source "../../../components/admin";
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-accent: var(--accent);
+  --color-accent-muted: var(--accent-muted);
+  --color-surface: var(--surface);
+  --color-border: var(--border);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+/* Transición de entrada a /admin: con la página ya montada detrás,
+   comprime las estrellas al centro (0–380ms) y expande radialmente (380–1040ms). */
+.admin-portal-backdrop,
+.admin-portal-stars,
+.admin-portal-core,
+.admin-portal-ring {
+  display: none;
+}
+
+.admin-portal-host[data-portal="open"] {
+  position: relative;
+  min-height: 100vh;
+  overflow: hidden;
+  background: #0a0a0a;
+}
+
+.admin-portal-host[data-portal="open"] .admin-portal-backdrop {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: #0a0a0a;
+  pointer-events: none;
+}
+
+.admin-portal-host[data-portal="open"] .admin-portal-content {
+  position: relative;
+  z-index: 10;
+  min-height: 100vh;
+  animation: admin-portal-reveal 660ms cubic-bezier(0.22, 1, 0.36, 1) 380ms both;
+  will-change: clip-path;
+}
+
+.admin-portal-host[data-portal="open"] .admin-portal-stars {
+  --radius: min(8vmin, 58px);
+  display: block;
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 40;
+  pointer-events: none;
+  font-family: var(--font-geist-mono), monospace;
+  animation: admin-portal-spin 380ms cubic-bezier(0.32, 0, 0.2, 1) both;
+}
+
+.admin-portal-host[data-portal="open"] .admin-portal-stars span {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 1em;
+  height: 1em;
+  top: -0.5em;
+  left: -0.5em;
+  padding-top: 0.28em;
+  line-height: 1;
+  color: #67e8f9;
+  text-shadow: 0 0 8px rgba(34, 211, 238, 0.25);
+  font-size: min(24px, calc(440px / var(--count)), calc(44vmin / var(--count)));
+  animation: admin-portal-gather 380ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.admin-portal-host[data-portal="open"] .admin-portal-core {
+  display: block;
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 45;
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  background: #e6fbff;
+  box-shadow: 0 0 12px 2px rgba(34, 211, 238, 0.32);
+  animation: admin-portal-core 260ms ease-out 240ms both;
+}
+
+.admin-portal-host[data-portal="open"] .admin-portal-ring {
+  display: block;
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 50;
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  border: 1px solid rgba(165, 243, 252, 0.36);
+  box-shadow: 0 0 10px 1px rgba(34, 211, 238, 0.2);
+  animation: admin-portal-wave 660ms cubic-bezier(0.22, 1, 0.36, 1) 380ms both;
+}
+
+@keyframes admin-portal-spin {
+  from { transform: rotate(var(--portal-start-angle, 0deg)); }
+  to { transform: rotate(calc(var(--portal-start-angle, 0deg) + 88deg)); }
+}
+
+@keyframes admin-portal-gather {
+  0% {
+    transform: translate(calc(var(--rx) * var(--radius)), calc(var(--ry) * var(--radius))) scale(1);
+    opacity: 1;
+  }
+  82% {
+    transform: translate(0, 0) scale(0.4);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(0, 0) scale(0.25);
+    opacity: 0;
+  }
+}
+
+@keyframes admin-portal-core {
+  0% { opacity: 0; scale: 0.2; }
+  48% { opacity: 0.95; scale: 1.25; }
+  75% { opacity: 0.9; scale: 1; }
+  100% { opacity: 0; scale: 1.6; }
+}
+
+@keyframes admin-portal-reveal {
+  from { clip-path: circle(0px at 50vw 50vh); }
+  to { clip-path: circle(112vmax at 50vw 50vh); }
+}
+
+@keyframes admin-portal-wave {
+  0% {
+    width: 10px;
+    height: 10px;
+    opacity: 0.85;
+  }
+  70% {
+    opacity: 0.32;
+  }
+  100% {
+    width: 224vmax;
+    height: 224vmax;
+    opacity: 0;
+  }
+}

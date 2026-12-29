@@ -22,7 +22,7 @@ import {
 import { RIVER_FRAGMENT_SHADER, RIVER_MAX_MOUTHS, RIVER_MAX_RIPPLES, RIVER_VERTEX_SHADER } from './river-shader'
 import { registerRiver } from './river-store'
 import { cancelSceneFrame, sceneFrame } from './scene-clock'
-import { sceneReady } from './scene-ready'
+import { isSceneCovered, sceneReady } from './scene-ready'
 import { useHeroMeadow } from './use-hero-meadow'
 
 const SHEETS: Record<RiverDecoration['kind'], { src: string; frame?: number }> = {
@@ -148,7 +148,7 @@ export default function HeroRiver({
     let cancelled = false
     void loadDecorations()
     const link = async () => {
-      await afterPaint()
+      if (!isSceneCovered()) await afterPaint()
       const gl = cancelled ? null : waterRef.current?.getContext('webgl', {
         alpha: true, antialias: false, premultipliedAlpha: false,
         // Si se pinta a trozos, lo demás tiene que conservarse
@@ -260,12 +260,12 @@ export default function HeroRiver({
 
     render(last, true)
     onReady?.(true)
+    sceneReady('river')
     if (!reducedMotion) rafId = sceneFrame(loop)
 
     void loadDecorations().then((images) => {
       if (cancelled) return
       drawDecorations(banks, decorations, images)
-      sceneReady('river')
     })
 
     return () => {
