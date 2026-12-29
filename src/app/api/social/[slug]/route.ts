@@ -14,7 +14,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
       const { body } = await getObject(project.coverKey)
       const jpeg = await sharp(await new Response(body).arrayBuffer())
         .autoOrient()
-        .resize(1200, 630, { fit: 'contain', background: '#081717' })
+        .resize(1200, 630, { fit: 'cover', position: 'centre' })
         .flatten({ background: '#081717' })
         .jpeg({ quality: 87, mozjpeg: true })
         .toBuffer()
