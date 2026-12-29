@@ -33,6 +33,7 @@ export async function uploadFile(file: Buffer, key: string, contentType: string)
       Key: finalKey,
       Body: body,
       ContentType: finalContentType,
+      CacheControl: "public, max-age=31536000, immutable",
     })
   );
 

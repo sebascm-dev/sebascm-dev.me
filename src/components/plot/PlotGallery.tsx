@@ -2,11 +2,14 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
 } from 'react'
 import Image from 'next/image'
@@ -32,10 +35,48 @@ const FRAME_SIZES = '(min-width: 701px) and (min-height: 591px) 55vw, 90vw'
 const GalleryContext = createContext<{ selected: number; select: (i: number) => void } | null>(null)
 export const useGallery = () => useContext(GalleryContext)!
 
-function useOpeningFrame() {
+// Evita pedir archivos directos a *.r2.dev desde el navegador (sin Cache-Control y en IPs anycast de Cloudflare).
+function sameOriginMedia(src: string) {
+  try {
+    const url = new URL(src)
+    if (url.hostname.endsWith('.r2.dev') && url.pathname.length > 1) {
+      return `/api/images${url.pathname}`
+    }
+  } catch {
+    // Ruta relativa: se mantiene tal cual.
+  }
+  return src
+}
+
+function activeImage(pane: HTMLElement | null, trigger: HTMLElement | null, index: number) {
+  const candidates = pane?.querySelectorAll<HTMLImageElement>(`[data-slide="${index}"] img`) ?? []
+  for (const image of candidates) {
+    if (image.naturalWidth > 0 && image.naturalHeight > 0) return image
+  }
+  return trigger?.parentElement?.querySelector<HTMLImageElement>('img[aria-hidden="false"]') ?? null
+}
+
+function visibleImageBox(container: HTMLElement, image: HTMLImageElement | null) {
+  const box = container.getBoundingClientRect()
+  if (!image?.naturalWidth || !image.naturalHeight || !box.width || !box.height) return box
+  const scale = Math.min(box.width / image.naturalWidth, box.height / image.naturalHeight)
+  const width = image.naturalWidth * scale
+  const height = image.naturalHeight * scale
+  return {
+    left: box.left + (box.width - width) / 2,
+    top: box.top + (box.height - height) / 2,
+    right: box.left + (box.width + width) / 2,
+    bottom: box.top + (box.height + height) / 2,
+    width,
+    height,
+  }
+}
+
+function useOpeningFrame(enabled = true) {
   const ref = useRef<HTMLVideoElement>(null)
   const started = useRef(false)
   useLayoutEffect(() => {
+    if (!enabled) return
     const video = ref.current!
     const showFrame = () => {
       if (!started.current && video.paused && video.duration > 0) {
@@ -45,7 +86,7 @@ function useOpeningFrame() {
     if (video.readyState >= 1) showFrame()
     else video.addEventListener('loadedmetadata', showFrame, { once: true })
     return () => video.removeEventListener('loadedmetadata', showFrame)
-  }, [])
+  }, [enabled])
   function start() {
     const video = ref.current
     // El fotograma de muestra nunca debe cortar el inicio de la locución.
@@ -66,7 +107,7 @@ function VideoThumbnail({ src }: { src: string }) {
 }
 
 function ProjectVideo({ src, poster, active }: { src: string; poster?: string; active: boolean }) {
-  const { ref, start } = useOpeningFrame()
+  const { ref, start } = useOpeningFrame(active)
   const [playing, setPlaying] = useState(false)
   const [muted, setMuted] = useState(false)
   const [ready, setReady] = useState(false)
@@ -94,11 +135,11 @@ function ProjectVideo({ src, poster, active }: { src: string; poster?: string; a
         ref={ref}
         src={src}
         aria-hidden={active ? undefined : true}
-        poster={ready ? undefined : poster}
+        poster={active && !ready && poster ? sameOriginMedia(poster) : undefined}
         playsInline
         disablePictureInPicture
         disableRemotePlayback
-        preload="metadata"
+        preload={active ? 'metadata' : 'none'}
         aria-label="Vídeo de presentación"
         className={styles.capture}
         onSeeked={() => setReady(true)}
@@ -138,13 +179,29 @@ function ProjectVideo({ src, poster, active }: { src: string; poster?: string; a
 
 function ImageZoom({ media, index }: { media: GalleryItem[]; index: number }) {
   const { label } = media[index]
-  const neighbors = [neighbor(media, index, -1, true), neighbor(media, index, 1, true)]
+  const prev1 = neighbor(media, index, -1, true)
+  const next1 = neighbor(media, index, 1, true)
+  const prev2 = neighbor(media, prev1, -1, true)
+  const next2 = neighbor(media, next1, 1, true)
+  const near = new Set([prev1, next1])
+  const preload = new Set([prev1, next1, prev2, next2])
   const ref = useRef<HTMLDialogElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const [zoom, setZoom] = useState(false)
+  const [hiding, setHiding] = useState(false)
+  const [hintTop, setHintTop] = useState<number | null>(null)
   const scroll = useRef<HTMLDivElement>(null)
   const closing = useRef(false)
+
+  const syncHint = useCallback(() => {
+    const pane = scroll.current
+    if (!pane) return
+    const image = activeImage(pane, trigger.current, index)
+    if (!image?.naturalWidth || !image.naturalHeight) return
+    const visible = visibleImageBox(pane, image)
+    if (visible.height > 0) setHintTop(Math.round(visible.bottom - pane.getBoundingClientRect().top + 14))
+  }, [index])
 
   // Both boxes use object-fit: contain. Map the visible pixels, not the letterboxing.
   function transition(entering: boolean) {
@@ -184,12 +241,38 @@ function ImageZoom({ media, index }: { media: GalleryItem[]; index: number }) {
     if (!open) return
     const dialog = ref.current!
     dialog.showModal()
+    // Evita que showModal() deje el foco visible en el botón de cerrar al abrir.
+    dialog.focus({ preventScroll: true })
     transition(true)
   }, [open])
+  useLayoutEffect(() => {
+    if (!open) return
+    syncHint()
+    const win = ref.current?.ownerDocument.defaultView
+    if (!win) return
+    win.addEventListener('resize', syncHint)
+    return () => win.removeEventListener('resize', syncHint)
+  }, [open, syncHint])
   function close() {
     if (closing.current) return
     closing.current = true
+    setHiding(true)
     transition(false)
+  }
+  function handleZoomClick(event: MouseEvent<HTMLButtonElement>) {
+    if (closing.current || scroll.current?.getAnimations?.().length) return
+    if (event.detail === 0 && event.clientX === 0 && event.clientY === 0) {
+      setZoom((current) => !current)
+      return
+    }
+    const visible = visibleImageBox(event.currentTarget, activeImage(scroll.current, trigger.current, index))
+    const inside =
+      event.clientX >= visible.left &&
+      event.clientX <= visible.right &&
+      event.clientY >= visible.top &&
+      event.clientY <= visible.bottom
+    if (inside) setZoom((current) => !current)
+    else close()
   }
   useLayoutEffect(() => {
     const pane = scroll.current
@@ -210,6 +293,7 @@ function ImageZoom({ media, index }: { media: GalleryItem[]; index: number }) {
       </button>
       <dialog
         ref={ref}
+        tabIndex={-1}
         aria-label={label}
         className={styles.zoomDialog}
         onKeyDown={(e) => e.stopPropagation()}
@@ -219,6 +303,7 @@ function ImageZoom({ media, index }: { media: GalleryItem[]; index: number }) {
         }}
         onClose={() => {
           closing.current = false
+          setHiding(false)
           setOpen(false)
           setZoom(false)
         }}
@@ -232,28 +317,55 @@ function ImageZoom({ media, index }: { media: GalleryItem[]; index: number }) {
           <IconX />
         </button>
         {open && (
-          <div ref={scroll} className={styles.zoomScroll}>
-            <button
-              type="button"
-              className={styles.zoomContent}
-              aria-label={zoom ? 'Reducir imagen' : 'Acercar imagen'}
-              aria-pressed={zoom}
-              onClick={() => {
-                if (!closing.current && !scroll.current?.getAnimations?.().length) setZoom(!zoom)
-              }}
+          <>
+            <div ref={scroll} className={styles.zoomScroll}>
+              <button
+                type="button"
+                className={styles.zoomContent}
+                aria-label={zoom ? 'Reducir imagen' : 'Acercar imagen'}
+                aria-pressed={zoom}
+                onClick={handleZoomClick}
+              >
+                {media.map((entry, i) => {
+                  const active = i === index
+                  if (!active && !preload.has(i)) return null
+                  return (
+                    <span key={entry.src} data-slide={i} className={styles.slide} style={{ opacity: active ? 1 : 0 }}>
+                      <Image
+                        fill
+                        loading="eager"
+                        fetchPriority={active || near.has(i) ? 'high' : 'low'}
+                        src={entry.src}
+                        sizes={FRAME_SIZES}
+                        alt={active ? label : ''}
+                        onLoad={active ? syncHint : undefined}
+                        style={{ objectFit: 'contain' }}
+                      />
+                      {active && zoom && (
+                        <Image
+                          fill
+                          unoptimized
+                          loading="eager"
+                          src={sameOriginMedia(entry.src)}
+                          alt=""
+                          style={{ objectFit: 'contain' }}
+                        />
+                      )}
+                    </span>
+                  )
+                })}
+              </button>
+            </div>
+            <p
+              className={styles.zoomHint}
+              data-hidden={zoom || hiding}
+              style={hintTop != null ? ({ '--hint-top': `${hintTop}px` } as CSSProperties) : undefined}
             >
-              {media.map((entry, i) => {
-                const active = i === index
-                if (!active && !neighbors.includes(i)) return null
-                return (
-                  <span key={entry.src} data-slide={i} className={styles.slide} style={{ opacity: active ? 1 : 0 }}>
-                    <Image fill loading="eager" src={entry.src} sizes={FRAME_SIZES} alt={active ? label : ''} style={{ objectFit: 'contain' }} />
-                    {active && <Image fill unoptimized loading="eager" src={entry.src} alt="" style={{ objectFit: 'contain' }} />}
-                  </span>
-                )
-              })}
-            </button>
-          </div>
+              Toca la imagen para ampliar y moverte
+              <br />
+              Toca fuera para salir
+            </p>
+          </>
         )}
       </dialog>
     </>
@@ -287,8 +399,14 @@ export function PlotGallery({
   }, [opening])
   const first = Math.min(Math.floor(index / VISIBLE) * VISIBLE, Math.max(media.length - VISIBLE, 0))
   const thumbSizes = preview ? '112px' : '(min-width: 701px) 10vw, 20vw'
-  // Mantén los mismos nodos decodificados al cambiar de foto, incluso al pasar de bloque.
-  const warm = media.length > 1 ? [(index + media.length - 1) % media.length, (index + 1) % media.length] : []
+  // Mantén los mismos nodos decodificados al cambiar de foto y adelanta dos pasos al recorrer la galería.
+  const warm = media.length > 1
+    ? [
+        (index + media.length - 1) % media.length,
+        (index + 1) % media.length,
+        ...(index > 0 ? [(index + 2) % media.length] : []),
+      ]
+    : []
   const [decoded, setDecoded] = useState<Set<string>>(() => new Set())
   const change = (step: number) => setSelected((index + step + media.length) % media.length)
   const gestures = useGallerySwipe(media, index, setSelected)

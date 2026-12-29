@@ -8,6 +8,7 @@ import { getObject } from '@/lib/r2'
 export async function GET(request: Request, { params }: { params: Promise<{ slug: string; id: string }> }) {
   const { slug, id } = await params
   let project = await getPublishedProjectBySlug(slug)
+  const published = Boolean(project)
   if (!project && await getAdminUser()) {
     project = await db.query.projects.findFirst({ where: eq(projects.slug, slug), with: { images: { orderBy: (image, { asc }) => asc(image.sortOrder) } } })
   }
@@ -25,7 +26,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
     const headers = new Headers({
       'Content-Type': file.contentType,
       'Accept-Ranges': 'bytes',
-      'Cache-Control': 'private, no-store',
+      'Cache-Control': published ? 'public, max-age=3600, s-maxage=86400' : 'private, no-store',
       'X-Content-Type-Options': 'nosniff',
     })
     if (file.contentLength != null) headers.set('Content-Length', String(file.contentLength))
