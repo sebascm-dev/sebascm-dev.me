@@ -46,6 +46,8 @@ const APPEARANCE: Record<Exclude<CursorState, 'hidden' | 'text'>, { size: number
 /** Qué aspecto debe tener el cursor sobre `target` */
 export function cursorStateFor(target: Element | null): CursorState {
   if (!target) return 'default';
+  // Los diálogos modales (showModal) viven en la Top Layer por encima del cursor propio
+  if (target.closest('dialog[open]')) return 'hidden';
   if (target.closest(TEXT_SELECTOR)) return 'text';
   const interactive = target.closest(INTERACTIVE_SELECTOR);
   if (!interactive) return 'default';

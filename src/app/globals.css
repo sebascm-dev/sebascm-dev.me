@@ -297,9 +297,10 @@ body {
   animation: char-enter 130ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-/* Cursor propio (CustomCursor): oculta el nativo solo mientras está activo, es decir, con ratón */
-html.custom-cursor,
-html.custom-cursor * {
+/* Cursor propio (CustomCursor): oculta el nativo mientras está activo, salvo con un <dialog open>
+   en Top Layer (que pinta por encima de cualquier z-index y necesita el cursor nativo de zoom/cierre) */
+html.custom-cursor:not(:has(dialog[open])),
+html.custom-cursor:not(:has(dialog[open])) * {
   cursor: none !important;
 }
 

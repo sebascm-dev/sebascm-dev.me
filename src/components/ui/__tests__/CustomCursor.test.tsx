@@ -60,6 +60,11 @@ describe('cursorStateFor', () => {
     expect(cursorStateFor(root.querySelector('#editable'))).toBe('text')
     expect(cursorStateFor(root.querySelector('#submit'))).toBe('interactive')
   })
+
+  it('yields to the native cursor inside an open modal dialog (Top Layer)', () => {
+    const root = build('<dialog open><button id="close">Cerrar</button></dialog>')
+    expect(cursorStateFor(root.querySelector('#close'))).toBe('hidden')
+  })
 })
 
 describe('CustomCursor', () => {
