@@ -1,4 +1,5 @@
 // Admin shell layout — Server Component with defense-in-depth auth check
+import './admin.css'
 import styles from './github/dashboard.module.css'
 import { cookies } from 'next/headers'
 import { Toaster } from 'sonner'

@@ -29,7 +29,7 @@ import { heroDirector } from './scene-director'
 import { heroCritters } from './critter-layer'
 import { Fox, FoxSchedule } from './fox'
 import { isBedtime } from './day-clock'
-import { sceneReady } from './scene-ready'
+import { onSceneUncovered, sceneReady } from './scene-ready'
 import { sceneSky } from './scene-sky'
 import { FamilyCare } from './family-care'
 import { storkNest } from './stork-nest'
@@ -217,7 +217,9 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
     window.addEventListener('pointermove', onWindowPointerMove, { passive: true })
     document.documentElement.addEventListener('pointerleave', onWindowPointerLeave, { passive: true })
 
-    import('./duck-three')
+    const cancelUncover = onSceneUncovered(() => {
+      if (disposed) return
+      import('./duck-three')
       .then(async ({ DUCK_THREE: THREE }) => {
         if (disposed) return
 
@@ -442,9 +444,11 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
       .finally(() => {
         if (!disposed) sceneReady('ducks')
       })
+    })
 
     return () => {
       disposed = true
+      cancelUncover()
       if (rafId) cancelSceneFrame(rafId)
       if (dragRef.current) {
         if (dragRef.current.holdTimer !== null) {

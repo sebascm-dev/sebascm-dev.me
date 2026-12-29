@@ -30,7 +30,7 @@ import {
 import CloudShadows from './CloudShadows'
 import { heroCritters } from './critter-layer'
 import { computeSceneLayout } from './HeroNatureScene'
-import { ensurePondDepth, getPondDepthSync, POND_MASK_SAMPLE_H, POND_MASK_SAMPLE_W } from './pond-assets'
+import { ensurePondDepth, getPondDepthSync, loadPondAsset, POND_MASK_SAMPLE_H, POND_MASK_SAMPLE_W } from './pond-assets'
 import { POND_TEXTURE_SRC } from './pond-shader'
 import { heroRiver } from './river-store'
 import { cancelSceneFrame, sceneFrame } from './scene-clock'
@@ -334,9 +334,21 @@ export default function HeroAmbience() {
 
   const width = box?.viewport.width ?? 0
   const height = box?.viewport.height ?? 0
+  const [pondMaskReady, setPondMaskReady] = useState(false)
 
   useEffect(() => {
-    if (moving) loadPondMask()
+    if (!moving) return
+    loadPondMask()
+    let alive = true
+    // Reutiliza la textura precargada antes de aplicar maskImage, evitando peticiones paralelas duplicadas
+    void loadPondAsset(POND_TEXTURE_SRC)
+      .then(() => {
+        if (alive) setPondMaskReady(true)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
   }, [moving])
 
   // Gotas, salpicaduras y ondas
@@ -460,7 +472,7 @@ export default function HeroAmbience() {
         style={{ left: pond.left, top: pond.top, width: pond.width, height: pond.height }}
       >
         {night > 0 && <MoonGlint pond={pond} night={night} still={reducedMotion} />}
-        {moving && (
+        {moving && pondMaskReady && (
           // Recortada a la silueta del estanque: en las esquinas de su caja ya da sombra la capa de abajo
           <div className="absolute inset-0" style={{ maskImage: `url(${POND_TEXTURE_SRC})`, maskSize: '100% 100%' }}>
             <CloudShadows strength={CLOUD_STRENGTH} left={pond.left} top={pond.top} />

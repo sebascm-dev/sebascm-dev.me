@@ -1,5 +1,7 @@
+import { preload } from 'react-dom'
 import Hero from '@/components/sections/Hero'
 import SceneLoader from '@/components/ui/SceneLoader'
+import { POND_TEXTURE_SRC } from '@/components/ui/pond-shader'
 import { getProfile } from '@/app/actions/profile'
 import { getPublishedRepoIds } from '@/app/actions/projects'
 import { getRecentPublishedProjects } from '@/lib/project-queries'
@@ -12,6 +14,7 @@ import { MAX_STOPS } from '@/lib/journey-stops'
 export const revalidate = 300
 
 export default async function Home() {
+  preload(POND_TEXTURE_SRC, { as: 'image', fetchPriority: 'high' })
   const [profile, projects, activity, settings] = await Promise.all([
     getProfile(),
     getRecentPublishedProjects(MAX_STOPS),
