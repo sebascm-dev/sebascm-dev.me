@@ -16,6 +16,6 @@ export async function projectMetadata({ params }: { params: Promise<{ slug: stri
     `${name} · Sebastián Contreras`,
     publicCopy(introduction(project), 160) || `Descubre ${name} en mi portfolio de desarrollo de software.`,
     path,
-    version ? `/api/social/${encodeURIComponent(slug)}?v=${version}` : undefined,
+    version ? `/api/social/${encodeURIComponent(slug)}?v=2-${version}` : undefined,
   )
 }

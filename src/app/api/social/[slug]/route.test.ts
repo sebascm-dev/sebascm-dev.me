@@ -21,20 +21,24 @@ it('no sirve portadas de proyectos sin publicar', async () => {
 it('usa la tarjeta general cuando falta la portada', async () => {
   query.mockResolvedValue({ ...project, coverKey: null })
   const metadata = await projectMetadata({ params })
-  expect(metadata.openGraph?.images).toMatchObject([{ url: new URL('/portfolio-social.jpg', String(metadata.openGraph?.url)) }])
+  expect(metadata.openGraph?.images).toMatchObject([{ url: new URL('/portfolio-social.jpg?v=2', String(metadata.openGraph?.url)) }])
   const fallback = await GET(request, { params })
   expect(await sharp(await fallback.arrayBuffer()).metadata()).toMatchObject({ format: 'jpeg', width: 1200, height: 630 })
 })
 
 it('convierte la portada a JPEG y cambia la URL social al sustituirla', async () => {
   query.mockResolvedValue(project)
-  read.mockResolvedValueOnce({ body: await sharp('public/portfolio-social.jpg').resize(300).webp().toBuffer() })
+  const cover = sharp({ create: { width: 640, height: 360, channels: 3, background: 'white' } })
+  read.mockResolvedValueOnce({ body: await cover.webp().toBuffer() })
   const metadata = await projectMetadata({ params })
   expect(metadata.description).toBe(project.description)
   expect(String(metadata.openGraph?.url)).toMatch(/\/proyectos\/agenda$/)
   const response = await GET(request, { params })
   expect(response.headers.get('content-type')).toBe('image/jpeg')
-  expect(await sharp(await response.arrayBuffer()).metadata()).toMatchObject({ format: 'jpeg', width: 1200, height: 630 })
+  const image = sharp(await response.arrayBuffer())
+  expect(await image.metadata()).toMatchObject({ format: 'jpeg', width: 1200, height: 630 })
+  // Una portada 16:9 blanca debe llegar hasta ambos bordes sin bandas.
+  expect((await image.stats()).channels.every(channel => channel.min > 250)).toBe(true)
   query.mockResolvedValueOnce({ ...project, coverKey: 'nueva.webp' })
   const next = await projectMetadata({ params })
   expect(next.openGraph?.images).not.toEqual(metadata.openGraph?.images)

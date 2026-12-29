@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { about } from '@/data/about'
 import { siteUrl } from './site'
 
-export const portfolioImage = '/portfolio-social.jpg'
+export const portfolioImage = '/portfolio-social.jpg?v=2'
 
 export function socialMetadata(
   title: string,
