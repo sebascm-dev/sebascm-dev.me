@@ -167,7 +167,7 @@ export function paintGrove(spot: GroveSpot, axisX: ((y: number) => number) | nul
       }
       depths[index] = depth
       if (poolShape) banks[index] = -insideBox(x, y, poolShape, poolRadius) - (shape5[index] - 0.5) * 3.4 - (shape15[index] - 0.5) * 3
-      shades[index] = isPond ? insideBox(x, y, textShade, 10) + (shape5[index] - 0.5) * 5 : -1e3
+      shades[index] = isPond || axis ? insideBox(x, y, textShade, 10) + (shape5[index] - 0.5) * 5 : -1e3
       if (depth <= 0) continue
 
       const checker = (col + row) % 2 ? 1 : 0

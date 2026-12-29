@@ -1,5 +1,6 @@
 import Image from 'next/image'
 import PlotLink from '@/components/plot/PlotLink'
+import { groveKinds, type GroveKind, type GroveTheme } from '@/components/ui/grove-theme'
 import {
   IconArrowUp, IconArrowUpRight, IconBrandGithub, IconBrandLinkedin, IconChevronDown, IconFileDownload, IconMail, IconMapPin,
 } from '@tabler/icons-react'
@@ -17,13 +18,27 @@ export function RiverHint({ className }: { className: string }) {
 
 /** Legibles sobre la hierba en sombra que pinta ProjectGroves debajo */
 const LEGIBLE = '[text-shadow:0_1px_2px_rgba(0,0,0,0.85)]'
+const SURFACES: Record<GroveTheme, string> = {
+  slab: 'hero-grove-stone',
+  blanket: 'hero-grove-cloth',
+  raft: 'rounded-[36px] hero-grove-sunk',
+}
 
-function Stop({ stop }: { stop: JourneyStop }) {
+function Stop({ stop, kind }: { stop: JourneyStop; kind: GroveKind }) {
+  const isPlot = kind.theme !== 'raft'
   const content = (
     <>
       {stop.image && (
-        <span data-journey-pool className="relative mb-6 block aspect-[8/5]">
-          <Image src={stop.image} alt="" fill sizes="(max-width: 640px) 63vw, 330px" className="rounded-[36px] object-contain bg-[#111918]" />
+        <span data-journey-pool className={`relative ${isPlot ? 'mb-9' : 'mb-6'} block aspect-[8/5]`}>
+          <span className={`absolute inset-0 overflow-hidden ${SURFACES[kind.theme]}`}>
+            <Image
+              src={stop.image}
+              alt=""
+              fill
+              sizes="(max-width: 640px) 63vw, 330px"
+              className={`${isPlot ? 'hero-grove-web' : 'rounded-[36px]'} object-contain bg-[#111918]`}
+            />
+          </span>
         </span>
       )}
       <span data-journey-text className={`relative block px-1 ${LEGIBLE}`}>
@@ -41,9 +56,9 @@ function Stop({ stop }: { stop: JourneyStop }) {
     </>
   )
   const link =
-    'block rounded-3xl text-inherit no-underline transition-[filter] duration-150 active:brightness-125 focus-visible:outline-2 focus-visible:outline-offset-8 focus-visible:outline-[var(--accent)]'
+    'hero-grove block rounded-3xl text-inherit no-underline transition-[filter] duration-150 active:brightness-125 focus-visible:outline-2 focus-visible:outline-offset-8 focus-visible:outline-[var(--accent)]'
   return (
-    <PlotLink href={stop.href} className={link}>
+    <PlotLink href={stop.href} data-grove-theme={kind.theme} className={link}>
       {content}
     </PlotLink>
   )
@@ -99,6 +114,7 @@ export default function HeroJourney({ stops, email, github, location, ...footer 
   github: string
   location: string
 }) {
+  const kinds = groveKinds(stops)
   return (
     <div className="pointer-events-none relative z-10 mx-auto w-full max-w-[560px] px-5 max-sm:pt-9 lg:hidden">
       <RiverHint className="hidden pb-12 pl-1 sm:flex" />
@@ -109,13 +125,16 @@ export default function HeroJourney({ stops, email, github, location, ...footer 
           <ol>
             {stops.map((stop, i) => {
               const side = i % 2 === 0 ? 'left' : 'right'
+              const kind = kinds[i]
               return (
                 <li
                   key={stop.key}
                   data-journey-stop={side}
+                  data-grove-theme={kind.theme}
+                  data-grove-keepsake={kind.keepsake}
                   className={`pointer-events-auto mb-40 w-[63%] max-w-[330px] ${side === 'right' ? 'ml-auto' : ''}`}
                 >
-                  <Stop stop={stop} />
+                  <Stop stop={stop} kind={kind} />
                 </li>
               )
             })}

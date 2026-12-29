@@ -120,6 +120,9 @@ export async function createGrassField(canvas: HTMLCanvasElement) {
     dispose() {
       for (const plot of [...planted.keys()]) remove(plot)
       gl.deleteProgram(program)
+      // Libera el framebuffer de GPU al desmontar (p. ej. al cerrar la ficha en iOS) sin invalidar el contexto en StrictMode
+      canvas.width = 1
+      canvas.height = 1
     },
   }
 }

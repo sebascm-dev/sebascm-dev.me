@@ -30,6 +30,11 @@ let rafId = 0
 let last = -Infinity
 let drawn = { from: 0, to: 0 }
 let light: [number, number, number] | null = null
+let scrollDirty = true
+
+const markScrolled = () => {
+  scrollDirty = true
+}
 
 /* ----------------------------------------------------------- ¿Hay WebGL? */
 
@@ -71,13 +76,16 @@ function easeLight(seconds: number): [number, number, number] {
 
 function frame(ms: number) {
   rafId = sceneFrame(frame)
+  const interval = (windClock.active.length > 0 ? GUST_MS : BREEZE_MS) - 3
+  if (!scrollDirty && ms - last < interval) return
+  scrollDirty = false
   const view = visiblePart()
   if (!view) return
   const from = Math.floor(view.top / RIVER_PIXEL)
   const to = Math.ceil((view.top + view.height) / RIVER_PIXEL)
   // Si el scroll se ha salido de lo pintado, no se espera al siguiente fotograma
   const covered = from >= drawn.from && to <= drawn.to
-  if (covered && ms - last < (windClock.active.length > 0 ? GUST_MS : BREEZE_MS) - 3) return
+  if (covered && ms - last < interval) return
 
   const now = ms / 1000
   const gusts = windClock.advance(view, now)
@@ -112,7 +120,11 @@ export function attachGrass(canvas: HTMLCanvasElement, layer: GrassLayer): () =>
     if (detached) return created?.dispose()
     if (!created) return fail()
     field = created
-    if (fields.size === 0) rafId = sceneFrame(frame)
+    if (fields.size === 0) {
+      scrollDirty = true
+      window.addEventListener('scroll', markScrolled, { passive: true })
+      rafId = sceneFrame(frame)
+    }
     fields.set(layer, field)
     for (const [plot, entry] of plots) {
       if (entry.layer !== layer) continue
@@ -130,6 +142,7 @@ export function attachGrass(canvas: HTMLCanvasElement, layer: GrassLayer): () =>
     field.dispose()
     if (fields.get(layer) === field) fields.delete(layer)
     if (fields.size > 0) return
+    window.removeEventListener('scroll', markScrolled)
     cancelSceneFrame(rafId)
     light = null
   }
@@ -138,6 +151,7 @@ export function attachGrass(canvas: HTMLCanvasElement, layer: GrassLayer): () =>
 /** Vuelve a pintar en el próximo fotograma, sin esperar: ha cambiado el tamaño del lienzo o la hierba */
 export function refreshGrass() {
   drawn = { from: 0, to: 0 }
+  scrollDirty = true
 }
 
 /** Apunta una parcela de hierba. `sprouting`: brota poco a poco en vez de aparecer ya crecida */

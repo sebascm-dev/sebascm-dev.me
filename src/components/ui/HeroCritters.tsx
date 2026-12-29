@@ -97,7 +97,7 @@ function boxOf(sprite: CritterSprite): Box {
  * limpiar tres pantallas enteras cada vez sale caro.
  */
 function reset(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, dirty: Box[]) {
-  const dpr = window.devicePixelRatio || 1
+  const dpr = Math.min(window.devicePixelRatio || 1, 2)
   // clientWidth descuenta la barra de desplazamiento; innerWidth estiraría el dibujo
   const width = Math.round(canvas.clientWidth * dpr)
   const height = Math.round(canvas.clientHeight * dpr)
@@ -131,6 +131,7 @@ export default function HeroCritters() {
       const sprites = heroCritters.step(dt)
       for (const surface of surfaces) {
         const own = sprites.filter((sprite) => (sprite.layer ?? 'air') === surface.depth)
+        if (own.length === 0 && surface.dirty.length === 0) continue
         reset(surface.canvas, surface.ctx, surface.dirty)
         // Todas las sombras van por debajo de todos los cuerpos
         own.forEach((sprite) => paint(surface.ctx, sprite, true))
@@ -163,6 +164,8 @@ export default function HeroCritters() {
         ref={(node) => {
           canvasRefs.current[i] = node
         }}
+        width={1}
+        height={1}
         data-testid={depth === 'air' ? 'hero-critters' : `hero-critters-${depth}`}
         aria-hidden="true"
         className={`pointer-events-none fixed inset-0 h-full w-full ${className}`}
