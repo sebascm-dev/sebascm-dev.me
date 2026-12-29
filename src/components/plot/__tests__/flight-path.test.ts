@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { camera, curve, entranceX, trailX, flightKeys, guidePath, HOME_Y, PERIOD, planFlight, presence, STEP, type ScenePlan } from '../flight-path'
+import { camera, curve, entranceX, trailX, flightKeys, guidePath, HOME_Y, PERIOD, planFlight, preserveFlightProgress, presence, STEP, type ScenePlan } from '../flight-path'
 import { CANOPIES } from '../flight-woods'
 
 const plan: ScenePlan[] = [
@@ -126,4 +126,26 @@ it.each(views)('avanza sin detenerse en dos textos sin imagen a $width px', (vie
 
 it('conserva el recorrido si un panel no se puede medir al montar', () => {
   expect(planFlight(plan, [NaN, Infinity, -1])).toEqual(flight)
+})
+
+it('conserva el avance de lectura y del trayecto cuando se gira el móvil', () => {
+  const resized = planFlight(plan, [1.1, 0.6, 0.9])
+  const reading = flight.scenes[1]
+  const next = flight.scenes[2]
+  const resizedReading = resized.scenes[1]
+  const resizedNext = resized.scenes[2]
+  expect(preserveFlightProgress(flight, resized, (reading.from + reading.to) / 2))
+    .toBeCloseTo((resizedReading.from + resizedReading.to) / 2)
+  expect(preserveFlightProgress(flight, resized, (reading.to + next.from) / 2))
+    .toBeCloseTo((resizedReading.to + resizedNext.from) / 2)
+  expect(preserveFlightProgress(flight, resized, 0)).toBe(0)
+})
+
+it('encuadra la captura junto al texto en un móvil horizontal', () => {
+  const view = { width: 780, height: 360, px: 1.5, home: { ax: 0.25, ay: 0.5 } }
+  const shot = flight.shots[0]
+  const at = camera(flightKeys(flight, view))((shot.from + shot.to) / 2)
+  expect(at.ax).toBeCloseTo(0.735)
+  expect(at.ay).toBeCloseTo(0.5)
+  expect(at.zoom * shot.height * view.px).toBeLessThan(view.height * 0.78)
 })

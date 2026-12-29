@@ -1,5 +1,9 @@
 {
   "mcpServers": {
+    "portfolio-mockups": {
+      "command": "node",
+      "args": ["scripts/mockup-mcp/server.mjs"]
+    },
     "supabase": {
       "type": "http",
       "url": "http://localhost:3333/api/mcp?features=docs%2Cdatabase%2Cdebugging%2Cdevelopment&read_only=true"

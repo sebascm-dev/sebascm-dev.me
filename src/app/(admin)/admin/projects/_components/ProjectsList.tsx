@@ -5,20 +5,28 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
 import { IconPlus, IconTrash, IconFolderCode, IconPencil, IconLock } from '@tabler/icons-react'
+import { SidebarToggle, useSidebar } from '@/components/admin/Sidebar'
+import s from './editor.module.css'
+import styles from './projects-list.module.css'
 import { deleteProject, setRepoVisible } from '@/app/actions/projects'
 import { toast } from '@/lib/toast'
 import type { ProjectEntry, ProjectRepo } from '@/lib/project-repos'
 import type { projects } from '@/lib/schema'
 import type { InferSelectModel } from 'drizzle-orm'
 
-type Project = InferSelectModel<typeof projects>
+type Project = Pick<InferSelectModel<typeof projects>, 'id' | 'title' | 'published' | 'description' | 'coverUrl'>
 
 function DeleteButton({ id, title }: { id: number; title: string }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
 
   const handleDelete = () => {
-    if (!confirm(`¿Borrar la ficha de "${title}"? Se pierden sus textos y sus imágenes. El repositorio de GitHub no se toca.`)) return
+    if (
+      !confirm(
+        `¿Eliminar la ficha «${title}»?\n\nSe borrarán los textos, la portada y toda su biblioteca, incluidos los mockups, las capturas y los vídeos. Esta acción no se puede deshacer.\n\nEl repositorio de GitHub se conserva. Si solo quieres ocultarla, cancela y desactiva en el editor «Visible en la web».`,
+      )
+    )
+      return
     startTransition(async () => {
       const result = await deleteProject(id)
       if (result.success) {
@@ -31,19 +39,13 @@ function DeleteButton({ id, title }: { id: number; title: string }) {
   }
 
   return (
-    <button
-      type="button"
-      onClick={handleDelete}
-      disabled={isPending}
-      className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-[#1a1a1a] px-2.5 py-1.5 text-xs text-gray-400 hover:text-red-400 hover:border-red-400/40 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-    >
+    <button type="button" onClick={handleDelete} disabled={isPending} className={styles.remove}>
       <IconTrash size={13} />
-      {isPending ? 'Borrando…' : 'Borrar'}
+      {isPending ? 'Eliminando…' : 'Eliminar ficha'}
     </button>
   )
 }
 
-/** Muestra u oculta el proyecto en la web; la primera vez le crea la ficha */
 function VisibleSwitch({ repo, name, visible }: { repo: ProjectRepo; name: string; visible: boolean }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
@@ -54,7 +56,11 @@ function VisibleSwitch({ repo, name, visible }: { repo: ProjectRepo; name: strin
     startTransition(async () => {
       const result = await setRepoVisible(repo.id, !visible)
       if (result.success) {
-        toast.success(visible ? `"${name}" ya no se ve en la web.` : `"${name}" ya se ve en la web. Edítalo para completar su ficha.`)
+        toast.success(
+          visible
+            ? `"${name}" ya no se ve en la web.`
+            : `"${name}" ya se ve en la web. Edítalo para completar su ficha.`,
+        )
         router.refresh()
       } else {
         toast.error(result.error ?? 'No se pudo cambiar la visibilidad.')
@@ -70,113 +76,139 @@ function VisibleSwitch({ repo, name, visible }: { repo: ProjectRepo; name: strin
       aria-label={`Mostrar ${name} en la web`}
       onClick={toggle}
       disabled={isPending}
-      className={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#22d3ee] disabled:cursor-wait ${checked ? 'border-[#22d3ee] bg-[#22d3ee]' : 'border-[#333] bg-[#1a1a1a]'}`}
+      className={styles.visibility}
     >
-      <span aria-hidden="true" className={`absolute left-[3px] top-[3px] size-4 rounded-full transition-transform ${checked ? 'translate-x-5 bg-white' : 'bg-gray-500'}`} />
+      <span aria-hidden="true" /> Visible en la web
     </button>
   )
 }
 
-export function ProjectsList({ entries, githubFailed }: { entries: ProjectEntry<Project>[]; githubFailed: boolean }) {
+export function ProjectsList({
+  entries,
+  githubFailed,
+}: {
+  entries: ProjectEntry<Project>[]
+  githubFailed: boolean
+}) {
   // Precarga la ficha concreta al pasar el ratón o enfocar "Editar" (sin disparar N peticiones al abrir la lista)
   const [warmProjectId, setWarmProjectId] = useState<number | null>(null)
-  const visibleCount = entries.filter(({ project }) => project?.published).length
-
+  const sidebar = useSidebar()
+  const cards = entries.filter((entry) => entry.project)
+  const available = entries.filter((entry) => !entry.project && entry.repo)
+  const published = cards.filter((entry) => entry.project?.published).length
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-widest font-[var(--font-fira-code)]">
-            {visibleCount} de {entries.length} visibles en la web
-          </p>
-          <p className="mt-1 text-xs text-gray-400">
-            Al activar un repositorio sale en la portada y en la gráfica, y ya puedes editar su ficha. Si es privado, su nombre y su actividad pasan a ser públicos.
-          </p>
-        </div>
-        <Link
-          href="/admin/projects/new"
-          prefetch
-          title="Para proyectos que no están en GitHub"
-          className="cursor-pointer inline-flex items-center gap-2 px-4 py-2 bg-[#22d3ee] text-black text-sm font-semibold rounded-lg hover:bg-[#06b6d4] transition-colors"
-        >
+    <section
+      className={`${s.studio} ${styles.list}`}
+      data-sidebar={sidebar?.open ?? false}
+      aria-label="Gestión de proyectos"
+    >
+      <header className={s.bar}>
+        <SidebarToggle />
+        <h1>Proyectos</h1>
+        <Link href="/admin/projects/new" className={s.primary}>
           <IconPlus size={16} />
           Nuevo proyecto
         </Link>
-      </div>
-
-      {githubFailed && (
-        <p role="alert" className="text-sm text-amber-300">
-          No se pudo cargar GitHub: solo aparecen los proyectos que ya tienen ficha. Recarga la página para ver el resto.
-        </p>
-      )}
-
-      {entries.length === 0 ? (
-        <div className="bg-[#0d0d0d] border border-[#1a1a1a] rounded-xl p-12 text-center flex flex-col items-center gap-3">
-          <IconFolderCode size={32} className="text-gray-700" />
-          <p className="text-gray-500 text-sm">Todavía no hay proyectos.</p>
-        </div>
-      ) : (
-        <ul className="bg-[#0d0d0d] border border-[#1a1a1a] rounded-xl overflow-hidden divide-y divide-[#1a1a1a]">
-          {entries.map(({ key, repo, project }) => {
-            const visible = Boolean(project?.published)
-            const name = project?.title ?? repo!.name
-            return (
-              <li key={key} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 hover:bg-[#111] transition-colors">
-                <div className={`shrink-0 w-16 h-10 rounded-md overflow-hidden bg-[#111] border relative transition ${visible ? 'border-[#22d3ee]/40' : 'border-[#1a1a1a] grayscale opacity-50'}`}>
-                  {project?.coverUrl ? (
-                    <Image src={project.coverUrl} alt="" fill sizes="64px" className="object-cover" />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center">
-                      <IconFolderCode size={14} className={visible ? 'text-[#22d3ee]' : 'text-gray-600'} />
+      </header>
+      <div className={styles.workspace}>
+        <section className={styles.panel}>
+          <div className={styles.heading}>
+            <h2>Fichas</h2>
+            <span>
+              {published} de {cards.length} en la web
+            </span>
+          </div>
+          <ul className={styles.cards}>
+            {cards.map(({ key, repo, project }) => {
+              if (!project) return null
+              return (
+                <li key={key}>
+                  <Link
+                    className={styles.edit}
+                    href={`/admin/projects/${project.id}`}
+                    prefetch={warmProjectId === project.id}
+                    onMouseEnter={() => setWarmProjectId(project.id)}
+                    onFocus={() => setWarmProjectId(project.id)}
+                    onPointerDown={() => setWarmProjectId(project.id)}
+                  >
+                    <div className={styles.cover}>
+                      {project.coverUrl ? (
+                        <Image
+                          src={project.coverUrl}
+                          fill
+                          alt=""
+                          sizes="(max-width: 700px) 100vw, 460px"
+                          className="object-cover"
+                        />
+                      ) : (
+                        <IconFolderCode size={36} />
+                      )}
+                      <span data-live={!!project.published}>{project.published ? 'Publicada' : 'Borrador'}</span>
                     </div>
-                  )}
-                </div>
-
-                <div className="flex-1 min-w-40">
-                  <div className="flex items-center gap-2">
-                    <span className={`font-mono font-medium truncate ${visible ? 'text-white' : 'text-gray-500'}`}>{name}</span>
-                    {repo?.isPrivate && (
-                      <span className="shrink-0 inline-flex items-center gap-1 text-[11px] text-gray-500">
-                        <IconLock size={12} aria-hidden="true" />Privado
-                      </span>
-                    )}
-                    {!repo && !visible && (
-                      <span className="shrink-0 text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-[#1a1a1a] text-gray-500 border border-[#262626]">
-                        Borrador
-                      </span>
-                    )}
-                  </div>
-                  {project && (
-                    <p className="text-xs text-gray-500 truncate mt-0.5">
-                      {project.description || 'Sin descripción: edítalo para completar su ficha.'}
-                    </p>
-                  )}
-                </div>
-
-                <div className="shrink-0 flex items-center gap-2">
-                  {project && (
-                    <>
-                      <Link
-                        href={`/admin/projects/${project.id}`}
-                        prefetch={warmProjectId === project.id ? true : false}
-                        onMouseEnter={() => setWarmProjectId(project.id)}
-                        onFocus={() => setWarmProjectId(project.id)}
-                        onPointerDown={() => setWarmProjectId(project.id)}
-                        className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-[#1a1a1a] px-2.5 py-1.5 text-xs text-gray-300 hover:text-white hover:border-[#22d3ee]/50 transition-colors"
-                      >
-                        <IconPencil size={13} />
+                    <div className={styles.title}>
+                      <h3>{project.title}</h3>
+                      <span>
+                        <IconPencil size={14} />
                         Editar
+                      </span>
+                    </div>
+                    <p>{project.description || 'Sin descripción'}</p>
+                    {repo && (
+                      <small>
+                        {repo.isPrivate && <IconLock size={13} />}
+                        {repo.name} · {repo.isPrivate ? 'Repositorio privado' : 'Repositorio público'}
+                      </small>
+                    )}
+                  </Link>
+                  <footer>
+                    {repo && <VisibleSwitch repo={repo} name={project.title} visible={!!project.published} />}
+                    <DeleteButton id={project.id} title={project.title} />
+                  </footer>
+                </li>
+              )
+            })}
+          </ul>
+          {!cards.length && <p>Todavía no hay fichas. Crea un proyecto o elige un repositorio de GitHub.</p>}
+        </section>
+        <section className={styles.panel}>
+          <div className={styles.heading}>
+            <h2>GitHub</h2>
+            {!githubFailed && <span>{available.length} sin ficha</span>}
+          </div>
+          {githubFailed ? (
+            <p role="alert">No se pudo cargar GitHub. Recarga la página para ver los repositorios.</p>
+          ) : available.length ? (
+            <ul className={styles.repos}>
+              {available.map(
+                ({ key, repo }) =>
+                  repo && (
+                    <li key={key}>
+                      <div>
+                        <h3>{repo.name}</h3>
+                        <small>
+                          {repo.isPrivate ? (
+                            <>
+                              <IconLock size={12} />
+                              Privado
+                            </>
+                          ) : (
+                            'Público'
+                          )}
+                        </small>
+                      </div>
+                      <Link href={`/admin/projects/new?repo=${encodeURIComponent(repo.url)}`}>
+                        <IconPlus size={14} />
+                        Crear ficha
                       </Link>
-                      <DeleteButton id={project.id} title={project.title} />
-                    </>
-                  )}
-                  {repo && <VisibleSwitch repo={repo} name={name} visible={visible} />}
-                </div>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </div>
+                    </li>
+                  ),
+              )}
+            </ul>
+          ) : (
+            <p>No quedan repositorios sin ficha.</p>
+          )}
+        </section>
+      </div>
+    </section>
   )
 }

@@ -24,8 +24,38 @@ describe('forma de una captura', () => {
   it.each([['tall', 300, 520], ['wide', 520, 300]] as const)('reconoce una %s en WebP aunque no quepa en el primer trozo', async (shape, width, height) => {
     const file = await picture(width, height, 'webp')
     expect(file.length).toBeGreaterThan(65_536)
-    serve(file)
+    const request = serve(file)
     expect(await pictureShape('https://r2/a.webp')).toBe(shape)
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(request.mock.calls[0][1]?.headers?.Range).toBe('bytes=0-4095')
+  })
+
+  it('lee el tamaño de un WebP sin pérdida y de uno con transparencia', async () => {
+    const lossless = await sharp(randomBytes(360 * 240 * 3), {
+      raw: { width: 360, height: 240, channels: 3 },
+    }).webp({ lossless: true }).toBuffer()
+    const alpha = await sharp(randomBytes(240 * 360 * 4), {
+      raw: { width: 240, height: 360, channels: 4 },
+    }).webp().toBuffer()
+    for (const [file, shape] of [[lossless, 'wide'], [alpha, 'tall']] as const) {
+      expect(file.length).toBeGreaterThan(4096)
+      const request = serve(file)
+      expect(await pictureShape('https://r2/a.webp')).toBe(shape)
+      expect(request).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('cancela el cuerpo cuando un servidor ignora Range', async () => {
+    const file = await picture(300, 520, 'webp')
+    const cancel = vi.fn()
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(file.subarray(0, 4096))
+      },
+      cancel,
+    }))))
+    expect(await pictureShape('https://r2/a.webp')).toBe('tall')
+    expect(cancel).toHaveBeenCalledTimes(1)
   })
 
   it('con un PNG le basta el principio', async () => {

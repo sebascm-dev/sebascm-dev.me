@@ -1,13 +1,13 @@
 import { requireAdmin } from '@/lib/auth'
-import { ProjectForm } from '../_components/ProjectForm'
+import ProjectWorkspace from '../_components/ProjectWorkspace'
 
-export default async function NewProjectPage() {
+export default async function NewProjectPage({searchParams}: {searchParams: Promise<{repo?:string}>}) {
   await requireAdmin()
 
   return (
     <div>
       <h1 className="sr-only">Nuevo proyecto</h1>
-      <ProjectForm initialData={null} />
+      <ProjectWorkspace initialData={null} source={(await searchParams).repo} />
     </div>
   )
 }

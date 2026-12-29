@@ -120,7 +120,16 @@ export function rehypeStops({ images, collect }: { images: Images; collect: (sce
       const rowsTaken = Math.max(1, pictures.length)
       const style = `--row:${row};--rows:${rowsTaken}`
       row += rowsTaken
-      return { type: 'element', tagName: 'div', properties: { dataPlotWords: scenes[i].kind, dataSide: scenes[i].side, style }, children: nodes as ElementContent[] }
+      const copy: Element = {
+        type: 'element', tagName: 'div', properties: { dataPlotCopy: '' }, children: nodes as ElementContent[],
+      }
+      const viewport: Element = {
+        type: 'element', tagName: 'div', properties: { dataPlotCopyFrame: '' }, children: [copy],
+      }
+      return {
+        type: 'element', tagName: 'div', properties: { dataPlotWords: scenes[i].kind, dataSide: scenes[i].side, style },
+        children: nodes.length ? [viewport] : [],
+      }
     })
     collect(scenes)
     root.children = [{ type: 'element', tagName: 'plot-flight', properties: {}, children: panels }]

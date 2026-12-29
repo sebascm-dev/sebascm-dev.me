@@ -113,7 +113,7 @@ function Place({ project, place, painted }: {
         <span className={`relative block ${kind?.theme === 'raft' && bay ? 'hero-grove-afloat' : ''}`} style={{ height: pool?.height ?? 110 }}>
           {project.image && (
             <span data-testid="hero-grove-image" className={`absolute inset-0 overflow-hidden ${isSunk ? 'hero-grove-sunk' : SURFACES[kind?.theme ?? 'raft']}`}>
-              <Image src={project.image} alt="" fill sizes="220px" className="hero-grove-web object-cover object-top" />
+              <Image src={project.image} alt="" fill sizes="220px" className="hero-grove-web object-contain bg-[#111918]" />
             </span>
           )}
           {painted?.rim && pool && <Rim rim={painted.rim} plants={painted.plants} pool={pool} testId="hero-grove-rim" />}

@@ -1,0 +1,32 @@
+import { getActivityRepositories } from '@/lib/github/queries'
+import { MAX_STOPS } from '@/lib/journey-stops'
+import { getRecentPublishedProjects } from '@/lib/project-queries'
+import { ProjectForm } from './ProjectForm'
+import type { ComponentProps } from 'react'
+
+export default async function ProjectWorkspace({
+  initialData,
+  source,
+}: {
+  initialData: ComponentProps<typeof ProjectForm>['initialData']
+  source?: string
+}) {
+  const [repos, recent] = await Promise.all([
+    getActivityRepositories().catch(() => []),
+    getRecentPublishedProjects(MAX_STOPS),
+  ])
+  return (
+    <ProjectForm
+      initialData={initialData}
+      source={source}
+      repositories={repos.map(({ id, name, url, isPrivate, pushedAt }) => ({
+        id,
+        name,
+        url,
+        isPrivate,
+        pushedAt,
+      }))}
+      recent={recent.map(({ slug, title, description }) => ({ slug, title, description }))}
+    />
+  )
+}

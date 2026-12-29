@@ -40,6 +40,15 @@
     --y: max(6.5rem, (100svh - 190 * var(--px)) / 2);
   }
 }
+@media (min-width: 640px) and (max-width: 1023px) and (orientation: landscape) {
+  .page {
+    --px: clamp(0.65px, (100svh - 5.5rem) / 182, 2.1px);
+    --aside: 42;
+    --text: min(32rem, 49vw);
+    --x: max(2rem, (50vw - 192 * var(--px)) / 2);
+    --y: max(3.75rem, (100svh - 182 * var(--px)) / 2);
+  }
+}
 @media (min-width: 1280px) {
   .page { --px: 3px; }
 }
@@ -317,6 +326,6 @@
     rotate: x -24deg;
   }
 }
-@media (pointer: coarse) {
-  .sways { animation: none; }
-}
+
+:global([data-modeled]) :is(.around, .home, .stop)::before,
+:global([data-modeled]) :is(.home, .stop)::after { display: none; }

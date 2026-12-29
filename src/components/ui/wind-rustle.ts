@@ -4,7 +4,7 @@
 
 import { useEffect } from 'react'
 import { gustArrival, gustReach, SETTLE, springBack, WIND, type Gust } from './wind'
-import { onGust } from './wind-store'
+import { windClock } from './wind-clock'
 
 /** Lo que ya se mece en reposo y, con `scene-gust`, lo que solo se mueve con las ráfagas */
 const PLANTS = '.scene-sway, .scene-bob, .scene-gust'
@@ -23,20 +23,18 @@ export function rustleFrames(size: number, amount: number): Keyframe[] {
   })
 }
 
-function rustle(gust: Gust) {
-  const hero = document.getElementById('hero')?.getBoundingClientRect()
-  if (!hero) return
+export function rustlePlants(gust: Gust, garden: HTMLElement, origin: { left: number; top: number }) {
   const now = performance.now() / 1000
-  for (const plant of document.querySelectorAll<HTMLElement>(PLANTS)) {
+  for (const plant of garden.querySelectorAll<HTMLElement>(PLANTS)) {
     const box = plant.getBoundingClientRect()
     if (!box.width) continue
-    const x = box.left + box.width / 2 - hero.left
-    const y = box.top + box.height / 2 - hero.top
+    const x = box.left + box.width / 2 - origin.left
+    const y = box.top + box.height / 2 - origin.top
     const amount = gustReach(gust, x, y)
     if (amount < FAINT) continue
     // Se suma a la animación que ya tenga
     plant.animate?.(rustleFrames(box.width, amount), {
-      delay: Math.max(0, gustArrival(gust, x, y) - now) * 1000,
+      delay: (gustArrival(gust, x, y) - now) * 1000,
       duration: SETTLE * 1000,
       composite: 'add',
     })
@@ -44,5 +42,11 @@ function rustle(gust: Gust) {
 }
 
 export function useWindRustle(active: boolean) {
-  useEffect(() => (active ? onGust(rustle) : undefined), [active])
+  useEffect(() => {
+    if (!active) return
+    return windClock.subscribe((gust) => {
+      const hero = document.getElementById('hero')
+      if (hero) rustlePlants(gust, hero, hero.getBoundingClientRect())
+    })
+  }, [active])
 }

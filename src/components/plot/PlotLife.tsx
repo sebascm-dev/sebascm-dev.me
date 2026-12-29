@@ -139,7 +139,7 @@ export function PlotCritters({ theme }: { theme: GroveTheme }) {
 
   if (still) return null
   return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[3]">
+    <div aria-hidden="true" data-plot-art="" className="pointer-events-none absolute inset-0 z-[3]">
       {night < BEDTIME && flyers.map((critter, i) => <Flyer key={i} critter={critter} />)}
       {night > 0.4 && Array.from({ length: FIREFLIES }, (_, i) => <Firefly key={i} seed={i + 1} />)}
     </div>

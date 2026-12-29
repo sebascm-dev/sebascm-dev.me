@@ -1,0 +1,4 @@
+[mcp_servers.portfolio-mockups]
+command = "node"
+args = ["scripts/mockup-mcp/server.mjs"]
+tool_timeout_sec = 120

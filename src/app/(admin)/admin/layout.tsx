@@ -55,7 +55,10 @@ export default async function AdminLayout({
 
             {/* Ajustes + Logout — pinned to bottom */}
             <div className="px-3 py-4 border-t border-[#1a1a1a] space-y-1">
-              <AdminSettingsLink />
+              <div className="flex items-center gap-1">
+                <div className="min-w-0 flex-1"><AdminSettingsLink /></div>
+                <SidebarToggle besideSettings />
+              </div>
               <form action={logout}>
                 <button
                   type="submit"

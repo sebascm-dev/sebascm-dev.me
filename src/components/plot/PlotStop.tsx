@@ -7,7 +7,7 @@ import PlotPiece from './PlotPiece'
 import styles from './plot.module.css'
 
 /** Lo que ocupa con la cámara encima, que es cuando se lee */
-const SIZES = { wide: '(min-width: 1024px) 45vw, 88vw', tall: '(min-width: 1024px) 27vw, 56vw' }
+const SIZES = { wide: '(min-width: 1024px) 43vw, (min-width: 640px) and (orientation: landscape) 43vw, 86vw', tall: '(min-width: 1024px) 27vw, (min-width: 640px) and (orientation: landscape) 27vw, 55vw' }
 
 export default function PlotStop({ picture, theme, shape, index }: { picture: Picture; theme: GroveTheme; shape: StopShape; index: number }) {
   const { width, height } = STOP_SIZE[shape]

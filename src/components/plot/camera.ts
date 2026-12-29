@@ -15,8 +15,6 @@ export interface Rect {
 
 /** Si la ficha tarda más que esto (red muy lenta), se entra sin cámara antes que dejar la página parada */
 const MAX_WAIT_MS = 1500
-/** Lo que se espera a que las imágenes de la ficha se puedan pintar */
-const DECODE_MS = 280
 
 /** Movimiento que lleva la captura de `from` a `to` arrastrando toda la vista con ella */
 export function cameraMove(from: Rect, to: Rect): string {
@@ -32,21 +30,46 @@ const visibleRect = (element: Element) => {
 }
 
 /** La captura del proyecto en el Hero. Hay dos enlaces, el del césped y el del río del móvil: vale el que se ve */
-function heroSpot(href: string): { rect: Rect; image: string | null } | null {
+function heroSpot(href: string): { rect: Rect; image: HTMLImageElement | null } | null {
   for (const link of document.querySelectorAll(`#hero a[data-plot-link="${CSS.escape(href)}"]`)) {
     const image = link.querySelector('img')
     const rect = visibleRect(image?.parentElement ?? link)
-    if (rect) return { rect, image: image?.currentSrc || null }
+    if (rect) return { rect, image }
   }
   return null
 }
 
-const cover = () => document.querySelector<HTMLElement>('[data-plot-overlay] [data-plot-cover]')
+/** Copia la miniatura ya decodificada sin volver a pedir su URL al servidor. */
+export function holdCover(frame: HTMLImageElement) {
+  const image = heroSpot(location.pathname)?.image
+  if (!image?.naturalWidth || !image.naturalHeight || frame.complete) return
+  const still = document.createElement('canvas')
+  still.width = image.naturalWidth
+  still.height = image.naturalHeight
+  const context = still.getContext('2d')
+  if (!context) return
+  context.drawImage(image, 0, 0)
+  still.setAttribute('aria-hidden', 'true')
+  still.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;background:#111918'
+  frame.after(still)
+  const clear = () => still.remove()
+  const release = () => {
+    if (!still.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return clear()
+    const fade = still.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180 })
+    fade.finished.then(clear, clear)
+  }
+  frame.addEventListener('load', release, { once: true })
+  frame.addEventListener('error', clear, { once: true })
+  return () => {
+    frame.removeEventListener('load', release)
+    frame.removeEventListener('error', clear)
+    clear()
+  }
+}
 
-/** El sitio de la portada en la pantalla cuando se llega. Al irse vale también con la cámara lejos de ella: lo que se
- *  esté viendo se encoge hacia su sitio del Hero */
+/** Medir la imagen en su posición de reposo sobre la roca, antes de elevarse. */
 function coverRect(): Rect | null {
-  const mark = document.querySelector('[data-plot-overlay] [data-flight-mark]')
+  const mark = document.querySelector('[data-plot-overlay] [data-project-surface]')
   return mark && visibleRect(mark)
 }
 
@@ -64,10 +87,83 @@ export function land() {
 export function canDive(href: string): boolean {
   return (
     typeof document.startViewTransition === 'function' &&
+    // En WebKit la captura del Hero con sus lienzos puede cerrar la pestaña.
+    !navigator.vendor.startsWith('Apple') &&
     !window.matchMedia('(prefers-reduced-motion: reduce)').matches &&
     document.visibilityState === 'visible' &&
     heroSpot(href) !== null
   )
+}
+
+/** La navegación ya terminó. El Hero sigue visible hasta tener la ficha montada
+ * y así no se congela la página durante la petición de la ruta. */
+export function enterProject(overlay: HTMLElement) {
+  const href = location.pathname
+  const origin = heroSpot(href)
+  if (!origin || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  if (document.documentElement.dataset.dive) return
+  if (!canDive(href)) return approachWithoutSnapshot(overlay)
+
+  overlay.style.visibility = 'hidden'
+  let disposed = false
+  queueMicrotask(() => {
+    if (disposed) return
+    dive('in', href, () => {
+      overlay.style.removeProperty('visibility')
+      overlay.focus({ preventScroll: true })
+      land()
+    })
+  })
+  return () => {
+    disposed = true
+    overlay.style.removeProperty('visibility')
+  }
+}
+
+/** En WebKit las dos capas siguen la misma trayectoria sin capturar el lienzo. */
+function approachWithoutSnapshot(overlay: HTMLElement) {
+  const root = document.documentElement
+  if (root.dataset.dive || !overlay.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const origin = heroSpot(location.pathname)
+  const hero = document.getElementById('hero')
+  const stage = overlay.querySelector<HTMLElement>('[data-project-stage]')
+  const target = coverRect()
+  if (!origin || !target || !stage || !hero) return
+  const bounds = hero.getBoundingClientRect()
+  const { rect } = origin
+  const x = rect.left + rect.width / 2 - target.left - target.width / 2
+  const y = rect.top + rect.height / 2 - target.top - target.height / 2
+  root.dataset.dive = 'in'
+  const timing = { duration: 580, easing: 'cubic-bezier(.45,0,.18,1)' }
+  const lift = window.setTimeout(() => { root.dataset.lift = '' }, 415)
+  const fade = overlay.animate([
+    { opacity: 0, offset: 0 },
+    { opacity: 0, offset: .09 },
+    { opacity: 1, offset: .66 },
+    { opacity: 1 },
+  ], { duration: timing.duration })
+  const pivot = `${rect.left + rect.width / 2 - bounds.left}px ${rect.top + rect.height / 2 - bounds.top}px`
+  const zoom = hero.animate([
+    { transformOrigin: pivot, transform: 'none' },
+    { transformOrigin: pivot, transform: `translate(${-x}px,${-y}px) scale(${target.width / rect.width})` },
+  ], timing)
+  const approach = stage.animate([
+    { transform: `translate(${x}px,${y}px) scale(${rect.width / target.width})` },
+    { transform: 'none' },
+  ], timing)
+  const finish = () => {
+    window.clearTimeout(lift)
+    delete root.dataset.lift
+    if (root.dataset.dive === 'in') delete root.dataset.dive
+  }
+  approach.onfinish = finish
+  return () => {
+    approach.onfinish = null
+    approach.cancel()
+    zoom.cancel()
+    fade.cancel()
+    finish()
+  }
 }
 
 let warm = false
@@ -90,6 +186,7 @@ export function warmUp(href: string) {
 /** Mueve la cámara mientras `go` cambia de página */
 export function dive(direction: DiveDirection, href: string, go: () => void) {
   const root = document.documentElement
+  const touch = window.matchMedia('(pointer: coarse)').matches
   const start = direction === 'in' ? heroSpot(href)?.rect : coverRect()
   pauseScene('camera')
   root.dataset.dive = direction
@@ -99,7 +196,7 @@ export function dive(direction: DiveDirection, href: string, go: () => void) {
       landed = () => resolve(true)
     })
     go()
-    if (!(await Promise.race([arrival, wait(MAX_WAIT_MS)]))) return transition.skipTransition()
+    if (!(await Promise.race([arrival, wait(touch ? 750 : MAX_WAIT_MS)]))) return transition.skipTransition()
 
     const spot = heroSpot(href)
     const [far, near] = direction === 'in' ? [start, coverRect()] : [spot?.rect, start]
@@ -108,25 +205,36 @@ export function dive(direction: DiveDirection, href: string, go: () => void) {
     root.style.setProperty('--dive-plot', cameraMove(near, far))
     root.style.setProperty('--dive-x', `${near.left + near.width / 2}px`)
     root.style.setProperty('--dive-y', `${near.top + near.height / 2}px`)
-    if (direction === 'out') return
-
-    // La captura del Hero ya está bajada: hace de fondo hasta que llegue la grande
-    const frame = cover()
-    if (frame && spot?.image) frame.style.backgroundImage = `url("${spot.image}")`
-    const images = [...document.querySelectorAll<HTMLImageElement>('[data-plot-overlay] [data-plot-first] img')]
-    await Promise.race([Promise.all(images.map((image) => image.decode().catch(() => {}))), wait(DECODE_MS)])
   })
   current = transition
 
+  // Cuando las dos imágenes ya coinciden y el paisaje anterior se ha
+  // desvanecido, la portada toma el relevo de la cámara al desacelerar.
+  let lift: number | undefined
+  transition.ready.then(() => {
+    if (direction === 'in' && current === transition) {
+      lift = window.setTimeout(() => {
+        if (current === transition) root.dataset.lift = ''
+      }, touch ? 330 : 530)
+    }
+  }, () => {})
+
   const finish = () => {
+    window.clearTimeout(lift)
     // Otra cámara ha empezado antes de que acabara esta: es ella la que recoge
     if (current !== transition) return
     current = null
+    delete root.dataset.lift
     delete root.dataset.dive
     for (const name of ['--dive-hero', '--dive-plot', '--dive-x', '--dive-y']) root.style.removeProperty(name)
     resumeScene('camera')
   }
-  transition.ready.catch(() => {})
   transition.updateCallbackDone.catch(() => {})
   transition.finished.then(finish, finish)
+}
+
+export function returnToHero() {
+  const href = window.location.pathname
+  if (canDive(href)) dive('out', href, () => window.history.back())
+  else window.history.back()
 }
