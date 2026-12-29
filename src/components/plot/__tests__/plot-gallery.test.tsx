@@ -122,3 +122,47 @@ it('abre la captura asociada desde el resumen del móvil', () => {
   expect(container.querySelector('[data-panel]')?.getAttribute('data-panel')).toBe('gallery')
   expect(screen.getByRole('button', { name: 'Días libres' }).getAttribute('aria-pressed')).toBe('true')
 })
+
+it('en pantalla completa amplía al tocar la imagen, cierra al tocar fuera y difiere la descarga original', () => {
+  const media = [
+    { kind: 'image' as const, src: 'https://pub-demo.r2.dev/proyectos/demo/cover.webp', label: 'Portada' },
+    { kind: 'image' as const, src: 'https://pub-demo.r2.dev/proyectos/demo/2.webp', label: 'Captura 1' },
+  ]
+  const { container } = render(<PlotGallery theme="slab" title="Demo" media={media} preview />)
+  const dialog = container.querySelector('dialog')!
+  dialog.showModal = () => {
+    dialog.setAttribute('open', '')
+    dialog.querySelector<HTMLButtonElement>('button')?.focus()
+  }
+  dialog.close = () => {
+    dialog.removeAttribute('open')
+    fireEvent(dialog, new Event('close'))
+  }
+
+  fireEvent.click(screen.getByRole('button', { name: 'Ampliar imagen · Portada' }))
+  expect(dialog.hasAttribute('open')).toBe(true)
+  expect(document.activeElement).toBe(dialog)
+  expect(screen.getByText(/Toca la imagen para ampliar y moverte/i)).toBeTruthy()
+  // Sin zoom no se carga todavía la copia original sin optimizar.
+  expect(dialog.querySelectorAll('[data-slide="0"] img')).toHaveLength(1)
+
+  const zoomBtn = screen.getByRole('button', { name: 'Acercar imagen' })
+  zoomBtn.getBoundingClientRect = () => new DOMRect(0, 0, 400, 800)
+  const slideImg = dialog.querySelector<HTMLImageElement>('[data-slide="0"] img')!
+  Object.defineProperty(slideImg, 'naturalWidth', { value: 1600 })
+  Object.defineProperty(slideImg, 'naturalHeight', { value: 800 })
+  // La imagen ocupa y ∈ [300, 500]. Tocar dentro amplía y usa /api/images en lugar de r2.dev.
+  fireEvent.click(zoomBtn, { detail: 1, clientX: 200, clientY: 400 })
+  expect(zoomBtn.getAttribute('aria-pressed')).toBe('true')
+  const zoomImgs = dialog.querySelectorAll<HTMLImageElement>('[data-slide="0"] img')
+  expect(zoomImgs).toHaveLength(2)
+  expect(zoomImgs[1].getAttribute('src')).toBe('/api/images/proyectos/demo/cover.webp')
+
+  // Tocar dentro de nuevo reduce.
+  fireEvent.click(zoomBtn, { detail: 1, clientX: 200, clientY: 400 })
+  expect(zoomBtn.getAttribute('aria-pressed')).toBe('false')
+
+  // Tocar fuera (y = 120) cierra el visor.
+  fireEvent.click(zoomBtn, { detail: 1, clientX: 200, clientY: 120 })
+  expect(dialog.hasAttribute('open')).toBe(false)
+})

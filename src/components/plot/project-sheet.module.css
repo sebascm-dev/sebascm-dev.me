@@ -402,8 +402,34 @@
 @media (hover:hover) { .enlarge:not(:hover,:focus-visible) svg { opacity:0; } }
 .surface:has(.zoomDialog[open]) > :is(img, .enlarge) { visibility: hidden; }
 .zoomDialog[open] { position:fixed; inset:0; width:100%; height:100dvh; max-width:none; max-height:none; margin:0; padding:0; border:none; background:transparent; }
+.zoomDialog:focus, .zoomDialog:focus-visible { outline:none; }
 .zoomDialog::backdrop { background:transparent; }
 .closeZoom { position:absolute; z-index:2; top:max(12px,env(safe-area-inset-top)); right:12px; cursor:pointer; }
+.closeZoom:focus, .closeZoom:focus-visible { outline:none; }
+.closeZoom:focus-visible { box-shadow:inset 0 0 0 1.5px #ffffff88; }
+.gallery[data-pointer] .zoomDialog :focus-visible { outline:none; box-shadow:none; }
+.zoomHint {
+  position:absolute;
+  z-index:1;
+  left:50%;
+  top:min(var(--hint-top, calc(100% - 3rem)), calc(100% - max(3rem, env(safe-area-inset-bottom) + 2rem)));
+  transform:translateX(-50%);
+  width:min(calc(100% - 2.5rem), 34ch);
+  margin:0;
+  text-align:center;
+  font-size:0.78rem;
+  line-height:1.4;
+  text-wrap:balance;
+  color:#a8b5af99;
+  text-shadow:0 1px 6px #070e0fcc;
+  pointer-events:none;
+  user-select:none;
+  transition:opacity 180ms ease;
+}
+.zoomHint[data-hidden='true'] { opacity:0; }
+@media (prefers-reduced-motion: no-preference) {
+  .zoomHint { animation:settle 220ms ease-out 160ms backwards; }
+}
 .zoomScroll { width:100%; height:100%; overflow:hidden; overscroll-behavior:contain; background:#070e0f; }
 .zoomScroll:has(.zoomContent[aria-pressed='true']) { overflow:auto; }
 .zoomContent { display:block; position:relative; width:100%; height:100%; cursor:zoom-in; }

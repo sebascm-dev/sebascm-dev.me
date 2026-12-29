@@ -25,7 +25,10 @@ const nextConfig: NextConfig = {
   images: {
     // Las capturas de las fichas llevan letra pequeña: a 75 se emborrona
     qualities: [75, 90],
-    formats: ['image/avif', 'image/webp'],
+    // Las imágenes en R2 ya son WebP; recodificar a AVIF al vuelo añade ~450-600 ms por MISS con mínimo ahorro
+    formats: ['image/webp'],
+    // Las keys llevan UUID/timestamp y no cambian: evita re-optimizaciones cada 4 h
+    minimumCacheTTL: 31536000,
     remotePatterns: [
       {
         // Las imágenes se sirven por /api/images, en el propio dominio — evita las IPs
