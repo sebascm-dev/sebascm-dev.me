@@ -201,3 +201,18 @@ it('permite agarrar y arrastrar la tira de miniaturas sin disparar un clic accid
   expect(screen.getByAltText('Captura 6')).toBeTruthy()
   expect(thumb6.getAttribute('aria-pressed')).toBe('true')
 })
+
+it('activa el modo compacto de desplazamiento con 4 elementos para que móvil muestre 3 miniaturas a la vez', () => {
+  const four = Array.from({ length: 4 }, (_, i) => ({
+    kind: 'image' as const,
+    src: '/cuatro-' + i + '.webp',
+    label: 'Foto ' + i,
+  }))
+  const { container, rerender } = render(<PlotGallery theme="slab" title="Demo" media={four} preview />)
+  const compactStrip = container.querySelector<HTMLElement>('[data-scrollable="compact"]')
+  expect(compactStrip).toBeTruthy()
+  expect(compactStrip?.style.getPropertyValue('--thumb-count')).toBe('4')
+
+  rerender(<PlotGallery theme="slab" title="Demo" media={four.slice(0, 3)} preview />)
+  expect(container.querySelector('[data-scrollable]')).toBeNull()
+})
