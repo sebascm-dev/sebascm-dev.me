@@ -79,7 +79,7 @@ export const projectImages = pgTable("project_images", {
   projectId: integer("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
   url: text("url").notNull(),
   key: text("key").notNull(),
-  kind: varchar("kind", { length: 20 }).notNull().default("mockup"), // 'mockup' | 'content'
+  kind: varchar("kind", { length: 20 }).notNull().default("mockup"), // 'mockup' | 'content' | 'video'
   sortOrder: integer("sort_order").notNull().default(0),
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [

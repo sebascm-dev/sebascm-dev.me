@@ -63,9 +63,9 @@ export function Sidebar({ children }: { children: ReactNode }) {
   )
 }
 
-export function SidebarToggle() {
+export function SidebarToggle({ besideSettings = false }: { besideSettings?: boolean }) {
   const sidebar = useSidebar()
-  if (!sidebar) return null
+  if (!sidebar || sidebar.open !== besideSettings) return null
   const hint = sidebarHint(sidebar.open)
   return (
     <button
@@ -74,7 +74,7 @@ export function SidebarToggle() {
       title={hint}
       aria-label={hint}
       aria-expanded={sidebar.open}
-      className="-my-1.5 -ml-2 size-8 shrink-0 grid place-items-center rounded-lg text-gray-400 hover:text-white hover:bg-[#1a1a1a] transition-colors cursor-pointer"
+      className={`${besideSettings ? 'size-9' : '-my-1.5 -ml-2 size-8'} shrink-0 grid place-items-center rounded-lg text-gray-400 hover:text-white hover:bg-[#1a1a1a] transition-colors cursor-pointer`}
     >
       <IconLayoutSidebar size={18} />
     </button>

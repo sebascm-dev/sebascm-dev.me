@@ -23,7 +23,7 @@ function Stop({ stop }: { stop: JourneyStop }) {
     <>
       {stop.image && (
         <span data-journey-pool className="relative mb-6 block aspect-[8/5]">
-          <Image src={stop.image} alt="" fill sizes="(max-width: 640px) 63vw, 330px" className="rounded-[36px] object-cover object-top" />
+          <Image src={stop.image} alt="" fill sizes="(max-width: 640px) 63vw, 330px" className="rounded-[36px] object-contain bg-[#111918]" />
         </span>
       )}
       <span data-journey-text className={`relative block px-1 ${LEGIBLE}`}>

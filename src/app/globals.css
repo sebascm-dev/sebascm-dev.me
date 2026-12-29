@@ -735,7 +735,7 @@ html[data-dive]::view-transition-old(root),
 html[data-dive]::view-transition-new(root) {
   mix-blend-mode: normal;
   transform-origin: 0 0;
-  animation: dive-hero 680ms cubic-bezier(0.55, 0, 0.12, 1) both;
+  animation: dive-hero 740ms cubic-bezier(.45, 0, .18, 1) both, dive-away 740ms linear both;
 }
 html[data-dive='in']::view-transition-new(root),
 html[data-dive='warm']::view-transition-new(root),
@@ -747,13 +747,27 @@ html[data-dive='out']::view-transition-old(root) {
     linear-gradient(transparent, #000 var(--dive-edge), #000 calc(100% - var(--dive-edge)), transparent);
   mask-composite: intersect;
   animation-name: dive-plot, dive-show;
-  animation-timing-function: cubic-bezier(0.55, 0, 0.12, 1), linear;
+  animation-timing-function: cubic-bezier(.45, 0, .18, 1), linear;
 }
 html[data-dive='out']::view-transition-old(root),
 html[data-dive='out']::view-transition-new(root) {
   animation-duration: 560ms;
   animation-direction: reverse;
   animation-timing-function: cubic-bezier(0.7, 0, 0.35, 1);
+}
+/* Una sola máscara en táctil para que el navegador anime menos capas. */
+@media (pointer: coarse) {
+  html[data-dive='in']::view-transition-old(root),
+  html[data-dive='in']::view-transition-new(root),
+  html[data-dive='out']::view-transition-old(root),
+  html[data-dive='out']::view-transition-new(root) {
+    animation-duration: 460ms;
+  }
+  html[data-dive='in']::view-transition-new(root),
+  html[data-dive='out']::view-transition-old(root) {
+    mask-image: radial-gradient(circle at var(--dive-x, 50%) var(--dive-y, 50%), #000 calc(var(--dive-view) * 0.5), transparent var(--dive-view));
+    mask-composite: add;
+  }
 }
 /* La toma de prueba (`warmUp`): las dos fotos son la misma y ninguna se mueve */
 html[data-dive='warm']::view-transition-old(root),
@@ -764,15 +778,18 @@ html[data-dive='warm']::view-transition-new(root) {
   from { transform: none; }
   to { transform: var(--dive-hero); }
 }
+@keyframes dive-away {
+  0%, 42% { opacity: 1; }
+  88%, 100% { opacity: 0; }
+}
 @keyframes dive-plot {
   from { transform: var(--dive-plot); }
   to { transform: none; }
 }
 @keyframes dive-show {
-  0%, 12% { opacity: 0; --dive-view: 30vmax; --dive-edge: 34%; }
-  45% { opacity: 1; }
-  60% { --dive-edge: 22%; }
-  100% { opacity: 1; --dive-view: 240vmax; --dive-edge: 0%; }
+  0%, 10% { opacity: 0; --dive-view: 30vmax; --dive-edge: 26%; }
+  42% { opacity: 1; --dive-edge: 17%; }
+  82%, 100% { opacity: 1; --dive-view: 240vmax; --dive-edge: 0%; }
 }
 /* Como el resto de la web, sin barra de desplazamiento: así mide lo mismo que la ficha abierta directamente */
 [data-plot-overlay] {
@@ -781,6 +798,9 @@ html[data-dive='warm']::view-transition-new(root) {
 [data-plot-overlay]::-webkit-scrollbar {
   display: none;
 }
+/* El Hero conserva su posición para poder volver al mismo proyecto. */
+html:not([data-dive]) #hero[inert] { visibility: hidden; }
+#hero[inert] :is(*, *::before, *::after) { animation-play-state: paused !important; }
 /* El cursor no es parte del paisaje: ni crece ni se aleja */
 html[data-dive] [data-testid='custom-cursor'] {
   view-transition-name: cursor;

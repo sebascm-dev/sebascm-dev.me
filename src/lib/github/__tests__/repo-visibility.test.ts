@@ -17,7 +17,8 @@ it.each([
   ['privado', { repoId: 'priv', repoUrl: null }, true],
   ['privado enlazado a mano', { repoId: null, repoUrl: 'https://github.com/yo/priv' }, true],
   ['enlazado que ya no existe', { repoId: 'fuera', repoUrl: null }, true],
-  ['de otra cuenta, puesto a mano', { repoId: null, repoUrl: 'https://github.com/otra/web' }, false],
+  ['sin verificar, puesto a mano', { repoId: null, repoUrl: 'https://github.com/otra/web' }, true],
+  ['ID público con URL privada', { repoId: 'pub', repoUrl: 'https://github.com/yo/priv' }, true],
 ])('%s', async (_name, project, expected) => {
   await expect(isPrivateRepo(project)).resolves.toBe(expected)
 })

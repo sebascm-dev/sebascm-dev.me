@@ -1,5 +1,4 @@
 import EasterEggListener from '@/components/easter-egg/EasterEggListener'
-import PlotHistory from '@/components/plot/PlotHistory'
 import CustomCursor from '@/components/ui/CustomCursor'
 import ScrollToTop from '@/components/ui/ScrollToTop'
 
@@ -15,7 +14,6 @@ export default function PortfolioLayout({
     <>
       <EasterEggListener />
       <CustomCursor />
-      <PlotHistory />
       <main className="flex-1">
         {children}
         {plot}

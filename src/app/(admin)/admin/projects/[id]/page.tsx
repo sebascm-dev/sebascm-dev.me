@@ -1,8 +1,7 @@
 import { notFound } from 'next/navigation'
 import { requireAdmin } from '@/lib/auth'
 import { getProjectWithImages } from '@/app/actions/projects'
-import { isPrivateRepo } from '@/lib/github/repo-visibility'
-import { ProjectForm } from '../_components/ProjectForm'
+import ProjectWorkspace from '../_components/ProjectWorkspace'
 
 export default async function EditProjectPage({ params }: { params: Promise<{ id: string }> }) {
   await requireAdmin()
@@ -13,7 +12,7 @@ export default async function EditProjectPage({ params }: { params: Promise<{ id
   return (
     <div>
       <h1 className="sr-only">Editar {project.title}</h1>
-      <ProjectForm initialData={project} repoIsPrivate={await isPrivateRepo(project)} />
+      <ProjectWorkspace initialData={project} />
     </div>
   )
 }

@@ -14,6 +14,24 @@ describe('la cámara', () => {
   const hero = { left: 1230, top: 420, width: 144, height: 90 }
   const plot = { left: 180, top: 160, width: 576, height: 360 }
 
+  it('mantiene el centro y el ancho de la portada alineados durante todo el fundido', () => {
+    const far = { left: 868, top: 386, width: 214, height: 134 }
+    const near = { left: 167.82, top: 204.52, width: 558.01, height: 348.75 }
+    const interpolate = (from: Rect, to: Rect, t: number) => {
+      const end = move(from, cameraMove(from, to))
+      const lerp = (a: number, b: number) => a + (b - a) * t
+      return [
+        lerp(from.left + from.width / 2, end.left + end.width / 2),
+        lerp(from.top + from.height / 2, end.top + end.height / 2),
+        lerp(from.width, end.width),
+      ]
+    }
+    for (const t of [0, .1, .25, .5, .75, .9, 1]) {
+      const incoming = interpolate(near, far, 1 - t)
+      interpolate(far, near, t).forEach((value, i) => expect(Math.abs(value - incoming[i])).toBeLessThan(.02))
+    }
+  })
+
   it.each([['baja', hero, plot], ['sube', plot, hero]])('al %s deja la captura justo encima de la otra', (_, from, to) => {
     const landed = move(from, cameraMove(from, to))
     for (const key of ['left', 'top', 'width', 'height'] as const) expect(landed[key]).toBeCloseTo(to[key], 0)

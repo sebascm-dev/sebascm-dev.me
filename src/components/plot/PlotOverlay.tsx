@@ -5,40 +5,54 @@
 
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { pauseScene, resumeScene } from '@/components/ui/scene-clock'
-import { land } from './camera'
 
-export default function PlotOverlay({ href, children }: { href: string; children: ReactNode }) {
+import { enterProject, land, returnToHero } from './camera'
+
+export default function PlotOverlay({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
     const overlay = ref.current
     if (!overlay) return
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const root = document.documentElement
+    const previousOverflow = root.style.overflowY
+    const heroScroll = window.scrollY
+    const stopApproach = enterProject(overlay)
+    root.style.overflowY = 'hidden'
     // Lo de debajo no se ve: tampoco se puede enfocar ni leer
-    const covered = [
-      document.getElementById('hero'),
-      ...[...document.body.children].filter((element) => /^(div|canvas|section)$/i.test(element.tagName) && !element.contains(overlay)),
-    ].filter((element): element is HTMLElement => element instanceof HTMLElement && !element.inert)
+    const siblings = new Set<Element>()
+    const hero = document.getElementById('hero')
+    if (hero) siblings.add(hero)
+    for (let node: HTMLElement | null = overlay; node?.parentElement && node !== document.body; node = node.parentElement) {
+      for (const sibling of node.parentElement.children) if (sibling !== node) siblings.add(sibling)
+    }
+    const covered = [...siblings].filter((element): element is HTMLElement =>
+      element instanceof HTMLElement && !element.inert && !element.matches('script, style, link'),
+    )
     covered.forEach((element) => (element.inert = true))
     pauseScene('plot')
     overlay.focus({ preventScroll: true })
     land()
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) window.history.back()
+      if (event.key === 'Escape' && !event.defaultPrevented) returnToHero()
     }
     document.addEventListener('keydown', onKeyDown)
     return () => {
+      stopApproach?.()
+      land()
       document.removeEventListener('keydown', onKeyDown)
+      root.style.overflowY = previousOverflow
       covered.forEach((element) => (element.inert = false))
       resumeScene('plot')
       opener?.focus({ preventScroll: true })
-      land()
+      if (window.location.pathname === '/') window.scrollTo({ top: heroScroll, behavior: 'instant' })
     }
   }, [])
 
   return (
-    <div ref={ref} tabIndex={-1} data-plot-overlay={href} className="fixed inset-0 z-[60] overflow-y-auto overflow-x-hidden overscroll-contain bg-[#0e1615] outline-none">
+    <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Ficha del proyecto" data-plot-overlay="" className="fixed inset-0 z-[60] overflow-hidden overscroll-contain bg-[#0e1615] outline-none">
       {children}
     </div>
   )

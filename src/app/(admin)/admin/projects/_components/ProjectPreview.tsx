@@ -1,111 +1,104 @@
-import Image from 'next/image'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
-import rehypeRaw from 'rehype-raw'
-import { IconBrandGithub, IconArrowUpRight, IconFolderCode } from '@tabler/icons-react'
-import { findTechIcon } from '@/lib/tech-icons'
-import { MARKDOWN_COMPONENTS } from '@/lib/markdown-components'
+'use client'
 
-export interface ProjectPreviewData {
-  title: string
-  slug: string
-  description: string
-  techStack: string[]
-  highlights: string[]
-  status: string
-  periodStart: string
-  periodEnd: string
-  content: string
-  coverPreview: string | null
-  liveUrl: string
-  repoUrl: string
-}
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { IconDeviceDesktop, IconDeviceMobile, IconMaximize, IconMinimize } from '@tabler/icons-react'
+import type { ProjectView } from '@/lib/project-editor'
+import type { GroveTheme } from '@/lib/project-plot'
+import ProjectSheet from '@/components/plot/ProjectSheet'
+import s from './editor.module.css'
 
-function formatPeriod(start: string, end: string): string | null {
-  if (!start) return null
-  return end ? `${start} — ${end}` : `${start} — actualidad`
-}
+export function ProjectPreview({
+  view,
+  theme,
+  progress = '',
+}: {
+  view: ProjectView
+  theme: GroveTheme
+  progress?: string
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const [target, setTarget] = useState<HTMLElement | null>(null)
+  const [mobile, setMobile] = useState(false)
+  const [wide, setWide] = useState(false)
+  const [scale, setScale] = useState(1)
+  const [width, height] = mobile ? [390, 844] : [1440, 900]
+  useLayoutEffect(() => {
+    const element = box.current!
+    const observer = new ResizeObserver(([entry]) => {
+      const { width: w, height: h } = entry.contentRect
+      const fit = Math.min(w / width, h / height)
+      setScale(wide ? fit * 0.97 : Math.min(1, fit * 0.9))
+    })
+    observer.observe(element)
+    const close = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setWide(false)
+    }
+    window.addEventListener('keydown', close)
+    target?.ownerDocument.addEventListener('keydown', close)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('keydown', close)
+      target?.ownerDocument.removeEventListener('keydown', close)
+    }
+  }, [width, height, target, wide])
 
-/** Cómo se va a ver el proyecto publicado — misma pinta que /proyectos/[slug], en miniatura */
-export function ProjectPreview({ data }: { data: ProjectPreviewData }) {
+  const mount = useCallback((frame: HTMLIFrameElement | null) => {
+    const doc = frame?.contentDocument
+    if (!doc?.body || doc.documentElement.dataset.mounted) return
+    doc.documentElement.dataset.mounted = 'true'
+    doc.documentElement.className = document.documentElement.className
+    document
+      .querySelectorAll('style,link[rel="stylesheet"]')
+      .forEach((node) => doc.head.append(node.cloneNode(true)))
+    doc.body.className = document.body.className
+    doc.body.style.margin = '0'
+    setTarget(doc.body)
+  }, [])
   return (
-    <div className="flex flex-col h-full min-h-0 rounded-xl border border-[#1a1a1a] bg-black overflow-hidden">
-      {/* Barra de "navegador" */}
-      <div className="shrink-0 flex items-center gap-1.5 px-3 py-2 border-b border-[#1a1a1a] bg-[#0d0d0d]">
-        <span className="w-2 h-2 rounded-full bg-[#2a2a2a]" />
-        <span className="w-2 h-2 rounded-full bg-[#2a2a2a]" />
-        <span className="w-2 h-2 rounded-full bg-[#2a2a2a]" />
-        <span className="ml-2 font-mono text-[10px] text-gray-600 truncate">
-          sebascm.dev/proyectos/{data.slug || '...'}
+    <section className={s.preview} data-wide={wide}>
+      <header>
+        <span className={s.eyebrow} role="status" style={{ color: progress ? 'var(--gold)' : undefined }}>
+          {progress || 'Vista previa'}
         </span>
-      </div>
-
-      <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin px-6 py-6">
-        {data.coverPreview ? (
-          <div className="aspect-video rounded-xl overflow-hidden border border-[#1a1a1a] relative mb-6">
-            <Image src={data.coverPreview} alt="" fill sizes="480px" className="object-cover" />
-          </div>
-        ) : (
-          <div className="aspect-video rounded-xl border border-[#1a1a1a] mb-6 flex items-center justify-center bg-[#0d0d0d]">
-            <IconFolderCode size={22} className="text-gray-700" />
-          </div>
-        )}
-
-        <h1 className="text-xl font-bold text-white mb-2">{data.title || 'Título del proyecto'}</h1>
-
-        {(data.status || formatPeriod(data.periodStart, data.periodEnd)) && (
-          <p className="text-[10px] font-mono uppercase tracking-wide text-gray-600 mb-2">
-            {[data.status, formatPeriod(data.periodStart, data.periodEnd)].filter(Boolean).join(' · ')}
-          </p>
-        )}
-
-        {data.description && (
-          <p className="text-gray-500 text-sm leading-relaxed mb-4">{data.description}</p>
-        )}
-
-        {data.highlights.length > 0 && (
-          <ul className="mb-4 space-y-1">
-            {data.highlights.map((highlight) => (
-              <li key={highlight} className="text-gray-400 text-xs leading-relaxed pl-3 relative before:content-['—'] before:absolute before:left-0 before:text-[#22d3ee]">
-                {highlight}
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {data.techStack.length > 0 && (
-          <div className="flex flex-wrap gap-2 mb-4">
-            {data.techStack.map((tech) => {
-              const Icon = findTechIcon(tech)
-              return (
-                <span key={tech} className="inline-flex items-center gap-1 px-2 py-0.5 text-[9px] font-mono uppercase tracking-wide bg-cyan-400/10 text-cyan-300/80 rounded-md">
-                  {Icon && <Icon size={10} />}
-                  {tech}
-                </span>
-              )
-            })}
-          </div>
-        )}
-
-        <div className="flex gap-2 mb-8">
-          {data.liveUrl && (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#22d3ee] text-black text-xs font-semibold rounded-lg">
-              Ver demo <IconArrowUpRight size={12} />
-            </span>
-          )}
-          {data.repoUrl && (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#1a1a1a] text-gray-400 text-xs font-semibold rounded-lg">
-              <IconBrandGithub size={12} /> Código
-            </span>
-          )}
+        <div className={s.segment}>
+          <button type="button" aria-pressed={!mobile} onClick={() => setMobile(false)}>
+            <IconDeviceDesktop size={16} />
+            Escritorio
+          </button>
+          <button type="button" aria-pressed={mobile} onClick={() => setMobile(true)}>
+            <IconDeviceMobile size={16} />
+            Móvil
+          </button>
         </div>
-
-        {data.content && (
-          <div className="prose-dark text-sm">
-            <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw]} components={MARKDOWN_COMPONENTS}>{data.content}</ReactMarkdown>
-          </div>
-        )}
+        <button type="button" aria-label={wide ? 'Reducir vista' : 'Ampliar vista'} onClick={() => setWide(!wide)}>
+          {wide ? <IconMinimize size={17} /> : <IconMaximize size={17} />}
+        </button>
+      </header>
+      <div className={s.viewport} ref={box}>
+        <iframe
+          title="Ficha interactiva"
+          srcDoc="<!doctype html><html lang='es'><head></head><body></body></html>"
+          style={{
+            width,
+            height,
+            transform: 'translate(-50%,-50%) scale(' + scale + ')',
+            borderRadius: mobile ? 26 : 8,
+          }}
+          ref={mount}
+          onLoad={(event) => mount(event.currentTarget)}
+        />
+        {target &&
+          createPortal(<ProjectSheet view={view} theme={theme} preview previewSummary={!!progress} />, target)}
       </div>
-    </div>
+      <footer>
+        <span>
+          {width} × {height}
+        </span>
+        <span>
+          {view.media.length} archivos · {Math.round(scale * 100)} %
+        </span>
+      </footer>
+    </section>
   )
 }

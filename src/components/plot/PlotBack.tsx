@@ -1,10 +1,11 @@
 'use client'
 
+import { returnToHero } from './camera'
 import Link from 'next/link'
 import { IconArrowLeft } from '@tabler/icons-react'
 
-/** Vuelve a la portada. Si está debajo, deshace el camino y la cámara sube; si se ha llegado de fuera, navega */
-export default function PlotBack({ className }: { className?: string }) {
+export default function PlotBack({ className, preview }: { className?: string; preview?: boolean }) {
+  if (preview) return <span className={className}><IconArrowLeft size={15} /> Volver al estanque</span>
   return (
     <Link
       href="/"
@@ -13,7 +14,7 @@ export default function PlotBack({ className }: { className?: string }) {
       onNavigate={(event) => {
         if (!document.querySelector('[data-plot-overlay]')) return
         event.preventDefault()
-        window.history.back()
+        returnToHero()
       }}
     >
       <IconArrowLeft size={15} aria-hidden="true" /> Volver al estanque

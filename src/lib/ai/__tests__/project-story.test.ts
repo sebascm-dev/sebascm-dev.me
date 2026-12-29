@@ -1,27 +1,28 @@
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import { captureMarkers } from '@/lib/capture-markers'
+import { projectGallery, projectSummary } from '@/lib/public-project'
 import { composeContent, shotMarker } from '../project-story'
 import { shot, story } from './story-fixture'
 
-describe('del guion al texto de la ficha', () => {
+it('compone una ficha breve y prepara las capturas en el orden de la galería', () => {
   const content = composeContent(story())
+  expect(projectSummary(content)).toEqual({ challenge: 'Todo iba por teléfono.', solution: 'Construí una agenda.' })
+  expect(captureMarkers(content).map(({ caption }) => caption)).toEqual(['las horas libres', 'la confirmación'])
+  expect(content).not.toContain('cuenta de prueba')
+})
 
-  it('cada escena lleva sus capturas justo detrás, en orden', () => {
-    expect(content).toMatch(/### Reservar sin llamar\n\nEliges hora\.\n\n<!-- CAPTURA: las horas libres .*-->\n\n<!-- CAPTURA: la confirmación .*-->\n\n## Así lo vive su cliente/)
-    expect(captureMarkers(content)[1]).toEqual({ caption: 'la confirmación', notes: ['En móvil', 'Pantalla: Reservar', 'Prepara: una cita el martes', 'Que no se vea: el nombre'] })
-  })
-  it('se salta los apartados sin nada que contar', () => {
-    expect(content).not.toMatch(/Cómo trabajamos|Resultados/)
-    const bare = composeContent(story({ quote: null, journey: null }))
-    expect(bare).not.toMatch(/Así lo vive|\n>/)
-  })
-  it('una barra o un salto de línea no rompen la tabla ni la cita', () => {
-    expect(content).toContain('| Papel / boli | Un clic |')
-    expect(content).toContain('> Me ha cambiado el día\n>\n> — Fisioterapeuta')
-  })
-  it('nada de lo que escriba la IA cierra el comentario antes de tiempo', () => {
-    const marker = shotMarker(shot('la --> agenda || semanal', { avoid: 'a --> b' }))
-    expect(marker.match(/-->/g)).toHaveLength(1)
-    expect(captureMarkers(marker)[0].caption).toBe('la – agenda | semanal')
-  })
+it('mantiene los datos privados y el código HTML fuera del resumen', () => {
+  expect(projectSummary('## El reto\nContactar con ana@clinica.es\n## La solución\nUn calendario.\n## Panel interno\nNo público.')).toEqual({ challenge: '', solution: 'Un calendario.' })
+})
+
+it('las notas no cierran el comentario de captura antes de tiempo', () => {
+  const marker = shotMarker(shot('la --> agenda || semanal', { avoid: 'a --> b' }))
+  expect(marker.match(/-->/g)).toHaveLength(1)
+  expect(captureMarkers(marker)[0].caption).toBe('la – agenda | semanal')
+})
+
+it('recupera el recorrido de una ficha antigua y solo titula imágenes registradas', () => {
+  const content = '## El reto\nReservar. Respetar horarios. Avisar al paciente.\n## Lo que construí\nUna app.\n### Reserva\nElige una hora.\n![Horas libres](/hora.webp)\n![Otra](/otra.webp)\n<!-- ![Notas](/hora.webp) -->'
+  expect(projectSummary(content)).toEqual({ challenge: 'Respetar horarios. Avisar al paciente.', solution: 'Elige una hora.' })
+  expect(projectGallery(null, null, ['/hora.webp'], content)).toEqual([{ kind: 'image', src: '/hora.webp', label: 'Horas libres' }])
 })

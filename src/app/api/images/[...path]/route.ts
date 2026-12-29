@@ -6,6 +6,7 @@ import { getObject } from '@/lib/r2'
 export async function GET(_request: Request, { params }: { params: Promise<{ path: string[] }> }) {
   const { path } = await params
   const key = path.join('/')
+  if (key.startsWith('demos/') || path.some(part => part === '..')) return new NextResponse(null, {status:404})
 
   try {
     const { body, contentType, contentLength } = await getObject(key)

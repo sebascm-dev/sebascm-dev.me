@@ -8,7 +8,7 @@ vi.mock('next/navigation', () => ({ usePathname: () => pathname }))
 
 const page = () => (
   <SidebarProvider initial={{ panel: true, studio: false }}>
-    <Sidebar>Menú</Sidebar>
+    <Sidebar>Menú<SidebarToggle besideSettings /></Sidebar>
     <SidebarToggle />
     <textarea aria-label="Notas" />
   </SidebarProvider>
@@ -23,9 +23,13 @@ describe('Sidebar', () => {
   it('hides and shows with the button', () => {
     render(page())
     expect(closed()).toBe(false)
-    fireEvent.click(screen.getByRole('button', { name: /^Ocultar el panel/ }))
+    const hide = screen.getByRole('button', { name: /^Ocultar el panel/ })
+    expect(hide.closest('aside')).not.toBeNull()
+    fireEvent.click(hide)
     expect(closed()).toBe(true)
-    fireEvent.click(screen.getByRole('button', { name: /^Mostrar el panel/ }))
+    const show = screen.getByRole('button', { name: /^Mostrar el panel/ })
+    expect(show.closest('aside')).toBeNull()
+    fireEvent.click(show)
     expect(closed()).toBe(false)
   })
 

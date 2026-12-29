@@ -1,4 +1,3 @@
-import Footer from '@/components/layout/Footer'
 import PlotOverlay from '@/components/plot/PlotOverlay'
 import PlotPage from '@/components/plot/PlotPage'
 import { getPublishedProjectSlugs } from '@/app/actions/projects'
@@ -18,11 +17,8 @@ export async function generateStaticParams() {
 export default async function PlotOverHero({ params }: { params: Promise<{ slug: string }> }) {
   const plot = await loadPlot(params)
   return (
-    <PlotOverlay href={`/proyectos/${plot.project.slug}`}>
+    <PlotOverlay>
       <PlotPage {...plot} />
-      <div className="bg-[var(--background)]">
-        <Footer />
-      </div>
     </PlotOverlay>
   )
 }

@@ -30,7 +30,7 @@ export function LeftHeader({ onNew }: { onNew: () => void }) {
   return (
     <header className="shrink-0 px-1.5 pt-1.5 flex gap-1.5">
       <Pill>
-        {sidebar && (
+        {sidebar && !sidebar.open && (
           <IconButton title={sidebarHint(sidebar.open)} aria-expanded={sidebar.open} onClick={sidebar.toggle} className="text-[var(--ink-2)] hover:text-[var(--ink)]">
             <IconLayoutSidebar size={17} />
           </IconButton>

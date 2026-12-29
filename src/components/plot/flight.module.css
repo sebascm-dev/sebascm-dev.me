@@ -30,6 +30,7 @@
 }
 /* Antes de que llegue JavaScript, de frente a la portada: es donde la deja la bajada desde el Hero */
 .world {
+  --world-unit: var(--px);
   left: 50%;
   top: 50%;
   width: 0;
@@ -73,6 +74,8 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .shot { display: none; }
+  .stage:not([data-art-fallback]) .shot [data-plot-art],
+  .shot[data-pending-picture] [data-plot-paint] img { display: none; }
   .home, .shot figure { transform-style: preserve-3d; }
 }
 .canopy,
@@ -85,6 +88,14 @@
 }
 .land .canopy,
 .cloud { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .stage:not([data-modeled]) .canopy { animation: canopy-sway 5.2s ease-in-out infinite alternate; }
+  .stage:not([data-modeled]) .canopy:nth-of-type(even) { animation-delay: -2.6s; }
+  @keyframes canopy-sway {
+    from { rotate: -0.5deg; }
+    to { rotate: 0.9deg; }
+  }
+}
 .canopy[data-rises] { --rise: 0; }
 .cloud {
   background-image: url(/images/plots/clouds.webp);
@@ -201,21 +212,24 @@
   padding: 11svh 9vw 11svh max(2.5rem, 5vw);
   background: linear-gradient(to right, rgb(6 13 14 / 0.94) 58%, rgb(6 13 14 / 0.7) 78%, transparent);
 }
-/* Si no cabe, se desplaza y se pierde por los bordes */
-.stage [data-plot-words][data-long] { mask-image: linear-gradient(transparent, #000 11svh calc(100% - 9svh), transparent); }
-.stage [data-plot-words] > * { flex: none; }
-.stage [data-plot-words] > * + * { margin-top: 1.1em; }
-.stage [data-plot-words] > :is(h1, h2, h3) {
+.stage [data-plot-copy-frame] {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: clip;
+}
+.stage [data-plot-copy] { display: flow-root; }
+.stage [data-plot-copy] > * + * { margin-top: 1.1em; }
+.stage [data-plot-copy] > :is(h1, h2, h3) {
   margin-top: 0;
   font-size: clamp(2rem, 3.1vw, 3.6rem);
   line-height: 1.06;
   letter-spacing: -0.025em;
   text-wrap: balance;
 }
-.stage [data-plot-words] > :is(h1, h2, h3) + h3 { font-size: clamp(1.3rem, 1.7vw, 2rem); margin-top: 0.9em; }
+.stage [data-plot-copy] > :is(h1, h2, h3) + h3 { font-size: clamp(1.3rem, 1.7vw, 2rem); margin-top: 0.9em; }
 .stage [data-plot-words='intro'] { opacity: 1; }
-.stage [data-plot-words='intro'] > * + * { margin-top: 1.75rem; }
-@media (min-width: 1024px) {
+.stage [data-plot-words='intro'] [data-plot-copy] > * + * { margin-top: 1.75rem; }
+@media (min-width: 1024px), (min-width: 640px) and (orientation: landscape) {
   /* Junto a la portada, el texto empieza donde acaba su claro */
   .stage [data-plot-words='intro'],
   .stage [data-plot-words='home'] {
@@ -226,14 +240,14 @@
     background: linear-gradient(to right, transparent, rgb(6 13 14 / 0.72) calc(var(--aside) * 0.7 * var(--px)), rgb(6 13 14 / 0.9) 60%);
   }
 }
-@media (max-width: 1023px) {
+@media (max-width: 639px), (max-width: 1023px) and (orientation: portrait) {
   .stage [data-plot-words],
   .stage [data-plot-words][data-side='left'] {
     inset: auto 0 0;
     width: auto;
     height: 50svh;
     justify-content: flex-start;
-    padding: 9svh 1.5rem 2.5rem;
+    padding: 9svh 1.5rem max(2.5rem, calc(env(safe-area-inset-bottom) + 1rem));
     background: linear-gradient(to top, rgb(6 13 14 / 0.96) 72%, transparent);
   }
   .stage [data-plot-words='intro'],
@@ -243,9 +257,16 @@
     padding-top: 2.2rem;
     background: linear-gradient(to top, rgb(6 13 14 / 0.96) 82%, transparent);
   }
-  .stage [data-plot-words][data-long] { mask-image: linear-gradient(transparent, #000 8svh calc(100% - 3rem), transparent); }
-  .stage :is([data-plot-words='intro'], [data-plot-words='home'])[data-long] { mask-image: linear-gradient(transparent, #000 2rem calc(100% - 3rem), transparent); }
-  .stage [data-plot-words] > :is(h1, h2, h3) { font-size: 1.75rem; }
+  .stage [data-plot-copy] > :is(h1, h2, h3) { font-size: 1.75rem; }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) and (orientation: landscape) {
+  .stage [data-plot-words],
+  .stage [data-plot-words][data-side='left'] {
+    padding-top: max(3.9rem, 11svh);
+    padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+  }
+  .stage [data-plot-copy] > :is(h1, h2, h3) { font-size: 1.65rem; }
 }
 
 /* ---------------------------------------------------------------- Sin movimiento: texto y capturas, uno al lado de otro */
@@ -272,6 +293,7 @@
   .guide,
   .flock { display: none; }
   .world { display: contents; }
+  .stage [data-plot-copy-frame] { overflow: visible; }
   .home,
   .shot {
     position: relative;
@@ -311,4 +333,58 @@
     .shot { grid-column: 1; grid-row: var(--row); }
     .stage [data-plot-words][data-plot-words][data-side] { grid-column: 2; grid-row: var(--row) / span var(--rows); }
   }
+}
+
+/* El render 3D ocupa el visor. El HTML de las capturas usa la misma proyección. */
+.render {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 460ms ease;
+}
+.render canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.stage[data-modeled] { perspective: none !important; }
+.stage[data-modeled] .render { opacity: 1; }
+.land,
+.world > [data-flight-high],
+.guide,
+.flock,
+.world :is([data-flight-home], [data-flight-shot]) [data-plot-art] {
+  transition: visibility 0s, opacity 460ms ease;
+}
+.stage[data-modeled] :is(.land, .guide, .flock),
+.stage[data-modeled] .world > [data-flight-high],
+.stage[data-modeled] .world [data-plot-art] { opacity: 0 !important; visibility: hidden; transition: visibility 0s 460ms, opacity 460ms ease; }
+.stage[data-modeled] :is(.home, .shot figure)::before,
+.stage[data-modeled] :is(.home, .shot figure)::after,
+.stage[data-modeled] .home > header::before,
+.stage[data-modeled] .home > header::after { display: none; }
+.stage[data-modeled] .world { transform: none !important; }
+.stage[data-modeled] :is(.home, .shot) {
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  transform: var(--projected);
+  transform-style: flat;
+}
+.stage[data-modeled] :is([data-plot-cover], [data-plot-print]) { transform: none; }
+
+.stage[data-modeled] .shot figure {
+  --px: var(--world-unit) !important;
+  transform: none;
+  will-change: auto;
+}
+.stage[data-modeled] [data-plot-sign] {
+  background: none !important;
+  border-image-source: none !important;
+  color: #28170e;
+  transform: none;
+}
+.stage[data-modeled] [data-plot-sign]::after { display: none; }
+@media (pointer: coarse) {
+  .stage[data-modeled] :is(.fog, .dusk) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .render { display: none; }
 }

@@ -9,8 +9,9 @@ import { getActivityRepositories } from './queries'
 export async function isPrivateRepo(project: { repoId: string | null; repoUrl: string | null }): Promise<boolean> {
   if (!project.repoId && !project.repoUrl) return false
   try {
-    const repo = (await getActivityRepositories()).find((candidate) => isProjectOfRepo(project, candidate))
-    return repo ? repo.isPrivate : Boolean(project.repoId)
+    const repo = (await getActivityRepositories()).find((candidate) =>
+      isProjectOfRepo(project, candidate) && (!project.repoUrl || isProjectOfRepo({ ...project, repoId: null }, candidate)))
+    return repo?.isPrivate !== false
   } catch {
     return true
   }

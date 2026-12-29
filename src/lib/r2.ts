@@ -1,6 +1,5 @@
 import sharp from "sharp";
-import { S3Client, PutObjectCommand, DeleteObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { S3Client, PutObjectCommand, DeleteObjectCommand, DeleteObjectsCommand, GetObjectCommand, HeadObjectCommand, CreateMultipartUploadCommand, UploadPartCommand, CompleteMultipartUploadCommand, AbortMultipartUploadCommand } from "@aws-sdk/client-s3";
 
 export const r2 = new S3Client({
   region: "auto",
@@ -43,11 +42,12 @@ export async function uploadFile(file: Buffer, key: string, contentType: string)
 // Lee un objeto directamente por la API de almacenamiento de R2 (no por el dominio público) —
 // la usa la ruta /api/images para servir los archivos desde el propio dominio, sin pasar
 // por las IPs anycast de Cloudflare (bloqueadas en España por LaLiga en el rango que le tocó a esta zona).
-export async function getObject(key: string) {
+export async function getObject(key: string, range?: string) {
   const result = await r2.send(
     new GetObjectCommand({
       Bucket: process.env.R2_BUCKET_NAME!,
       Key: key,
+      Range: range,
     })
   );
 
@@ -58,6 +58,7 @@ export async function getObject(key: string) {
     body: result.Body.transformToWebStream(),
     contentType: result.ContentType ?? "application/octet-stream",
     contentLength: result.ContentLength,
+    contentRange: result.ContentRange,
   };
 }
 
@@ -77,15 +78,40 @@ export async function deleteFile(key: string): Promise<void> {
   }
 }
 
-// Genera una URL firmada para subida directa desde el cliente (útil a futuro)
-export async function getPresignedUploadUrl(key: string, contentType: string): Promise<string> {
-  return getSignedUrl(
-    r2,
-    new PutObjectCommand({
+export async function headObject(key: string) {
+  return r2.send(new HeadObjectCommand({ Bucket: process.env.R2_BUCKET_NAME!, Key: key }));
+}
+
+// R2 requiere partes grandes. Dos envíos del panel forman una parte de 8 MB.
+export async function joinVideoParts(key: string, type: string, sizes: number[]) {
+  const target = { Bucket: process.env.R2_BUCKET_NAME!, Key: key }
+  const { UploadId } = await r2.send(new CreateMultipartUploadCommand({ ...target, ContentType: type }))
+  const parts: {ETag?: string; PartNumber:number}[] = []
+  try {
+    for (let i = 0; i < sizes.length; i += 2) {
+      const blocks = await Promise.all(sizes.slice(i, i + 2).map(async (bytes, j) => {
+        const part = await r2.send(new GetObjectCommand({ ...target, Key: key + '.part-' + (i + j) }))
+        if (!part.Body || part.ContentLength !== bytes) throw new Error('Fragmento incompleto')
+        return Buffer.from(await part.Body.transformToByteArray())
+      }))
+      const PartNumber = parts.length + 1
+      const { ETag } = await r2.send(new UploadPartCommand({ ...target, UploadId, PartNumber, Body: Buffer.concat(blocks) }))
+      parts.push({ ETag, PartNumber })
+    }
+    await r2.send(new CompleteMultipartUploadCommand({ ...target, UploadId, MultipartUpload: { Parts: parts } }))
+  } catch (error) {
+    await r2.send(new AbortMultipartUploadCommand({ ...target, UploadId })).catch(() => {})
+    throw error
+  }
+}
+
+// R2 admite hasta mil claves en cada petición. Un 200 puede incluir errores individuales.
+export async function deleteImageFiles(keys: string[]) {
+  for (let i = 0; i < keys.length; i += 1000) {
+    const result = await r2.send(new DeleteObjectsCommand({
       Bucket: process.env.R2_BUCKET_NAME!,
-      Key: key,
-      ContentType: contentType,
-    }),
-    { expiresIn: 3600 }
-  );
+      Delete: { Objects: keys.slice(i, i + 1000).map(Key => ({ Key })), Quiet: true },
+    }))
+    if (result.Errors?.length) throw new Error('Borrado incompleto en R2')
+  }
 }

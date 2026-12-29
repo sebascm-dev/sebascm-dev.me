@@ -16,9 +16,6 @@ export default async function ProjectsPage() {
   ])
 
   return (
-    <div>
-      <h1 className="sr-only">Proyectos</h1>
-      <ProjectsList entries={mergeProjectRepos(repos ?? [], projects)} githubFailed={repos === null} />
-    </div>
+    <ProjectsList entries={mergeProjectRepos(repos ?? [], projects)} githubFailed={repos === null} />
   )
 }

@@ -59,6 +59,7 @@ export default function PlotFlight({ scenes, theme, shapes, home, intro, childre
       <div data-flight-stage="" className={styles.stage}>
         {/* Dónde está la portada al llegar: con ella encaja la bajada desde el Hero */}
         <span aria-hidden="true" data-flight-mark="" className={styles.mark} />
+        <div aria-hidden="true" data-flight-render="" className={styles.render} />
         <div data-flight-world="" className={styles.world} style={{ ['--home-y' as string]: HOME_Y }}>
           <div aria-hidden="true" data-flight-land="" className={styles.land}>
             <div className={styles.turf} />
@@ -87,6 +88,7 @@ export default function PlotFlight({ scenes, theme, shapes, home, intro, childre
             <div
               key={`${picture.url}-${i}`}
               data-flight-shot=""
+              data-pending-picture=""
               className={`${styles.shot} ${shots[i].x < 0 ? '' : styles.mirrored}`}
               style={{ ['--at-x' as string]: shots[i].x - shots[i].width / 2, ['--at-y' as string]: shots[i].y - shots[i].height / 2, ['--row' as string]: shotRows[i] }}
             >
@@ -109,7 +111,9 @@ export default function PlotFlight({ scenes, theme, shapes, home, intro, childre
         <div aria-hidden="true" data-flight-dusk="" className={styles.dusk} />
         <div aria-hidden="true" data-flight-fog="" className={styles.fog} />
         <div className={`prose-dark ${styles.words}`}>
-          <div data-plot-words="intro" data-side="right" style={{ ['--row' as string]: 1, ['--rows' as string]: 1 }}>{intro}</div>
+          <div data-plot-words="intro" data-side="right" style={{ ['--row' as string]: 1, ['--rows' as string]: 1 }}>
+            <div data-plot-copy-frame=""><div data-plot-copy="">{intro}</div></div>
+          </div>
           {children}
         </div>
       </div>

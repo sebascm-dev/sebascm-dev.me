@@ -80,6 +80,17 @@ export function planFlight(plan: ScenePlan[], reads: number[] = []): Flight {
   return { shots, scenes, end: t + CLOSING }
 }
 
+/** Conserva el apartado y su avance al cambiar el alto del visor. */
+export function preserveFlightProgress(previous: Flight, next: Flight, progress: number) {
+  const edges = ({ scenes, end }: Flight) => [...scenes.flatMap(({ from, to }) => [from, to]), end + 0.6]
+  const before = edges(previous)
+  const after = edges(next)
+  const index = before.findIndex((value) => value > progress)
+  if (index <= 0) return index === 0 ? 0 : next.end + 0.6
+  const ratio = (progress - before[index - 1]) / (before[index] - before[index - 1])
+  return mix(after[index - 1], after[index], ratio)
+}
+
 export interface Pose {
   /** Punto del suelo al que mira */
   x: number
@@ -118,7 +129,7 @@ const VIEW_HOLD: [Turn, Turn] = [
 ]
 type Turn = Pick<Pose, 'pitch' | 'roll' | 'zoom'>
 
-const isNarrow = ({ width }: View) => width < 1024
+const isNarrow = ({ width, height }: View) => width < 640 || (width < 1024 && width <= height)
 const mix = (a: number, b: number, k: number) => a + (b - a) * k
 
 export interface Key extends Pose {

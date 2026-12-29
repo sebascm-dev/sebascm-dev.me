@@ -96,8 +96,8 @@ export async function githubGraphql<T>(
 /** Acepta https://github.com/owner/repo, con o sin barra/.git final */
 export function parseGithubUrl(url: string): { owner: string; name: string } | null {
   try {
-    const { hostname, pathname } = new URL(url)
-    if (!hostname.endsWith('github.com')) return null
+    const { hostname, pathname, protocol, username, password } = new URL(url)
+    if (!['github.com', 'www.github.com'].includes(hostname) || protocol !== 'https:' || username || password) return null
     const [owner, rawName] = pathname.replace(/^\/+/, '').split('/')
     if (!owner || !rawName) return null
     return { owner, name: rawName.replace(/\.git$/, '') }

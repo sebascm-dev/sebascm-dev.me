@@ -8,17 +8,25 @@ import { CANOPIES, FLORA, FOREST } from './flight-woods'
 export const EARTH = { width: 2240, height: PERIOD * 3 }
 const TRAIL_WIDTH = 240
 
-function load(src: string): Promise<HTMLImageElement> {
+async function load(src: string, signal: AbortSignal) {
   const image = new Image()
-  image.src = src
-  return image.decode().then(() => image)
+  const cancel = () => image.removeAttribute('src')
+  signal.throwIfAborted()
+  signal.addEventListener('abort', cancel, { once: true })
+  try {
+    image.src = src
+    await image.decode()
+    return image
+  } finally {
+    signal.removeEventListener('abort', cancel)
+  }
 }
 
 export async function drawEarth(canvas: HTMLCanvasElement, trail: HTMLCanvasElement, theme: GroveTheme, signal: AbortSignal) {
   const props = [...FLORA, ...FOREST]
   const files = ['/images/plots/turf.webp', `/images/plots/bend-${theme}.webp`, ...new Set(props.map(({ src }) => src))]
   try {
-    const images = new Map(await Promise.all(files.map(async (src) => [src, await load(src)] as const)))
+    const images = new Map(await Promise.all(files.map(async (src) => [src, await load(src, signal)] as const)))
     if (signal.aborted) return
     const width = matchMedia('(max-width: 700px)').matches ? 960 : EARTH.width
     canvas.width = width
@@ -28,7 +36,7 @@ export async function drawEarth(canvas: HTMLCanvasElement, trail: HTMLCanvasElem
     if (!pen) return
     pen.imageSmoothingEnabled = false
     pen.fillStyle = pen.createPattern(images.get(files[0])!, 'repeat')!
-    pen.fillRect(0, 0, EARTH.width, EARTH.height)
+    pen.fillRect(0, 0, width, EARTH.height)
     pen.translate(width / 2, EARTH.height / 2)
 
     /** Lo que asoma por un extremo entra por el otro */
