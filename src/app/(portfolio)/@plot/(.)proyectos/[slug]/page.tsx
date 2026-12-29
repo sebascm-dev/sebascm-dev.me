@@ -4,7 +4,7 @@ import { getPublishedProjectSlugs } from '@/app/actions/projects'
 import { loadPlot } from '@/lib/load-plot'
 
 // La ficha abierta desde el Hero, por encima de él. Al recargar o entrar con el enlace sale proyectos/[slug].
-export const revalidate = 300
+export const revalidate = 3600
 
 export async function generateStaticParams() {
   try {

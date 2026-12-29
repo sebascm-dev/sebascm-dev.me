@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import SceneLoader from '../SceneLoader'
 import { isSceneCovered, sceneBusy, sceneReady, scenePieces, type ScenePiece } from '../scene-ready'
 
-const ALL: ScenePiece[] = ['ground', 'grass', 'terrain', 'river', 'pond', 'ducks']
+const REQUIRED: ScenePiece[] = ['ground', 'grass', 'terrain', 'river', 'pond']
+const ALL: ScenePiece[] = [...REQUIRED, 'ducks']
 
 describe('pantalla de carga', () => {
   let host: HTMLDivElement
@@ -43,13 +44,13 @@ describe('pantalla de carga', () => {
     expect(isSceneCovered()).toBe(true)
 
     await act(async () => {
-      ALL.slice(0, -1).forEach(sceneReady)
+      REQUIRED.slice(0, -1).forEach(sceneReady)
       await vi.advanceTimersByTimeAsync(1500)
     })
     expect(state()).toBe('up')
 
     await act(async () => {
-      sceneReady('ducks')
+      sceneReady('pond')
       await vi.advanceTimersByTimeAsync(20)
     })
     expect(state()).toBe('leaving')
@@ -76,6 +77,6 @@ describe('pantalla de carga', () => {
     expect(scenePieces(390, false)).not.toContain('terrain')
     expect(scenePieces(1100, true)).not.toContain('ducks')
     expect(scenePieces(1440, false)).not.toContain('river')
-    expect(scenePieces(1440, true)).toEqual(ALL)
+    expect(scenePieces(1440, true)).toEqual(REQUIRED)
   })
 })

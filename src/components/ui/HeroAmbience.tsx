@@ -30,7 +30,8 @@ import {
 import CloudShadows from './CloudShadows'
 import { heroCritters } from './critter-layer'
 import { computeSceneLayout } from './HeroNatureScene'
-import { POND_MASK_SRC, POND_TEXTURE_SRC } from './pond-shader'
+import { ensurePondDepth, getPondDepthSync, POND_MASK_SAMPLE_H, POND_MASK_SAMPLE_W } from './pond-assets'
+import { POND_TEXTURE_SRC } from './pond-shader'
 import { heroRiver } from './river-store'
 import { cancelSceneFrame, sceneFrame } from './scene-clock'
 import { sceneSky } from './scene-sky'
@@ -84,33 +85,16 @@ function subscribeResize(onChange: () => void) {
   return () => window.removeEventListener('resize', onChange)
 }
 
-const MASK = { width: 64, height: 51 }
-
-/** Profundidad del agua del estanque (canal azul de su máscara), cargada una sola vez */
-let pondDepth: Uint8ClampedArray | null = null
-let maskRequested = false
-
 function loadPondMask() {
-  if (maskRequested) return
-  maskRequested = true
-  const image = new Image()
-  image.onload = () => {
-    const canvas = document.createElement('canvas')
-    canvas.width = MASK.width
-    canvas.height = MASK.height
-    const ctx = canvas.getContext('2d', { willReadFrequently: true })
-    if (!ctx) return
-    ctx.drawImage(image, 0, 0, MASK.width, MASK.height)
-    pondDepth = ctx.getImageData(0, 0, MASK.width, MASK.height).data
-  }
-  image.src = POND_MASK_SRC
+  void ensurePondDepth()
 }
 
 function isPondWater(pond: Box, x: number, y: number) {
-  const col = Math.floor(((x - pond.left) / pond.width) * MASK.width)
-  const row = Math.floor(((y - pond.top) / pond.height) * MASK.height)
-  if (!pondDepth || col < 0 || row < 0 || col >= MASK.width || row >= MASK.height) return false
-  return pondDepth[(row * MASK.width + col) * 4 + 2] > 60
+  const pondDepth = getPondDepthSync()
+  const col = Math.floor(((x - pond.left) / pond.width) * POND_MASK_SAMPLE_W)
+  const row = Math.floor(((y - pond.top) / pond.height) * POND_MASK_SAMPLE_H)
+  if (!pondDepth || col < 0 || row < 0 || col >= POND_MASK_SAMPLE_W || row >= POND_MASK_SAMPLE_H) return false
+  return pondDepth[row * POND_MASK_SAMPLE_W + col] > 60
 }
 
 /** Qué hay en un punto del Hero; `hero` es su caja en la ventana ahora mismo */

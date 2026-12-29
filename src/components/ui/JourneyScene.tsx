@@ -379,13 +379,33 @@ export default function JourneyScene() {
 
       <Family layout={layout} route={scene.route} still={reducedMotion} night={night} />
 
-      {/* Plantas del estanque: las copas tapan a los patos */}
+      {/* Plantas del estanque: las copas tapan a los patos (sin drop-shadow CSS animado sobre el estanque móvil) */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-[6] select-none overflow-hidden" style={{ height: pond.top + pond.width, filter }}>
-        <Prop src="lilypad" {...pondAt(0.8, 0.42)} width={52} height={42} className="scene-bob" />
-        <Prop src="lilypad" {...pondAt(0.3, 0.34)} width={40} height={32} className="scene-bob" />
-        <Prop src="reeds" {...pondAt(0.15, 0.78)} width={64} height={64} className="scene-sway" />
-        <Prop src="bush" {...pondAt(0.07, 0.2)} width={68} height={62} className="scene-gust" />
-        <Prop src="tree" {...pondAt(0.99, 0.5)} width={126} height={118} className="scene-sway" />
+        <Prop src="lilypad" {...pondAt(0.8, 0.42)} width={52} height={42} className="scene-bob !drop-shadow-none" />
+        <Prop src="lilypad" {...pondAt(0.3, 0.34)} width={40} height={32} className="scene-bob !drop-shadow-none" />
+        <Prop src="reeds" {...pondAt(0.15, 0.78)} width={64} height={64} className="scene-sway !drop-shadow-none" />
+        <span
+          className="absolute rounded-full"
+          style={{
+            left: pondAt(0.07, 0.2).x - 32,
+            top: pondAt(0.07, 0.2).y - 16,
+            width: 64,
+            height: 44,
+            background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.48) 0%, transparent 72%)',
+          }}
+        />
+        <Prop src="bush" {...pondAt(0.07, 0.2)} width={68} height={62} className="scene-gust !drop-shadow-none" />
+        <span
+          className="absolute rounded-full"
+          style={{
+            left: pondAt(0.99, 0.5).x - 62,
+            top: pondAt(0.99, 0.5).y - 36,
+            width: 124,
+            height: 92,
+            background: 'radial-gradient(ellipse at center, rgba(0,0,0,0.52) 0%, transparent 72%)',
+          }}
+        />
+        <Prop src="tree" {...pondAt(0.99, 0.5)} width={126} height={118} className="scene-sway !drop-shadow-none" />
       </div>
 
       {/* Por encima de patos y copas, y por debajo de los textos (z-10) */}

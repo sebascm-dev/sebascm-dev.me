@@ -3,6 +3,7 @@ import SceneLoader from '@/components/ui/SceneLoader'
 import { getProfile } from '@/app/actions/profile'
 import { getPublishedRepoIds } from '@/app/actions/projects'
 import { getRecentPublishedProjects } from '@/lib/project-queries'
+import { compactHeroPoints } from '@/lib/github/hero'
 import { getPublicHeroPoints } from '@/lib/github/public-activity'
 import { getSettings } from '@/lib/settings'
 import { MAX_STOPS } from '@/lib/journey-stops'
@@ -11,20 +12,22 @@ import { MAX_STOPS } from '@/lib/journey-stops'
 export const revalidate = 300
 
 export default async function Home() {
-  const [profile, projects, repoIds, settings] = await Promise.all([
+  const [profile, projects, activity, settings] = await Promise.all([
     getProfile(),
     getRecentPublishedProjects(MAX_STOPS),
-    getPublishedRepoIds(),
+    getPublishedRepoIds().then(async (repoIds) => ({
+      hasActivity: repoIds.length > 0,
+      points: repoIds.length
+        ? await getPublicHeroPoints(repoIds).then(compactHeroPoints).catch(() => null)
+        : compactHeroPoints([]),
+    })),
     getSettings(),
   ])
-  const initialActivityPoints = repoIds.length
-    ? await getPublicHeroPoints(repoIds).catch(() => null)
-    : []
   const activityTooltipEnabled = settings?.activityTooltipEnabled ?? true
 
   return (
     <>
-      <SceneLoader hasActivity={repoIds.length > 0} />
+      <SceneLoader hasActivity={activity.hasActivity} />
       <Hero
         profile={profile && {
           firstName: profile.firstName, lastName1: profile.lastName1, lastName2: profile.lastName2,
@@ -35,8 +38,8 @@ export default async function Home() {
         hasCv={Boolean(profile?.cvKey)}
         projects={projects.map(({ id, slug, title, description, coverUrl, status }) => ({ id, slug, title, description, coverUrl, status }))}
         activityTooltipEnabled={activityTooltipEnabled}
-        showActivity={repoIds.length > 0}
-        initialActivityPoints={initialActivityPoints}
+        showActivity={activity.hasActivity}
+        initialActivityPoints={activity.points}
       />
     </>
   )

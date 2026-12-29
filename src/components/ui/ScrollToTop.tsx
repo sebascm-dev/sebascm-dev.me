@@ -1,21 +1,36 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 export default function ScrollToTop() {
   const [isVisible, setIsVisible] = useState(false)
+  const atFooterRef = useRef(false)
 
   useEffect(() => {
-    const toggleVisibility = () => {
-      // En el móvil, el pie ya trae su propio «Al estanque»: que el botón no lo tape
-      const footer = document.querySelector('[data-journey-footer]')?.getBoundingClientRect()
-      const atFooter = Boolean(footer?.height && footer.top < window.innerHeight - 40)
-      setIsVisible(window.scrollY > 400 && !atFooter)
+    const sync = () => {
+      const next = window.scrollY > 400 && !atFooterRef.current
+      setIsVisible((current) => (current === next ? current : next))
     }
 
-    toggleVisibility()
-    window.addEventListener('scroll', toggleVisibility, { passive: true })
-    return () => window.removeEventListener('scroll', toggleVisibility)
+    const footer = document.querySelector('[data-journey-footer]')
+    const observer =
+      footer && typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            ([entry]) => {
+              atFooterRef.current = Boolean(entry?.isIntersecting)
+              sync()
+            },
+            { rootMargin: '0px 0px -40px 0px' },
+          )
+        : null
+    if (footer && observer) observer.observe(footer)
+
+    sync()
+    window.addEventListener('scroll', sync, { passive: true })
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('scroll', sync)
+    }
   }, [])
 
   const scrollToTop = () => {

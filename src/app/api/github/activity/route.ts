@@ -10,7 +10,9 @@ export async function GET() {
     if (!ids.length) return NextResponse.json({ points: [] });
 
     const points = await getPublicHeroPoints(ids);
-    return NextResponse.json({ points }, { headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json({ points }, {
+      headers: { 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' },
+    });
   } catch (error) {
     console.error('GitHub hero activity error:', error);
     return NextResponse.json({ points: [] }, { status: 500 });

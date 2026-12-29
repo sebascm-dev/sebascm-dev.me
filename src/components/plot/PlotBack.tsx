@@ -9,7 +9,7 @@ export default function PlotBack({ className, preview }: { className?: string; p
   return (
     <Link
       href="/"
-      prefetch
+      prefetch={false}
       className={className}
       onNavigate={(event) => {
         if (!document.querySelector('[data-plot-overlay]')) return

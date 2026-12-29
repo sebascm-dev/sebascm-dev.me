@@ -33,12 +33,12 @@ export function onSceneReady(listener: () => void): () => void {
   }
 }
 
-/** Piezas que se ven con ese ancho de ventana */
+/** Piezas que se ven con ese ancho de ventana (los patos entran con fundido suave sin retener la cortina) */
 export function scenePieces(width: number, hasActivity: boolean): ScenePiece[] {
   // En móvil y tableta el río no depende de que haya actividad que enseñar
-  if (width <= JOURNEY_MAX_WIDTH) return ['ground', 'grass', 'river', 'pond', 'ducks']
+  if (width <= JOURNEY_MAX_WIDTH) return ['ground', 'grass', 'river', 'pond']
   const river: ScenePiece[] = hasActivity ? ['river'] : []
-  return width < SCENE_MIN_WIDTH ? ['ground', 'grass', ...river] : ['ground', 'grass', 'terrain', ...river, 'pond', 'ducks']
+  return width < SCENE_MIN_WIDTH ? ['ground', 'grass', ...river] : ['ground', 'grass', 'terrain', ...river, 'pond']
 }
 
 /** Mientras la pantalla de carga tapa la escena se puede pintar sin miramientos: no hay nada que vaya a dar tirones */

@@ -1,22 +1,74 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ReferenceDot
-} from 'recharts';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { IconBrandGithub, IconLock, IconSparkles } from '@tabler/icons-react';
-import { repoActivity, scaleActivity, yDomainMax, type HeroPoint, type ScaledHeroPoint } from '@/lib/github/hero';
+import {
+  expandHeroPoints,
+  repoActivity,
+  scaleActivity,
+  yDomainMax,
+  type CompactHeroPoints,
+  type HeroPoint,
+  type ScaledHeroPoint,
+} from '@/lib/github/hero';
 import RiverSign, { SIGN_HEIGHT, signWidth, spreadSigns } from './RiverSign';
 import HeroRiver from './HeroRiver';
 import { buildRiverPath, labelDrop, riverHalfWidth, smoothRiverLevels } from './river-geometry';
 import { offsetBox } from './scene-measure';
 import { POND_OUTLET } from './pond-shader';
+
+interface SvgPoint {
+  x: number;
+  y: number;
+}
+
+/** Curva cúbica monótona en X (Fritsch–Carlson / d3.curveMonotoneX): suave y sin pasarse de los datos */
+function monotoneXPath(points: SvgPoint[]): string {
+  const n = points.length;
+  if (n === 0) return '';
+  if (n === 1) return `M${points[0].x.toFixed(2)},${points[0].y.toFixed(2)}`;
+  const dx = new Float64Array(n - 1);
+  const slopes = new Float64Array(n - 1);
+  for (let i = 0; i < n - 1; i++) {
+    dx[i] = points[i + 1].x - points[i].x;
+    slopes[i] = dx[i] !== 0 ? (points[i + 1].y - points[i].y) / dx[i] : 0;
+  }
+  const tangents = new Float64Array(n);
+  tangents[0] = slopes[0];
+  tangents[n - 1] = slopes[n - 2];
+  for (let i = 1; i < n - 1; i++) {
+    const s0 = slopes[i - 1];
+    const s1 = slopes[i];
+    if (s0 * s1 <= 0) {
+      tangents[i] = 0;
+    } else {
+      const w0 = 2 * dx[i] + dx[i - 1];
+      const w1 = dx[i] + 2 * dx[i - 1];
+      tangents[i] = (w0 + w1) / (w0 / s0 + w1 / s1);
+    }
+  }
+  let d = `M${points[0].x.toFixed(2)},${points[0].y.toFixed(2)}`;
+  for (let i = 0; i < n - 1; i++) {
+    const h = dx[i] / 3;
+    const p0 = points[i];
+    const p1 = points[i + 1];
+    const cp1x = p0.x + h;
+    const cp1y = p0.y + tangents[i] * h;
+    const cp2x = p1.x - h;
+    const cp2y = p1.y - tangents[i + 1] * h;
+    d += `C${cp1x.toFixed(2)},${cp1y.toFixed(2)},${cp2x.toFixed(2)},${cp2y.toFixed(2)},${p1.x.toFixed(2)},${p1.y.toFixed(2)}`;
+  }
+  return d;
+}
+
+function areaPathFrom(points: SvgPoint[], baseY: number): string {
+  if (points.length < 2) return '';
+  const line = monotoneXPath(points);
+  const first = points[0];
+  const last = points[points.length - 1];
+  return `${line}L${last.x.toFixed(2)},${baseY.toFixed(2)}L${first.x.toFixed(2)},${baseY.toFixed(2)}Z`;
+}
 
 /** Max repos listed in the tooltip before collapsing the rest */
 const TOOLTIP_REPO_LIMIT = 4;
@@ -419,19 +471,21 @@ export default function ActivityGraph({
   initialPoints,
 }: {
   tooltipEnabled?: boolean
-  initialPoints?: HeroPoint[] | null
+  initialPoints?: HeroPoint[] | CompactHeroPoints | null
 }) {
   const [fetchedData, setFetchedData] = useState<ScaledHeroPoint[] | null>(null)
   const [loading, setLoading] = useState(() => initialPoints == null)
   const data = useMemo(
-    () => (initialPoints != null ? scaleActivity(initialPoints) : fetchedData ?? []),
+    () => (initialPoints != null ? scaleActivity(expandHeroPoints(initialPoints)) : fetchedData ?? []),
     [initialPoints, fetchedData]
   )
   // undefined: sin medir todavía; null: no se puede medir
   const [chartTop, setChartTop] = useState<number | null | undefined>(undefined);
   const [hover, setHover] = useState<RepoHover | null>(null);
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const plotRef = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
   const [frame, setFrame] = useState<RiverFrame | null>(null);
   // Hasta que se sepa que no hay WebGL se cuenta con el río: así la curva no asoma un instante antes que él
   const [hasRiver, setHasRiver] = useState(true);
@@ -627,7 +681,60 @@ export default function ActivityGraph({
     return { path, clearings, labelOffsets, labelShifts, lushAt };
   }, [data, levels, frame, half, marginTop, marginRight, yMax]);
 
+  const plotGeometry = useMemo(() => {
+    const plotWidth = frame?.plotWidth ?? 1200;
+    const plotHeight = frame?.plotHeight ?? 320;
+    const usableWidth = Math.max(1, plotWidth - marginRight);
+    const usableHeight = Math.max(1, plotHeight - marginTop - PLOT_MARGIN_BOTTOM);
+    const baseY = marginTop + usableHeight;
+    const points: SvgPoint[] = levels.map((level, i) => ({
+      x: data.length > 1 ? (i / (data.length - 1)) * usableWidth : 0,
+      y: marginTop + (1 - level / yMax) * usableHeight,
+    }));
+    const linePath = monotoneXPath(points);
+    const areaPath = areaPathFrom(points, baseY);
+    return { plotWidth, plotHeight, usableWidth, baseY, points, linePath, areaPath };
+  }, [frame, marginRight, marginTop, levels, data.length, yMax]);
+
+  const highlightSegments = useMemo(() => {
+    if (!focusView) return [] as { line: string; area: string }[];
+    const segments: SvgPoint[][] = [];
+    let current: SvgPoint[] = [];
+    focusView.chartData.forEach((point, i) => {
+      if (point.highlight != null) {
+        current.push(plotGeometry.points[i]);
+      } else if (current.length) {
+        segments.push(current);
+        current = [];
+      }
+    });
+    if (current.length) segments.push(current);
+    return segments
+      .filter((seg) => seg.length >= 2)
+      .map((seg) => ({ line: monotoneXPath(seg), area: areaPathFrom(seg, plotGeometry.baseY) }));
+  }, [focusView, plotGeometry]);
+
+  const handlePlotMove = (event: MouseEvent<SVGSVGElement>) => {
+    if (!tooltipEnabled || data.length < 2) return;
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return;
+    const relX = event.clientX - rect.left;
+    if (relX < -8 || relX > plotGeometry.usableWidth + 12) {
+      setActiveIndex(null);
+      return;
+    }
+    const ratio = Math.max(0, Math.min(1, relX / plotGeometry.usableWidth));
+    const idx = Math.round(ratio * (data.length - 1));
+    setActiveIndex((current) => (current === idx ? current : idx));
+  };
+
   if (loading || data.length === 0) return null;
+
+  const activePoint = activeIndex !== null ? chartData[activeIndex] : null;
+  const activeCoord = activeIndex !== null ? plotGeometry.points[activeIndex] : null;
+  const lastCoord = plotGeometry.points[plotGeometry.points.length - 1];
+  const focusRepos = focusView?.focus.repos.map((repo) => repo.name) ?? [];
+  const tooltipPayload = activePoint ? [{ payload: activePoint }] : focusView ? [{ payload: chartData[0] }] : [];
 
   return (
     <>
@@ -652,154 +759,150 @@ export default function ActivityGraph({
         ref={plotRef}
         className="absolute left-0 right-0 bottom-36 sm:bottom-24 pointer-events-auto [&_g:focus:not(:focus-visible)]:outline-none"
         style={{ top: chartTop ?? '10%', overflow: 'visible' }}
-        onMouseLeave={tooltipEnabled ? () => setHover(null) : undefined}
-      >
-        <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 1200, height: 320 }}>
-          <AreaChart data={focusView?.chartData ?? chartData} margin={{ top: marginTop, right: marginRight, left: 0, bottom: PLOT_MARGIN_BOTTOM }} accessibilityLayer={false}>
-            <defs>
-              <linearGradient id="colorActivity" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#22d3ee" stopOpacity={0.14} />
-                <stop offset="60%" stopColor="#22d3ee" stopOpacity={0.06} />
-                <stop offset="100%" stopColor="#06b6d4" stopOpacity={0} />
-              </linearGradient>
-              {/* Relleno apagado para el resto de la curva mientras hay un repo destacado */}
-              <linearGradient id="colorMuted" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#71717a" stopOpacity={0.08} />
-                <stop offset="100%" stopColor="#71717a" stopOpacity={0} />
-              </linearGradient>
-            </defs>
-
-            <XAxis hide />
-            <YAxis hide domain={[0, yMax]} />
-
-            {/* Desmontado por completo cuando está desactivado: ni Recharts hace su propio tracking interno */}
-            {tooltipEnabled && (
-              <Tooltip
-                content={<CustomTooltip series={data} focus={focusActive ? focusView?.focus : null} />}
-                cursor={false}
-                // Portal anclado justo encima del rótulo "Actividad en tiempo real"
-                portal={tooltipLayer}
-                wrapperStyle={{
-                  zIndex: 200,
-                  position: 'static',
-                  // Recharts lo oculta de golpe; la visibilidad la controla el fundido del propio tooltip
-                  visibility: 'visible',
-                }}
-              />
-            )}
-
-            <ReferenceDot
-              x={data.length - 1}
-              y={levels[levels.length - 1]}
-              r={0}
-              shape={(props: CustomShapeProps) => {
-                const { cx, cy } = props;
-                if (cx == null || cy == null) return <g />; // Recharts espera un elemento SVG
-                // Con río, el rótulo se aparta hasta la orilla para no quedar dentro del agua
-                const shore = hasRiver ? half : 0;
-                return (
-                  <g transform={`translate(${-shore} ${-shore})`}>
-                    {/* Label NOW — a la izquierda arriba del punto */}
-                    <text
-                      x={cx - 4}
-                      y={cy - 18}
-                      textAnchor="end"
-                      fontSize="10"
-                      fontFamily="monospace"
-                      fontWeight="bold"
-                      fill="#a5f3fc"
-                      stroke="#0a0a0a"
-                      strokeWidth={3}
-                      paintOrder="stroke"
-                      letterSpacing="0.2em"
-                    >
-                      NOW
-                    </text>
-                    {/* Línea diagonal desde el label al punto */}
-                    <line x1={cx + 2} y1={cy - 14} x2={cx - 1} y2={cy - 1} stroke="#22d3ee" strokeWidth={1} strokeOpacity={0.5} />
-                    {/* Punta de flecha */}
-                    <polygon
-                      points={`${cx - 1},${cy - 1} ${cx + 2},${cy - 6} ${cx + 5},${cy - 4}`}
-                      fill="#22d3ee"
-                      opacity={0.5}
-                    />
-                  </g>
-                );
-              }}
-            />
-
-            {/* Curva apagada (gris), siempre debajo: queda a la vista cuando se destaca un repo */}
-            <Area
-              type="monotoneX"
-              dataKey="level"
-              baseValue={0}
-              stroke="#52525b"
-              strokeWidth={1.2}
-              strokeOpacity={hasRiver ? 0 : 0.7}
-              fillOpacity={1}
-              fill={hasRiver ? 'transparent' : 'url(#colorMuted)'}
-              dot={false}
-              activeDot={false}
-              isAnimationActive={false}
-            />
-
-            {/* Curva normal en cian. monotoneX: suave y sin pasarse de los datos (sin valles bajo cero).
-                Se desvanece mientras hay un repo destacado */}
-            <Area
-              type="monotoneX"
-              dataKey="level"
-              baseValue={0}
-              stroke="#22d3ee"
-              strokeWidth={1.2}
-              strokeOpacity={hasRiver ? 0 : 0.7}
-              fillOpacity={1}
-              fill={hasRiver ? 'transparent' : 'url(#colorActivity)'}
-              className={`${LAYER_FADE} ${focusActive ? 'opacity-0' : 'opacity-100'}`}
-              dot={false}
-              activeDot={focusActive ? false : <CustomActiveDot />}
-              isAnimationActive={false}
-            />
-
-            {/* Tramos encendidos: los días con commits del repo destacado (y sus vecinos).
-                Siempre montado (vacío sin foco): añadir la capa al vuelo rehace los puntos de
-                repos y el navegador lo interpreta como que el cursor ha salido */}
-            <Area
-              type="monotoneX"
-              dataKey="highlight"
-              baseValue={0}
-              connectNulls={false}
-              stroke="#22d3ee"
-              strokeWidth={1.8}
-              fillOpacity={1}
-              fill={hasRiver ? 'transparent' : 'url(#colorActivity)'}
-              className={`${LAYER_FADE} ${focusActive ? 'opacity-100' : 'opacity-0'}`}
-              dot={<CommitDayDot repos={focusView?.focus.repos.map((repo) => repo.name) ?? []} active={focusActive} />}
-              activeDot={false}
-              isAnimationActive={false}
-            />
-
-            {/* Capa invisible solo para los puntos de repos, siempre por encima de las curvas */}
-            <Area
-              type="monotoneX"
-              dataKey="level"
-              stroke="none"
-              fill="none"
-              dot={
-                <RepoMarker
-                  onHover={tooltipEnabled ? handleHover : undefined}
-                  labelOffsets={hasRiver ? river?.labelOffsets : undefined}
-                  labelShifts={hasRiver ? river?.labelShifts : undefined}
-                />
+        onMouseLeave={
+          tooltipEnabled
+            ? () => {
+                setHover(null);
+                setActiveIndex(null);
               }
-              activeDot={false}
-              isAnimationActive={false}
-            />
+            : undefined
+        }
+      >
+        <svg
+          ref={svgRef}
+          width="100%"
+          height="100%"
+          viewBox={`0 0 ${plotGeometry.plotWidth} ${plotGeometry.plotHeight}`}
+          overflow="visible"
+          onMouseMove={tooltipEnabled ? handlePlotMove : undefined}
+          className="block h-full w-full overflow-visible"
+        >
+          {frame && (
+          <>
+          {/* Área transparente de captura para que mousemove responda en todo el gráfico también en WebKit */}
+          <rect x={0} y={0} width={plotGeometry.plotWidth} height={plotGeometry.plotHeight} fill="transparent" />
+          <defs>
+            <linearGradient id="colorActivity" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#22d3ee" stopOpacity={0.14} />
+              <stop offset="60%" stopColor="#22d3ee" stopOpacity={0.06} />
+              <stop offset="100%" stopColor="#06b6d4" stopOpacity={0} />
+            </linearGradient>
+            {/* Relleno apagado para el resto de la curva mientras hay un repo destacado */}
+            <linearGradient id="colorMuted" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#71717a" stopOpacity={0.08} />
+              <stop offset="100%" stopColor="#71717a" stopOpacity={0} />
+            </linearGradient>
+          </defs>
 
-          </AreaChart>
-        </ResponsiveContainer>
+          {/* Curva apagada (gris), visible solo sin río WebGL */}
+          {!hasRiver && (
+            <g>
+              <path d={plotGeometry.areaPath} fill="url(#colorMuted)" />
+              <path d={plotGeometry.linePath} fill="none" stroke="#52525b" strokeWidth={1.2} strokeOpacity={0.7} />
+            </g>
+          )}
+
+          {/* Curva normal en cian (fallback sin WebGL); se desvanece mientras hay un repo destacado */}
+          {!hasRiver && (
+            <g className={`${LAYER_FADE} ${focusActive ? 'opacity-0' : 'opacity-100'}`}>
+              <path d={plotGeometry.areaPath} fill="url(#colorActivity)" />
+              <path d={plotGeometry.linePath} fill="none" stroke="#22d3ee" strokeWidth={1.2} strokeOpacity={0.7} />
+            </g>
+          )}
+
+          {/* Tramos encendidos: los días con commits del repo destacado (y sus vecinos) */}
+          <g className={`${LAYER_FADE} ${focusActive ? 'opacity-100' : 'opacity-0'}`}>
+            {highlightSegments.map((seg, idx) => (
+              <g key={idx}>
+                {!hasRiver && <path d={seg.area} fill="url(#colorActivity)" />}
+                <path d={seg.line} fill="none" stroke="#22d3ee" strokeWidth={1.8} />
+              </g>
+            ))}
+            {focusRepos.length > 0 &&
+              chartData.map((point, i) => {
+                const coord = plotGeometry.points[i];
+                if (!coord) return null;
+                return (
+                  <CommitDayDot
+                    key={point.end}
+                    cx={coord.x}
+                    cy={coord.y}
+                    payload={point}
+                    repos={focusRepos}
+                    active={focusActive}
+                  />
+                );
+              })}
+          </g>
+
+          {/* Marcador NOW en el último punto */}
+          {lastCoord && (
+            <g transform={`translate(${-(hasRiver ? half : 0)} ${-(hasRiver ? half : 0)})`}>
+              <text
+                x={lastCoord.x - 4}
+                y={lastCoord.y - 18}
+                textAnchor="end"
+                fontSize="10"
+                fontFamily="monospace"
+                fontWeight="bold"
+                fill="#a5f3fc"
+                stroke="#0a0a0a"
+                strokeWidth={3}
+                paintOrder="stroke"
+                letterSpacing="0.2em"
+              >
+                NOW
+              </text>
+              <line x1={lastCoord.x + 2} y1={lastCoord.y - 14} x2={lastCoord.x - 1} y2={lastCoord.y - 1} stroke="#22d3ee" strokeWidth={1} strokeOpacity={0.5} />
+              <polygon
+                points={`${lastCoord.x - 1},${lastCoord.y - 1} ${lastCoord.x + 2},${lastCoord.y - 6} ${lastCoord.x + 5},${lastCoord.y - 4}`}
+                fill="#22d3ee"
+                opacity={0.5}
+              />
+            </g>
+          )}
+
+          {/* Punto activo al pasar el ratón por la curva */}
+          {tooltipEnabled && !focusActive && activeCoord && activePoint && activePoint.commits > 0 && (
+            <CustomActiveDot cx={activeCoord.x} cy={activeCoord.y} />
+          )}
+
+          {/* Puntos y tablones de cada repositorio creado */}
+          {chartData.map((point, i) => {
+            if (!point.newRepos.length) return null;
+            const coord = plotGeometry.points[i];
+            if (!coord) return null;
+            return (
+              <RepoMarker
+                key={point.end}
+                cx={coord.x}
+                cy={coord.y}
+                index={i}
+                payload={point}
+                onHover={tooltipEnabled ? handleHover : undefined}
+                labelOffsets={hasRiver ? river?.labelOffsets : undefined}
+                labelShifts={hasRiver ? river?.labelShifts : undefined}
+              />
+            );
+          })}
+          </>
+          )}
+        </svg>
       </div>
 
     </div>
+
+    {tooltipEnabled &&
+      tooltipLayer &&
+      createPortal(
+        <CustomTooltip
+          active={activeIndex !== null || focusActive}
+          payload={tooltipPayload}
+          series={data}
+          focus={focusActive ? focusView?.focus : null}
+        />,
+        tooltipLayer
+      )}
 
     {/* El detalle comparte los dos márgenes del rótulo, incluso al cambiar de fuente. */}
     <div className="pointer-events-none absolute bottom-14 right-6 z-20 flex w-[calc(100%-3rem)] items-center justify-end gap-2 sm:bottom-4 sm:w-80 lg:w-auto">

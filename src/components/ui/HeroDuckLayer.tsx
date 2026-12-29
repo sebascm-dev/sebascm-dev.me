@@ -217,11 +217,11 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
     window.addEventListener('pointermove', onWindowPointerMove, { passive: true })
     document.documentElement.addEventListener('pointerleave', onWindowPointerLeave, { passive: true })
 
-    import('three')
-      .then(async (THREE) => {
+    import('./duck-three')
+      .then(async ({ DUCK_THREE: THREE }) => {
         if (disposed) return
 
-        let renderer: import('three').WebGLRenderer
+        let renderer: InstanceType<typeof THREE.WebGLRenderer>
         try {
           renderer = new THREE.WebGLRenderer({
             canvas,

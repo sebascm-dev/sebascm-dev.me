@@ -97,15 +97,14 @@ function boxOf(sprite: CritterSprite): Box {
  * limpiar tres pantallas enteras cada vez sale caro.
  */
 function reset(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, dirty: Box[]) {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2)
-  // clientWidth descuenta la barra de desplazamiento; innerWidth estiraría el dibujo
-  const width = Math.round(canvas.clientWidth * dpr)
-  const height = Math.round(canvas.clientHeight * dpr)
+  // Los sprites son pixel-art a escala 2× (imageSmoothingEnabled = false): dpr 1 ahorra 75 % de VRAM sin perder nitidez
+  const width = Math.round(canvas.clientWidth)
+  const height = Math.round(canvas.clientHeight)
   if (canvas.width !== width || canvas.height !== height) {
     canvas.width = width
     canvas.height = height
   }
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.imageSmoothingEnabled = false
   dirty.forEach((box) => ctx.clearRect(box.x, box.y, box.side, box.side))
 }

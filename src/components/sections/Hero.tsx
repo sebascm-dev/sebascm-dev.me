@@ -14,7 +14,7 @@ import { journeyStops } from '@/lib/journey-stops'
 import { IconMapPin, IconBrandGithub, IconMail } from '@tabler/icons-react'
 import type { profile as profileTable, projects as projectsTable } from '@/lib/schema'
 import type { InferSelectModel } from 'drizzle-orm'
-import type { HeroPoint } from '@/lib/github/hero'
+import type { CompactHeroPoints, HeroPoint } from '@/lib/github/hero'
 
 type Profile = Pick<InferSelectModel<typeof profileTable>,
   'firstName' | 'lastName1' | 'lastName2' | 'location' | 'province' | 'degree' |
@@ -28,7 +28,7 @@ interface HeroProps {
   projects?: Project[]
   showActivity: boolean
   activityTooltipEnabled?: boolean
-  initialActivityPoints?: HeroPoint[] | null
+  initialActivityPoints?: HeroPoint[] | CompactHeroPoints | null
 }
 
 export default function Hero({
