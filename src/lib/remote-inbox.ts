@@ -4,7 +4,7 @@ import { db } from './db'
 import type { Candidate } from '@/app/actions/mockup-agent'
 import type { Guide } from './project-editor'
 
-type Plan = Pick<Guide, 'shots' | 'mockups'> & {
+type Plan = Pick<Guide, 'shots' | 'mockups' | 'beats'> & {
   projectId: number
   title: string
   repository: string

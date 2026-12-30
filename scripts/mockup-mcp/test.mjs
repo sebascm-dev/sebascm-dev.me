@@ -1,267 +1,218 @@
-import { execFileSync } from 'node:child_process'
-import { mkdtemp, writeFile, rm, mkdir } from 'node:fs/promises'
-import { join } from 'node:path'
-import { tmpdir } from 'node:os'
-import { pathToFileURL } from 'node:url'
-import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { execFile, execFileSync } from 'node:child_process'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { fileURLToPath } from 'node:url'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { promisify } from 'node:util'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import sharp from 'sharp'
-import { beginJob, stage, gallery, asset, closeJob, localOrigin, discard } from '../../src/lib/mockup-inbox.mjs'
+import { asset, beginJob, closeJob, discard, gallery, localOrigin, stage } from '../../src/lib/mockup-inbox.mjs'
+import { FPS, LEAD, TAIL } from './film/record.mjs'
+import { captions, plan, srt } from './film/render.mjs'
+import { cues, Film, readFilm } from './film/script.mjs'
+import { allowed, entryFor, pageRoutes } from './sandbox/routes.mjs'
+
+const run = promisify(execFile)
+const folder = async (t, name) => {
+  const path = await mkdtemp(join(tmpdir(), name))
+  t.after(() => rm(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }))
+  return path
+}
 
 test('solo admite orígenes locales', () => {
-  for (const url of [
-    'https://example.com',
-    'http://localhost:3000/admin',
-    'http://name@localhost:3000',
-    'http://localhost.example.com:3000',
-  ])
+  for (const url of ['https://example.com', 'http://localhost:3000/admin', 'http://name@localhost:3000', 'http://localhost.example.com:3000'])
     assert.throws(() => localOrigin(url))
 })
-test('capturas → motor del estudio → revisión privada', async (t) => {
-  let writes = 0
-  const site = createServer((req, res) => {
-    if (req.method !== 'GET') writes++
-    res.setHeader('content-type', 'text/html; charset=utf-8')
-    res.end(
-      '<meta name="viewport" content="width=device-width, initial-scale=1"><body style="background:#edf5ee;padding:10%;font:24px Arial;color:#174331"><h1>Reservar pista</h1><script>document.querySelector("h1").textContent+=innerWidth>700?" en escritorio":" en móvil"</script><p>Elige tu horario</p><button style="font:inherit" onclick="this.textContent=123">10:30</button><script>fetch("/test",{method:"POST"})</script></body>',
-    )
-  })
-  site.listen(0, '127.0.0.1')
+
+test('encuentra la página del commit que corresponde a cada dirección', () => {
+  const routes = pageRoutes(['src/app/(web)/page.tsx', 'src/app/obras/[slug]/page.tsx', 'src/app/obras/nueva/page.tsx', 'src/app/ayuda/[...ruta]/page.tsx', 'src/app/layout.tsx'])
+  assert.equal(entryFor(routes, '/'), 'src/app/(web)/page.tsx')
+  assert.equal(entryFor(routes, '/obras/norte'), 'src/app/obras/[slug]/page.tsx')
+  assert.equal(entryFor(routes, '/obras/nueva'), 'src/app/obras/nueva/page.tsx')
+  assert.equal(entryFor(routes, '/ayuda/a/b'), 'src/app/ayuda/[...ruta]/page.tsx')
+  assert.equal(entryFor(routes, '/otra'), undefined)
+  const origin = 'http://127.0.0.1:4000'
+  assert.ok(allowed(origin + '/obras', origin))
+  for (const url of [origin + '/admin', origin + '/%61dmin/x', 'https://example.com/', 'http://127.0.0.1:4001/']) assert.equal(allowed(url, origin), false, url)
+})
+
+test('la demo no puede salir a internet', async (t) => {
+  const site = createServer((_, res) => res.end('local')).listen(0, '127.0.0.1')
   await once(site, 'listening')
   t.after(() => site.close())
-  const target = 'http://127.0.0.1:' + site.address().port
+  const root = await folder(t, 'guardia-')
+  const mocks = join(root, 'mocks.mjs')
+  await writeFile(mocks, `export default (r) => new URL(r.url).hostname === 'api.example.com' ? Response.json({ demo: true }) : undefined`)
+  const code = `
+    import net from 'node:net'
+    const ok = await fetch('http://127.0.0.1:${site.address().port}').then((r) => r.text())
+    const fake = await fetch('https://api.example.com/x').then((r) => r.json())
+    const web = await fetch('https://example.org').then((r) => 'sale ' + r.status, () => 'bloqueado')
+    const socket = await new Promise((done) => { try { net.connect(443, 'example.org').on('error', () => done('bloqueado')).on('connect', () => done('sale')) } catch { done('bloqueado') } })
+    console.log(JSON.stringify({ ok, fake, web, socket })); process.exit()`
+  const { stdout } = await run(process.execPath, ['--import', new URL('./sandbox/guard.mjs', import.meta.url).href, '--input-type=module', '-e', code], {
+    env: { ...process.env, DEMO_MOCKS: pathToFileURL(mocks).href, DEMO_BLOCKED: join(root, 'red.log') },
+  })
+  const seen = JSON.parse(stdout.trim().split('\n').at(-1))
+  assert.equal(seen.ok, 'local')
+  assert.deepEqual(seen.fake, { demo: true })
+  assert.doesNotMatch(seen.web, /sale 2/)
+  assert.equal(seen.socket, 'bloqueado')
+})
+
+const theme = { dark: '#000000', deep: '#111111', accent: '#22ccaa', soft: '#ddccaa' }
+const said = (text, step = 0.4) => ({ seconds: text.split(' ').length * step, words: text.split(' ').map((w, i) => ({ text: w, start: i * step, end: i * step + 0.3 })) })
+
+test('los gestos caen en su palabra aunque se repita', () => {
+  const { words } = said('El río baja y el río llega al mar')
+  assert.deepEqual(cues([{ at: 'rio', before: 0 }, { at: 'rio', before: 0 }, { at: 'baja', before: 0 }].slice(0, 1), words), [0.4])
+  assert.deepEqual(cues([{ at: 'baja', before: 0 }, { at: 'río', before: 0 }, { at: 'mar', before: 0 }], words).map((n) => Math.round(n * 10) / 10), [0.8, 2, 3.2])
+  assert.equal(cues([{ at: 'río#2', before: 0 }], words)[0], 2)
+  assert.throws(() => cues([{ at: 'mar' }, { at: 'baja' }], words), /baja/)
+})
+
+test('rechaza los guiones que fallarían al grabar', async (t) => {
+  const file = join(await folder(t, 'guion-'), 'film.json')
+  const check = async (scenes) => {
+    await writeFile(file, JSON.stringify({ title: 'Demo', theme, scenes }))
+    return readFilm(file)
+  }
+  const good = [{ kind: 'title', say: 'Una agenda clara' }, { say: 'Eliges la hora', path: '/', steps: [{ at: 'hora', do: 'click', target: 'button' }] }, { kind: 'end', say: 'Reserva tu hora' }]
+  assert.equal((await check(good)).voice, 'libre')
+  await assert.rejects(check([good[0], { say: 'Eliges la hora' }, good[2]]), /path o continues/)
+  await assert.rejects(check([good[0], { say: 'Eliges la hora', continues: true }, good[2]]), /no graba/)
+  await assert.rejects(check([good[0], { ...good[1], steps: [{ at: 'pista', do: 'click', target: 'button' }] }, good[2]]), /no dice «pista»/)
+  await assert.rejects(check([good[0], { ...good[1], inventado: 1 }, good[2]]), /inventado|válido/)
+})
+
+test('el plan de montaje encadena las escenas y los subtítulos no se pisan', () => {
+  const texts = ['Una agenda clara, sin llamadas ni mensajes perdidos.', 'Eliges la hora que te viene bien y queda apuntada al momento, sin esperar respuesta de nadie.', 'Reserva tu hora.']
+  const film = Film.parse({ title: 'Demo', theme, scenes: [{ kind: 'title', say: texts[0] }, { say: texts[1], path: '/' }, { kind: 'end', say: texts[2] }] })
+  const lines = texts.map((text) => said(text))
+  const take = { index: 1, start: { x: 0, y: 0 }, events: [{ type: 'move', t: 1 }, { type: 'click', t: 2, x: 5, y: 5 }] }
+  const cut = plan(film, lines, [take])
+  cut.scenes.slice(1).forEach((s, i) => assert.ok(s.from < cut.scenes[i].from + cut.scenes[i].frames, 'La transición necesita solape'))
+  assert.equal(cut.scenes[0].frames, Math.round((LEAD + lines[0].seconds + TAIL) * FPS))
+  assert.equal(cut.frames, cut.scenes.at(-1).from + cut.scenes.at(-1).frames)
+  assert.equal(cut.scenes[1].pointer, true)
+  assert.ok(cut.sounds.some((s) => s.file === 'brick-click-1.wav'))
+  const list = captions(cut.scenes, lines)
+  assert.equal(list.flatMap((l) => l.words).length, texts.join(' ').split(' ').length)
+  list.forEach((l, i) => {
+    assert.ok(l.end > l.start)
+    if (i) assert.ok(l.start >= list[i - 1].end, 'Subtítulos solapados')
+    assert.ok(l.words.map((w) => w.text).join(' ').length <= 66)
+  })
+  assert.match(srt(list), /^1\n00:00:00,\d{3} --> /)
+})
+
+const PAGE = `<!doctype html><meta name=viewport content="width=device-width, initial-scale=1"><body style="margin:0;background:#edf5ee;padding:10%;font:24px Arial;color:#174331;min-height:1600px"><h1>Reservar pista</h1><p id=d></p><p>Precio 25 €</p><button style="font:inherit" onclick="this.textContent='Reservado';document.body.style.background='#123c2b'">Reservar</button><input type=email aria-label=Correo><script>d.textContent=innerWidth>700?'En escritorio':'En móvil'</script>`
+
+test('repositorio → demo local → captura → mockup → bandeja privada', { timeout: 170000 }, async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'mockup-mcp-'))
+  const fixture = join(root, 'repo'), recipe = join(root, 'recetas/test--demo')
+  const git = (...args) => execFileSync('git', args, { cwd: fixture, windowsHide: true })
+  await mkdir(join(fixture, 'src/app/pistas/[slug]'), { recursive: true })
+  await mkdir(join(fixture, 'src/app/admin'), { recursive: true })
+  await mkdir(recipe, { recursive: true })
+  for (const path of ['page.tsx', 'pistas/[slug]/page.tsx', 'admin/page.tsx']) await writeFile(join(fixture, 'src/app', path), 'export default () => null')
+  await writeFile(join(fixture, 'package.json'), '{"name":"demo","version":"1.0.0"}')
+  await writeFile(join(fixture, 'package-lock.json'), '{"name":"demo","version":"1.0.0","lockfileVersion":3,"requires":true,"packages":{"":{"name":"demo","version":"1.0.0"}}}')
+  await writeFile(join(fixture, '.env'), 'SECRETO=real')
+  await writeFile(join(fixture, 'web.mjs'), `import { createServer } from 'node:http'; import { existsSync } from 'node:fs'
+    const page = ${JSON.stringify(PAGE)} + '<p>' + (process.env.SECRETO === 'real' || existsSync('.env') ? 'FUGA' : 'Sin claves') + '</p>'
+    createServer((q, r) => { r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(page) }).listen(process.env.PORT, '127.0.0.1')`)
+  await writeFile(join(recipe, 'demo.mjs'), `export default { build: 'node -e 0', start: 'node web.mjs' }`)
+  git('init', '--quiet')
+  git('add', '-f', '.')
+  git('-c', 'user.name=Demo', '-c', 'user.email=demo@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=vacio', 'commit', '-qm', 'demo')
+
   const job = {
-    studio: process.env.STUDIO_URL || 'http://localhost:3124',
-    target,
-    existing: 0,
-    shots: [],
-    title: 'Demo',
-    projectId: -1,
+    studio: 'http://localhost:3124', repository: 'test/demo', requireOrigin: true, interactive: true, projectId: -1, title: 'Demo', existing: 0,
+    shots: [{ caption: 'Reserva', device: 'ordenador' }],
+    mockups: ['Móvil con email de confirmación', 'Dos momentos de la reserva'],
+    beats: ['Elegir hora | Hay tres horas libres.'],
   }
   const session = await beginJob(job)
-  t.after(() => closeJob(session))
-  const fixture = await mkdtemp(join(tmpdir(), 'mock-fixture-'))
-  t.after(() => rm(fixture, { recursive: true, force: true }))
-  const git = (...args) => execFileSync('git', args, { cwd: fixture, windowsHide: true })
-  git('init', '--quiet')
-  await mkdir(join(fixture, 'src/app/auth/login'), { recursive: true })
-  await writeFile(
-    join(fixture, 'src/app/layout.tsx'),
-    `import './globals.css';export default function Layout({children}){return <html><body>{children}</body></html>}`,
-  )
-  await writeFile(join(fixture, 'src/app/globals.css'), '@import "tailwindcss";')
-  await writeFile(
-    join(fixture, 'src/app/auth/login/page.tsx'),
-    `'use client';
-  import {useState} from 'react'
-  import Link from 'next/link'
-  export default function Login(){const [done,set]=useState(false);return <div className="grid grid-cols-2"><aside>Original</aside><button onClick={()=>{set(true);fetch('${target}/write',{method:'POST'}).catch(()=>{})}}>{done?'Reservado':'Reservar'}</button><Link href="/">Home</Link><form style={{background:"white",height:120}}><input type="email"/><div aria-hidden><span style={{background:"#ff00ff",fontSize:32}}>ej. demo@example.org</span></div></form></div>}`,
-  )
-  await mkdir(join(fixture, 'src/app/book'))
-  await writeFile(
-    join(fixture, 'src/app/book/page.tsx'),
-    `import { getBookingServices } from '@/lib/actions/booking'
-  export default async function Book(){const {services}=await getBookingServices();return <main><h1>Agenda original</h1>{services.map(s=><button key={s.id}>{s.name}</button>)}</main>}`,
-  )
-  await mkdir(join(fixture, 'src/app/portal/contact'), { recursive: true })
-  await writeFile(
-    join(fixture, 'src/app/portal/contact/page.tsx'),
-    `
-  import { createServerClient } from '@/lib/supabase/server'
-  export default async function Contact(){
-    const api=await createServerClient()
-    const {data}=await api.from('schedule_blocks').select('id').eq('type','vacation').lte('start_at','').gte('end_at','').limit(1)
-    if(data.length)throw Error('Vacaciones')
-    return <main><section><header><div><p>Horario de Atención</p></div></header><p>Lunes 09:00</p><p>Domingo cerrado</p></section><aside>Dirección privada</aside></main>
-  }`,
-  )
-  git('add', 'src')
-  git(
-    '-c',
-    'user.name=Demo',
-    '-c',
-    'user.email=demo@example.invalid',
-    '-c',
-    'commit.gpgsign=false',
-    '-c',
-    'core.hooksPath=empty',
-    'commit',
-    '-qm',
-    'demo',
-  )
-  const client = new Client({ name: 'demo', version: '1' })
-  await client.connect(
-    new StdioClientTransport({
-      command: process.execPath,
-      env: {
-        ...process.env,
-        GIT_CONFIG_COUNT: '1',
-        GIT_CONFIG_KEY_0: 'url.' + pathToFileURL(fixture).href + '.insteadOf',
-        GIT_CONFIG_VALUE_0: 'https://github.com/test/demo.git',
-      },
-      args: [fileURLToPath(new URL('./server.mjs', import.meta.url))],
-    }),
-  )
-  t.after(() => client.close())
+  const client = new Client({ name: 'prueba', version: '1' })
+  // Primero se cierra el servidor: con la web en marcha no se puede borrar su carpeta.
+  t.after(async () => {
+    await client.close()
+    await closeJob(session)
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
+  })
+  await client.connect(new StdioClientTransport({
+    command: process.execPath,
+    args: [fileURLToPath(new URL('./server.mjs', import.meta.url))],
+    env: { ...process.env, DEMO_HOME: join(root, 'demos'), DEMO_RECIPES: join(root, 'recetas'), GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'url.' + pathToFileURL(fixture).href + '.insteadOf', GIT_CONFIG_VALUE_0: 'https://github.com/test/demo.git' },
+  }))
   const { tools } = await client.listTools()
-  const detail = tools.find((tool) => tool.name === 'create_mockup').inputSchema.properties.detail
-  assert.equal(detail.type, 'array')
-  assert.equal(detail.items.type, 'number', 'Codex descarta herramientas con tuplas en items')
-  async function call(name, args = {}, fail = false) {
-    const { device, session: token, ...view } = args
-    const input =
-      name === 'capture_screen'
-        ? { device, views: [view] }
-        : name === 'get_project_brief'
-          ? { session: token ?? session }
-          : args
-    const r = await client.callTool({ name, arguments: input }, undefined, { timeout: 120000 })
-    assert.equal(!!r.isError, fail, name + ' ' + (r.isError ? r.content[0].text : ''))
-    if (fail) return
-    return r.content[0].type === 'image' ? Buffer.from(r.content[0].data, 'base64') : JSON.parse(r.content[0].text)
-  }
-  assert.equal((await call('get_project_brief')).title, 'Demo')
-  await call('capture_screen', { device: 'ordenador', path: '/admin' }, true)
-  await call('capture_screen', { device: 'ordenador', steps: [{ type: 'click', selector: 'button' }] }, true)
-  const desktop = await call('capture_screen', { device: 'ordenador', path: '/' })
-  const phone = await call('capture_screen', { device: 'móvil', path: '/' })
-  const batch = await client.callTool({
-    name: 'capture_screen',
-    arguments: { device: 'móvil', views: [{ path: '/' }, {}] },
-  })
-  assert.equal(batch.content.filter((c) => c.type === 'image').length, 2)
-  assert.equal(writes, 0)
-  assert.ok((await call('list_templates')).some((t) => t.id === 'combo-laptop-phone'))
-  const { id, template } = await call('create_mockup', { intent: 'portada', captures: [phone.id, desktop.id] })
-  assert.equal(template, 'combo-laptop-phone')
-  for (const detail of [[0], [1, 2], [70, 45], [1, 30, 50]])
-    await call('create_mockup', { captures: [phone.id], detail }, true)
-  assert.equal(
-    (await call('create_mockup', { captures: [phone.id], detail: [10, 35] })).template,
-    'showcase-iphone',
-  )
-  await call('preview_mockup', { id })
-  const bytes = await call('export_mockup', { id })
-  const info = await sharp(bytes).metadata()
-  assert.deepEqual([info.width, info.height, info.format], [2560, 1440, 'webp'])
-  if (process.env.MOCKUP_SAMPLE) await sharp(bytes).resize(800).png().toFile(process.env.MOCKUP_SAMPLE)
-  const proposal = { project: -1, id, order: 1, caption: 'Reservas', safe: true }
-  await call('upload_asset', { ...proposal, project: -2 }, true)
-  await call('create_mockup', { template: 'showcase-iphone', captures: [desktop.id] }, true)
-  await call('create_mockup', { intent: 'secuencia', captures: [phone.id, phone.id] }, true)
-  const { hash } = await call('upload_asset', proposal)
-  await call('upload_asset', proposal)
-  await call('upload_asset', { ...proposal, order: 2 }, true)
-  assert.equal((await call('get_gallery')).pending.length, 1)
-  assert.deepEqual((await asset(session, hash)).bytes, bytes)
-  await discard(session, hash)
-  assert.deepEqual(await gallery(session), [])
-  const second = await beginJob({ ...job, interactive: true })
-  t.after(() => closeJob(second))
-  await call('get_project_brief', { session: second })
-  await call('preview_mockup', { session: second, id }, true)
-  await call('capture_screen', {
-    session: second,
-    device: 'móvil',
-    steps: [
-      { type: 'click', selector: 'button' },
-      { type: 'wait', selector: 'text=123' },
-    ],
-  })
+  for (const name of ['film_guide', 'narrate_film', 'record_film', 'film_stills', 'render_film']) assert.ok(tools.some((tool) => tool.name === name), name)
+  assert.equal(tools.find((tool) => tool.name === 'create_mockup').inputSchema.properties.detail.items.type, 'number', 'Codex descarta herramientas con tuplas en items')
 
-  const repoSession = await beginJob({ ...job, repository: 'test/demo', interactive: true, requireOrigin: true,
-    shots: [{ caption: 'Acceso' }],
-    mockups: ['Móvil con email de confirmación', 'Portátil y móvil con recordatorio de calendario'],
-  })
-  t.after(() => closeJob(repoSession))
-  const brief = await call('get_project_brief', { session: repoSession })
-  assert.equal(brief.repository, 'test/demo')
-  assert.deepEqual(brief.mockups.map(m => m.capture), ['móvil', 'ordenador'])
-  assert.equal(brief.target, undefined)
-  await call('capture_screen', { device: 'ordenador', path: '/' }, true)
-  await assert.rejects(stage(repoSession, bytes, proposal), /origen/)
-  const clone = await call('prepare_demo')
-  assert.equal(clone.output, undefined)
-  assert.deepEqual(clone.routes, ['/auth/login', '/book', '/portal/contact'])
-  assert.equal(clone.commit, git('rev-parse', 'HEAD').toString().trim())
-  await writeFile(
-    join(fixture, 'src/app/auth/login/page.tsx'),
-    'export default function Fake(){return <div>Fake</div>}',
-  )
+  async function call(name, args = {}, fail = false) {
+    if (process.env.VERBOSE) console.error(new Date().toISOString().slice(14, 19), name)
+    const r = await client.callTool({ name, arguments: args }, undefined, { timeout: 120000 })
+    assert.equal(!!r.isError, fail, name + ' ' + JSON.stringify(r.content[0].text ?? ''))
+    return fail ? r.content[0].text : r.content
+  }
+  const data = (content, i = 0) => JSON.parse(content.filter((c) => c.type === 'text')[i].text)
+
+  await call('capture_screen', { device: 'ordenador', views: [{ path: '/' }] }, true)
+  const brief = data(await call('get_project_brief', { session }))
+  assert.deepEqual(brief.beats, job.beats)
+  assert.equal(brief.mockups[0].capture, 'móvil')
+  let ready
+  do ready = data(await call('prepare_demo'))
+  while (ready.pending)
+  assert.equal(ready.commit, git('rev-parse', 'HEAD').toString().trim())
+  assert.deepEqual(ready.routes, ['/', '/pistas/[slug]'])
+  assert.equal(ready.recipe.exists, true)
+
+  const seen = data(await call('load_demo', { path: '/' }))
+  assert.deepEqual(seen.headings, ['Reservar pista'])
+  assert.ok(seen.controls.some((c) => c.includes('Reservar')))
+  await call('load_demo', { path: '/admin' }, true)
   await call('load_demo', { path: '/inventada' }, true)
-  await call('load_demo', { path: '/auth/login' })
-  await call('capture_screen', { device: 'ordenador', path: '/otra' }, true)
-  const before = writes
-  const real = await call('capture_screen', {
-    device: 'ordenador',
-    path: '/auth/login',
-    steps: [
-      { type: 'click', selector: 'button' },
-      { type: 'wait', selector: 'text=Reservado' },
-    ],
-  })
-  assert.equal(writes, before)
-  assert.equal(real.origins[0].entry, 'src/app/auth/login/page.tsx')
-  assert.equal(real.origins[0].commit, clone.commit)
-  await call('create_mockup', { captures: [real.id], headline: 'Título inventado' }, true)
-  const form = await client.callTool({
-    name: 'capture_screen',
-    arguments: { device: 'ordenador', views: [{ path: '/auth/login', compact: true, focus: 'form' }] },
-  })
-  const { width, height } = JSON.parse(form.content[0].text).origins[0]
-  assert.deepEqual([width, height], [2560, 1440])
-  await call(
-    'capture_screen',
-    { device: 'ordenador', steps: [{ type: 'fill', selector: 'input', value: 'test' }] },
-    true,
-  )
-  const pixels = await sharp(Buffer.from(form.content[1].data, 'base64')).removeAlpha().raw().toBuffer()
-  assert.ok(
-    !pixels.some((v, i) => i % 3 === 0 && v > 200 && pixels[i + 1] < 80 && pixels[i + 2] > 200),
-    'La pista animada sigue visible',
-  )
-  const mock = await call('create_mockup', {
-    captures: [real.id],
-    template: 'showcase-card',
-    background: 'solid-2',
-    order: 1,
-  })
-  assert.deepEqual([mock.width, mock.height], [2560, 1440])
+
+  const desktop = await call('capture_screen', { device: 'ordenador', views: [{ path: '/' }, { steps: [{ type: 'click', selector: 'button' }, { type: 'wait', selector: 'text=Reservado' }] }, { path: '/pistas/norte', steps: [{ type: 'wait', selector: 'text=Sin claves' }] }] })
+  const [first, second, dynamic] = [0, 1, 2].map((i) => data(desktop, i))
+  assert.equal(dynamic.origins[0].entry, 'src/app/pistas/[slug]/page.tsx')
+  const phone = data(await call('capture_screen', { device: 'móvil', views: [{ path: '/', steps: [{ type: 'wait', selector: 'text=En móvil' }] }] }))
+  assert.deepEqual([phone.origins[0].width, phone.origins[0].height], [1170, 2532])
+
+  assert.match(await call('create_mockup', { captures: [first.id, first.id], order: 3 }, true), /distintas/)
+  await call('create_mockup', { captures: [phone.id], detail: [70, 45] }, true)
+  const mock = data(await call('create_mockup', { captures: [first.id], order: 1, intent: 'portada', background: 'solid-2' }))
+  assert.deepEqual([mock.width, mock.height, mock.template], [2560, 1440, 'desktop-browser-light'])
   assert.match(mock.background, /^(glass|abstract|desktop)-/)
-  assert.equal(mock.template, 'desktop-browser-light')
-  await call('upload_asset', { ...proposal, id: mock.id })
-  assert.deepEqual((await gallery(repoSession))[0].origins, real.origins)
-  await call('load_demo', { path: '/book' })
-  const booking = await call('capture_screen', {
-    device: 'móvil',
-    steps: [
-      { type: 'wait', selector: 'text=Agenda original' },
-      { type: 'wait', selector: 'text=Valoración de movilidad' },
-    ],
-  })
-  assert.equal(booking.origins[0].entry, 'src/app/book/page.tsx')
-  await call('create_mockup', { captures: [real.id], order: 3 }, true)
-  await call('create_mockup', { captures: [booking.id], order: 3 }, true)
-  const mail = await call('create_mockup', { captures: [booking.id], order: 2 })
+  const mail = data(await call('create_mockup', { captures: [phone.id], order: 2 }))
   assert.equal(mail.accessory, 'correo')
+  const pair = data(await call('create_mockup', { captures: [first.id, second.id], order: 3 }))
+  assert.equal(pair.template, 'desktop-browser-light')
+  await call('preview_mockup', { id: mock.id })
+  const [image] = await call('export_mockup', { id: mock.id })
+  const bytes = Buffer.from(image.data, 'base64')
+  assert.equal((await sharp(bytes).metadata()).format, 'webp')
+
+  const proposal = { project: -1, id: mock.id, order: 1, caption: 'Reservas', safe: true }
+  await call('upload_asset', { ...proposal, project: -2 }, true)
   await call('upload_asset', { ...proposal, id: mail.id, order: 3 }, true)
+  const { hash } = data(await call('upload_asset', proposal))
   await call('upload_asset', { ...proposal, id: mail.id, order: 2 })
-  const computer = await call('capture_screen', { device: 'ordenador', path: '/book' })
-  const calendar = await call('create_mockup', { captures: [computer.id], order: 3 })
-  assert.equal(calendar.accessory, 'calendario')
-  await call('upload_asset', { ...proposal, id: calendar.id, order: 3 })
-  assert.deepEqual((await gallery(repoSession))[2].origins, computer.origins)
-  await call('load_demo', { path: '/portal/contact' })
-  const hours = await call('capture_screen', { device: 'móvil', path: '/portal/contact' })
-  assert.equal(hours.origins[0].path, '/portal/contact')
-  assert.deepEqual([hours.origins[0].width, hours.origins[0].height], [1170, 2532])
-  const mobileMock = await call('create_mockup', { captures: [hours.id], detail: [40, 20] })
-  assert.deepEqual([mobileMock.width, mobileMock.height], [2560, 1440])
+  assert.equal(data(await call('get_gallery')).pending.length, 2)
+  assert.deepEqual((await gallery(session))[0].origins, first.origins)
+  assert.deepEqual((await asset(session, hash)).bytes, bytes)
+  await assert.rejects(stage(session, bytes, { ...proposal, origins: [] }), /origen/)
+  await discard(session, hash)
+
+  assert.match((await call('film_guide'))[0].text, /Guion del vídeo/)
+  assert.match(await call('narrate_film', {}, true), /No hay guion/)
   await call('finish_demo')
-  await call('capture_screen', { device: 'ordenador' }, true)
+  await call('capture_screen', { device: 'ordenador', views: [{ path: '/' }] }, true)
 })

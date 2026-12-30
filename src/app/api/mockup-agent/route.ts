@@ -62,7 +62,7 @@ export async function POST(request: Request) {
         typeof path !== 'string' ||
         !/^\/[\w/-]{0,250}$/.test(path) ||
         typeof entry !== 'string' ||
-        !/^(?:src\/)?app\/(?:[\w()-]+\/)*page\.[jt]sx?$/.test(entry) ||
+        !/^(?:src\/)?app\/(?:[\w()[\].-]+\/)*page\.[jt]sx?$/.test(entry) ||
         badMedia(path) ||
         badMedia(entry) ||
         !['ordenador', 'móvil'].includes(device)

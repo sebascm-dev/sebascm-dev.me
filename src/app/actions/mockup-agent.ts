@@ -27,7 +27,7 @@ export async function startCapture(
   id: number,
   studio: string,
   expectedRepo: string,
-  guide: Pick<Guide, 'shots' | 'mockups'>,
+  guide: Pick<Guide, 'shots' | 'mockups' | 'beats'>,
 ) {
   const p = await project(id)
   const match = /^https:\/\/(?:www\.)?github\.com\/([\w-]+\/[\w.-]+?)\/?$/i.exec(p.repoUrl ?? '')
@@ -51,6 +51,7 @@ export async function startCapture(
     title: safeLabel(p.title),
     shots,
     mockups: guide.mockups.filter((m) => !badMedia(m)).slice(0, 12),
+    beats: guide.beats.filter((b) => !badMedia(b)).slice(0, 8),
     existing: p.images.filter((i) => i.kind !== 'video').length,
   }
   if (!shots.length) throw Error('El plan necesita al menos una captura segura.')

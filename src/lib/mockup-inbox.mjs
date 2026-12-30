@@ -57,7 +57,7 @@ export async function stage(id, bytes, meta) {
         (o) =>
           !/^([a-f0-9]{40}|[a-f0-9]{64})$/.test(o.commit) ||
           !o.path?.startsWith('/') ||
-          !/^(?:src\/)?app\/(?:[\w()-]+\/)*page\.[jt]sx?$/.test(o.entry),
+          !/^(?:src\/)?app\/(?:[\w()[\].-]+\/)*page\.[jt]sx?$/.test(o.entry),
       ))
   )
     throw Error('Falta el origen de la captura')

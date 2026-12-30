@@ -35,6 +35,7 @@ it('solo conecta la demo local y exige abrir, cargar y aprobar antes de subir', 
   expect(startCapture).toHaveBeenCalledWith(7, location.origin, 'https://github.com/demo/app', {
     shots: guide.shots,
     mockups: [],
+    beats: [],
   })
   expect(writeText).toHaveBeenCalledTimes(1)
   expect(writeText.mock.calls[0][0]).not.toMatch(/index\.html|demo\.js|demo\.css|en output/i)

@@ -49,3 +49,7 @@ next-env.d.ts
 
 # supabase CLI local state
 supabase/.temp/
+
+# Recetas de demos: pueden describir proyectos de clientes. Solo se publica la del portfolio.
+/scripts/mockup-mcp/demos/*
+!/scripts/mockup-mcp/demos/sebascm-dev--sebascm-dev.me/

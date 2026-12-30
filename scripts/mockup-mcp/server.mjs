@@ -1,31 +1,50 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
-import { chromium } from 'playwright-core'
 import { openStudio } from './studio.mjs'
 import { z } from 'zod'
 import { composition, accentHue, tones, artDirection } from './composition.mjs'
 import sharp from 'sharp'
-import { randomBytes, createHash } from 'node:crypto'
-import { localOrigin } from '../../src/lib/mockup-inbox.mjs'
+import { randomBytes } from 'node:crypto'
 import { accessoryFor } from '../../src/lib/mockup-accessory.mjs'
 import { readJob, gallery, stage } from './transport.mjs'
+import { Demo } from './sandbox/demo.mjs'
+import { allowed } from './sandbox/routes.mjs'
+import { chrome, closeChrome, openPage, outline, settle, visit, whereIs } from './sandbox/stage.mjs'
+import * as film from './film/index.mjs'
 
-import { cloneDemo, readDemo, serveDemo, disposeDemo, demoOrigin } from './demo.mjs'
-let demo, files
+let demo, renderer, current, page, lastDevice, backdrop
+// Clonar, compilar, narrar o montar tarda más que una llamada: se sigue por detrás y se vuelve a preguntar.
+const works = new Map()
+async function work(name, begin, progress, seconds = 80) {
+  let entry = works.get(name)
+  if (!entry) {
+    entry = { state: 'running' }
+    entry.promise = begin().then(
+      (value) => Object.assign(entry, { state: 'done', value }),
+      (error) => Object.assign(entry, { state: 'failed', error }),
+    )
+    works.set(name, entry)
+  }
+  await Promise.race([entry.promise, new Promise((r) => setTimeout(r, seconds * 1000))])
+  if (entry.state === 'running') return { pending: true, step: progress(), next: 'Repite la misma llamada para seguir esperando.' }
+  works.delete(name)
+  if (entry.state === 'failed') throw entry.error
+  return entry.value
+}
 async function finishDemo() {
-  if (!demo) return
-  await page?.close().catch(() => {})
-  page = undefined
-  files = undefined
-  await disposeDemo(demo)
+  const old = demo
   demo = undefined
+  works.clear()
+  film.stop()
+  await page?.context().close().catch(() => {})
+  page = undefined
+  await old?.close()
 }
 
-const mcp = new McpServer({ name: 'portfolio-mockups', version: '1.0.0' })
+const mcp = new McpServer({ name: 'portfolio-mockups', version: '2.0.0' })
 const session = z.string().regex(/^(?:[a-f0-9]{48}|mcp1_[a-f0-9]{64})$/)
 const ref = z.string().length(8)
 const device = z.enum(['ordenador', 'móvil'])
-let browser, renderer, current, page, lastDevice, backdrop
 const media = new Map()
 const json = (value) => ({ type: 'text', text: JSON.stringify(value) })
 async function preview(id, detail = false) {
@@ -44,21 +63,16 @@ async function preview(id, detail = false) {
   ]
 }
 function keep(bytes, kind, device, signature, origins = [], accessory) {
-  if (bytes.length > 4000000 || media.size >= 48) throw Error('Límite de archivos')
+  if (bytes.length > (kind === 'mockup' ? 4000000 : 16000000) || media.size >= 64) throw Error('Límite de archivos')
   const id = randomBytes(6).toString('base64url')
   media.set(id, { bytes, kind, device, signature, origins, seen: false, accessory })
   return id
 }
-async function chrome() {
-  if (!browser?.isConnected()) browser = await chromium.launch({ channel: process.env.MOCKUP_BROWSER || 'chrome' })
-  return browser
-}
-async function studio(job) {
+async function studio() {
   if (!renderer || renderer.isClosed()) {
     const p = await (await chrome()).newPage()
     try {
-      if (job.repository) await openStudio(p)
-      else await p.goto(localOrigin(job.studio) + '/mockup-render', { timeout: 60000 })
+      await openStudio(p)
       await p.waitForFunction(() => window.mockupStudio?.looks.length)
       renderer = p
     } catch (e) {
@@ -71,7 +85,7 @@ async function studio(job) {
 let busy = false
 // Cierra la demo también si el editor revoca el acceso mientras el cliente sigue abierto.
 const watch = setInterval(async () => {
-  if (!current || busy || (!demo && !browser)) return
+  if (!current || busy || !demo) return
   const token = current
   try {
     await readJob(token)
@@ -80,9 +94,8 @@ const watch = setInterval(async () => {
     await finishDemo()
     current = undefined
     media.clear()
-    const old = browser
-    browser = page = renderer = undefined
-    await old?.close().catch(() => {})
+    renderer = undefined
+    await closeChrome()
   }
 }, 5000)
 watch.unref()
@@ -101,9 +114,8 @@ function tool(name, description, schema, fn) {
         if (current !== args.session) {
           if (name !== 'get_project_brief') throw Error('Inicia la sesión con get_project_brief')
           await finishDemo()
-          await page?.close()
           await renderer?.close()
-          renderer = page = undefined
+          renderer = undefined
           current = args.session
           media.clear()
           backdrop = undefined
@@ -112,7 +124,8 @@ function tool(name, description, schema, fn) {
         await readJob(args.session)
         return { content }
       } catch (e) {
-        const reason = e.code === 'ENOENT' ? 'Sesión no disponible' : e.message.split('\n')[0].slice(0, 160)
+        // El detalle entero: sin él no se puede arreglar una compilación ni una receta.
+        const reason = e.code === 'ENOENT' ? 'Archivo o sesión no disponible: ' + (e.path ?? '') : String(e.message).slice(0, 1800)
         return { isError: true, content: [json(reason)] }
       } finally {
         busy = false
@@ -125,7 +138,7 @@ tool(
   'Abre la sesión del proyecto. Lee plan, dispositivos, material a evitar y propuestas.',
   {},
   async (_, job) => {
-    const { title, shots = [], mockups = [], existing, expires, target, interactive } = job
+    const { title, shots = [], mockups = [], beats = [], existing, expires } = job
     return [
       json({
         title,
@@ -137,57 +150,72 @@ tool(
           const accessory = accessoryFor(job, order)
           return { idea, order, accessory, ...(accessory && { capture: accessory === 'correo' ? 'móvil' : 'ordenador' }) }
         }),
+        beats,
         existing,
         expires,
         repository: job.repository,
-        target,
-        interactive,
         pending: (await gallery(current)).map(({ order, caption }) => ({ order, caption })),
       }),
     ]
   },
 )
-tool('prepare_demo', 'Fija el commit y lista las rutas Next.js. Sin carpeta editable.', {}, async (_, job) => {
-  if (!job.repository) throw Error('Sesión sin repositorio')
-  demo ??= await cloneDemo(job.repository)
-  return [
-    json({
-      commit: demo.commit,
-      routes: [...demo.routes.keys()].filter((path) => allowed(demoOrigin + path, demoOrigin)),
-    }),
-  ]
-})
-const loginRoute = (path) => /\/(login|sign-?in|iniciar-sesion|acceso)\/?$/i.test(path)
 tool(
-  'load_demo',
-  'Carga una ruta exacta del commit. Solo componentes originales con datos simulados internos.',
-  { path: z.string().max(250) },
-  async ({ path }) => {
-    if (!demo) throw Error('Usa prepare_demo')
-    await page?.close()
-    page = undefined
-    files = undefined
-    if (!demo.routes.has(path) || !allowed(demoOrigin + path, demoOrigin)) throw Error('Ruta sin verificar')
-    files = await readDemo(demo, path)
+  'prepare_demo',
+  'Clona el repositorio en una carpeta desechable, crea una base de datos con datos inventados y arranca la web real sin internet. Devuelve pending mientras trabaja: repite la llamada.',
+  { restart: z.boolean().default(false).describe('Vuelve a arrancar tras cambiar la receta') },
+  async ({ restart }, job) => {
+    if (!job.repository) throw Error('Sesión sin repositorio')
+    if (restart || (demo && demo.step !== 'Lista' && !works.has('demo'))) await finishDemo()
+    demo ??= new Demo(job.repository)
+    const running = demo
+    if (running.step !== 'Lista') {
+      const state = await work('demo', () => running.start(), () => running.step)
+      if (state.pending) return [json(state)]
+    }
     return [
       json({
         ready: true,
         commit: demo.commit,
-        entry: files.entry,
-        privacy:
-          path === '/portal/contact'
-            ? 'Solo el horario. Omite focus.'
-            : loginRoute(path)
-              ? 'Acceso completo a 1600 × 900. Conserva fotografía, marca pública y formulario vacío. Sin focus, compact, detail ni cuentas personales.'
-              : 'Los precios en euros se enmascaran. Revisa la miniatura.',
+        routes: demo.routes.map((r) => r.path).filter((path) => allowed(demo.origin + path, demo.origin)),
+        recipe: { folder: demo.recipePath, exists: demo.hasRecipe, format: 'scripts/mockup-mcp/README.md, sección «Receta»' },
+        variables: demo.hasRecipe ? undefined : demo.variables,
+        blocked: await demo.blocked(),
       }),
     ]
   },
 )
-tool('finish_demo', 'Elimina la copia temporal y la demo. Conserva propuestas pendientes.', {}, async () => {
+const loginRoute = (path) => /\/(login|sign-?in|iniciar-sesion|acceso)\/?$/i.test(path)
+tool(
+  'load_demo',
+  'Abre una ruta de la demo y describe sus títulos y controles, para saber qué se puede pulsar.',
+  { path: z.string().max(300), device: device.default('ordenador') },
+  async ({ path, device }) => {
+    await screenFor(device)
+    await visit(page, demo, path)
+    return [
+      json({
+        ready: true,
+        commit: demo.commit,
+        ...whereIs(page, demo),
+        ...(await outline(page)),
+        privacy: demo.hasRecipe
+          ? 'Datos inventados por la receta. Comprueba que no quede ningún texto real escrito en el código.'
+          : 'Sin receta: los precios en euros se tapan. Revisa cada miniatura.',
+      }),
+    ]
+  },
+)
+async function screenFor(device) {
+  if (demo?.step !== 'Lista') throw Error('Usa prepare_demo')
+  if (page && !page.isClosed() && lastDevice === device) return
+  await page?.context().close().catch(() => {})
+  page = await openPage(demo, device)
+  lastDevice = device
+}
+tool('finish_demo', 'Para la web y la base de datos de la demo. Conserva las propuestas pendientes y los vídeos.', {}, async () => {
   await finishDemo()
-  await browser?.close()
-  browser = renderer = page = undefined
+  await closeChrome()
+  renderer = undefined
   media.clear()
   return [json({ closed: true })]
 })
@@ -195,19 +223,19 @@ tool(
   'list_templates',
   'Plantillas del estudio sin textos de muestra. Respeta el orden de slots. Fondos con family: gradient, cosmic, mystic, radiant, glass, desktop, abstract, texture, photo, solid.',
   { all: z.boolean().default(false), family: z.string().optional() },
-  async ({ all, family }, job) =>
+  async ({ all, family }) =>
     family
       ? [
           json(
             await (
-              await studio(job)
+              await studio()
             ).evaluate((f) => window.mockupStudio.backgrounds.filter((id) => id.startsWith(f + '-')), family),
           ),
         ]
       : [
           json(
             await (
-              await studio(job)
+              await studio()
             ).evaluate(
               (all) =>
                 window.mockupStudio.looks
@@ -231,178 +259,101 @@ tool(
         ],
 )
 
-function allowed(url, origin) {
-  const u = new URL(url)
-  if (u.origin !== origin || u.username || u.password) return false
-  const path = decodeURIComponent(u.pathname)
-  return !/(^|[\/._-])(admin\w*|staff|intranet|backoffice|dashboard|internal|management|gestion|panel)([\/._-]|$)/i.test(
-    path,
-  )
-}
 const action = z.object({
-  type: z.enum(['click', 'fill', 'scroll', 'wait']),
-  selector: z.string().min(1).max(200),
-  value: z.string().max(120).optional(),
+  type: z.enum(['click', 'hover', 'fill', 'press', 'scroll', 'wait', 'gone', 'pause']),
+  selector: z.string().max(300).default('body'),
+  value: z.string().max(120).optional().describe('Texto, tecla, milisegundos de la pausa o punto del hover (0.5,0.5)'),
 })
 const screen = z.object({
   path: z.string().max(300).optional(),
-  steps: z.array(action).max(12).default([]),
+  steps: z.array(action).max(20).default([]),
 })
 tool(
   'capture_screen',
-  'Escritorio 16:9 completo o móvil vertical para montaje 16:9. Lote de 1–8 vistas. path navega, omitirlo continúa. Selectores Playwright. Devuelve IDs y miniaturas en orden.',
+  'Captura la web real de la demo: escritorio 16:9 completo o móvil vertical. Lote de 1–8 vistas. path abre una ruta, omitirlo continúa donde estabas. Selectores Playwright. Devuelve IDs y miniaturas en orden.',
   { device, views: z.array(screen).min(1).max(8) },
-  async ({ device, views }, job) => {
+  async ({ device, views }) => {
     const result = []
     for (const view of views) {
       await readJob(current)
       try {
-        result.push(...(await capture({ device, ...view }, job)))
+        result.push(...(await capture({ device, ...view })))
       } catch (e) {
         if (!result.length) throw e
-        result.push(json({ stoppedAt: result.length / 2 + 1, reason: 'Revisa ruta o selector' }))
+        result.push(json({ stoppedAt: result.length / 2 + 1, reason: String(e.message).split('\n')[0].slice(0, 300) }))
         break
       }
     }
     return result
   },
 )
-async function capture({ device, path, steps }, job) {
-  if (job.repository && !files) throw Error('Primero prepara y carga la demo sin red')
-  const login = job.repository && loginRoute(files.path)
-  if (login) {
-    if (steps.some((s) => s.type === 'fill')) throw Error('El acceso se captura con los campos vacíos')
-  }
-  const origin = job.repository ? demoOrigin : localOrigin(job.target)
-  if (job.repository && path !== undefined && path !== files.path) throw Error('Usa load_demo para esa ruta')
-  const active = current
-  if (!job.interactive && steps.some((s) => s.type === 'click' || s.type === 'fill'))
-    throw Error('Sesión de solo lectura. Usa rutas directas o activa el entorno aislado.')
-  const mobile = device === 'móvil'
-  if (!page || page.isClosed() || lastDevice !== device) {
-    await page?.close()
-    page = await (
-      await chrome()
-    ).newPage({
-      viewport: mobile ? { width: 390, height: 782 } : { width: 1600, height: 900 },
-      deviceScaleFactor: mobile ? 3 : 1.6,
-      isMobile: mobile,
-      hasTouch: mobile,
-      locale: 'es-ES',
-      serviceWorkers: 'block',
-      acceptDownloads: false,
-    })
-    lastDevice = device
-    page.setDefaultTimeout(7500)
-    if (job.repository) await page.context().setOffline(true)
-    await page.context().route('**/*', async (route) => {
-      const req = route.request()
-      try {
-        if (!allowed(req.url(), origin) || (!job.interactive && !['GET', 'HEAD'].includes(req.method())))
-          return route.abort()
-        if (job.repository) return await serveDemo(route, files)
-        if (!['GET', 'HEAD'].includes(req.method())) await readJob(active)
-        const response = await route.fetch({ maxRedirects: 0 })
-        if (response.status() >= 300 && response.status() < 400) return route.abort()
-        try {
-          await route.fulfill({ response })
-        } finally {
-          await response.dispose()
-        }
-        return
-      } catch {
-        return route.abort()
-      }
-    })
-    await page.context().routeWebSocket('**/*', (ws) => ws.close())
-    page.on('popup', (p) => p.close())
-  }
-  if (path !== undefined || page.url() === 'about:blank') {
-    const url = new URL(path ?? files?.path ?? '/', origin)
-    if (!allowed(url, origin)) throw Error('Ruta fuera del producto permitido')
-    const response = await page.goto(url.href, { timeout: 15000, waitUntil: 'domcontentloaded' })
-    if (job.repository && response?.ok())
-      await page.waitForFunction(() => document.body?.innerText.trim().length > 0, null, { timeout: 6000 })
-    if (!response?.ok()) throw Error('La pantalla no está disponible')
-  }
-  for (const step of steps) {
-    if (!allowed(page.url(), origin)) throw Error('Ruta no permitida')
-    const node = page.locator(step.selector)
-    if (step.type === 'click') await node.click()
-    if (step.type === 'wait') await node.waitFor()
-    if (step.type === 'scroll') await node.scrollIntoViewIfNeeded()
-    if (step.type === 'fill') {
-      if (
-        job.repository &&
-        !(await node.evaluate(
-          (el) =>
-            el instanceof HTMLInputElement &&
-            ['text', 'email', 'tel', 'number', 'date', 'search'].includes(el.type),
-        ))
-      )
-        throw Error('Campo no compatible')
-      await node.fill(step.value ?? '')
+async function capture({ device, path, steps }) {
+  await screenFor(device)
+  if (path !== undefined || page.url() === 'about:blank') await visit(page, demo, path ?? '/')
+  for (const { type, selector, value } of steps) {
+    whereIs(page, demo)
+    const node = page.locator(selector).filter({ visible: true }).first()
+    if (type === 'click') await node.click()
+    if (type === 'hover') {
+      // El ratón se mueve de verdad hasta un punto del elemento: «0.7,0.5» es el 70 % del ancho y la mitad del alto.
+      const [dx, dy] = (value ?? '0.5,0.5').split(',').map(Number)
+      const box = await node.boundingBox()
+      await page.mouse.move(box.x + box.width * dx - 40, box.y + box.height * dy)
+      await page.mouse.move(box.x + box.width * dx, box.y + box.height * dy, { steps: 8 })
+    }
+    if (type === 'press') await page.keyboard.press(value || 'Escape')
+    if (type === 'wait') await node.waitFor()
+    if (type === 'gone') await page.locator(selector).first().waitFor({ state: 'hidden' })
+    if (type === 'scroll') await node.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    if (type === 'pause') await page.waitForTimeout(Math.min(6000, Number(value) || 500))
+    if (type === 'fill') {
+      if (loginRoute(new URL(page.url()).pathname)) throw Error('El acceso se captura con los campos vacíos')
+      await node.fill(value ?? '')
     }
   }
-  await page.waitForLoadState('networkidle', { timeout: 2200 }).catch(() => {})
-  await page.evaluate(() => document.fonts.ready.then(() => true))
-  await page.waitForTimeout(450)
-  if (login) {
-    await page.evaluate(async () => {
-      window.scrollTo(0, 0)
-      const visible = Array.from(document.images).filter((img) => img.getClientRects().length)
-      await Promise.all(visible.map((img) => img.decode()))
-      if (
-        Array.from(document.querySelectorAll('input:not([type=hidden])')).some(
-          (input) => ['text', 'email', 'password'].includes(input.type) && input.value,
-        )
-      )
-        throw Error('El formulario debe estar vacío')
-    })
-  }
-  const text = await page.locator('body').innerText()
-  const signature = text.trim() ? createHash('sha256').update(text.replace(/\s+/g, ' ')).digest('hex') : undefined
-  const schedule = job.repository && files.path === '/portal/contact'
-  if (job.repository && (page.url() !== origin + files.path || !text.trim())) throw Error('Pantalla sin verificar')
-  let target = page
-  if (schedule) {
-    target = page.getByText('Horario de Atención', { exact: true }).locator('xpath=../../..')
-    if ((await target.count()) !== 1) throw Error('No se pudo aislar el horario')
-    const hours = await target.innerText()
-    if (
-      !/lunes/i.test(hours) ||
-      !/domingo/i.test(hours) ||
-      /@|dirección|teléfono|calle|avenida|\d{7}/i.test(hours)
-    )
-      throw Error('Revisa el bloque de horario')
-  }
-  const prices = job.repository ? [page.getByText(/\d[\d.,]*\s*€|^Precio final$/i)] : []
-  // AnimatedInput pinta la pista en un elemento hermano, fuera del input.
-  const conceal = `input[type="email"] + [aria-hidden="true"], input[name="email"] + [aria-hidden="true"] { visibility:hidden!important }
-  input[type="email"],input[placeholder*="@"]::placeholder { color:transparent!important; -webkit-text-fill-color:transparent!important }`
-  const bytes = await target.screenshot({
+  await settle(page, demo)
+  await page.waitForTimeout(600)
+  const place = whereIs(page, demo)
+  if (!(await page.locator('body').innerText()).trim()) throw Error('Pantalla vacía')
+  const options = {
     animations: 'disabled',
     caret: 'hide',
-    mask: prices,
+    // Con receta los datos son inventados. Sin ella puede quedar un precio real escrito en el código.
+    mask: demo.hasRecipe ? [] : [page.getByText(/\d[\d.,]*\s*€|^Precio final$/i)],
     maskColor: '#e2e8f0',
-    style:
-      'nextjs-portal { visibility:hidden !important } ' +
-      conceal +
-      (login ? ' iframe,[data-google-one-tap] {visibility:hidden!important}' : ''),
-  })
-  if (!allowed(page.url(), origin)) throw Error('Ruta no permitida')
-  // Reserva espacio para la isla dinámica y el indicador inferior del dispositivo.
+    style: [...(demo.recipe.hide ?? []), 'nextjs-portal', '[data-google-one-tap]'].join(',') + '{visibility:hidden!important}',
+  }
+  const bytes = await page.screenshot(options)
   let source = sharp(bytes)
-  if (mobile && schedule) source = source.resize(1170, 2346, { fit: 'contain', background: '#ffffff' })
-  if (mobile) source = source.extend({ top: 150, bottom: 36, left: 0, right: 0, extendWith: 'copy' })
-  if (!mobile && schedule) source = source.resize(2560, 1440, { fit: 'contain', background: '#ffffff' })
+  if (device === 'móvil') source = await phoneScreen(bytes, options)
   const { data, info: { width, height } } = await source.webp({ quality: 96 }).toBuffer({ resolveWithObject: true })
-  const origins = job.repository
-    ? [{ commit: demo.commit, entry: files.entry, path: files.path, device, width, height }]
-    : []
-  if (job.repository && page.url() !== origin + files.path) throw Error('La ruta ha cambiado')
-  return preview(keep(data, 'content', device, signature, origins))
+  const look = await sharp(data).removeAlpha().resize(40, 40, { fit: 'fill' }).raw().toBuffer()
+  return preview(keep(data, 'content', device, look, [{ commit: demo.commit, ...place, device, width, height }]))
 }
+// La captura deja libre lo que tapan la isla dinámica (50 px) y el indicador inferior (12 px). Con la página
+// desplazada, arriba va lo que de verdad hay encima; al principio se prolonga el borde difuminado.
+async function phoneScreen(bytes, options) {
+  const scale = 3
+  const scrolled = await page.evaluate(() => {
+    const top = document.elementFromPoint(innerWidth / 2, 3)
+    for (let el = top; el; el = el.parentElement) if (/fixed|sticky/.test(getComputedStyle(el).position)) return false
+    return scrollY >= 50
+  })
+  let strip
+  if (scrolled) {
+    await page.evaluate(() => scrollBy({ top: -50, behavior: 'instant' }))
+    await page.waitForTimeout(120)
+    strip = await page.screenshot({ ...options, clip: { x: 0, y: 0, width: 390, height: 50 } })
+    await page.evaluate(() => scrollBy({ top: 50, behavior: 'instant' }))
+  }
+  const top = 50 * scale
+  const width = 390 * scale
+  // Difuminar la fila superior evita tanto el efecto espejo como las rayas verticales.
+  strip ??= await sharp(await sharp(bytes).extract({ left: 0, top: 0, width, height: 6 }).resize(width, top, { fit: 'fill' }).png().toBuffer()).blur(30).png().toBuffer()
+  const framed = await sharp(bytes).extend({ top, bottom: 12 * scale, extendWith: 'mirror' }).png({ compressionLevel: 1 }).toBuffer()
+  return sharp(framed).composite([{ input: strip, left: 0, top: 0 }])
+}
+const twins = (a, b) => a.length === b.length && a.reduce((n, v, i) => n + Math.abs(v - b[i]), 0) / a.length < 1.2
 tool(
   'create_mockup',
   'Indica order. Si el plan incluye accessory, pasa solo la captura real indicada en capture. El estudio añade el ejemplo automáticamente. Sin titulares.',
@@ -415,20 +366,18 @@ tool(
       .describe('Móvil entero y ampliación lateral [inicio vertical %, alto %] sin cortar textos'),
     order: z.number().int().min(1).max(32).optional(),
     direction: z.enum(['luz', 'estudio', 'profundidad']).optional(),
-    headline: z.string().trim().min(1).max(46).optional(),
-    kicker: z.string().trim().min(1).max(32).optional(),
     template: z.string().optional(),
     captures: z.array(ref).min(1).max(4),
     zoom: z.number().min(50).max(150).optional(),
     background: z.string().optional(),
+    apart: z.boolean().optional().describe('Ordenador y móvil separados: úsalo si el móvil tapa texto'),
   },
   async (
-    { captures, template, zoom, background, intent, direction, headline, kicker, detail, order },
+    { captures, template, zoom, background, intent, direction, detail, order, apart },
     job,
   ) => {
     if (detail && (detail[1] < 15 || detail[1] > 60 || detail[0] + detail[1] > 100))
       throw Error('Usa [inicio, alto] con alto entre 15 y 60 y suma ≤ 100')
-    if (job.repository && (headline || kicker)) throw Error('El mockup no admite textos añadidos')
     const shots = captures.map((id) => media.get(id))
     if (shots.some((f) => f?.kind !== 'content')) throw Error('Usa capturas del proyecto activo')
     const accessory = accessoryFor(job, order)
@@ -453,12 +402,10 @@ tool(
       shots.some((f, i) =>
         shots
           .slice(0, i)
-          .some((other) => other.bytes.equals(f.bytes) || (f.signature && f.signature === other.signature)),
+          .some((other) => twins(f.signature, other.signature)),
       )
     )
       throw Error('Usa pantallas distintas en cada dispositivo')
-    if ([headline, kicker].some((v) => v && /@|https?:|admin|dashboard|intranet|\d{7}/i.test(v)))
-      throw Error('Texto no público')
     const automatic = !template
     if (!template) {
       template = composition(
@@ -477,13 +424,13 @@ tool(
     direction = art.direction
     background = art.background
     const colors = tones(backdrop, direction)
-    if (automatic && !zoom && !headline) zoom = shots.length === 1 ? 116 : 109
+    if (automatic && !zoom) zoom = shots.length === 1 ? 116 : 109
     const images = captures.map((id) => {
       const f = media.get(id)
       if (f?.kind !== 'content') throw Error('Usa IDs de capture_screen')
       return 'data:image/webp;base64,' + f.bytes.toString('base64')
     })
-    const p = await studio(job)
+    const p = await studio()
     const data = await p.evaluate((input) => window.mockupStudio.render(input), {
       accessory,
       template,
@@ -493,13 +440,16 @@ tool(
       colors,
       reverse: art.reverse,
       direction,
-      headline,
-      kicker,
       detail,
+      apart,
     })
-    const { data: output, info: { width, height } } = await sharp(Buffer.from(data.split(',')[1], 'base64'))
-      .webp({ quality: 94, smartSubsample: true })
-      .toBuffer({ resolveWithObject: true })
+    const picture = sharp(Buffer.from(data.split(',')[1], 'base64'))
+    // La bandeja admite 4 MB: solo se baja la calidad si una escena muy detallada no cabe.
+    let output, width, height
+    for (const quality of [95, 91, 86, 80]) {
+      ;({ data: output, info: { width, height } } = await picture.clone().webp({ quality, smartSubsample: true }).toBuffer({ resolveWithObject: true }))
+      if (output.length <= 4000000) break
+    }
     if (width !== 2560 || height !== 1440) throw Error('Se requiere un mockup 16:9 de 2560 × 1440')
     const result = await preview(
       keep(
@@ -566,8 +516,12 @@ tool(
     }),
   ],
 )
-process.stdin.on('end', async () => {
+film.register({ tool, json, work, demo: () => demo, alive: () => readJob(current) })
+async function leave() {
   await finishDemo()
-  await browser?.close()
-})
+  await closeChrome()
+  process.exit()
+}
+process.stdin.on('end', leave)
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, leave)
 await mcp.connect(new StdioServerTransport())

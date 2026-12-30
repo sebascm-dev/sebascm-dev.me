@@ -27,10 +27,11 @@ export function composition(intent, devices) {
     if (phones) return intent === 'portada' ? 'showcase-angled' : 'showcase-iphone'
     return intent === 'portada' ? 'desktop-browser-light' : 'showcase-card'
   }
+  if (n === 2 && phones === 0) return 'desktop-browser-light'
   if (n === 2 && phones === 1) return 'combo-laptop-phone'
   if (n === 2 && phones === 2) return 'shadow-duo'
   if (n === 3 && phones === 3) return 'shadow-trio'
-  throw Error('Usa un escritorio con un móvil, una pantalla o hasta tres móviles.')
+  throw Error('Usa una o dos pantallas de ordenador, un ordenador con un móvil o hasta tres móviles.')
 }
 
 // Buscamos el acento entre los píxeles saturados. Una interfaz casi blanca
