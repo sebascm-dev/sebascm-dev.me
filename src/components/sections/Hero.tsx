@@ -223,6 +223,7 @@ export default function Hero({
       {/* Badge estado laboral — abajo a la izquierda, en línea con "Actividad en tiempo real" del otro extremo.
           En móvil y tableta va encima de los botones */}
       <div
+        data-hero-status
         className="hero-fade-in absolute bottom-4 left-6 z-20 hidden lg:flex items-center gap-4"
         style={{ animationDelay: '160ms' }}
       >

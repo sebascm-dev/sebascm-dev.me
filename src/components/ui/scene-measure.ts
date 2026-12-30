@@ -12,3 +12,16 @@ export function offsetBox(root: HTMLElement, element: HTMLElement) {
   }
   return { left, top, width: element.offsetWidth, height: element.offsetHeight }
 }
+
+/** Lo que ocupan de verdad las letras de cada bloque, no su caja, que llega hasta el final de la columna */
+export function textBoxes(hero: HTMLElement) {
+  const origin = hero.getBoundingClientRect()
+  return [...hero.querySelectorAll<HTMLElement>('[data-journey-intro] > *')].flatMap((element) => {
+    const range = document.createRange()
+    range.selectNodeContents(element)
+    const box = range.getBoundingClientRect()
+    return box.width > 0 && box.height > 0
+      ? [{ left: box.left - origin.left, top: box.top - origin.top, width: box.width, height: box.height }]
+      : []
+  })
+}

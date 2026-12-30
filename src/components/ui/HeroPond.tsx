@@ -10,6 +10,7 @@ import {
   type PondRect,
 } from './duck-ai'
 import { playBushRustle, playSeedRattle } from './duck-sound'
+import HeroDeerLayer from './HeroDeerLayer'
 import HeroDuckLayer, { type HeroDuckHandle } from './HeroDuckLayer'
 import HeroNatureScene, { type SceneParticle, type WetFootprint } from './HeroNatureScene'
 import HeroPondLife from './HeroPondLife'
@@ -480,6 +481,9 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
         onRipple={addRipple}
         onSplash={handleSplash}
       />
+
+      {/* De vez en cuando, un ciervo que viene a beber, solo o con su cría */}
+      <HeroDeerLayer getSpots={getLifeSpots} onRipple={addRipple} onSplash={handleSplash} onHeart={handleHeart} />
 
       {/* Pato blanco 3D en vista cenital pixelada libre por toda la pantalla */}
       <HeroDuckLayer

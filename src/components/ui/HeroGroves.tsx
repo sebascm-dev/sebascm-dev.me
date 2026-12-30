@@ -14,26 +14,13 @@ import { groveKinds, type GroveTheme } from './grove-theme'
 import { Ground, Rim } from './ProjectGroves'
 import { riverStage, riverVersion, subscribeRiver } from './river-store'
 import RiverSign, { SIGN_HEIGHT, signWidth } from './RiverSign'
-import { offsetBox } from './scene-measure'
+import { offsetBox, textBoxes } from './scene-measure'
 import { useWideScene } from './use-wide-scene'
 import { plantTrees, type Tree } from './woods'
 
 /** Si en este tiempo no hay río (sin datos o sin WebGL), las pozas se colocan sin él */
 const RIVER_TIMEOUT_MS = 5000
 const POND_ASPECT = 0.8
-
-/** Lo que ocupan de verdad las letras de cada bloque, no su caja, que llega hasta el final de la columna */
-function textBoxes(hero: HTMLElement) {
-  const origin = hero.getBoundingClientRect()
-  return [...hero.querySelectorAll<HTMLElement>('[data-journey-intro] > *')].flatMap((element) => {
-    const range = document.createRange()
-    range.selectNodeContents(element)
-    const box = range.getBoundingClientRect()
-    return box.width > 0 && box.height > 0
-      ? [{ left: box.left - origin.left, top: box.top - origin.top, width: box.width, height: box.height }]
-      : []
-  })
-}
 
 /** Los sitios y los árboles que se plantan a su alrededor */
 interface Grounds {

@@ -114,7 +114,7 @@ function groundAt(pond: Box, hero: DOMRect, x: number, y: number): LeafGround {
 const LIT_PIECES = [
   'hero-terrain', 'hero-grove', 'hero-grove-rim', 'hero-grove-image', 'hero-duck-home', 'hero-nature-scene',
   'hero-critters', 'hero-critters-floor', 'hero-critters-water', 'hero-critters-ground',
-  'hero-duck', 'hero-duckling',
+  'hero-duck', 'hero-duckling', 'hero-deer',
 ].map((id) => `[data-testid="${id}"]`)
 
 /** Lo que se ve en todos los anchos */

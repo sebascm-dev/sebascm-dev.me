@@ -25,6 +25,9 @@ Este documento explica el **cómo**. El estado y las horas están en Notion
 - La noche la marca la hora de quien visita: atardece a las 19:30 y amanece a
   las 8:30. De noche no hay salidas al baño, la familia duerme y puede rondar el
   zorro. Para probarlo: `?hora=23`, `?lluvia=1` y `?zorro=1`.
+- De vez en cuando viene un ciervo, de día o de noche. Para verlo enseguida:
+  `?ciervo=1`, o `?ciervo=solo`, `?ciervo=familia` y `?ciervo=cria` para elegir
+  la visita.
 - La página de desarrollo nunca se deja rota: primero llega el asset y después
   el código que lo importa.
 
@@ -65,6 +68,26 @@ para ir al baño con su madre.
 - **En el estanque:** mientras mamá se baña (unos 22 s) juegan a su aire: se
   persiguen, meten la cabeza con el culo en pompa, chapotean y dan vueltas. Antes
   de irse, ella hace «cuac» y vuelven a la fila.
+
+## El ciervo y su cría
+
+Un ciervo entra por cualquier borde que no sea agua, bebe en el lago, pasea por
+la pradera y se va por otro lado. Hay tres visitas: solo, con su cría, o la cría
+llega perdida y el padre sale a buscarla.
+
+- **`deer-ground.ts`** pone una rejilla de costes sobre el Hero y busca el
+  camino, porque el cauce, las losas y el texto cambian con los datos y con la
+  pantalla. El agua no se pisa: el río se cruza de un salto, y solo si no hay
+  camino por tierra. Las letras no se cruzan; si las roza, pasa por detrás.
+- **`deer.ts`** es el movimiento y los gestos. Cada acción es un generador, así
+  que los guiones de **`deer-visit.ts`** se leen de arriba abajo.
+- **`deer-model.ts`** son los modelos vóxel, con el kit, la cámara y las luces
+  de los patos. `HeroDeerLayer.tsx` los pinta y lleva el calendario; entre
+  visitas no hay ningún bucle de animación.
+- Pide turno al director de escena durante toda la visita: cuenta como uno de
+  los dos animales llamativos.
+- Mira al cursor si se acerca y, si se le echa encima, se va al trote a otro
+  sitio. Cede el paso a los patos, y los peces y la rana se apartan de él.
 
 ## Fases
 
