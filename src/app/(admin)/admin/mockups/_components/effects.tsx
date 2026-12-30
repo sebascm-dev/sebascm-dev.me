@@ -22,7 +22,7 @@ import {
   type SceneBlend,
 } from '@/lib/mockup'
 import { toast } from '@/lib/toast'
-import { CARD_WIDTH } from './cards'
+import { useColumns } from './columns'
 import { IconGlint, IconScene } from './icons'
 import { readImage } from './media'
 import { Preview } from './Preview'
@@ -35,7 +35,9 @@ import { Watermark } from './Watermark'
 const WINDOW = 220
 const INSIDE = 200
 const PICTURE = { width: 62, height: 41 }
-const TRIGGER = { width: (CARD_WIDTH - 8) / 2, height: 40 }
+
+/** Picture of the tiles that open them, two in a row of the column. */
+const useTrigger = () => ({ width: (useColumns().inside - 8) / 2, height: 40 })
 
 /** Three options per row, each one a picture with its name. */
 function Options<T extends string>({ label, options, value, onPick, picture }: { label: string; options: { id: T; label: string }[]; value: T; onPick: (id: T) => void; picture: (id: T) => ReactNode }) {
@@ -55,6 +57,7 @@ const percent = (value: number) => `${Math.round(value)} %`
 // ─── VFX ────────────────────────────────────────────────────────────────────
 
 export function VfxTile() {
+  const trigger = useTrigger()
   const { slide, state, update } = useStudio()
   const shown = useDeferredValue(slide)
   const { ref, open, toggle, close } = usePopover()
@@ -62,7 +65,7 @@ export function VfxTile() {
   return (
     <>
       <EffectTile buttonRef={ref} label="VFX" icon={<IconGlint size={19} />} current={on ? VFX_OPTIONS.find((o) => o.id === state.vfx)!.label : null} onClick={toggle}>
-        <Preview slide={shown} {...TRIGGER} cover />
+        <Preview slide={shown} {...trigger} cover />
       </EffectTile>
       <Popover open={open} onClose={close} anchor={ref} side="under" width={WINDOW} title="VFX" icon={<IconGlint size={18} />}>
         <Options label="Efectos" options={VFX_OPTIONS} value={state.vfx} onPick={(vfx) => update({ vfx })} picture={(vfx) => <Preview slide={shown} patch={{ vfx, vfxIntensity: 80, portraitMode: 'none', watermarkEnabled: false }} {...PICTURE} cover />} />
@@ -108,6 +111,7 @@ function FocusPad() {
 const NO_LENS: Partial<MockupState> = { portraitMode: 'none', vfx: 'none', watermarkEnabled: false }
 
 export function PortraitTile() {
+  const trigger = useTrigger()
   const { slide, state, update } = useStudio()
   const shown = useDeferredValue(slide)
   const { ref, open, toggle, close } = usePopover()
@@ -117,7 +121,7 @@ export function PortraitTile() {
   return (
     <>
       <EffectTile buttonRef={ref} label="Portrait" icon={<IconAperture size={19} />} current={on ? PORTRAIT_MODES.find((o) => o.id === state.portraitMode)!.label : null} onClick={toggle}>
-        <Preview slide={shown} patch={portraitPicture(state.portraitMode)} {...TRIGGER} cover optics />
+        <Preview slide={shown} patch={portraitPicture(state.portraitMode)} {...trigger} cover optics />
       </EffectTile>
       <Popover open={open} onClose={close} anchor={ref} side="under" width={WINDOW} title="Portrait" icon={<IconAperture size={18} />}>
         <Options label="Modos" options={PORTRAIT_MODES} value={state.portraitMode} onPick={(mode) => update(portraitPatch(state, mode))} picture={(mode) => <Preview slide={shown} patch={portraitPicture(mode)} {...PICTURE} cover optics />} />
@@ -377,6 +381,7 @@ function ShadowOptions() {
 }
 
 export function SceneTile() {
+  const trigger = useTrigger()
   const { slide, state, update } = useStudio()
   const shown = useDeferredValue(slide)
   const { ref, open, toggle, close } = usePopover()
@@ -385,7 +390,7 @@ export function SceneTile() {
   return (
     <>
       <EffectTile buttonRef={ref} label="Escena" icon={<IconScene size={19} />} current={on ? SCENES.find((s) => s.id === state.sceneId)!.label : null} onClick={toggle}>
-        {state.sceneId === 'shadow' ? shadow : <Preview slide={shown} patch={{ hideMockup: true, hideText: true, watermarkEnabled: false }} {...TRIGGER} cover />}
+        {state.sceneId === 'shadow' ? shadow : <Preview slide={shown} patch={{ hideMockup: true, hideText: true, watermarkEnabled: false }} {...trigger} cover />}
       </EffectTile>
       <Popover open={open} onClose={close} anchor={ref} side="under" width={WINDOW} title="Escena" icon={<IconScene size={18} />}>
         <Options

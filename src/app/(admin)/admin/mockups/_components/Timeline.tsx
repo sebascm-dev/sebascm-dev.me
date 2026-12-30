@@ -127,18 +127,20 @@ function Joint({ slide, end, scale, height, open, onPress }: { slide: Slide; end
   )
 }
 
+const JOINT = { width: 224, padding: 12 }
+
 /** The settings of a joint, over it. */
 function JointMenu({ target, open, anchor, onClose }: Shared<string>) {
   const { doc } = useStudio()
   const slide = doc.slides.find(({ id }) => id === target)
   return (
-    <Popover open={open && slide !== undefined} onClose={onClose} anchor={anchor} at={target} side="top" width={224} title="Transición" bare>
+    <Popover open={open && slide !== undefined} onClose={onClose} anchor={anchor} at={target} side="top" width={JOINT.width} title="Transición" bare>
       {slide && (
-        <div className={cx(css.scroll, 'max-h-[440px] p-3 grid grid-cols-1 gap-3')}>
+        <div className={cx(css.scroll, 'max-h-[440px] grid grid-cols-1 gap-3')} style={{ padding: JOINT.padding }}>
           <h2 className="text-[14px] leading-[18px] font-medium">Transición</h2>
           <TransitionTime slide={slide} title="Tiempo" />
           <Section title="Paso a la siguiente">
-            <TransitionCards slide={slide} />
+            <TransitionCards slide={slide} width={JOINT.width - 2 * JOINT.padding} />
           </Section>
         </div>
       )}

@@ -5,10 +5,11 @@
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useId, useRef, useState, type ComponentProps, type ComponentType, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { AnimatePresence, motion, useIsPresent } from 'framer-motion'
+import { AnimatePresence, MotionConfig, motion, useIsPresent } from 'framer-motion'
 import { IconArrowsShuffle, IconChevronDown, IconEye, IconEyeOff, IconPlus, IconTrash, IconVolume, IconVolumeOff, IconX } from '@tabler/icons-react'
 import type { Point } from '@/lib/mockup'
 import { IconSettings } from './icons'
+import { useColumns } from './columns'
 import css from './studio.module.css'
 import { EASE, SPRING, popover } from './motion'
 
@@ -367,6 +368,16 @@ export function Slider({
   )
 }
 
+/**
+ * Goes around what the style sheet makes larger. Framer Motion measures on
+ * screen and moves in px of what it moves, which there are not the same.
+ */
+export function Enlarged({ children }: { children: ReactNode }) {
+  const { scale } = useColumns()
+  const laidOut = useCallback(({ x, y }: Point) => ({ x: x / scale, y: y / scale }), [scale])
+  return <MotionConfig transformPagePoint={laidOut}>{children}</MotionConfig>
+}
+
 /** Switch between a few options, with a pill that slides under the chosen one. */
 export function Segmented<T extends string | number | null>({
   options,
@@ -678,6 +689,7 @@ export function Popover({
 
 function PopoverPanel({ onClose, anchor, side, width, title, icon, action, children, align, bare, dark, at, point, keepFocus }: Omit<Parameters<typeof Popover>[0], 'open'>) {
   const ref = useRef<HTMLDivElement>(null)
+  const { scale } = useColumns()
   /** False while it fades out, when it is no longer the one to close. */
   const present = useIsPresent()
   const [position, setPosition] = useState<{ left: number; top: number; maxHeight: number } | null>(null)
@@ -698,7 +710,7 @@ function PopoverPanel({ onClose, anchor, side, width, title, icon, action, child
         left: { left: column.left - GAP - across, top: along(trigger.top, trigger.height, height) },
         top: { left: along(trigger.left, trigger.width, across), top: trigger.top - GAP - height },
         bottom: { left: along(trigger.left, trigger.width, across), top: trigger.bottom + GAP },
-        over: { left: column.left + 10, top: column.top + 104 },
+        over: { left: column.left + 10 * scale, top: column.top + 104 * scale },
         under: { left: trigger.left, top: (anchor.current?.querySelector('[data-anchor]')?.getBoundingClientRect() ?? trigger).bottom + 8 },
         corner: { left: trigger.left + 2, top: trigger.bottom + 4 },
         upon: { left: trigger.left, top: trigger.top + trigger.height / 2 - height / 2 },
@@ -719,7 +731,7 @@ function PopoverPanel({ onClose, anchor, side, width, title, icon, action, child
       observer.disconnect()
       window.removeEventListener('resize', place)
     }
-  }, [anchor, side, width, align, at, point])
+  }, [anchor, side, width, align, at, point, scale])
 
   useEffect(() => {
     if (!present) return
@@ -762,29 +774,32 @@ function PopoverPanel({ onClose, anchor, side, width, title, icon, action, child
       animate={position ? 'visible' : 'hidden'}
       exit="exit"
       className={cx(css.panel, css.thinScroll, 'fixed z-[60] shadow-[0_10px_20px_-5px_rgba(0,0,0,0.5),0_24px_60px_-12px_rgba(0,0,0,0.45),0_0_0_1px_var(--ds-line)]')}
-      style={{ width, maxWidth: `calc(100vw - ${2 * EDGE}px)`, background: dark ? '#000' : undefined, left: position?.left ?? 0, top: position?.top ?? 0, maxHeight: position?.maxHeight, transformOrigin: origin }}
+      // It is placed in px of the screen: only what is in it is made larger.
+      style={{ width: width * scale, maxWidth: `calc(100vw - ${2 * EDGE}px)`, background: dark ? '#000' : undefined, left: position?.left ?? 0, top: position?.top ?? 0, maxHeight: position?.maxHeight, transformOrigin: origin }}
     >
-      <div>
-        {bare ? (
-          children
-        ) : (
-          <>
-            <header className={cx('flex items-center justify-between', icon ? 'h-[46px] px-[13px]' : 'h-11 pl-3 pr-2')}>
-              <h2 className={cx('flex items-center gap-1.5 font-medium', icon ? 'text-[16px]' : 'text-[14px]')}>
-                {icon}
-                {title}
-              </h2>
-              {icon ? (
-                action
-              ) : (
-                <button type="button" onClick={onClose} aria-label="Cerrar" className="size-7 grid place-items-center rounded-[6px] text-[var(--ink-3)] hover:bg-[var(--active)] hover:text-[var(--ink)]">
-                  <IconX size={15} />
-                </button>
-              )}
-            </header>
-            <div className={cx('px-[10px] pb-[10px] grid grid-cols-1 gap-3', icon ? 'pt-1' : null)}>{children}</div>
-          </>
-        )}
+      <div style={{ zoom: scale }}>
+        <Enlarged>
+          {bare ? (
+            children
+          ) : (
+            <>
+              <header className={cx('flex items-center justify-between', icon ? 'h-[46px] px-[13px]' : 'h-11 pl-3 pr-2')}>
+                <h2 className={cx('flex items-center gap-1.5 font-medium', icon ? 'text-[16px]' : 'text-[14px]')}>
+                  {icon}
+                  {title}
+                </h2>
+                {icon ? (
+                  action
+                ) : (
+                  <button type="button" onClick={onClose} aria-label="Cerrar" className="size-7 grid place-items-center rounded-[6px] text-[var(--ink-3)] hover:bg-[var(--active)] hover:text-[var(--ink)]">
+                    <IconX size={15} />
+                  </button>
+                )}
+              </header>
+              <div className={cx('px-[10px] pb-[10px] grid grid-cols-1 gap-3', icon ? 'pt-1' : null)}>{children}</div>
+            </>
+          )}
+        </Enlarged>
       </div>
     </motion.div>
   )

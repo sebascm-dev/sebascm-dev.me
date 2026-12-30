@@ -30,7 +30,8 @@ import {
   type TextTemplate,
 } from '@/lib/mockup'
 import css from './studio.module.css'
-import { CARDS, CARD_WIDTH as WIDTH, List, ROOM } from './cards'
+import { CARDS, List, ROOM } from './cards'
+import { useColumns } from './columns'
 import { IconDice } from './icons'
 import { MotionColumn } from './MotionCards'
 import { Preview, previewHeight } from './Preview'
@@ -47,19 +48,20 @@ const NumberPill = <T extends number>({ values, value, onChange, label }: { valu
 )
 
 const Card = memo(function Card({ slide, patch, label, active, onPick }: { slide: Slide; patch: Partial<MockupState>; label: string; active: boolean; onPick: () => void }) {
-  const height = previewHeight(slide.state, WIDTH)
+  const { inside: width } = useColumns()
   return (
     <button type="button" title={label} aria-label={label} aria-pressed={active} onClick={onPick} className={cx('block w-full overflow-hidden rounded-[8px] bg-[var(--control)] transition-[filter,transform] hover:brightness-110 active:scale-[0.98]', active && RING)}>
-      <Preview slide={slide} patch={patch} width={WIDTH} height={height} />
+      <Preview slide={slide} patch={patch} width={width} height={previewHeight(slide.state, width)} />
     </button>
   )
 })
 
 /** The mockup as it is, when it is in none of the places of the list. */
 function OwnCard({ slide }: { slide: Slide }) {
+  const { inside: width } = useColumns()
   return (
     <div className={cx('relative overflow-hidden rounded-[8px] bg-[var(--control)]', RING)}>
-      <Preview slide={slide} width={WIDTH} height={previewHeight(slide.state, WIDTH)} />
+      <Preview slide={slide} width={width} height={previewHeight(slide.state, width)} />
       <span className="absolute inset-x-0 bottom-2 flex justify-center">
         <span className="rounded-[7px] bg-black/55 px-2 py-[3px] text-[11px] leading-none text-white">Composición propia</span>
       </span>
@@ -194,18 +196,19 @@ function LooksColumn() {
   )
 }
 
-/** Room for the lines of a card, in px. */
-const CARD_TEXT = { width: WIDTH - 28, height: 118 }
+/** Room that the lines of a card leave free: at both sides, and what they have from top to bottom. */
+const CARD_TEXT = { sides: 28, height: 118 }
 
 /** The user's words dressed by a template, as large as the card allows. */
 const TemplateCard = memo(function TemplateCard({ template, texts, palette, onPick }: { template: TextTemplate; texts: TextItem[]; palette: string[]; onPick: (template: TextTemplate) => void }) {
+  const { inside: width } = useColumns()
   const lines = useMemo(() => applyTextTemplate(texts, template), [texts, template])
   const box = useRef<HTMLSpanElement>(null)
   const [scale, setScale] = useState(1)
   useLayoutEffect(() => {
     const node = box.current
-    if (node) setScale(Math.min(1, CARD_TEXT.width / node.offsetWidth, CARD_TEXT.height / node.offsetHeight))
-  }, [lines])
+    if (node) setScale(Math.min(1, (width - CARD_TEXT.sides) / node.offsetWidth, CARD_TEXT.height / node.offsetHeight))
+  }, [lines, width])
   return (
     <button type="button" title={template.label} aria-label={template.label} onClick={() => onPick(template)} className="h-[150px] w-full grid grid-cols-1 place-items-center overflow-hidden rounded-[8px] bg-[var(--control)] transition-colors hover:bg-[var(--over)] active:scale-[0.98]">
       <span ref={box} aria-hidden className="grid justify-items-center gap-1 w-max max-w-[260px] pointer-events-none" style={{ transform: scale < 1 ? `scale(${scale})` : undefined }}>

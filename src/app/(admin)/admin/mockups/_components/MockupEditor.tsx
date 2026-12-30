@@ -25,7 +25,7 @@ import { SoundPanel } from './SoundPanel'
 import { Stage } from './Stage'
 import { TextPanel } from './TextPanel'
 import { Timeline } from './Timeline'
-import { PortalContext, cx } from './ui'
+import { Enlarged, PortalContext, cx } from './ui'
 import { useFilmExport } from './useFilmExport'
 import { useKeyboard } from './useKeyboard'
 import type { SeenTab } from './usePanels'
@@ -145,12 +145,14 @@ function Workspace() {
       >
         {!focused && (
           <aside data-column className={cx(css.panel, css.edge, column)} aria-label="Ajustes">
-            <LeftHeader onNew={() => setStarting(true)} />
-            <Tabs />
-            <ModeSwitch />
-            <div key={`${tab}-${tab === 'sound' ? track : mode}`} role="tabpanel" className={cx(css.scroll, 'min-h-0 flex-1 px-[10px] pt-1.5', doc.animated ? 'pb-16 max-[980px]:pb-8' : 'pb-8')}>
-              {picks.length > 1 ? <SeveralPicked /> : tab === 'sound' ? <SoundPanel /> : mode === 'animate' ? <AnimatePanel /> : tab === 'slide' ? <SlidePanel /> : tab === 'mockup' ? <MockupPanel /> : <TextPanel />}
-            </div>
+            <Enlarged>
+              <LeftHeader onNew={() => setStarting(true)} />
+              <Tabs />
+              <ModeSwitch />
+              <div key={`${tab}-${tab === 'sound' ? track : mode}`} role="tabpanel" className={cx(css.scroll, 'min-h-0 flex-1 px-[10px] pt-1.5', doc.animated ? 'pb-16 max-[980px]:pb-8' : 'pb-8')}>
+                {picks.length > 1 ? <SeveralPicked /> : tab === 'sound' ? <SoundPanel /> : mode === 'animate' ? <AnimatePanel /> : tab === 'slide' ? <SlidePanel /> : tab === 'mockup' ? <MockupPanel /> : <TextPanel />}
+              </div>
+            </Enlarged>
           </aside>
         )}
 
@@ -159,10 +161,12 @@ function Workspace() {
 
         {!focused && (
           <aside data-column className={cx(css.panel, css.edge, css.right, column)} aria-label="Composición y exportación">
-            <RightHeader film={film} onPreview={() => setPresenting(true)} />
-            <div className="relative min-h-0 flex-1 px-[10px] flex flex-col">
-              <RightColumn />
-            </div>
+            <Enlarged>
+              <RightHeader film={film} onPreview={() => setPresenting(true)} />
+              <div className="relative min-h-0 flex-1 px-[10px] flex flex-col">
+                <RightColumn />
+              </div>
+            </Enlarged>
           </aside>
         )}
 

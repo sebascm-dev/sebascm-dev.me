@@ -51,7 +51,9 @@ function FramingPad({ image, picture, screen, framing, onChange }: PadProps) {
       }}
       onPointerMove={(e) => {
         if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
-        move(((e.clientX - last.current.x) / width) * 100, ((e.clientY - last.current.y) / height) * 100)
+        // As it is seen, which may be larger than it is laid out.
+        const box = e.currentTarget.getBoundingClientRect()
+        move(((e.clientX - last.current.x) / box.width) * 100, ((e.clientY - last.current.y) / box.height) * 100)
         last.current = { x: e.clientX, y: e.clientY }
       }}
       onDoubleClick={() => onChange(DEFAULT_FRAMING)}

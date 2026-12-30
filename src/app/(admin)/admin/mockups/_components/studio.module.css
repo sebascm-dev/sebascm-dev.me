@@ -15,8 +15,10 @@
   --text: #ff00e1;
   --sound: #ff323c;
 
-  /* Of the settings at each side. COLUMN, in cards.tsx, is the same. */
+  /* Of the settings at each side, on screen, and how much larger than laid out
+     what is in them is seen. columns.ts has the same. */
   --column: 264px;
+  --scale: 1;
 
   /* What the admin panel takes at its left, when it is in sight. */
   --beside: 0px;
@@ -38,6 +40,15 @@
 
 .root[data-beside] {
   --beside: var(--admin-sidebar);
+}
+
+/* On a 2K window the canvas stops at its height and leaves black to spare at
+   both sides: the columns take it. */
+@media (min-width: 2200px) {
+  .root {
+    --column: 360px;
+    --scale: 1.125;
+  }
 }
 
 /* With no room for both, the studio steps aside whole instead of shrinking. */
@@ -64,6 +75,11 @@
   gap: 6px;
   padding: 6px;
   background: #000;
+}
+
+/* The column takes its width from the grid; all that is in it grows alike. */
+.desk > [data-column] {
+  zoom: var(--scale);
 }
 
 .desk::after {
@@ -386,15 +402,29 @@
     animation-range: 54px 160px;
   }
 
+  /* Or its lower edge would stay in sight, over the pad. */
+  .shrinks > :first-child {
+    animation: vanish linear both;
+    animation-timeline: scroll(nearest block);
+    animation-range: 20px 54px;
+  }
+
   .shrinks::before {
     content: '';
     position: absolute;
-    inset: 44px -150px -36px;
+    /* As wide as the widest column, also once it has shrunk. */
+    inset: 20px -210px -36px;
     z-index: -1;
     background: linear-gradient(var(--panel) calc(100% - 40px), transparent);
     animation: appear linear both;
     animation-timeline: scroll(nearest block);
     animation-range: 110px 160px;
+  }
+}
+
+@keyframes vanish {
+  to {
+    opacity: 0;
   }
 }
 
@@ -413,11 +443,12 @@
 /* Over the left column, and wider than it. */
 .library {
   position: fixed;
-  left: calc(6px + var(--beside));
-  top: 6px;
-  bottom: 6px;
+  zoom: var(--scale);
+  left: calc((6px + var(--beside)) / var(--scale));
+  top: calc(6px / var(--scale));
+  bottom: calc(6px / var(--scale));
   z-index: 40;
-  width: calc(var(--column) + 51px);
+  width: calc(var(--column) / var(--scale) + 51px);
   box-shadow: 0 0 0 6px #000, 24px 0 60px -12px rgba(0, 0, 0, 0.7);
 }
 
@@ -674,6 +705,10 @@
 
   .shrinks {
     position: static;
+  }
+
+  .shrinks,
+  .shrinks > :first-child {
     animation: none;
   }
 

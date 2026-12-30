@@ -37,7 +37,8 @@ import {
   type TextDemo,
   type TextDrift,
 } from '@/lib/mockup'
-import { CARD_WIDTH, NamedList } from './cards'
+import { NamedList } from './cards'
+import { useColumns } from './columns'
 import { EMPHASIS_ICONS, TRANSITION_ICONS, mockupMotionIcon, textMotionIcon } from './motionIcons'
 import { Preview, previewHeight } from './Preview'
 import { TextBlock } from './TextView'
@@ -45,7 +46,7 @@ import { MoreButton, RING, Segmented, Slider, cx } from './ui'
 import type { Phase } from './usePanels'
 import { useStudio } from './useStudio'
 
-const TEXT_CARD = { width: CARD_WIDTH, height: 100 }
+const TEXT_HEIGHT = 100
 
 // ─── A card ─────────────────────────────────────────────────────────────────
 
@@ -102,12 +103,12 @@ const NoneCard = ({ label, active, onPick }: { label: string; active: boolean; o
 
 // ─── Mockups and slides ─────────────────────────────────────────────────────
 
-const SlideFilm = memo(function SlideFilm({ demo, on, height }: { demo: SlideDemo; on: boolean; height: number }) {
+const SlideFilm = memo(function SlideFilm({ demo, on, width, height }: { demo: SlideDemo; on: boolean; width: number; height: number }) {
   const time = useRound(demo, on)
   const { slides } = demo
   const { index, at } = demoAt(demo, time)
   const pose = useMemo(() => poseAt(slides, index, at), [slides, index, at])
-  return <Preview slide={slides[index]} pose={pose} width={CARD_WIDTH} height={height} cover />
+  return <Preview slide={slides[index]} pose={pose} width={width} height={height} cover />
 })
 
 const PassingCard = memo(function PassingCard({ slide, passing, id, current, onPick }: { slide: Slide; passing: Passing; id: MockupMotion['id']; current: MockupMotion | null; onPick: (motion: MockupMotion) => void }) {
@@ -116,8 +117,9 @@ const PassingCard = memo(function PassingCard({ slide, passing, id, current, onP
   // The chosen one is as it has been left.
   const motion = useMemo(() => (current?.id === id ? current : createMockupMotion(id, current)), [id, current])
   const demo = useMemo(() => passingDemo(slide, passing, motion), [slide, passing, motion])
-  const height = previewHeight(slide.state, CARD_WIDTH)
-  return <MotionCard label={preset[passing]} icon={mockupMotionIcon(id, passing)} active={active} height={height} onPick={() => onPick(motion)} picture={(on) => <SlideFilm demo={demo} on={on} height={height} />} />
+  const { inside: width } = useColumns()
+  const height = previewHeight(slide.state, width)
+  return <MotionCard label={preset[passing]} icon={mockupMotionIcon(id, passing)} active={active} height={height} onPick={() => onPick(motion)} picture={(on) => <SlideFilm demo={demo} on={on} width={width} height={height} />} />
 })
 
 function MockupPassings({ passing }: { passing: Passing }) {
@@ -135,8 +137,12 @@ function MockupPassings({ passing }: { passing: Passing }) {
   )
 }
 
-/** Every way for a slide to give way to the next one. */
-export function TransitionCards({ slide }: { slide: Slide }) {
+/**
+ * Every way for a slide to give way to the next one.
+ *
+ * @param width Of the cards, in px.
+ */
+export function TransitionCards({ slide, width }: { slide: Slide; width: number }) {
   const { doc, animate } = useStudio()
   const next = doc.slides[doc.slides.indexOf(slide) + 1]
   const shown = useDeferredValue(slide)
@@ -144,14 +150,14 @@ export function TransitionCards({ slide }: { slide: Slide }) {
   const { transition } = slide.animation
   const duration = transition?.duration ?? DEFAULT_TRANSITION.duration
   const demos = useMemo(() => (following ? TRANSITIONS.map(({ id }) => transitionDemo(shown, following, { id, duration })) : []), [shown, following, duration])
-  const height = previewHeight(shown.state, CARD_WIDTH)
+  const height = previewHeight(shown.state, width)
   const choose = (wanted: typeof transition) => animate((s) => (wanted === s.animation.transition ? s : { ...s, animation: { ...s.animation, transition: wanted } }), { slideId: slide.id, kind: 'transition' })
   return (
     <>
       <NoneCard label="Sin transición" active={!transition} onPick={() => choose(null)} />
       {demos.map((demo, i) => {
         const { id, label } = TRANSITIONS[i]
-        return <MotionCard key={id} label={label} icon={TRANSITION_ICONS[id]} active={transition?.id === id} height={height} onPick={() => choose({ id, duration })} picture={(on) => <SlideFilm demo={demo} on={on} height={height} />} />
+        return <MotionCard key={id} label={label} icon={TRANSITION_ICONS[id]} active={transition?.id === id} height={height} onPick={() => choose({ id, duration })} picture={(on) => <SlideFilm demo={demo} on={on} width={width} height={height} />} />
       })}
     </>
   )
@@ -159,9 +165,10 @@ export function TransitionCards({ slide }: { slide: Slide }) {
 
 function Transitions() {
   const { doc } = useStudio()
+  const { inside: width } = useColumns()
   return (
     <NamedList title="Paso a la siguiente">
-      <TransitionCards slide={getActiveSlide(doc)} />
+      <TransitionCards slide={getActiveSlide(doc)} width={width} />
     </NamedList>
   )
 }
@@ -177,12 +184,13 @@ const DARK = 0.5
 const legible = (fill: string) => (isFlat(fill) && lightnessAndChroma(fill).lightness < DARK ? '#f0f0f0' : fill)
 
 /** The words in hand alone, with lines of about the same size. */
-function onCard(state: MockupState): MockupState {
+function onCard(state: MockupState, width: number): MockupState {
   const largest = Math.max(...state.texts.map(({ size }) => size))
-  const unit = textReferenceWidth(TEXT_CARD.width, TEXT_CARD.height) / 100
+  const unit = textReferenceWidth(width, TEXT_HEIGHT) / 100
   return {
     ...state,
-    ...TEXT_CARD,
+    width,
+    height: TEXT_HEIGHT,
     textPosition: 'top',
     textAlign: 'center',
     textWidth: null,
@@ -200,12 +208,12 @@ const TextFilm = memo(function TextFilm({ demo, state, palette, on }: { demo: Te
   const [scale, setScale] = useState(1)
   useLayoutEffect(() => {
     const node = box.current
-    if (node) setScale(Math.min(1, (TEXT_CARD.height - 10) / node.offsetHeight, (TEXT_CARD.width - 16) / node.offsetWidth))
+    if (node) setScale(Math.min(1, (state.height - 10) / node.offsetHeight, (state.width - 16) / node.offsetWidth))
   }, [state])
   return (
     <span aria-hidden className="grid h-full place-items-center pointer-events-none">
       <span ref={box} className="flex flex-col w-max" style={{ transform: scale < 1 ? `scale(${scale})` : undefined }}>
-        <TextBlock state={state} width={TEXT_CARD.width} palette={palette} paintWidth={TEXT_CARD.width} pose={pose} />
+        <TextBlock state={state} width={state.width} palette={palette} paintWidth={state.width} pose={pose} />
       </span>
     </span>
   )
@@ -222,10 +230,11 @@ function useHeld(phase: Phase) {
 /** The words as the cards show them. */
 function useWords() {
   const { state, palette } = useStudio()
+  const { inside: width } = useColumns()
   const { texts } = state
   const words = useMemo(() => ({ state, texts }), [state, texts])
   const deferred = useDeferredValue(words)
-  return { palette, state: useMemo(() => onCard(deferred.state), [deferred]) }
+  return { palette, state: useMemo(() => onCard(deferred.state, width), [deferred, width]) }
 }
 
 const SCALES = [
@@ -272,7 +281,7 @@ function TextPassings({ passing }: { passing: Passing }) {
     <NamedList title={passing === 'enter' ? 'Animaciones de entrada' : 'Animaciones de salida'} note={passing === 'exit' && mirror ? 'Igual que la entrada' : undefined} action={<DriftButton drift={drift} onChange={(patch, wait) => change({ drift: { ...drift, ...patch } }, 'drift', wait)} />}>
       <NoneCard label="Sin animación" active={!current} onPick={() => change({ [passing]: null })} />
       {cards.map(({ preset, motion, demo }) => (
-        <MotionCard key={preset.id} label={preset[passing]} icon={textMotionIcon(preset.id, passing)} active={current?.id === preset.id} height={TEXT_CARD.height} onPick={() => change({ [passing]: motion })} picture={(on) => <TextFilm demo={demo} state={state} palette={palette} on={on} />} />
+        <MotionCard key={preset.id} label={preset[passing]} icon={textMotionIcon(preset.id, passing)} active={current?.id === preset.id} height={TEXT_HEIGHT} onPick={() => change({ [passing]: motion })} picture={(on) => <TextFilm demo={demo} state={state} palette={palette} on={on} />} />
       ))}
     </NamedList>
   )
@@ -294,7 +303,7 @@ function Emphases() {
     <NamedList title="Énfasis">
       <NoneCard label="Sin énfasis" active={!current} onPick={() => change({ emphasis: null })} />
       {cards.map(({ id, label, emphasis, demo }) => (
-        <MotionCard key={id} label={label} icon={EMPHASIS_ICONS[id]} active={current?.id === id} height={TEXT_CARD.height} onPick={() => change({ emphasis })} picture={(on) => <TextFilm demo={demo} state={state} palette={palette} on={on} />} />
+        <MotionCard key={id} label={label} icon={EMPHASIS_ICONS[id]} active={current?.id === id} height={TEXT_HEIGHT} onPick={() => change({ emphasis })} picture={(on) => <TextFilm demo={demo} state={state} palette={palette} on={on} />} />
       ))}
     </NamedList>
   )
