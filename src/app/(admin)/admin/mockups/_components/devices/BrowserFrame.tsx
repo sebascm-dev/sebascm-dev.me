@@ -169,10 +169,12 @@ export function BrowserFrame({ variantId, options, url, radius, shadow, pixels, 
   const u: Unit = (px) => `${Math.round((px * options.scale * 1000) / REFERENCE_WIDTH) / 1000}cqw`
   // Measured before the scale, which `u` already applies.
   const height = browserBar(variantId, 100) * REFERENCE_WIDTH
+  const page = dark ? '#1c1c1e' : '#ffffff'
   const bar = { u, height, url, pixels: pixels && (pixels * options.scale) / REFERENCE_WIDTH }
   return (
-    // The page colour also hides the hairlines that rounding opens between bars.
-    <div className="relative overflow-clip leading-[0] text-left" style={{ borderRadius: radius, boxShadow: shadow, background: dark ? '#1c1c1e' : '#ffffff' }}>
+    // The page colour also hides the hairlines that rounding opens between bars. It stops short of the
+    // edges: under a turned window it would show as a dashed line around dark pages.
+    <div className="relative overflow-clip leading-[0] text-left" style={{ borderRadius: radius, boxShadow: shadow, background: `linear-gradient(${page}, ${page}) center / calc(100% - ${u(4)}) calc(100% - ${u(4)}) no-repeat` }}>
       {browser === 'safari' && <SafariBar {...bar} tones={TONES.safari[dark ? 'dark' : 'light']} />}
       {browser === 'chrome' && <ChromeBar {...bar} tones={TONES.chrome[dark ? 'dark' : 'light']} />}
       <div className="relative" style={{ aspectRatio: windowRatio(options.ratio) ?? undefined }}>

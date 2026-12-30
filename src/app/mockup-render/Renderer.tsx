@@ -70,6 +70,7 @@ async function render({
   kicker,
   detail,
   reverse = false,
+  apart = false,
 }: {
   accessory?: 'correo' | 'calendario'
   template: string
@@ -82,6 +83,7 @@ async function render({
   kicker?: string
   detail?: [number, number]
   reverse?: boolean
+  apart?: boolean
 }) {
   const choice = templates.find((t) => t.id === template)
   if (accessory === 'calendario') images = [...images, calendarReminder()]
@@ -90,6 +92,10 @@ async function render({
     { ...DEFAULT_MOCKUP_STATE, width: 2560, height: 1440 },
     choice,
   )
+  if (template === 'desktop-browser-light' && images.length === 2) {
+    state.count = 2
+    state.arrangementId = direction === 'profundidad' ? 'duo-facing' : direction === 'luz' ? 'duo-stagger' : 'duo-overlap'
+  }
   if (images.length !== state.count) throw Error('Revisa el número de capturas de la plantilla')
   if (colors && direction) {
     state.backgroundId = CUSTOM_GRADIENT_ID
@@ -103,6 +109,8 @@ async function render({
     state.sceneOpacity = direction === 'luz' ? 19 : 12
     state.sceneShadowId = direction === 'luz' ? 'leaves' : 'blinds'
   }
+  // Separados, el móvil no tapa el texto que el portátil tenga a la derecha.
+  if (template === 'combo-laptop-phone' && apart) state.arrangementId = 'mix-level'
   if (template === 'shadow-duo') state.arrangementId = 'phone-pair'
   if (headline && !detail) {
     const dark = direction !== 'luz'
@@ -156,7 +164,8 @@ async function render({
   if (state.count === 1 && !detail && !headline) {
     state.rotateY = direction === 'estudio' ? 0 : -7 * side
     state.rotateZ = direction === 'profundidad' ? -2 * side : 0
-    state.zoom = Math.min(state.zoom, 108)
+    // Una ventana sola aguanta más tamaño que un móvil sin salirse del lienzo.
+    state.zoom = Math.min(state.zoom, state.deviceId.startsWith('iphone') ? 108 : 122)
   }
   if (detail || accessory === 'correo') {
     if (images.length !== 1 || (detail && detail[0] + detail[1] > 100) || !state.deviceId.startsWith('iphone'))
