@@ -1,0 +1,1 @@
+Hola. Te voy a enseñar, paso a paso, cómo funciona tu programa de gestión. Empezamos por la portada, que cada mañana te dice dónde está tu dinero: lo que falta por facturar, lo que falta por cobrar y lo que ya has cobrado.
