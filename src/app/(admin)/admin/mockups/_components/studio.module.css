@@ -1,10 +1,12 @@
-/* Look of the mockup studio. Measurements follow shots.so: a near-black frame,
-   20 px panels lit from their top and bottom edges, and recessed controls. */
+/* Look of the mockup studio. Its layout follows shots.so; colours, borders and
+   corners are those of the rest of the admin panel (admin.css). */
 
 .root {
-  --panel: #181818;
-  --control: #0e0e0e;
-  --active: #2c2c2c;
+  --panel: var(--ds-card);
+  --control: var(--ds-raised);
+  /* What is under the pointer, and what is chosen. */
+  --over: hsl(0 0% 15%);
+  --active: hsl(0 0% 20%);
   --ink: #f0f0f0;
   --ink-2: rgba(240, 240, 240, 0.6);
   --ink-3: rgba(240, 240, 240, 0.36);
@@ -26,7 +28,7 @@
   overflow: clip;
   background: #000;
   color: var(--ink);
-  font-family: var(--font-studio), system-ui, sans-serif;
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
   font-size: 14px;
   font-weight: 500;
   letter-spacing: -0.2px;
@@ -35,13 +37,21 @@
 }
 
 .root[data-beside] {
-  --beside: 224px;
+  --beside: var(--admin-sidebar);
 }
 
 /* With no room for both, the studio steps aside whole instead of shrinking. */
-@media (max-width: 1239px) {
+@media (max-width: 1271px) {
   .root[data-beside] {
-    right: -224px;
+    right: calc(var(--admin-sidebar) * -1);
+  }
+}
+
+/* The panel has no sidebar here: it goes in the bar at the bottom. */
+@media (max-width: 1023px) {
+  .root[data-beside] {
+    --beside: 0px;
+    right: 0;
   }
 }
 
@@ -51,9 +61,9 @@
   inset: 0;
   display: grid;
   grid-template-columns: var(--column) minmax(0, 1fr) var(--column);
-  gap: 3px;
+  gap: 6px;
   padding: 6px;
-  background: #0d0d0d;
+  background: #000;
 }
 
 .desk::after {
@@ -61,7 +71,7 @@
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: rgba(14, 14, 14, 0.75);
+  background: rgba(0, 0, 0, 0.75);
   opacity: 0;
   transition: opacity 500ms ease-out;
   pointer-events: none;
@@ -80,8 +90,9 @@
   z-index: 55;
   width: 740px;
   max-width: calc(100vw - 12px);
-  border-radius: 32px;
-  background: #0e0e0e;
+  border-radius: 16px;
+  background: #000;
+  box-shadow: inset 0 0 0 1px var(--ds-line);
 }
 
 /* Besides, where there is room for both, it makes way for the sheet. */
@@ -92,7 +103,7 @@
 
   .aside {
     transform: translateX(752px);
-    border-radius: 26px;
+    border-radius: 12px;
   }
 }
 
@@ -105,7 +116,7 @@
 }
 
 .root :focus-visible {
-  outline: 2px solid rgba(240, 240, 240, 0.75);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -115,7 +126,7 @@
   color: currentColor;
 }
 
-/* A hairline of light along the top and bottom of every raised surface. */
+/* The hairline around every raised surface, over whatever it has in it. */
 .edge {
   position: relative;
 }
@@ -124,38 +135,21 @@
   content: '';
   position: absolute;
   inset: 0;
-  padding: 0.5px;
   border-radius: inherit;
-  background: linear-gradient(
-    rgba(240, 240, 240, 0.14),
-    rgba(0, 0, 0, 0.9) 10px,
-    rgba(0, 0, 0, 0.9) calc(100% - 10px),
-    rgba(240, 240, 240, 0.14)
-  );
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  box-shadow: inset 0 0 0 1px var(--ds-line);
   pointer-events: none;
   z-index: 1;
 }
 
-.edge::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: linear-gradient(to right, transparent, rgba(240, 240, 240, 0.06) 30%, rgba(240, 240, 240, 0.06) 70%, transparent);
-  pointer-events: none;
-}
-
 .panel {
   background: var(--panel);
-  border-radius: 20px;
+  border-radius: 12px;
 }
 
 .stage {
-  background: radial-gradient(circle at 50% -30%, #0d0d0d 60%, #181818 100%);
-  border-radius: 20px;
+  background: var(--panel);
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px var(--ds-line-soft);
 }
 
 /* Panels scroll without a visible bar; the fade tells there is more below. */
@@ -200,7 +194,7 @@
 }
 
 .slider:focus-within {
-  outline: 2px solid rgba(240, 240, 240, 0.75);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -208,7 +202,7 @@
 .deck span {
   position: absolute;
   inset: 0;
-  border-radius: 10px;
+  border-radius: 8px;
   transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -424,7 +418,7 @@
   bottom: 6px;
   z-index: 40;
   width: calc(var(--column) + 51px);
-  box-shadow: 0 0 0 6px #0d0d0d, 24px 0 60px -12px rgba(0, 0, 0, 0.7);
+  box-shadow: 0 0 0 6px #000, 24px 0 60px -12px rgba(0, 0, 0, 0.7);
 }
 
 /* Under everything else, as wide as the window. */
@@ -443,7 +437,7 @@
 
 /* The slide being edited, on the timeline. */
 .lit {
-  background: linear-gradient(#2c2c2c 1px, rgba(240, 240, 240, 0.06) 1px, transparent);
+  background: linear-gradient(var(--active) 1px, rgba(240, 240, 240, 0.06) 1px, transparent);
 }
 
 /* From where a slide is made longer or shorter. That of the last one is always
@@ -626,7 +620,7 @@
   right: -1px;
   z-index: 11;
   width: 1px;
-  background: linear-gradient(#0e0e0e 80%, transparent);
+  background: linear-gradient(var(--ds-line) 80%, transparent);
   pointer-events: none;
 }
 
@@ -656,7 +650,7 @@
     top: 0;
     z-index: 20;
     height: 58dvh;
-    box-shadow: 0 0 0 6px #0d0d0d;
+    box-shadow: inset 0 0 0 1px var(--ds-line-soft), 0 0 0 6px #000;
   }
 
   .desk:not(:has(> [data-column])) .stage {

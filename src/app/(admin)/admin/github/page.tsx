@@ -1,11 +1,12 @@
-import { dashboardHref, type DashboardView } from './_components/navigation'
-import { IconBrandGithub, IconAdjustmentsHorizontal } from '@tabler/icons-react'
 import Link from 'next/link'
 import { Suspense } from 'react'
 import { requireAdmin } from '@/lib/auth'
+import { cx, tabsClass } from '@/components/admin/ui'
+import { Page } from '@/components/admin/ui/Page'
 import { parseRange } from '@/lib/github/range'
 import { ActivitySection } from './_components/ActivitySection'
 import { AnalyticsSection } from './_components/AnalyticsSection'
+import { dashboardHref, type DashboardView } from './_components/navigation'
 import { RangeFilter } from './_components/RangeFilter'
 import { PendingContent, RangeTransitionProvider } from './_components/RangeTransition'
 import { ReposSection } from './_components/ReposSection'
@@ -16,6 +17,12 @@ interface GithubPageProps {
   searchParams: Promise<{ range?: string | string[]; view?: string; repo?: string }>
 }
 
+const VIEWS = [
+  ['overview', 'Resumen'],
+  ['repos', 'Repositorios'],
+  ['analytics', 'Análisis'],
+] as const
+
 export default async function GithubPage({ searchParams }: GithubPageProps) {
   await requireAdmin()
   const params = await searchParams
@@ -25,64 +32,45 @@ export default async function GithubPage({ searchParams }: GithubPageProps) {
   const repo = view === 'repos' && typeof params.repo === 'string' ? params.repo : undefined
 
   return (
-    <div data-github-dashboard className="@container">
+    <Page
+      title="GitHub"
+      className="@container"
+      actions={
+        <Suspense fallback={<SyncStatusSkeleton />}>
+          <SyncStatus range={range} />
+        </Suspense>
+      }
+    >
       <RangeTransitionProvider view={view} repo={repo}>
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight">
-            <IconBrandGithub size={23} aria-hidden="true" />
-            GitHub
-          </h1>
-          <div className="order-last w-full @[52rem]:order-none @[52rem]:mr-auto @[52rem]:ml-3 @[52rem]:w-auto">
+        <div className="-mt-3 mb-6 flex flex-wrap items-center justify-between gap-x-6 border-line lg:-mt-4 @[46rem]:border-b">
+          <nav className={cx(tabsClass, '-mx-2.5 w-[calc(100%+1.25rem)] border-b border-line @[46rem]:mr-0 @[46rem]:w-auto @[46rem]:border-0')} aria-label="Secciones de GitHub">
+            {VIEWS.map(([key, label]) => (
+              <Link key={key} href={dashboardHref(range, key)} prefetch={false} aria-current={key === view ? 'page' : undefined}>
+                {label}
+              </Link>
+            ))}
+          </nav>
+          <div className="w-full pt-4 @[46rem]:w-auto @[46rem]:pt-0">
             <RangeFilter value={range} />
           </div>
-          <div className="flex items-center gap-2">
-            <Suspense fallback={<SyncStatusSkeleton />}>
-              <SyncStatus range={range} />
-            </Suspense>
-            <Link
-              href="/admin/projects"
-              prefetch
-              title="Elegir qué proyectos se ven en la web"
-              className="flex h-8 items-center gap-1.5 rounded-lg border border-white/10 px-2.5 text-xs text-gray-300 transition hover:bg-white/5 hover:text-white"
-            >
-              <IconAdjustmentsHorizontal size={15} aria-hidden="true" />
-              <span className="sr-only @[38rem]:not-sr-only">Proyectos visibles</span>
-            </Link>
-          </div>
-        </header>
-
-        <nav className="mt-4 flex gap-4 border-b border-white/10 text-xs @[38rem]:gap-6 @[38rem]:text-sm" aria-label="Secciones de GitHub">
-          {([
-            ['overview', 'Resumen'],
-            ['repos', 'Repositorios'],
-            ['analytics', 'Análisis'],
-          ] as const).map(([key, label]) => (
-            <Link key={key} href={dashboardHref(range, key)} prefetch={false}
-              aria-current={key === view ? 'page' : undefined}
-              className="border-b-2 border-transparent py-2.5 text-gray-400 transition hover:text-white aria-[current=page]:border-cyan-400 aria-[current=page]:text-cyan-300">
-              {label}
-            </Link>
-          ))}
-        </nav>
+        </div>
         <PendingContent>
-          <div className="pt-4">
-            <Suspense
-              key={view + (repo ?? '')}
-              fallback={
-                view === 'repos' ? <ReposSkeleton /> : view === 'analytics' ? <AnalyticsSkeleton /> : <ActivitySkeleton />
-              }
-            >
-              {view === 'repos' ? (
-                <ReposSection range={range} repo={repo} />
-              ) : view === 'analytics' ? (
-                <AnalyticsSection range={range} />
-              ) : (
-                <ActivitySection range={range} />
-              )}
-            </Suspense>
-          </div>
+          <Suspense
+            key={view + (repo ?? '')}
+            fallback={
+              view === 'repos' ? <ReposSkeleton /> : view === 'analytics' ? <AnalyticsSkeleton /> : <ActivitySkeleton />
+            }
+          >
+            {view === 'repos' ? (
+              <ReposSection range={range} repo={repo} />
+            ) : view === 'analytics' ? (
+              <AnalyticsSection range={range} />
+            ) : (
+              <ActivitySection range={range} />
+            )}
+          </Suspense>
         </PendingContent>
       </RangeTransitionProvider>
-    </div>
+    </Page>
   )
 }

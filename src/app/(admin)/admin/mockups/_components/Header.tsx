@@ -31,11 +31,11 @@ export function LeftHeader({ onNew }: { onNew: () => void }) {
     <header className="shrink-0 px-1.5 pt-1.5 flex gap-1.5">
       <Pill>
         {sidebar && !sidebar.open && (
-          <IconButton title={sidebarHint(sidebar.open)} aria-expanded={sidebar.open} onClick={sidebar.toggle} className="text-[var(--ink-2)] hover:text-[var(--ink)]">
+          <IconButton title={sidebarHint(sidebar.open)} aria-expanded={sidebar.open} onClick={sidebar.toggle} className="max-lg:hidden text-[var(--ink-2)] hover:text-[var(--ink)]">
             <IconLayoutSidebar size={17} />
           </IconButton>
         )}
-        <Link href="/admin" title={`Volver al panel · ${status.hint}`} className="relative h-8 pl-1.5 pr-3.5 flex items-center gap-1 rounded-full text-[14px] text-[var(--ink-2)] hover:bg-[#222] hover:text-[var(--ink)]">
+        <Link href="/admin" title={`Volver al panel · ${status.hint}`} className="relative h-8 pl-1.5 pr-3.5 flex items-center gap-1 rounded-[6px] text-[14px] text-[var(--ink-2)] hover:bg-[var(--over)] hover:text-[var(--ink)]">
           <IconChevronLeft size={16} />
           {status.label}
           <span className="absolute right-1.5 top-1 size-1.5 rounded-full transition-colors" style={{ background: status.color }} />
@@ -45,7 +45,7 @@ export function LeftHeader({ onNew }: { onNew: () => void }) {
         </Link>
       </Pill>
       <Pill className="flex-1">
-        <button type="button" onClick={onNew} aria-haspopup="dialog" title="Empezar otro mockup; el actual queda en Recientes" className="h-8 w-full pr-2 flex items-center justify-center gap-1 rounded-full bg-[#f0f0f0] text-[14px] text-black transition hover:bg-white active:scale-[0.97]">
+        <button type="button" onClick={onNew} aria-haspopup="dialog" title="Empezar otro mockup; el actual queda en Recientes" className="h-8 w-full pr-2 flex items-center justify-center gap-1 rounded-[6px] bg-[#f0f0f0] text-[14px] text-black transition hover:bg-white active:scale-[0.97]">
           <IconPlus size={17} />
           Nuevo
         </button>
@@ -96,7 +96,7 @@ function Recents() {
                   close()
                 }}
                 aria-current={item.id === doc.id}
-                className={cx('block w-full rounded-[12px] overflow-hidden bg-[var(--control)] text-left hover:brightness-110', item.id === doc.id && 'shadow-[0_0_0_2px_var(--panel),0_0_0_3px_#f0f0f0]')}
+                className={cx('block w-full rounded-[8px] overflow-hidden bg-[var(--control)] text-left hover:brightness-110', item.id === doc.id && 'shadow-[0_0_0_2px_var(--panel),0_0_0_3px_#f0f0f0]')}
               >
                 <Preview slide={getActiveSlide(item.doc)} width={134} height={96} />
                 <span className="block px-2.5 py-1.5 text-[11px] text-[var(--ink-2)]">
@@ -108,7 +108,7 @@ function Recents() {
                 type="button"
                 onClick={() => (confirming === item.id ? remove(item.id) : setConfirming(item.id))}
                 onBlur={() => setConfirming(null)}
-                className={cx('absolute right-1.5 top-1.5 h-7 min-w-7 px-1.5 grid place-items-center rounded-full text-[11px] transition-opacity focus-visible:opacity-100 group-hover:opacity-100', confirming === item.id ? 'bg-[#ff4444] opacity-100' : 'bg-black/70 opacity-0')}
+                className={cx('absolute right-1.5 top-1.5 h-7 min-w-7 px-1.5 grid place-items-center rounded-[6px] text-[11px] transition-opacity focus-visible:opacity-100 group-hover:opacity-100', confirming === item.id ? 'bg-[#ff4444] opacity-100' : 'bg-black/70 opacity-0')}
               >
                 {confirming === item.id ? '¿Eliminar?' : <IconTrash size={13} aria-label="Eliminar" />}
               </button>

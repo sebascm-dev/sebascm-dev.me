@@ -53,7 +53,7 @@ function FinishButton({ label, selected, onClick, children }: { label: string; s
       aria-pressed={selected}
       onClick={onClick}
       style={FINISH}
-      className={cx('relative shrink-0 overflow-hidden rounded-[9px] bg-[#111] transition-shadow', selected ? 'shadow-[0_0_0_1.5px_#f0f0f0]' : 'shadow-[0_0_0_1px_rgba(240,240,240,0.1)] hover:shadow-[0_0_0_1px_rgba(240,240,240,0.4)]')}
+      className={cx('relative shrink-0 overflow-hidden rounded-[6px] bg-[#111] transition-shadow', selected ? 'shadow-[0_0_0_1.5px_#f0f0f0]' : 'shadow-[0_0_0_1px_rgba(240,240,240,0.1)] hover:shadow-[0_0_0_1px_rgba(240,240,240,0.4)]')}
     >
       {children}
     </button>
@@ -70,7 +70,7 @@ function Finishes({ device, picked, onPick }: { device: DevicePreset; picked: Pi
   const rest = options.length - FINISHES
   const shown = all || rest <= 1 ? options : options.slice(0, FINISHES)
   return (
-    <div className={cx('absolute inset-x-3 bottom-3 flex flex-wrap gap-1', all && 'rounded-[10px] bg-[#202020] shadow-[0_0_0_4px_#202020,0_-14px_14px_4px_#202020]')} onPointerLeave={() => setAll(false)}>
+    <div className={cx('absolute inset-x-3 bottom-3 flex flex-wrap gap-1', all && 'rounded-[8px] bg-[var(--over)] shadow-[0_0_0_4px_var(--over),0_-14px_14px_4px_var(--over)]')} onPointerLeave={() => setAll(false)}>
       {shown.map((option) => (
         <FinishButton key={option.id} label={`${device.label}, ${option.label}`} selected={option.id === chosen} onClick={() => onPick(device, styled ? { styleId: option.id as StyleId } : { variantId: option.id })}>
           {styled ? (
@@ -83,7 +83,7 @@ function Finishes({ device, picked, onPick }: { device: DevicePreset; picked: Pi
         </FinishButton>
       ))}
       {shown.length < options.length && (
-        <button type="button" onClick={() => setAll(true)} aria-label={`Ver los ${options.length} acabados de ${device.label}`} className="h-[30px] w-10 rounded-[9px] border border-[rgba(240,240,240,0.09)] text-[12px] text-[var(--ink-2)] transition-colors hover:border-[rgba(240,240,240,0.3)] hover:text-[var(--ink)]">
+        <button type="button" onClick={() => setAll(true)} aria-label={`Ver los ${options.length} acabados de ${device.label}`} className="h-[30px] w-10 rounded-[6px] border border-[rgba(240,240,240,0.09)] text-[12px] text-[var(--ink-2)] transition-colors hover:border-[rgba(240,240,240,0.3)] hover:text-[var(--ink)]">
           +{rest}
         </button>
       )}
@@ -97,10 +97,10 @@ const DeviceCard = memo(function DeviceCard({ device, picked, onPick }: { device
   const label = device.isNew && <span className="-mr-1.5 shrink-0 px-[5px] rounded-[5px] bg-[#f0f0f0] text-[10px] leading-[17px] font-medium text-[#0e0e0e]">Nuevo</span>
   return (
     <div
-      className={cx('relative shrink-0 rounded-[16px] bg-[var(--panel)] transition-[background-color,box-shadow] hover:bg-[#202020]', picked && 'shadow-[0_0_0_1.5px_#f0f0f0]')}
+      className={cx('relative shrink-0 rounded-[10px] bg-[var(--panel)] transition-[background-color,box-shadow] hover:bg-[var(--over)]', picked ? 'shadow-[0_0_0_1.5px_#f0f0f0]' : 'shadow-[inset_0_0_0_1px_var(--ds-line-soft)]')}
       style={{ minWidth: CARD.width, height: CARD.height, contentVisibility: 'auto', containIntrinsicSize: `${CARD.width}px ${CARD.height}px` }}
     >
-      <button type="button" onClick={() => onPick(device, {})} aria-pressed={Boolean(picked)} className="absolute inset-0 rounded-[18px] px-[13px] pt-3.5 flex flex-col items-start text-left">
+      <button type="button" onClick={() => onPick(device, {})} aria-pressed={Boolean(picked)} className="absolute inset-0 rounded-[12px] px-[13px] pt-3.5 flex flex-col items-start text-left">
         <span className="w-full flex items-center gap-1">
           <span className={cx('min-w-0 flex-1 truncate leading-[22px]', letters > NAME.whole ? 'text-[12.2px] tracking-[-0.02em]' : 'text-[15.5px] tracking-[-0.01em]')}>{device.label}</span>
           {letters <= NAME.withLabel && label}
@@ -179,7 +179,7 @@ function Catalogue() {
 
   return (
     <div ref={top} className="min-h-[calc(100vh-130px)]">
-      <div role="radiogroup" aria-label="Tipo de dispositivo" className="sticky top-0 z-[2] flex gap-1.5 px-4 pt-4 pb-6 bg-[linear-gradient(var(--control)_calc(100%-20px),transparent)]">
+      <div role="radiogroup" aria-label="Tipo de dispositivo" className="sticky top-0 z-[2] flex gap-1.5 px-4 pt-4 pb-6 bg-[linear-gradient(#000_calc(100%-20px),transparent)]">
         {FILTERS.map(({ id, icon, name }) => (
           <button
             key={id}
@@ -192,7 +192,7 @@ function Catalogue() {
               setFilter(id)
               top.current?.closest('[data-popover]')?.scrollTo({ top: 0 })
             }}
-            className={cx('h-9 px-4 flex items-center rounded-full text-[14px] transition-colors', filter === id ? 'bg-[var(--active)] text-[var(--ink)]' : 'bg-white/[0.06] text-[var(--ink-2)] hover:bg-white/[0.1] hover:text-[var(--ink)]')}
+            className={cx('h-9 px-4 flex items-center rounded-[8px] text-[14px] transition-colors', filter === id ? 'bg-[var(--active)] text-[var(--ink)]' : 'bg-white/[0.06] text-[var(--ink-2)] hover:bg-white/[0.1] hover:text-[var(--ink)]')}
           >
             {icon}
             {/* The name unfolds next to the icon of the one in use. */}
@@ -216,7 +216,7 @@ function Catalogue() {
                 <div className="h-7 px-4 flex items-center justify-between">
                   <h3 className="text-[16px] font-medium">{group.label}</h3>
                   {group.devices.length > 2 && (
-                    <button type="button" aria-expanded={all} onClick={() => setUnfolded((u) => (all ? u.filter((id) => id !== group.id) : [...u, group.id]))} className="h-7 px-3 rounded-full bg-[#1f1f1f] text-[12px] text-[var(--ink-2)] transition-colors hover:bg-[#292929] hover:text-[var(--ink)]">
+                    <button type="button" aria-expanded={all} onClick={() => setUnfolded((u) => (all ? u.filter((id) => id !== group.id) : [...u, group.id]))} className="h-7 px-3 rounded-[6px] bg-[var(--over)] text-[12px] text-[var(--ink-2)] transition-colors hover:bg-[var(--active)] hover:text-[var(--ink)]">
                       {all ? 'Ver menos' : 'Ver todos'}
                     </button>
                   )}

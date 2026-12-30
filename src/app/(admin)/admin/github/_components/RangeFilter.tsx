@@ -4,6 +4,7 @@ import { useRef, useState, type KeyboardEvent } from 'react'
 import { RANGE_KEYS } from '@/lib/github/range'
 import { RANGE_SHORT_LABELS } from '@/lib/github/format'
 import type { RangeKey } from '@/lib/github/types'
+import { cx, segmentedClass } from '@/components/admin/ui'
 import { useRangeTransition } from './RangeTransition'
 
 interface RangeFilterProps {
@@ -53,7 +54,7 @@ export function RangeFilter({ value }: RangeFilterProps) {
     <div
       role="radiogroup"
       aria-label="Periodo"
-      className="inline-flex w-full rounded-lg border border-[#262626] bg-[#0d0d0d] p-0.5"
+      className={cx(segmentedClass, 'w-full')}
     >
       {RANGE_KEYS.map((range, index) => {
         const checked = range === selected
@@ -72,9 +73,6 @@ export function RangeFilter({ value }: RangeFilterProps) {
             onFocus={() => { if (!checked) prefetchRange(range) }}
             onPointerDown={() => { if (!checked) prefetchRange(range) }}
             onKeyDown={(event) => handleKeyDown(event, index)}
-            className={`flex-1 cursor-pointer rounded-md px-1.5 py-1.5 text-xs whitespace-nowrap @[24rem]:px-3 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 ${
-              checked ? 'bg-cyan-400/12 font-medium text-cyan-300 ring-1 ring-inset ring-cyan-400/20' : 'text-gray-400 hover:bg-[#1a1a1a] hover:text-white'
-            }`}
           >
             {RANGE_SHORT_LABELS[range]}
           </button>

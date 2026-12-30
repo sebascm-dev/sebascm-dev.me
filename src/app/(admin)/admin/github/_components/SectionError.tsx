@@ -31,12 +31,12 @@ export function SectionError({ title, error }: SectionErrorProps) {
   const { headline, detail } = describe(error)
 
   return (
-    <section role="alert" className="rounded-xl border border-red-500/30 bg-[#0d0d0d] p-5">
-      <p className="flex items-center gap-2 text-sm font-medium text-red-400">
+    <section role="alert" className="rounded-xl border border-line bg-card p-5">
+      <p className="flex items-center gap-2 text-sm font-medium text-bad">
         <IconAlertTriangle size={16} aria-hidden="true" />
         {title}: {headline}
       </p>
-      <p className="mt-1 text-sm text-gray-400">{detail}</p>
+      <p className="mt-1 text-sm text-muted">{detail}</p>
       <RetryButton />
     </section>
   )

@@ -104,7 +104,7 @@ function Dots({ label, onOpen }: { label: string; onOpen: (anchor: HTMLElement) 
         aria-haspopup="dialog"
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => onOpen(e.currentTarget)}
-        className={cx(IN_SIGHT, 'h-[26px] w-[50px] shrink-0 grid place-items-center rounded-full bg-[#0e0e0e] text-[var(--ink)] opacity-0 transition-opacity hover:bg-[#222] focus-visible:opacity-100 focus-visible:pointer-events-auto group-hover/block:opacity-100 group-hover/block:pointer-events-auto')}
+        className={cx(IN_SIGHT, 'h-[26px] w-[50px] shrink-0 grid place-items-center rounded-[6px] bg-[var(--control)] text-[var(--ink)] opacity-0 transition-opacity hover:bg-[var(--over)] focus-visible:opacity-100 focus-visible:pointer-events-auto group-hover/block:opacity-100 group-hover/block:pointer-events-auto')}
       >
         <IconDots size={16} />
       </button>
@@ -176,7 +176,7 @@ export function Block({ picked, name, tone, span, scale, height, least = 4, on, 
         aria-label={`${name}, ${secondsName(span.start)} – ${secondsName(span.end)}`}
         onPointerDown={(e) => gestures.take(e, picked)}
         onKeyDown={(e) => e.key === 'Enter' && gestures.choose(picked)}
-        className={cx('absolute inset-0 overflow-clip rounded-[12px] touch-none cursor-pointer transition-[background-color,box-shadow]', hidden && 'opacity-45')}
+        className={cx('absolute inset-0 overflow-clip rounded-[8px] touch-none cursor-pointer transition-[background-color,box-shadow]', hidden && 'opacity-45')}
         style={{ '--tone': TONE[tone], background: `rgb(var(--tone) / ${on ? 0.8 : 0.22})`, boxShadow: `inset 0 0 0 1px ${on ? 'rgba(240,240,240,0.85)' : 'rgb(var(--tone) / 0.12)'}` } as CSSProperties}
       >
         <span className="absolute inset-0 px-3 flex items-center justify-center">
@@ -223,7 +223,7 @@ function Free({ slide, kind, spans, scale, height, careful, gestures, empty, lit
     >
       {empty && !ghost && <Invitation tone={kind} icon={ADDS[kind].icon} adds={ADDS[kind].name} careful={careful} height={height} lit={lit} left={px(empty.start, scale)} width={px(empty.end - empty.start, scale)} />}
       {ghost && (
-        <span aria-hidden className="absolute top-1/2 -translate-y-1/2 grid place-items-center overflow-hidden rounded-[12px] text-[15px] text-white pointer-events-none" style={{ left: px(ghost.start, scale) + 0.5, width: px(ghost.end - ghost.start, scale) - 1, height, background: `rgb(${TONE[kind]})` }}>
+        <span aria-hidden className="absolute top-1/2 -translate-y-1/2 grid place-items-center overflow-hidden rounded-[8px] text-[15px] text-white pointer-events-none" style={{ left: px(ghost.start, scale) + 0.5, width: px(ghost.end - ghost.start, scale) - 1, height, background: `rgb(${TONE[kind]})` }}>
           {kind === 'text' ? 'Aa' : <IconKeyframes size={18} />}
         </span>
       )}
@@ -292,7 +292,7 @@ function MoveName({ slide, move, brief }: { slide: Slide; move: Move; brief: boo
 function MovePicture({ slide, move, end, width, height }: { slide: Slide; move: Move; end: MoveEnd; width: number; height: number }) {
   const shown = useMemo(() => ({ ...slide, state: seenFrom(slide.state, standAt(slide.state, move, end)) }), [slide, move, end])
   return (
-    <span data-outset={end === 'start' || undefined} className="shrink-0 overflow-hidden rounded-[9px]">
+    <span data-outset={end === 'start' || undefined} className="shrink-0 overflow-hidden rounded-[6px]">
       <Preview slide={shown} width={width} height={height} cover />
     </span>
   )
@@ -333,7 +333,7 @@ function Moves({ slide, scale, sizes, chosen, careful, gestures, active, turn }:
           aria-label="Empezar la diapositiva con un movimiento"
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => gestures.open(slide.id)}
-          className="absolute left-0 top-1/2 -translate-y-1/2 flex items-center justify-center gap-1.5 overflow-hidden rounded-[12px] bg-white/[0.06] text-[14px] text-[var(--ink-3)] transition-colors hover:bg-white/[0.1] hover:text-[var(--ink-2)]"
+          className="absolute left-0 top-1/2 -translate-y-1/2 flex items-center justify-center gap-1.5 overflow-hidden rounded-[8px] bg-white/[0.06] text-[14px] text-[var(--ink-3)] transition-colors hover:bg-white/[0.1] hover:text-[var(--ink-2)]"
           style={{ width: px(intro.end, scale), height }}
         >
           <Dashes />
@@ -440,7 +440,7 @@ function VideoClip({ slide, slot, footage, device, scale, height, active, held, 
           En pausa
         </span>
       )}
-      <div onPointerDown={(e) => gestures.takeVideo(e, slide.id, slot)} className="absolute inset-y-0 overflow-clip rounded-[12px] bg-[#0e0e0e] touch-none" style={{ left, width: right - left }}>
+      <div onPointerDown={(e) => gestures.takeVideo(e, slide.id, slot)} className="absolute inset-y-0 overflow-clip rounded-[8px] bg-[var(--control)] touch-none" style={{ left, width: right - left }}>
         <span aria-hidden className="absolute inset-0 flex">
           {Array.from({ length: Math.ceil((right - left) / each) }, (_, i) => {
             const at = frameAt(footage, start + ((i + 0.5) * each * 1_000) / scale)
@@ -534,7 +534,7 @@ function MediaBlock({ slide, slot, scale, active, held, height, chosen, gestures
         tabIndex={0}
         aria-label={name}
         onPointerDown={(e) => gestures.pressMedia(e, slide.id, slot)}
-        className={cx('absolute inset-0 overflow-clip rounded-[12px] cursor-pointer', video ? 'bg-[#161616]' : 'bg-[rgb(0_90_255/0.14)]')}
+        className={cx('absolute inset-0 overflow-clip rounded-[8px] cursor-pointer', video ? 'bg-[var(--control)]' : 'bg-[rgb(0_90_255/0.14)]')}
         // As many times as they fit, like the frames of a film.
         style={image && !video ? { background: `url("${thumb ?? image}") 0 0 / auto 100% repeat-x #0e0e0e` } : undefined}
       >
@@ -556,7 +556,7 @@ function MediaBlock({ slide, slot, scale, active, held, height, chosen, gestures
             title="Alargar la diapositiva para que quepa el vídeo entero"
             onPointerDown={(e) => e.stopPropagation()}
             onClick={() => gestures.lengthen(slide.id, missing)}
-            className="sticky right-2 h-8 pl-3 pr-1.5 flex items-center gap-1 rounded-full bg-[#0e0e0e] text-[14px] pointer-events-auto transition-colors hover:bg-[#222]"
+            className="sticky right-2 h-8 pl-3 pr-1.5 flex items-center gap-1 rounded-[6px] bg-[var(--control)] text-[14px] pointer-events-auto transition-colors hover:bg-[var(--over)]"
           >
             +{secondsName(missing)}
             <IconChevronRight size={16} />
@@ -585,7 +585,7 @@ function Media({ slide, scale, sizes, active, unfolded, held, chosen, gestures }
                   aria-expanded={unfolded}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={() => gestures.unfold(slide.id)}
-                  className="sticky left-[72px] h-8 pl-2.5 pr-1.5 flex items-center gap-1 rounded-full bg-[#0e0e0e] text-[14px] pointer-events-auto transition-colors hover:bg-[#222]"
+                  className="sticky left-[72px] h-8 pl-2.5 pr-1.5 flex items-center gap-1 rounded-[6px] bg-[var(--control)] text-[14px] pointer-events-auto transition-colors hover:bg-[var(--over)]"
                 >
                   {state.count} pistas
                   <IconChevronRight size={16} className={cx('transition-transform', unfolded && 'rotate-90')} />

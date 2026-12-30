@@ -87,7 +87,7 @@ function ComboCard({ combo, onPick }: { combo: DeviceCombo; onPick: () => void }
   }, [slide, combo])
   const active = isCombo(state, combo)
   return (
-    <button type="button" aria-pressed={active} onClick={onPick} className={cx('h-[132px] flex text-left rounded-[16px] bg-[var(--panel)] transition-colors hover:bg-[#202020]', active && RING)}>
+    <button type="button" aria-pressed={active} onClick={onPick} className={cx('h-[132px] flex text-left rounded-[10px] bg-[var(--panel)] transition-colors hover:bg-[var(--over)]', active ? RING : 'shadow-[inset_0_0_0_1px_var(--ds-line-soft)]')}>
       <span className="w-[155px] shrink-0 p-4 pr-3">
         <span className="block text-[15px] leading-5 font-medium">{combo.label}</span>
         <span className="mt-[3px] block text-[11px] leading-[14px] text-[var(--ink-3)]">{combo.devices.length} dispositivos</span>
@@ -149,8 +149,8 @@ function DeviceButton() {
   const variant = findVariant(device, current.variantId)
   return (
     <>
-      <button ref={ref} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} className="w-full h-12 px-2 flex items-center gap-2.5 rounded-[13px] bg-[var(--control)] text-left transition-colors hover:bg-[#141414]">
-        <span className="shrink-0 rounded-[7px] bg-[#1f1f1f] p-0.5">
+      <button ref={ref} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} className="w-full h-12 px-2 flex items-center gap-2.5 rounded-[8px] bg-[var(--control)] text-left transition-colors hover:bg-[var(--over)]">
+        <span className="shrink-0 rounded-[7px] bg-[var(--over)] p-0.5">
           <DeviceThumb device={device} variant={variant} landscape={current.landscape} width={30} height={28} />
         </span>
         <span className="min-w-0 flex-1">
@@ -175,7 +175,7 @@ function MediaField() {
   return (
     <div className="relative group">
       {input}
-      <button type="button" onClick={captures.length > 0 ? () => setLibraryOpen(true) : open} className="w-full h-[100px] grid place-items-center rounded-[13px] bg-[var(--control)] transition-colors hover:bg-[#141414]">
+      <button type="button" onClick={captures.length > 0 ? () => setLibraryOpen(true) : open} className="w-full h-[100px] grid place-items-center rounded-[8px] bg-[var(--control)] transition-colors hover:bg-[var(--over)]">
         {media.thumb ? (
           // eslint-disable-next-line @next/next/no-img-element -- in-memory data URL
           <img src={media.thumb} alt={media.video ? 'Vídeo elegido' : 'Captura elegida'} className="max-w-[130px] max-h-[80px] rounded-[5px] shadow-[0_4px_14px_rgba(0,0,0,0.5)]" />
@@ -189,7 +189,7 @@ function MediaField() {
       {media.video && <IconVideoFilled aria-hidden size={14} className="absolute right-2 bottom-2 pointer-events-none" />}
       {media.thumb && (
         <div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-          <button type="button" title={`Quitar ${kind}`} aria-label={`Quitar ${kind}`} onClick={() => clearScreenshot(activeSlot)} className="size-7 grid place-items-center rounded-full bg-black/70 hover:bg-[#ff4444]">
+          <button type="button" title={`Quitar ${kind}`} aria-label={`Quitar ${kind}`} onClick={() => clearScreenshot(activeSlot)} className="size-7 grid place-items-center rounded-[6px] bg-black/70 hover:bg-[#ff4444]">
             <IconTrash size={14} />
           </button>
         </div>
@@ -208,7 +208,7 @@ function SlotButton({ index }: { index: number }) {
   const name = `${index + 1}. ${device.label}`
   return (
     <div className="group relative">
-      <button type="button" role="radio" aria-checked={active} title={name} aria-label={name} onClick={() => setActiveSlot(index)} className={cx('w-full h-[52px] grid place-items-center rounded-[13px] transition-colors', active ? 'bg-[#f0f0f0]' : 'bg-[var(--control)] hover:bg-[#141414]')}>
+      <button type="button" role="radio" aria-checked={active} title={name} aria-label={name} onClick={() => setActiveSlot(index)} className={cx('w-full h-[52px] grid place-items-center rounded-[8px] transition-colors', active ? 'bg-[#f0f0f0]' : 'bg-[var(--control)] hover:bg-[var(--over)]')}>
         <DeviceThumb device={device} variant={findVariant(device, current.variantId)} landscape={current.landscape} image={slide.media[index].thumb} imageAspect={slide.media[index].aspect} width={state.count > 3 ? 34 : 46} height={38} />
       </button>
       <button
@@ -219,7 +219,7 @@ function SlotButton({ index }: { index: number }) {
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={toggle}
-        className={cx('absolute size-6 grid place-items-center rounded-full bg-[#0e0e0e] shadow-[0_0_0_1px_rgba(240,240,240,0.1)] transition-opacity hover:bg-[#2c2c2c] focus-visible:opacity-100 group-hover:opacity-100', open ? 'opacity-100' : 'opacity-0')}
+        className={cx('absolute size-6 grid place-items-center rounded-full bg-[var(--control)] shadow-[0_0_0_1px_rgba(240,240,240,0.1)] transition-opacity hover:bg-[var(--active)] focus-visible:opacity-100 group-hover:opacity-100', open ? 'opacity-100' : 'opacity-0')}
         style={{ top: -6, right: -6 }}
       >
         <IconDots size={14} />
@@ -369,7 +369,7 @@ function MockupSettings() {
                 y={0.5 + state.lightY / 2}
                 onMove={(x, y) => update({ lightX: Math.round((x - 0.5) * 200) / 100, lightY: Math.round((y - 0.5) * 200) / 100 })}
                 onReset={() => update({ lightX: 0, lightY: -0.4 })}
-                className="m-1 h-44 rounded-[14px]"
+                className="m-1 h-44 rounded-[10px]"
               />
               <div className="px-2 pt-2 pb-2.5">{reflection}</div>
             </MoreButton>

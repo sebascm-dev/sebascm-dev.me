@@ -92,7 +92,7 @@ function Miniature({ state, chosen, current, onPick }: { state: MockupState; /**
   const [x, y] = [MINI.width / 2, 48]
   return (
     <div inert={!current} className="relative shrink-0" style={{ width: MINI.width, height: MINI.height }}>
-      <span aria-hidden className="absolute z-[1] rounded-[9px] bg-[linear-gradient(#262626,#141414)] shadow-[0_0_0_0.5px_rgba(240,240,240,0.16)]" style={{ width: MINI.card.width, height: MINI.card.height, left: x - MINI.card.width / 2, top: y - MINI.card.height / 2 }} />
+      <span aria-hidden className="absolute z-[1] rounded-[6px] bg-[linear-gradient(#262626,#141414)] shadow-[0_0_0_0.5px_rgba(240,240,240,0.16)]" style={{ width: MINI.card.width, height: MINI.card.height, left: x - MINI.card.width / 2, top: y - MINI.card.height / 2 }} />
       {placeShapes(state).map(({ slot, piece, x: dx, y: dy, size, rotate, depth }) => (
         <button
           key={slot}
@@ -126,7 +126,7 @@ function Carousel() {
   }
   const set = findShapeSet(state.shapesSet)
   const placed = placeShapes(state).find(({ slot }) => slot === chosen)
-  const arrow = 'absolute top-6 z-10 grid place-items-center w-8 h-12 rounded-full bg-[#222] transition-colors hover:bg-[#2c2c2c] active:scale-95'
+  const arrow = 'absolute top-6 z-10 grid place-items-center w-8 h-12 rounded-[8px] bg-[var(--over)] transition-colors hover:bg-[var(--active)] active:scale-95'
   return (
     <div role="group" aria-label="Composiciones" className="relative overflow-hidden" style={{ height: MINI.height }}>
       <div className="flex transition-transform duration-300 ease-out" style={{ transform: `translateX(${-current * MINI.width}px)` }}>
@@ -189,7 +189,7 @@ export function ShapeOptions() {
       <Divider />
       <p className="-mb-1 text-center text-[11px] leading-[14px] font-normal text-[var(--ink-2)]">Toca una forma para cambiarla</p>
       <Carousel />
-      <WideButton onClick={() => update(shuffleShapes(state))} className="rounded-full">
+      <WideButton onClick={() => update(shuffleShapes(state))} className="rounded-[6px]">
         <IconDice size={17} />
         Al azar
       </WideButton>

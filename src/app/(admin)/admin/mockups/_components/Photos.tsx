@@ -16,7 +16,7 @@ const PAGE = 30
 const ALIKE = 60
 const SUBJECTS = ['Abstracto', 'Geométrico', 'Minimal', 'Dunas', 'Oscuro mate', 'Mar', 'Montaña', 'Noche', 'Ciudad']
 
-const chip = 'h-[26px] px-2.5 flex items-center gap-1.5 rounded-full bg-[#222] text-[12px] transition-colors hover:bg-[#333] active:scale-95'
+const chip = 'h-[26px] px-2.5 flex items-center gap-1.5 rounded-[6px] bg-[var(--over)] text-[12px] transition-colors hover:bg-[var(--active)] active:scale-95'
 const note = 'px-2 text-center text-[11px] leading-4 text-[var(--ink-3)]'
 
 /** Search of photos for the backdrop, over the window it opens from. */
@@ -96,7 +96,7 @@ function SearchPanel() {
   return (
     <div className="flex flex-col h-[460px]">
       <div className="shrink-0 p-3 pb-2 flex items-center gap-1.5">
-        <label className="h-9 flex-1 min-w-0 px-2.5 flex items-center gap-2 rounded-[10px] bg-[#222] transition-shadow focus-within:shadow-[inset_0_0_0_1px_#555]">
+        <label className="h-9 flex-1 min-w-0 px-2.5 flex items-center gap-2 rounded-[8px] bg-[var(--over)] transition-shadow focus-within:shadow-[inset_0_0_0_1px_#555]">
           <IconSearch size={17} className="shrink-0 text-[var(--ink-3)]" />
           <input
             autoFocus
@@ -114,7 +114,7 @@ function SearchPanel() {
           />
         </label>
         {query && (
-          <button type="button" title="Borrar la búsqueda" aria-label="Borrar la búsqueda" onClick={() => search('')} className="size-9 shrink-0 grid place-items-center rounded-full text-[var(--ink-2)] hover:bg-[#222]">
+          <button type="button" title="Borrar la búsqueda" aria-label="Borrar la búsqueda" onClick={() => search('')} className="size-9 shrink-0 grid place-items-center rounded-[6px] text-[var(--ink-2)] hover:bg-[var(--over)]">
             <IconX size={17} />
           </button>
         )}
@@ -200,7 +200,7 @@ function PhotoColumns({ photos, picked, onPick }: { photos: Photo[]; picked: { i
 
 function PhotoTile({ photo, state, onPick }: { photo: Photo; state: 'free' | 'busy' | 'chosen'; onPick: () => void }) {
   return (
-    <div className={cx('group relative overflow-hidden rounded-[4px] bg-[#222]', state === 'chosen' && 'shadow-[0_0_0_2px_var(--panel),0_0_0_3.5px_#f0f0f0]')} style={{ aspectRatio: photo.aspect }}>
+    <div className={cx('group relative overflow-hidden rounded-[4px] bg-[var(--over)]', state === 'chosen' && 'shadow-[0_0_0_2px_var(--panel),0_0_0_3.5px_#f0f0f0]')} style={{ aspectRatio: photo.aspect }}>
       <button type="button" aria-label={`Foto de ${photo.author}`} aria-pressed={state === 'chosen'} onClick={onPick} className="absolute inset-0 hover:brightness-110">
         <img src={photo.thumb} alt="" loading="lazy" decoding="async" draggable={false} className="w-full h-full object-cover" />
       </button>

@@ -50,7 +50,7 @@ function Dimension({ label, value, onCommit }: { label: string; value: number; o
       onKeyDown={(e) => {
         if (e.key === 'Enter') apply()
       }}
-      className="h-8 w-full min-w-0 rounded-[9px] bg-[#1b1b1b] text-center text-[16px] font-medium tabular-nums text-[var(--ink)] outline-none select-text transition-colors hover:bg-[#222] focus:bg-[#222]"
+      className="h-8 w-full min-w-0 rounded-[6px] bg-[var(--control)] text-center text-[16px] font-medium tabular-nums text-[var(--ink)] outline-none select-text transition-colors hover:bg-[var(--over)] focus:bg-[var(--over)]"
     />
   )
 }
@@ -60,7 +60,7 @@ function SizeTile({ size, brand, active, onPick }: { size: SizePreset; brand?: (
   return (
     <button type="button" aria-pressed={active} title={`${size.width} × ${size.height}`} onClick={onPick} className="group/size grid justify-items-center content-start">
       <span className="min-h-[70px] flex items-end">
-        <span className={cx('grid place-items-center rounded-[10px] border border-white/[0.06] bg-white/[0.08] transition-colors group-hover/size:bg-white/[0.14]', active && RING)} style={shapeSize(size)}>
+        <span className={cx('grid place-items-center rounded-[8px] border border-white/[0.06] bg-white/[0.08] transition-colors group-hover/size:bg-white/[0.14]', active && RING)} style={shapeSize(size)}>
           {Logo && <Logo size={17} color={brand.color} />}
         </span>
       </span>
@@ -78,7 +78,7 @@ export function SizePicker() {
 
   return (
     <>
-      <button ref={ref} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} title="Tamaño del lienzo" className={cx('h-11 px-3 flex items-center gap-2.5 rounded-full text-[14px] whitespace-nowrap transition-colors hover:bg-[#222]', open && 'bg-[#222]')}>
+      <button ref={ref} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} title="Tamaño del lienzo" className={cx('h-11 px-3 flex items-center gap-2.5 rounded-[8px] text-[14px] whitespace-nowrap transition-colors hover:bg-[var(--over)]', open && 'bg-[var(--over)]')}>
         <span aria-hidden className="block rounded-[3px] bg-[rgba(240,240,240,0.36)]" style={swatchSize(state)} />
         {current ? (current.hint ? `${current.label} ${current.hint}` : current.label) : `${state.width} × ${state.height}`}
       </button>

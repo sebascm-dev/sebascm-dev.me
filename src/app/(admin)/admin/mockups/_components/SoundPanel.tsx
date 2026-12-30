@@ -73,11 +73,11 @@ function ClipSettings({ clip }: { clip: SoundClip }) {
   return (
     <>
       <div>
-        <div className={cx(css.slider, 'relative overflow-hidden rounded-[13px] bg-[var(--control)]')} style={{ height: PICTURE.height }}>
+        <div className={cx(css.slider, 'relative overflow-hidden rounded-[8px] bg-[var(--control)]')} style={{ height: PICTURE.height }}>
           {music ? <MusicPicture clip={clip} heard={heard} onStart={(next) => change({ from: next })} /> : <Wave sound={sound} from={from} length={heard} {...PICTURE} color="#ff323c" />}
           <Heard sound={sound} />
           <span className="absolute inset-0 grid place-items-center pointer-events-none">
-            <ListenButton sound={sound} from={from} size={18} className="size-9 bg-[#0e0e0e]/85 pointer-events-auto hover:bg-[#222]" />
+            <ListenButton sound={sound} from={from} size={18} className="size-9 bg-[#0e0e0e]/85 pointer-events-auto hover:bg-[var(--over)]" />
           </span>
         </div>
         <div className="mt-2 flex justify-between gap-2 text-[12px] leading-4">
@@ -119,7 +119,7 @@ function Clips({ clips, inHand }: { clips: SoundClip[]; inHand: string | null })
               pick({ kind, id })
               seek(momentAt(scenesOf(doc), start))
             }}
-            className={cx('h-9 px-2.5 flex items-center gap-2 rounded-[11px] text-[12px] transition-colors', id === inHand ? 'bg-[var(--active)]' : 'text-[var(--ink-2)] hover:bg-[#222] hover:text-[var(--ink)]', hidden && 'opacity-50')}
+            className={cx('h-9 px-2.5 flex items-center gap-2 rounded-[8px] text-[12px] transition-colors', id === inHand ? 'bg-[var(--active)]' : 'text-[var(--ink-2)] hover:bg-[var(--over)] hover:text-[var(--ink)]', hidden && 'opacity-50')}
           >
             <Icon size={15} className="shrink-0 text-[var(--sound)]" />
             <span className="min-w-0 flex-1 truncate text-left">{sound.label}</span>

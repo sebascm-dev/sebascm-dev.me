@@ -10,6 +10,7 @@ import {
   IconGitPullRequestDraft,
   IconTag,
 } from '@tabler/icons-react'
+import { Button, segmentedClass } from '@/components/admin/ui'
 import { formatRelative } from '@/lib/github/format'
 import type { FeedItem, PullRequest } from '@/lib/github/types'
 import { PrivateMark } from './PrivateMark'
@@ -58,16 +59,16 @@ function Row({
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="-mx-2 grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-1 @[38rem]:grid-cols-[auto_minmax(0,1fr)_auto] rounded-lg px-2 py-2.5 transition-colors duration-150 hover:bg-[#141414] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
+      className="-mx-2 grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-1 @[38rem]:grid-cols-[auto_minmax(0,1fr)_auto] rounded-lg px-2 py-2.5 transition-colors duration-150 hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
     >
-      <span className="row-span-2 mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-cyan-400/8 text-cyan-300">{icon}</span>
+      <span className="row-span-2 mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-raised text-muted">{icon}</span>
       <span className="min-w-0">
-        <span className="line-clamp-2 [overflow-wrap:anywhere] text-[13px] @[38rem]:block @[38rem]:truncate leading-5 text-gray-100" title={titleAttribute}>
+        <span className="line-clamp-2 [overflow-wrap:anywhere] text-[13px] @[38rem]:block @[38rem]:truncate leading-5 text-ink" title={titleAttribute}>
           {title}
         </span>
-        <span className="mt-1 flex flex-wrap items-center gap-x-1.5 [overflow-wrap:anywhere] text-xs text-gray-400">{meta}</span>
+        <span className="mt-1 flex flex-wrap items-center gap-x-1.5 [overflow-wrap:anywhere] text-xs text-muted">{meta}</span>
       </span>
-      <span className="pt-0.5 text-xs text-gray-400">{time}</span>
+      <span className="pt-0.5 text-xs text-muted">{time}</span>
     </a>
   )
 }
@@ -94,7 +95,7 @@ function FeedRow({ item, now, grouped }: { item: FeedItem; now: Date; grouped: b
               {!grouped && (
                 <>
                   {commit.isPrivate && <PrivateMark />}
-                  <span translate="no" className="text-gray-300">{commit.repo}</span>
+                  <span translate="no" className="text-muted">{commit.repo}</span>
                   <Separator />
                 </>
               )}
@@ -103,8 +104,8 @@ function FeedRow({ item, now, grouped }: { item: FeedItem; now: Date; grouped: b
               <span className="font-mono text-[11px]">{commit.oid.slice(0, 7)}</span>
               <Separator />
               <span className="inline-flex gap-1.5 tabular-nums">
-                <span className="text-emerald-400">+{commit.additions}</span>
-                <span className="text-red-400">−{commit.deletions}</span>
+                <span className="text-ok">+{commit.additions}</span>
+                <span className="text-bad">−{commit.deletions}</span>
               </span>
             </>
           }
@@ -123,10 +124,8 @@ function FeedRow({ item, now, grouped }: { item: FeedItem; now: Date; grouped: b
           titleAttribute={pullRequest.title}
           title={
             <>
-              <span className="font-[var(--font-fira-code)]">
-                #{pullRequest.number} {pullRequest.title}
-              </span>{' '}
-              <span className="ml-1 rounded-full border border-[#2a2a2a] px-2 py-px text-[11px] text-gray-200">
+              <span className="text-muted">#{pullRequest.number}</span> {pullRequest.title}{' '}
+              <span className="ml-1 rounded-full border border-line px-2 py-px text-[11px] text-ink">
                 {label}
               </span>
             </>
@@ -177,7 +176,7 @@ function FeedRow({ item, now, grouped }: { item: FeedItem; now: Date; grouped: b
           title={
             <>
               Repositorio creado <Separator />{' '}
-              <span className="font-[var(--font-fira-code)]" translate="no">{repo.repo}</span>
+              <span translate="no">{repo.repo}</span>
             </>
           }
           meta={repo.isPrivate && <PrivateMark />}
@@ -223,33 +222,34 @@ export function ActivityFeed({ grouped = false, hideRepo = false, items, nowIso,
   return (
     <div>
       {grouped && (
-        <div className="flex gap-1.5 py-2.5 text-xs">
+        <div className="py-3">
+          <div className={segmentedClass} role="group" aria-label="Orden">
           {[true, false].map((group) => (
             <button
               type="button"
               key={String(group)}
               onClick={() => setByProject(group)}
               aria-pressed={byProject === group}
-              className="cursor-pointer rounded-md px-2.5 py-1 text-gray-400 transition-colors duration-150 hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 aria-pressed:bg-cyan-400/12 aria-pressed:font-medium aria-pressed:text-cyan-300"
             >
               {group ? 'Por proyecto' : 'Cronológica'}
             </button>
           ))}
+          </div>
         </div>
       )}
       <div className={byProject ? 'space-y-3 pb-2' : 'pb-1'}>
         {[...groups].map(([project, events]) => (
           <div key={project || 'chronological'}>
             {project && (
-              <h3 className="mb-1 flex items-center justify-between gap-2 rounded-md bg-white/4 px-2.5 py-1.5 text-xs font-medium text-gray-200">
+              <h3 className="mb-1 flex items-center justify-between gap-2 rounded-md bg-raised px-2.5 py-1.5 text-xs font-medium text-ink">
                 <span className="flex min-w-0 items-center gap-1.5">
                   {isItemPrivate(events[0]) && <PrivateMark />}
                   <span className="truncate" translate="no">{project}</span>
                 </span>
-                <span className="tabular-nums text-gray-400">{events.length}</span>
+                <span className="tabular-nums text-muted">{events.length}</span>
               </h3>
             )}
-            <ul className="divide-y divide-white/5">
+            <ul className="divide-y divide-line-soft">
               {events.map((item) => (
                 <li key={item.id}>
                   <FeedRow item={item} now={now} grouped={omitRepoOnRow} />
@@ -261,20 +261,16 @@ export function ActivityFeed({ grouped = false, hideRepo = false, items, nowIso,
       </div>
 
       {items.length > PAGE_SIZE && (
-        <div className="flex items-center justify-between gap-3 border-t border-white/10 py-3">
-          <p className="text-xs text-gray-400" aria-live="polite">
+        <div className="flex items-center justify-between gap-3 border-t border-line py-3">
+          <p className="text-xs text-muted" aria-live="polite">
             {limitReached
               ? `Mostrando ${shown.length} de los ${items.length} más recientes`
               : `Mostrando ${shown.length} de ${items.length}`}
           </p>
           {visible < items.length && (
-            <button
-              type="button"
-              onClick={() => setVisible((count) => count + PAGE_SIZE)}
-              className="cursor-pointer rounded-lg border border-[#262626] px-3 py-1.5 text-xs text-gray-200 transition-colors duration-150 hover:border-[#22d3ee]/50 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
-            >
+            <Button size="sm" onClick={() => setVisible((count) => count + PAGE_SIZE)}>
               Ver más
-            </button>
+            </Button>
           )}
         </div>
       )}

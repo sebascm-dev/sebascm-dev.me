@@ -29,9 +29,9 @@ function SoundRow({ sound, about, picture, children }: { sound: Sound; about: st
   const { track, putSound } = useStudio()
   const on = useInHand(sound)
   return (
-    <div className={cx('group/sound relative h-14 flex items-center gap-2.5 overflow-hidden rounded-[13px] bg-[var(--control)] p-1.5 transition-colors hover:bg-[#1a1a1a]', on && RING)}>
+    <div className={cx('group/sound relative h-14 flex items-center gap-2.5 overflow-hidden rounded-[8px] bg-[var(--control)] p-1.5 transition-colors hover:bg-[var(--over)]', on && RING)}>
       <button type="button" aria-label={`Poner: ${sound.label}`} aria-pressed={on} title={sound.label} onClick={() => putSound(track, sound)} className="absolute inset-0 rounded-[inherit]" />
-      <span className="relative size-11 shrink-0 overflow-hidden rounded-[9px]" style={{ background: picture }}>
+      <span className="relative size-11 shrink-0 overflow-hidden rounded-[6px]" style={{ background: picture }}>
         <ListenButton sound={sound} className="absolute inset-0 m-auto size-7 bg-black/35 text-white hover:bg-black/60" size={15} />
       </span>
       <span className="relative min-w-0 flex-1 pointer-events-none">
@@ -52,7 +52,7 @@ function OwnSounds() {
       <div className="grid gap-2">
         {ownSounds.map((sound) => (
           <SoundRow key={sound.id} sound={sound} about={lengthName(sound.duration)} picture="#242424">
-            <button type="button" title="Quitar de tus audios" aria-label={`Quitar de tus audios: ${sound.label}`} onClick={() => removeSound(sound)} className="relative size-8 shrink-0 grid place-items-center rounded-full text-[var(--ink-2)] opacity-0 transition hover:bg-[#2c2c2c] hover:text-[#ff5a5a] focus-visible:opacity-100 group-hover/sound:opacity-100 [@media(hover:none)]:opacity-100">
+            <button type="button" title="Quitar de tus audios" aria-label={`Quitar de tus audios: ${sound.label}`} onClick={() => removeSound(sound)} className="relative size-8 shrink-0 grid place-items-center rounded-[6px] text-[var(--ink-2)] opacity-0 transition hover:bg-[var(--active)] hover:text-[#ff5a5a] focus-visible:opacity-100 group-hover/sound:opacity-100 [@media(hover:none)]:opacity-100">
               <IconTrash size={15} />
             </button>
           </SoundRow>
@@ -77,12 +77,12 @@ const EffectTile = memo(function EffectTile({ sound }: { sound: Sound }) {
   const on = useInHand(sound)
   const listening = useListening(sound) !== null
   return (
-    <div className={cx('group/sound relative h-[62px] overflow-hidden rounded-[13px] bg-[var(--control)] transition-colors hover:bg-[#1a1a1a]', on && RING)}>
+    <div className={cx('group/sound relative h-[62px] overflow-hidden rounded-[8px] bg-[var(--control)] transition-colors hover:bg-[var(--over)]', on && RING)}>
       <button type="button" aria-label={`Poner: ${sound.label}`} aria-pressed={on} title={sound.label} onClick={() => putSound('effect', sound)} className="absolute inset-0 grid grid-rows-[1fr_auto] justify-items-center rounded-[inherit] pt-1.5 pb-[7px]">
         <Wave sound={sound} width={78} height={30} color={listening ? '#ff323c' : 'rgba(240, 240, 240, 0.42)'} />
         <span className="max-w-full truncate px-2 text-[11px] leading-[14px]">{sound.label}</span>
       </button>
-      <ListenButton sound={sound} size={13} className={cx('absolute right-1 top-1 size-6 bg-[#2c2c2c] hover:bg-[#3a3a3a] focus-visible:opacity-100 group-hover/sound:opacity-100 [@media(hover:none)]:opacity-100', !listening && 'opacity-0')} />
+      <ListenButton sound={sound} size={13} className={cx('absolute right-1 top-1 size-6 bg-[var(--active)] hover:bg-[#3a3a3a] focus-visible:opacity-100 group-hover/sound:opacity-100 [@media(hover:none)]:opacity-100', !listening && 'opacity-0')} />
       <Heard sound={sound} />
     </div>
   )
@@ -119,7 +119,7 @@ export function SoundGallery() {
         </div>
       </List>
       <div className="absolute inset-x-0 bottom-3 z-10 flex justify-center">
-        <button type="button" onClick={open} className={cx(css.edge, 'h-9 px-3.5 flex items-center gap-1.5 rounded-full bg-[var(--control)] text-[14px] shadow-[0_8px_18px_rgba(0,0,0,0.55)] hover:bg-[#1c1c1c] active:scale-[0.97]')}>
+        <button type="button" onClick={open} className={cx(css.edge, 'h-9 px-3.5 flex items-center gap-1.5 rounded-[8px] bg-[var(--control)] text-[14px] shadow-[0_8px_18px_rgba(0,0,0,0.55)] hover:bg-[var(--over)] active:scale-[0.97]')}>
           <IconUpload size={16} />
           Subir audio
         </button>

@@ -17,7 +17,7 @@ type Scope = 'all' | 'one'
 
 function ExportButton({ icon: Glyph, busy = false, disabled = false, onClick, children }: { icon: Icon; busy?: boolean; disabled?: boolean; onClick: () => void; children: string }) {
   return (
-    <button type="button" disabled={disabled} onClick={onClick} className="h-10 flex items-center justify-center gap-2 rounded-full bg-white/[0.12] text-[15px] font-medium transition hover:bg-white/[0.2] active:scale-[0.98] disabled:opacity-60">
+    <button type="button" disabled={disabled} onClick={onClick} className="h-10 flex items-center justify-center gap-2 rounded-[8px] bg-white/[0.12] text-[15px] font-medium transition hover:bg-white/[0.2] active:scale-[0.98] disabled:opacity-60">
       {busy ? <IconLoader2 size={18} className="animate-spin" /> : <Glyph size={18} />}
       {children}
     </button>
@@ -27,7 +27,7 @@ function ExportButton({ icon: Glyph, busy = false, disabled = false, onClick, ch
 /** What the file will be like. */
 function Facts({ facts }: { facts: [name: string, value: string][] }) {
   return (
-    <dl className="min-h-[38px] px-3 py-2 grid content-center gap-1.5 rounded-[14px] border border-white/[0.06] text-[11px] leading-[14px]">
+    <dl className="min-h-[38px] px-3 py-2 grid content-center gap-1.5 rounded-[10px] border border-white/[0.06] text-[11px] leading-[14px]">
       {facts.map(([name, value]) => (
         <div key={name} className="flex items-center justify-between">
           <dt className="text-[var(--ink-3)]">{name}</dt>
@@ -210,7 +210,7 @@ export function ExportMenu({ film }: { film: FilmExport }) {
   const [still, setStill] = useState(false)
   return (
     <>
-      <button ref={ref} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} className={cx(css.edge, 'h-9 flex items-center gap-1.5 rounded-full bg-[var(--control)] text-[14px] transition-colors hover:bg-[#1c1c1c]', doc.animated ? 'px-2.5' : 'px-3.5')}>
+      <button ref={ref} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} className={cx(css.edge, 'h-9 flex items-center gap-1.5 rounded-[8px] bg-[var(--control)] text-[14px] transition-colors hover:bg-[var(--over)]', doc.animated ? 'px-2.5' : 'px-3.5')}>
         {exporting ? <IconLoader2 size={17} className="animate-spin" /> : <IconUpload size={17} />}
         Exportar
       </button>

@@ -95,7 +95,7 @@ function FocusPad() {
         onMove={(x, y) => update({ portraitX: Math.round(x * 100), portraitY: Math.round(y * 100) })}
         onReset={() => update({ portraitX: 50, portraitY: 50 })}
         resetIcon={<IconFocusCentered size={14} />}
-        className="rounded-[12px]"
+        className="rounded-[8px]"
         style={{ width, height }}
       >
         <Preview slide={shown} patch={NO_LENS} width={width} height={height} />
@@ -166,9 +166,9 @@ function KindCarousel() {
   const index = Math.max(0, WATERMARK_KINDS.findIndex((k) => k.id === state.watermarkKind))
   const kind = WATERMARK_KINDS[index]
   const pick = (i: number) => update({ watermarkKind: WATERMARK_KINDS[(i + WATERMARK_KINDS.length) % WATERMARK_KINDS.length].id, watermarkEnabled: true })
-  const arrow = 'absolute top-1/2 -translate-y-1/2 size-7 grid place-items-center rounded-full text-[var(--ink-3)] hover:bg-[#2c2c2c] hover:text-[var(--ink)]'
+  const arrow = 'absolute top-1/2 -translate-y-1/2 size-7 grid place-items-center rounded-[6px] text-[var(--ink-3)] hover:bg-[var(--active)] hover:text-[var(--ink)]'
   return (
-    <div role="group" aria-label={`Qué muestra: ${kind.label}`} className="relative h-[84px] rounded-[14px] bg-[var(--control)]">
+    <div role="group" aria-label={`Qué muestra: ${kind.label}`} className="relative h-[84px] rounded-[10px] bg-[var(--control)]">
       <span aria-hidden className="absolute inset-x-9 top-0 bottom-3 flex items-center justify-center overflow-hidden">
         <Watermark logo={kind.id === 'text' ? null : (state.watermarkImage ?? <LogoSeat />)} text={kind.id === 'logo' ? '' : state.watermarkText.trim() || 'Tu nombre'} size={kind.id === 'logo' ? 20 : 14} watermarkStyle="default" watermarkTheme="light" />
       </span>
@@ -194,7 +194,7 @@ function PositionTile() {
   const { state, update } = useStudio()
   return (
     <div>
-      <div role="radiogroup" aria-label="Posición" className="h-[54px] p-1.5 grid grid-cols-3 rounded-[13px] bg-[var(--control)]">
+      <div role="radiogroup" aria-label="Posición" className="h-[54px] p-1.5 grid grid-cols-3 rounded-[8px] bg-[var(--control)]">
         {WATERMARK_POSITIONS.map((position, i) => {
           const active = state.watermarkPosition === position
           const name = `${['Arriba', 'En medio', 'Abajo'][Math.floor(i / 3)]}, ${['izquierda', 'centro', 'derecha'][i % 3]}`
@@ -224,7 +224,7 @@ function ValueTile({ label, value, min, max, step, reset, onChange }: { label: s
         aria-valuemax={max}
         aria-valuenow={value}
         title="Haz clic para subir o arrastra a los lados"
-        className="h-[54px] grid place-items-center rounded-[13px] bg-[var(--control)] text-[17px] tabular-nums touch-none cursor-ew-resize transition-colors hover:bg-[#1c1c1c]"
+        className="h-[54px] grid place-items-center rounded-[8px] bg-[var(--control)] text-[17px] tabular-nums touch-none cursor-ew-resize transition-colors hover:bg-[var(--over)]"
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId)
           drag.current = { x: e.clientX, from: value, moved: false }
@@ -272,7 +272,7 @@ export function WatermarkTile() {
     }
   })
   const text = state.watermarkText.trim()
-  const field = 'h-[34px] rounded-[12px] bg-[var(--control)] hover:bg-[#1c1c1c]'
+  const field = 'h-[34px] rounded-[8px] bg-[var(--control)] hover:bg-[var(--over)]'
   return (
     <>
       {logo.input}

@@ -63,7 +63,7 @@ const SETTLED = 350
 const percent = (value: number) => `${Math.round(value)} %`
 
 const StopButton = ({ label, icon: Icon, disabled, onClick }: { label: string; icon: typeof IconChevronLeft; disabled: boolean; onClick: () => void }) => (
-  <button type="button" title={label} aria-label={label} disabled={disabled} onClick={onClick} className="h-7 shrink-0 grid place-items-center overflow-hidden rounded-full text-[var(--ink-2)] enabled:hover:bg-[#2c2c2c] enabled:hover:text-[var(--ink)] disabled:text-white/20">
+  <button type="button" title={label} aria-label={label} disabled={disabled} onClick={onClick} className="h-7 shrink-0 grid place-items-center overflow-hidden rounded-[6px] text-[var(--ink-2)] enabled:hover:bg-[var(--active)] enabled:hover:text-[var(--ink)] disabled:text-white/20">
     <Icon size={17} />
   </button>
 )
@@ -146,8 +146,8 @@ function Phases({ options }: { options: Record<Phase, { label: string; picture: 
         const { label, picture } = options[id]
         const active = phase === id
         return (
-          <button key={id} type="button" role="radio" aria-checked={active} onClick={() => openMotion(tab, id)} className="group grid justify-items-center gap-[5px] rounded-[14px] text-[11px] leading-[14px]">
-            <span className={cx('h-9 w-full max-w-[66px] grid place-items-center rounded-full text-[13px] tabular-nums transition-colors', active ? 'bg-[var(--active)]' : 'text-[var(--ink-2)] group-hover:bg-[#222] group-hover:text-[var(--ink)]')}>{picture}</span>
+          <button key={id} type="button" role="radio" aria-checked={active} onClick={() => openMotion(tab, id)} className="group grid justify-items-center gap-[5px] rounded-[10px] text-[11px] leading-[14px]">
+            <span className={cx('h-9 w-full max-w-[66px] grid place-items-center rounded-[8px] text-[13px] tabular-nums transition-colors', active ? 'bg-[var(--active)]' : 'text-[var(--ink-2)] group-hover:bg-[var(--over)] group-hover:text-[var(--ink)]')}>{picture}</span>
             {label}
           </button>
         )
@@ -286,7 +286,7 @@ function MoveSettings({ move, end }: { move: Move; end: MoveEnd }) {
               aria-label="Que dure lo mismo que su bloque"
               aria-pressed={move.fitted}
               onClick={() => change({ fitted: !move.fitted })}
-              className={cx('h-[34px] grid place-items-center rounded-[12px] transition-colors active:scale-95', move.fitted ? 'bg-[#f0f0f0] text-black' : 'bg-[var(--control)] text-[var(--ink-2)] hover:bg-[#222] hover:text-[var(--ink)]')}
+              className={cx('h-[34px] grid place-items-center rounded-[8px] transition-colors active:scale-95', move.fitted ? 'bg-[#f0f0f0] text-black' : 'bg-[var(--control)] text-[var(--ink-2)] hover:bg-[var(--over)] hover:text-[var(--ink)]')}
             >
               <IconArrowAutofitWidth size={18} />
             </button>

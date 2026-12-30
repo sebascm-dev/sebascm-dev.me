@@ -68,7 +68,7 @@ function Showing({ file, moves }: { file: Blob; /** A GIF, that moves on its own
   return moves ? <img ref={show} alt="El GIF exportado" className="block w-full" /> : <video ref={show} controls loop playsInline aria-label="El vídeo exportado" className="block w-full" />
 }
 
-const BUTTON = 'h-10 min-w-32 px-5 flex items-center justify-center gap-2 rounded-full text-[15px] font-medium transition active:scale-[0.98]'
+const BUTTON = 'h-10 min-w-32 px-5 flex items-center justify-center gap-2 rounded-[8px] text-[15px] font-medium transition active:scale-[0.98]'
 
 function Making({ order, onClose }: { order: FilmOrder; onClose: () => void }) {
   const { doc, format, side, rate, bare, slideId } = order
@@ -112,7 +112,7 @@ function Making({ order, onClose }: { order: FilmOrder; onClose: () => void }) {
   const percent = Math.floor(done * 100)
   return (
     <div className="grid justify-items-center gap-4">
-      <div className={cx('overflow-hidden rounded-[12px] bg-[var(--control)]', through && css.checker)} style={{ aspectRatio: `${size.width} / ${size.height}`, width: `min(100%, ${(size.width / size.height).toFixed(4)} * 50vh)` }}>
+      <div className={cx('overflow-hidden rounded-[8px] bg-[var(--control)]', through && css.checker)} style={{ aspectRatio: `${size.width} / ${size.height}`, width: `min(100%, ${(size.width / size.height).toFixed(4)} * 50vh)` }}>
         {made ? <Showing file={made.file} moves={format === 'gif'} /> : <div ref={host} />}
       </div>
       {/* As tall with one thing as with the other, for the window not to jump at the end. */}

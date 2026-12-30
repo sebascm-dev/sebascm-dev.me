@@ -4,10 +4,11 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { IconCalendar, IconTable } from '@tabler/icons-react'
 import { activityLevel, weekdayIndex } from '@/lib/github/activity'
 import { formatDayLong, plural } from '@/lib/github/format'
+import { Button, Card, CardTitle } from '@/components/admin/ui'
 import type { DayCount, RangeKey } from '@/lib/github/types'
 
 // Index 0 is "no commits" (neutral, not a data color).
-const LEVEL_COLORS = ['#212125', '#155663', '#108194', '#19adc1', '#52e4f2'] as const
+const LEVEL_COLORS = ['#1f1f1f', '#155663', '#108194', '#19adc1', '#52e4f2'] as const
 
 const LEGEND_SWATCH = 10
 const CELL_GAP = 2
@@ -120,7 +121,7 @@ export function ActivityCalendar({ days, range }: ActivityCalendarProps) {
       <button
         key={key}
         {...props}
-        className={`${className} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cyan-400`}
+        className={`${className} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent`}
         style={{ backgroundColor: LEVEL_COLORS[activityLevel(day.count, max)] }}
       />
     )
@@ -133,7 +134,7 @@ export function ActivityCalendar({ days, range }: ActivityCalendarProps) {
           <div key={day.date} className="flex flex-col items-center gap-1.5">
             <span className="text-sm font-medium tabular-nums">{day.count}</span>
             {renderCell(day, index, 'h-6 w-full rounded-md hover:ring-1 hover:ring-inset hover:ring-white/80')}
-            <span className="text-center text-[11px] text-gray-400">
+            <span className="text-center text-[11px] text-muted">
               {WEEKDAY_SHORT[weekdayIndex(day.date)]} {Number(day.date.slice(8, 10))}
             </span>
           </div>
@@ -155,17 +156,17 @@ export function ActivityCalendar({ days, range }: ActivityCalendarProps) {
       <div className="flex gap-2">
         {/* Outside the scroller, so the scale stays visible while the bars scroll (90d on a phone).
             mt-2 matches the scroller's pt-2, which leaves room for the half-height label overhang. */}
-        <div aria-hidden="true" className="relative mt-2 h-28 w-6 shrink-0 text-right text-[10px] leading-none text-gray-400">
+        <div aria-hidden="true" className="relative mt-2 h-28 w-6 @[61rem]:h-36 @[90rem]:h-44 shrink-0 text-right text-[10px] leading-none text-muted">
           {max > 0 && <span className="absolute right-0 top-0 -translate-y-1/2">{max}</span>}
           <span className="absolute bottom-0 right-0 translate-y-1/2">0</span>
         </div>
 
         <div ref={scroller} className="min-w-0 flex-1 overflow-x-auto pb-1 pt-2">
           <div style={{ minWidth: days.length * (MIN_BAR + gap) }}>
-            <div className="relative h-28 border-b border-[#262626]">
+            <div className="relative h-28 border-b border-line @[61rem]:h-36 @[90rem]:h-44">
               {/* Guides at the busiest day and at half of it */}
-              <span aria-hidden="true" className="absolute inset-x-0 top-0 border-t border-dashed border-[#1f1f1f]" />
-              <span aria-hidden="true" className="absolute inset-x-0 top-1/2 border-t border-dashed border-[#1f1f1f]" />
+              <span aria-hidden="true" className="absolute inset-x-0 top-0 border-t border-dashed border-line-soft" />
+              <span aria-hidden="true" className="absolute inset-x-0 top-1/2 border-t border-dashed border-line-soft" />
               <div className="relative grid h-full" style={{ gridTemplateColumns: gridColumns, columnGap: gap }}>
                 {days.map((day, index) => {
                   const { key, ...props } = dayProps(day, index)
@@ -174,7 +175,7 @@ export function ActivityCalendar({ days, range }: ActivityCalendarProps) {
                     <button
                       key={key}
                       {...props}
-                      className="group flex h-full cursor-pointer items-end rounded-sm hover:bg-white/[0.03] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cyan-400"
+                      className="group flex h-full cursor-pointer items-end rounded-sm hover:bg-white/[0.03] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
                     >
                       <span
                         data-bar
@@ -192,7 +193,7 @@ export function ActivityCalendar({ days, range }: ActivityCalendarProps) {
             </div>
             <div
               aria-hidden="true"
-              className="mt-1.5 grid h-3 text-[10px] leading-none text-gray-400"
+              className="mt-1.5 grid h-3 text-[10px] leading-none text-muted"
               style={{ gridTemplateColumns: gridColumns, columnGap: gap }}
             >
               {axisLabels.map(({ day, index }) => (
@@ -217,7 +218,7 @@ export function ActivityCalendar({ days, range }: ActivityCalendarProps) {
     return (
       <div ref={scroller} className="overflow-x-auto pb-1">
         <div className="flex gap-2" style={{ minWidth: LABEL_COLUMN + weekCount * (MIN_CELL + CELL_GAP) }}>
-          <div aria-hidden="true" className="flex w-3 shrink-0 flex-col text-[10px] leading-none text-gray-400">
+          <div aria-hidden="true" className="flex w-3 shrink-0 flex-col text-[10px] leading-none text-muted">
             <span className="mb-[5px] h-3 shrink-0" />
             <div className="grid flex-1" style={{ gridTemplateRows: 'repeat(7, minmax(0, 1fr))', rowGap: CELL_GAP }}>
               {ROW_LABELS.map((label, index) => (
@@ -229,7 +230,7 @@ export function ActivityCalendar({ days, range }: ActivityCalendarProps) {
           <div className="min-w-0 flex-1">
             <div
               aria-hidden="true"
-              className="mb-[5px] grid h-3 text-[10px] leading-none text-gray-400"
+              className="mb-[5px] grid h-3 text-[10px] leading-none text-muted"
               style={{ gridTemplateColumns: gridColumns, columnGap: CELL_GAP }}
             >
               {monthLabels.map(({ day, column }) => (
@@ -260,30 +261,32 @@ export function ActivityCalendar({ days, range }: ActivityCalendarProps) {
   }
 
   return (
-    <section aria-labelledby="activity-calendar-title" className="min-w-0 self-stretch rounded-xl border border-white/10 bg-[#111113] p-4 @[38rem]:px-5">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 id="activity-calendar-title" className="flex items-center gap-2 text-sm font-semibold">
-          <IconCalendar size={17} className="text-gray-400" aria-hidden="true" />
-          Actividad diaria
-        </h2>
-        <div className="flex items-center gap-4">
-          <button
-            type="button"
+    <Card aria-labelledby="activity-calendar-title" className="self-stretch">
+      <CardTitle
+        id="activity-calendar-title"
+        icon={IconCalendar}
+        aside={
+          <Button
+            variant="ghost"
+            size="sm"
+            className="-mr-2.5"
+            icon={view === 'calendar' ? <IconTable size={14} aria-hidden="true" /> : <IconCalendar size={14} aria-hidden="true" />}
             onClick={() => setView(view === 'calendar' ? 'table' : 'calendar')}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-xs text-gray-400 transition-colors duration-150 hover:bg-[#1a1a1a] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
           >
-            {view === 'calendar' ? <IconTable size={14} aria-hidden="true" /> : <IconCalendar size={14} aria-hidden="true" />}
             {view === 'calendar' ? 'Ver como tabla' : 'Ver calendario'}
-          </button>
-        </div>
-      </div>
+          </Button>
+        }
+      >
+        Actividad diaria
+      </CardTitle>
+      <div className="p-4 @[38rem]:px-5">
 
       {view === 'table' ? (
         <div className="scrollbar-thin max-h-64 overflow-y-auto">
           <table className="w-full text-sm [font-variant-numeric:tabular-nums]">
             <caption className="sr-only">Días con commits</caption>
-            <thead className="sticky top-0 bg-[#111113]">
-              <tr className="border-b border-[#1f1f1f] text-left text-xs text-gray-400">
+            <thead className="sticky top-0 bg-card">
+              <tr className="border-b border-line-soft text-left text-xs text-muted">
                 <th scope="col" className="py-2 font-medium">Día</th>
                 <th scope="col" className="py-2 text-right font-medium">Commits</th>
               </tr>
@@ -291,13 +294,13 @@ export function ActivityCalendar({ days, range }: ActivityCalendarProps) {
             <tbody>
               {activeDays.length === 0 ? (
                 <tr>
-                  <td colSpan={2} className="py-3 text-gray-400">Sin días con commits en este periodo</td>
+                  <td colSpan={2} className="py-3 text-muted">Sin días con commits en este periodo</td>
                 </tr>
               ) : (
                 [...activeDays].reverse().map((day) => (
-                  <tr key={day.date} className="border-b border-[#161616] last:border-0">
-                    <td className="py-2 text-gray-200">{formatDayLong(day.date)}</td>
-                    <td className="py-2 text-right text-white">{day.count}</td>
+                  <tr key={day.date} className="border-b border-line-soft last:border-0">
+                    <td className="py-2 text-ink">{formatDayLong(day.date)}</td>
+                    <td className="py-2 text-right text-ink">{day.count}</td>
                   </tr>
                 ))
               )}
@@ -314,10 +317,10 @@ export function ActivityCalendar({ days, range }: ActivityCalendarProps) {
 
       {view === 'calendar' && (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <p role="status" className="text-xs text-gray-400">
+          <p role="status" className="text-xs text-muted">
             {shownDay ? (
               <>
-                <span className="font-medium text-white">{plural(shownDay.count, 'commit', 'commits')}</span>
+                <span className="font-medium text-ink">{plural(shownDay.count, 'commit', 'commits')}</span>
                 {' · '}
                 {formatDayLong(shownDay.date)}
               </>
@@ -326,7 +329,7 @@ export function ActivityCalendar({ days, range }: ActivityCalendarProps) {
             )}
           </p>
           {layout === 'weeks' && (
-            <div className="flex items-center gap-1 text-[11px] text-gray-400" aria-hidden="true">
+            <div className="flex items-center gap-1 text-[11px] text-muted" aria-hidden="true">
               <span>Menos</span>
               {LEVEL_COLORS.map((color) => (
                 <span
@@ -340,6 +343,7 @@ export function ActivityCalendar({ days, range }: ActivityCalendarProps) {
           )}
         </div>
       )}
-    </section>
+      </div>
+    </Card>
   )
 }

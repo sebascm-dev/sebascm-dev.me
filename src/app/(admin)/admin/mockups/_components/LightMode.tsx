@@ -59,7 +59,7 @@ export function LightMode() {
         aria-label="Modo ligero"
         aria-pressed={light}
         aria-describedby={place ? id : undefined}
-        className={cx('h-8 min-w-8 grid place-items-center rounded-full transition-colors hover:bg-[#222] active:scale-95', light && 'text-[var(--slide)]')}
+        className={cx('h-8 min-w-8 grid place-items-center rounded-[6px] transition-colors hover:bg-[var(--over)] active:scale-95', light && 'text-[var(--slide)]')}
         onClick={() => {
           setLight({ on: !light })
           setTold(true)
@@ -84,7 +84,7 @@ export function LightMode() {
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   transition={EASE}
-                  className={cx(css.edge, 'z-[70] rounded-[28px] bg-[var(--panel)] p-3 grid gap-2.5 pointer-events-none')}
+                  className={cx(css.edge, 'z-[70] rounded-[16px] bg-[var(--panel)] p-3 grid gap-2.5 pointer-events-none')}
                   style={{ ...place, position: 'fixed', width: CARD_WIDTH }}
                 >
                   <div className="grid gap-0.5 leading-5">
@@ -110,7 +110,7 @@ export function LightMode() {
                   animate={{ opacity: 1, x: '-50%', y: 0 }}
                   exit={{ opacity: 0, x: '-50%', y: -16, transition: EASE }}
                   transition={SPRING_SOFT}
-                  className={cx(css.edge, 'left-1/2 top-[17px] z-[70] h-[46px] px-4 grid place-items-center rounded-full bg-[var(--control)] pointer-events-none')}
+                  className={cx(css.edge, 'left-1/2 top-[17px] z-[70] h-[46px] px-4 grid place-items-center rounded-[10px] bg-[var(--control)] pointer-events-none')}
                   style={{ position: 'fixed' }}
                 >
                   {nameOf(light)}

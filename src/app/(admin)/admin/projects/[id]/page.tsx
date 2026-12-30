@@ -3,16 +3,16 @@ import { requireAdmin } from '@/lib/auth'
 import { getProjectWithImages } from '@/app/actions/projects'
 import ProjectWorkspace from '../_components/ProjectWorkspace'
 
-export default async function EditProjectPage({ params }: { params: Promise<{ id: string }> }) {
+interface EditProjectPageProps {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ tab?: string }>
+}
+
+export default async function EditProjectPage({ params, searchParams }: EditProjectPageProps) {
   await requireAdmin()
   const { id } = await params
   const project = await getProjectWithImages(Number(id))
   if (!project) notFound()
 
-  return (
-    <div>
-      <h1 className="sr-only">Editar {project.title}</h1>
-      <ProjectWorkspace initialData={project} />
-    </div>
-  )
+  return <ProjectWorkspace key={project.id} initialData={project} tab={(await searchParams).tab} />
 }

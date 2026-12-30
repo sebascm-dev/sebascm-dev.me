@@ -1,12 +1,21 @@
 'use client'
 
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { IconDeviceDesktop, IconDeviceMobile, IconMaximize, IconMinimize } from '@tabler/icons-react'
 import type { ProjectView } from '@/lib/project-editor'
 import type { GroveTheme } from '@/lib/project-plot'
 import ProjectSheet from '@/components/plot/ProjectSheet'
+import { Button, Status, segmentedClass } from '@/components/admin/ui'
 import s from './editor.module.css'
+
+/** El mismo umbral con el que el editor pasa a enseñar una sola cosa cada vez. */
+const NARROW = '(max-width: 1023px)'
+const watchNarrow = (notify: () => void) => {
+  const query = matchMedia(NARROW)
+  query.addEventListener('change', notify)
+  return () => query.removeEventListener('change', notify)
+}
 
 export function ProjectPreview({
   view,
@@ -19,7 +28,10 @@ export function ProjectPreview({
 }) {
   const box = useRef<HTMLDivElement>(null)
   const [target, setTarget] = useState<HTMLElement | null>(null)
-  const [mobile, setMobile] = useState(false)
+  // Sin elegir nada, en un móvil se enseña la versión móvil: la de escritorio no se leería.
+  const narrow = useSyncExternalStore(watchNarrow, () => matchMedia(NARROW).matches, () => false)
+  const [chosen, setMobile] = useState<boolean>()
+  const mobile = chosen ?? narrow
   const [wide, setWide] = useState(false)
   const [scale, setScale] = useState(1)
   const [width, height] = mobile ? [390, 844] : [1440, 900]
@@ -58,10 +70,10 @@ export function ProjectPreview({
   return (
     <section className={s.preview} data-wide={wide}>
       <header>
-        <span className={s.eyebrow} role="status" style={{ color: progress ? 'var(--gold)' : undefined }}>
-          {progress || 'Vista previa'}
+        <span role="status" className="truncate text-muted">
+          {progress ? <Status tone="data">{progress}</Status> : 'Vista previa'}
         </span>
-        <div className={s.segment}>
+        <div className={segmentedClass} role="group" aria-label="Pantalla">
           <button type="button" aria-pressed={!mobile} onClick={() => setMobile(false)}>
             <IconDeviceDesktop size={16} />
             Escritorio
@@ -71,9 +83,15 @@ export function ProjectPreview({
             Móvil
           </button>
         </div>
-        <button type="button" aria-label={wide ? 'Reducir vista' : 'Ampliar vista'} onClick={() => setWide(!wide)}>
+        <Button
+          variant="ghost"
+          square
+          title={wide ? 'Reducir (Esc)' : 'Ampliar'}
+          aria-label={wide ? 'Reducir vista' : 'Ampliar vista'}
+          onClick={() => setWide(!wide)}
+        >
           {wide ? <IconMinimize size={17} /> : <IconMaximize size={17} />}
-        </button>
+        </Button>
       </header>
       <div className={s.viewport} ref={box}>
         <iframe
@@ -96,7 +114,7 @@ export function ProjectPreview({
           {width} × {height}
         </span>
         <span>
-          {view.media.length} archivos · {Math.round(scale * 100)} %
+          {view.media.length === 1 ? '1 archivo' : view.media.length + ' archivos'} · {Math.round(scale * 100)} %
         </span>
       </footer>
     </section>

@@ -28,12 +28,12 @@ export async function ReposSection({ range, repo }: { range: RangeKey; repo?: st
     : null
 
   return (
-    <section aria-labelledby="repos-title" className="space-y-3">
+    <section aria-labelledby="repos-title" className="space-y-4">
       <div>
-        <h2 id="repos-title" className="text-base font-semibold text-white">
+        <h2 id="repos-title" className="text-base font-semibold text-ink">
           Repositorios
         </h2>
-        <p className="mt-0.5 text-xs text-gray-400">
+        <p className="mt-0.5 text-xs text-muted">
           {plural(repos.value.repos.length, 'repositorio', 'repositorios')} · Tus commits del periodo y el total histórico de la rama principal
         </p>
       </div>

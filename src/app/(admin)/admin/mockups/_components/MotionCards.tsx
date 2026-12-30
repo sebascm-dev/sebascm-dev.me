@@ -80,7 +80,7 @@ function MotionCard({ label, icon: Icon, active, height, onPick, picture }: { la
       onPointerLeave={() => setOn(false)}
       onFocus={(e) => e.currentTarget.matches(':focus-visible') && setOn(true)}
       onBlur={() => setOn(false)}
-      className={cx('relative block w-full overflow-hidden rounded-[12px] bg-[var(--control)] transition-transform active:scale-[0.98]', active && RING)}
+      className={cx('relative block w-full overflow-hidden rounded-[8px] bg-[var(--control)] transition-transform active:scale-[0.98]', active && RING)}
       style={{ height }}
     >
       {/* What is in it has an order of its own, and stays under the name. */}
@@ -95,7 +95,7 @@ function MotionCard({ label, icon: Icon, active, height, onPick, picture }: { la
 
 /** What there was before anything was chosen. */
 const NoneCard = ({ label, active, onPick }: { label: string; active: boolean; onPick: () => void }) => (
-  <button type="button" title={label} aria-label={label} aria-pressed={active} onClick={onPick} className={cx('h-11 w-full grid place-items-center rounded-[12px] bg-[var(--control)] text-[var(--ink-2)] transition-colors hover:bg-[#141414] hover:text-[var(--ink)] active:scale-[0.98]', active && RING)}>
+  <button type="button" title={label} aria-label={label} aria-pressed={active} onClick={onPick} className={cx('h-11 w-full grid place-items-center rounded-[8px] bg-[var(--control)] text-[var(--ink-2)] transition-colors hover:bg-[var(--over)] hover:text-[var(--ink)] active:scale-[0.98]', active && RING)}>
     <IconCircleOff size={18} />
   </button>
 )
