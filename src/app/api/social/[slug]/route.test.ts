@@ -21,7 +21,7 @@ it('no sirve portadas de proyectos sin publicar', async () => {
 it('usa la tarjeta general cuando falta la portada', async () => {
   query.mockResolvedValue({ ...project, coverKey: null })
   const metadata = await projectMetadata({ params })
-  expect(metadata.openGraph?.images).toMatchObject([{ url: new URL('/portfolio-social.jpg?v=2', String(metadata.openGraph?.url)) }])
+  expect(metadata.openGraph?.images).toMatchObject([{ url: new URL('/portfolio-social.jpg?v=3', String(metadata.openGraph?.url)) }])
   const fallback = await GET(request, { params })
   expect(await sharp(await fallback.arrayBuffer()).metadata()).toMatchObject({ format: 'jpeg', width: 1200, height: 630 })
 })
