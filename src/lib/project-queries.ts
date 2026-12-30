@@ -1,10 +1,9 @@
 import 'server-only'
 import { cache } from 'react'
 import { unstable_cache } from 'next/cache'
-import { eq, desc, and, isNull, ne, or } from 'drizzle-orm'
+import { eq, desc, and } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { projects } from '@/lib/schema'
-import { siteRepoId } from '@/lib/site'
 
 const PROJECTS_CACHE_TAG = 'projects'
 const readRecentPublishedProjects = cache(
@@ -13,7 +12,7 @@ const readRecentPublishedProjects = cache(
       db
         .select()
         .from(projects)
-        .where(and(eq(projects.published, true), or(isNull(projects.repoId), ne(projects.repoId, siteRepoId))))
+        .where(eq(projects.published, true))
         .orderBy(desc(projects.createdAt))
         .limit(limit),
     ['projects-recent-published'],
@@ -33,7 +32,7 @@ const readPublishedProjectBySlug = cache(
   ),
 )
 
-/** Últimos N proyectos publicados, para la home (sin este mismo portfolio) */
+/** Últimos N proyectos publicados, para la home */
 export async function getRecentPublishedProjects(limit = 3) {
   return readRecentPublishedProjects(limit)
 }
