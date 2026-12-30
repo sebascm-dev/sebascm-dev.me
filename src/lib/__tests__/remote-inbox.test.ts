@@ -40,6 +40,7 @@ it.runIf(process.env.MOCKUP_TEST_DATABASE)(
           title: 'Demo',
           existing: 0,
           mockups: [],
+          beats: [],
           shots: [{ device: 'ordenador', caption: 'Inicio', prepare: '', avoid: '', screen: 'Inicio' }],
         },
         repo,

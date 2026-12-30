@@ -10,7 +10,6 @@ import {
   IconBrandGithub,
   IconLock,
   IconLockOpen,
-  IconCopy,
   IconSparkles,
 } from '@tabler/icons-react'
 import { saveProject } from '@/app/actions/projects'
@@ -19,7 +18,6 @@ import {
   editionFor,
   frameGuide,
   introduction,
-  filmPrompt,
   projectView,
   suggestImage,
   badMedia,
@@ -29,6 +27,7 @@ import { projectSummary } from '@/lib/public-project'
 import { isProjectOfRepo } from '@/lib/project-repos'
 import { plotTheme } from '@/lib/project-plot'
 import { toast } from '@/lib/toast'
+import { FilmPrompt } from './FilmPrompt'
 import { ProjectVideo } from './ProjectVideo'
 import { AgentGallery } from './AgentGallery'
 import { ProjectMedia } from './ProjectMedia'
@@ -97,7 +96,6 @@ export function ProjectForm({ initialData: p, source, repositories, recent }: Pr
     d,
     recent.map((item) => (item.slug === p?.slug ? d : item)),
   )
-  const prompt = filmPrompt(d.title, d.description, d.guide)
   const lock = (key: string) => {
     const locked = d.locks.includes(key)
     const label = locked ? 'Permitir que GitHub actualice este campo' : 'Proteger de la siguiente generación'
@@ -472,33 +470,7 @@ export function ProjectForm({ initialData: p, source, repositories, recent }: Pr
           {tab === 2 && (
             <>
               <ProjectVideo projectId={p?.id} slug={p?.slug ?? d.slug} videoId={video?.id} beats={[]} />
-              <h3>Guion para Claude</h3>
-              {!d.guide.beats.length && (
-                <p>
-                  Esta es una plantilla básica. Genera el contenido desde GitHub para personalizar cada escena y su
-                  locución.
-                </p>
-              )}
-              <button
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(prompt)
-                    toast.success('Guion copiado')
-                  } catch {
-                    toast.error('Selecciona el texto y cópialo manualmente.')
-                  }
-                }}
-              >
-                <IconCopy size={16} />
-                Copiar prompt
-              </button>
-              <textarea
-                aria-label="Prompt para Claude"
-                rows={21}
-                readOnly
-                value={prompt}
-                onFocus={(e) => e.target.select()}
-              />
+              <FilmPrompt id={p?.id} repoUrl={p && p.repoUrl === d.repoUrl ? d.repoUrl : ''} guide={d.guide} />
             </>
           )}
           {tab === 3 && (

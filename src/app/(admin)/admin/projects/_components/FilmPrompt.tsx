@@ -1,0 +1,65 @@
+'use client'
+
+import { useState } from 'react'
+import { IconCopy } from '@tabler/icons-react'
+import { filmPrompt } from '@/lib/agent-prompts'
+import type { Guide } from '@/lib/project-editor'
+import { toast } from '@/lib/toast'
+import { openSession, restoreSession } from './agent-session'
+
+/** El encargo del vídeo: el agente clona el proyecto, lo narra, lo graba y lo monta. */
+export function FilmPrompt({ id, repoUrl, guide }: { id?: number; repoUrl: string; guide: Guide }) {
+  const [prompt, setPrompt] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const ready = Boolean(id && repoUrl && guide.shots.length)
+
+  async function create() {
+    if (!id) return
+    setBusy(true)
+    setError('')
+    try {
+      const run = restoreSession(id, repoUrl) ?? (await openSession(id, repoUrl, guide))
+      const text = filmPrompt(run.token)
+      setPrompt(text)
+      await navigator.clipboard.writeText(text).then(
+        () => toast.success('Prompt copiado. Pégalo en Codex o Claude Code.'),
+        () => toast.error('Selecciona el texto y cópialo manualmente.'),
+      )
+    } catch {
+      setError('No se pudo abrir la sesión. Si hay un lote anterior en Galería, ciérralo y vuelve a intentarlo.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <h3>Vídeo con agente</h3>
+      <p>
+        El agente clona el proyecto, lo arranca en tu ordenador con datos inventados, graba la web real, genera la voz con
+        la gráfica y monta el vídeo con música y subtítulos. Lo deja en <code>out/video</code> para que lo revises y lo
+        subas aquí.
+      </p>
+      {!ready && <p>Guarda la ficha con su repositorio y genera el plan desde GitHub para crear el prompt.</p>}
+      <button disabled={!ready || busy} onClick={create}>
+        <IconCopy size={16} />
+        {busy ? 'Preparando…' : 'Crear y copiar prompt de vídeo'}
+      </button>
+      {error && <p role="alert">{error}</p>}
+      {prompt && (
+        <textarea aria-label="Prompt de vídeo para el agente" rows={14} readOnly value={prompt} onFocus={(e) => e.target.select()} />
+      )}
+      {guide.beats.length > 0 && (
+        <details>
+          <summary>Guion de partida · {guide.beats.length} escenas</summary>
+          {guide.beats.map((beat, i) => (
+            <p key={i}>
+              {i + 1}. {beat.split('|')[0].trim()}
+            </p>
+          ))}
+        </details>
+      )}
+    </>
+  )
+}

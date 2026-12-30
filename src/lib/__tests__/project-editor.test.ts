@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { editionFor, parseEdition, projectView, filmPrompt, safeShot, suggestImage } from '../project-editor'
+import { editionFor, parseEdition, projectView, safeShot, suggestImage } from '../project-editor'
 import { publicProjectLink } from '../public-project'
 
 it('actualiza el acceso de planes guardados conservando la composición completa', () => {
@@ -55,7 +55,6 @@ describe('separación entre guía y ficha pública', () => {
     expect(view.features[0].index).toBe(2)
   })
   it('evita pantallas internas en las instrucciones de edición', () => {
-    const guide = editionFor(project).guide
     const shot = {
       device: 'móvil' as const,
       screen: 'Abrir dashboard',
@@ -64,12 +63,6 @@ describe('separación entre guía y ficha pública', () => {
       avoid: 'Nombres',
     }
     expect(safeShot(shot)).toBe(false)
-    guide.shots = [shot]
-    guide.beats = ['Elegir día | Hay tres horarios libres.', 'Abrir dashboard | privado']
-    const prompt = filmPrompt(project.title, '', guide)
-    expect(prompt).not.toContain('dashboard')
-    expect(prompt).toContain('Locución · Hay tres horarios libres.')
-    expect(prompt).toContain('cursor')
   })
   it.each(['https://intranet.local', 'https://example.org/%61dmin', 'http://localhost', 'https://192.168.1.1'])(
     'omite %s',
