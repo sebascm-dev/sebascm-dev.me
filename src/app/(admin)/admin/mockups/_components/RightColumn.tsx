@@ -49,7 +49,7 @@ const NumberPill = <T extends number>({ values, value, onChange, label }: { valu
 const Card = memo(function Card({ slide, patch, label, active, onPick }: { slide: Slide; patch: Partial<MockupState>; label: string; active: boolean; onPick: () => void }) {
   const height = previewHeight(slide.state, WIDTH)
   return (
-    <button type="button" title={label} aria-label={label} aria-pressed={active} onClick={onPick} className={cx('block w-full overflow-hidden rounded-[12px] bg-[var(--control)] transition-[filter,transform] hover:brightness-110 active:scale-[0.98]', active && RING)}>
+    <button type="button" title={label} aria-label={label} aria-pressed={active} onClick={onPick} className={cx('block w-full overflow-hidden rounded-[8px] bg-[var(--control)] transition-[filter,transform] hover:brightness-110 active:scale-[0.98]', active && RING)}>
       <Preview slide={slide} patch={patch} width={WIDTH} height={height} />
     </button>
   )
@@ -58,7 +58,7 @@ const Card = memo(function Card({ slide, patch, label, active, onPick }: { slide
 /** The mockup as it is, when it is in none of the places of the list. */
 function OwnCard({ slide }: { slide: Slide }) {
   return (
-    <div className={cx('relative overflow-hidden rounded-[12px] bg-[var(--control)]', RING)}>
+    <div className={cx('relative overflow-hidden rounded-[8px] bg-[var(--control)]', RING)}>
       <Preview slide={slide} width={WIDTH} height={previewHeight(slide.state, WIDTH)} />
       <span className="absolute inset-x-0 bottom-2 flex justify-center">
         <span className="rounded-[7px] bg-black/55 px-2 py-[3px] text-[11px] leading-none text-white">Composición propia</span>
@@ -95,7 +95,7 @@ function Handling() {
           value={dragMode}
           onChange={setDragMode}
         />
-        <MoreButton title="Avanzado" side="left" width={220} className="size-9 shrink-0 bg-[var(--control)] hover:bg-[#1c1c1c]">
+        <MoreButton title="Avanzado" side="left" width={220} className="size-9 shrink-0 bg-[var(--control)] hover:bg-[var(--over)]">
           <Slider label="Perspectiva" min={0} max={300} value={state.perspective} reset={100} format={percent} onChange={(perspective) => update({ perspective })} />
           <Slider label="Eje X" min={-60} max={60} value={state.rotateX} reset={home.rotateX} format={degrees} onChange={(rotateX) => update({ rotateX })} />
           <Slider label="Eje Y" min={-60} max={60} value={state.rotateY} reset={home.rotateY} format={degrees} onChange={(rotateY) => update({ rotateY })} />
@@ -181,7 +181,7 @@ function LooksColumn() {
             ))}
           </List>
           <div className="absolute inset-x-0 bottom-3 z-10 flex justify-center">
-            <button type="button" onClick={() => setSeed((s) => s + 1)} className={cx(css.edge, 'h-9 px-3.5 flex items-center gap-1.5 rounded-full bg-[var(--control)] text-[14px] shadow-[0_8px_18px_rgba(0,0,0,0.55)] hover:bg-[#1c1c1c] active:scale-[0.97]')}>
+            <button type="button" onClick={() => setSeed((s) => s + 1)} className={cx(css.edge, 'h-9 px-3.5 flex items-center gap-1.5 rounded-[8px] bg-[var(--control)] text-[14px] shadow-[0_8px_18px_rgba(0,0,0,0.55)] hover:bg-[var(--over)] active:scale-[0.97]')}>
               <IconDice size={17} />
               Mezclar
             </button>
@@ -207,7 +207,7 @@ const TemplateCard = memo(function TemplateCard({ template, texts, palette, onPi
     if (node) setScale(Math.min(1, CARD_TEXT.width / node.offsetWidth, CARD_TEXT.height / node.offsetHeight))
   }, [lines])
   return (
-    <button type="button" title={template.label} aria-label={template.label} onClick={() => onPick(template)} className="h-[150px] w-full grid grid-cols-1 place-items-center overflow-hidden rounded-[12px] bg-[var(--control)] transition-colors hover:bg-[#141414] active:scale-[0.98]">
+    <button type="button" title={template.label} aria-label={template.label} onClick={() => onPick(template)} className="h-[150px] w-full grid grid-cols-1 place-items-center overflow-hidden rounded-[8px] bg-[var(--control)] transition-colors hover:bg-[var(--over)] active:scale-[0.98]">
       <span ref={box} aria-hidden className="grid justify-items-center gap-1 w-max max-w-[260px] pointer-events-none" style={{ transform: scale < 1 ? `scale(${scale})` : undefined }}>
         {lines.map((item) => (
           <TextLine key={item.id} item={item} palette={palette} paintWidth={260} textAlign="center" fontSize={Math.max(7, item.size * CARD_SCALE[template.count])} />

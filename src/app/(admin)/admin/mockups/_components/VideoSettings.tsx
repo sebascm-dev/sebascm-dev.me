@@ -24,7 +24,7 @@ export function VideoSettings({ slideId, slot, raised = false }: { slideId: stri
         title={name}
         aria-label={name}
         onClick={() => change({ sound: !video.sound })}
-        className={cx('h-[34px] grid place-items-center rounded-[12px] transition-colors hover:bg-[#222] hover:text-[var(--ink)] active:scale-95', raised ? 'bg-white/[0.06]' : 'bg-[var(--control)]', video.sound ? 'text-[var(--ink)]' : 'text-[var(--ink-3)]')}
+        className={cx('h-[34px] grid place-items-center rounded-[8px] transition-colors hover:bg-[var(--over)] hover:text-[var(--ink)] active:scale-95', raised ? 'bg-white/[0.06]' : 'bg-[var(--control)]', video.sound ? 'text-[var(--ink)]' : 'text-[var(--ink-3)]')}
       >
         {video.sound ? <IconVolume size={17} /> : <IconVolumeOff size={17} />}
       </button>

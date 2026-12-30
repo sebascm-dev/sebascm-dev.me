@@ -69,7 +69,7 @@ export function WindowSettings() {
       </Section>
       {bars && (
         <Section title="Dirección">
-          <label className="h-9 px-3 flex items-center gap-2 rounded-[12px] bg-[var(--control)] text-[var(--ink-3)]">
+          <label className="h-9 px-3 flex items-center gap-2 rounded-[8px] bg-[var(--control)] text-[var(--ink-3)]">
             <IconCursorText size={17} className="shrink-0" />
             <input
               value={state.windowUrl}

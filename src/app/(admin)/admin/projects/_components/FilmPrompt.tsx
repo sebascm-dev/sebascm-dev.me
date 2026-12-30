@@ -5,7 +5,9 @@ import { IconCopy } from '@tabler/icons-react'
 import { filmPrompt } from '@/lib/agent-prompts'
 import type { Guide } from '@/lib/project-editor'
 import { toast } from '@/lib/toast'
+import { Button, inputClass } from '@/components/admin/ui'
 import { openSession, restoreSession } from './agent-session'
+import { Group } from './Group'
 
 /** El encargo del vídeo: el agente clona el proyecto, lo narra, lo graba y lo monta. */
 export function FilmPrompt({ id, repoUrl, guide }: { id?: number; repoUrl: string; guide: Guide }) {
@@ -34,21 +36,25 @@ export function FilmPrompt({ id, repoUrl, guide }: { id?: number; repoUrl: strin
   }
 
   return (
-    <>
-      <h3>Vídeo con agente</h3>
+    <Group title="Vídeo con agente">
       <p>
         El agente clona el proyecto, lo arranca en tu ordenador con datos inventados, graba la web real, genera la voz con
         la gráfica y monta el vídeo con música y subtítulos. Lo deja en <code>out/video</code> para que lo revises y lo
         subas aquí.
       </p>
       {!ready && <p>Guarda la ficha con su repositorio y genera el plan desde GitHub para crear el prompt.</p>}
-      <button disabled={!ready || busy} onClick={create}>
-        <IconCopy size={16} />
+      <Button
+        className="justify-self-start"
+        disabled={!ready}
+        pending={busy}
+        onClick={create}
+        icon={<IconCopy size={16} aria-hidden="true" />}
+      >
         {busy ? 'Preparando…' : 'Crear y copiar prompt de vídeo'}
-      </button>
+      </Button>
       {error && <p role="alert">{error}</p>}
       {prompt && (
-        <textarea aria-label="Prompt de vídeo para el agente" rows={14} readOnly value={prompt} onFocus={(e) => e.target.select()} />
+        <textarea className={inputClass} aria-label="Prompt de vídeo para el agente" rows={14} readOnly value={prompt} onFocus={(e) => e.target.select()} />
       )}
       {guide.beats.length > 0 && (
         <details>
@@ -60,6 +66,6 @@ export function FilmPrompt({ id, repoUrl, guide }: { id?: number; repoUrl: strin
           ))}
         </details>
       )}
-    </>
+    </Group>
   )
 }

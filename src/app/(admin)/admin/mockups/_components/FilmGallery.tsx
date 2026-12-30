@@ -63,7 +63,7 @@ export function FilmCard({ template, source, height, after, onPick }: { template
   const [{ state }] = slides
   const size = { width: Math.round((height * state.width) / state.height), height }
   return (
-    <button type="button" title={template.label} aria-label={`Plantilla animada: ${template.label}`} onClick={onPick} {...lively} className="relative overflow-hidden rounded-[20px] bg-[var(--control)] transition-transform active:scale-[0.98]" style={size}>
+    <button type="button" title={template.label} aria-label={`Plantilla animada: ${template.label}`} onClick={onPick} {...lively} className="relative overflow-hidden rounded-[12px] bg-[var(--control)] transition-transform active:scale-[0.98]" style={size}>
       <InTurn after={after}>
         <FilmView slides={slides} time={time ?? posterOf(template, slides)} {...size} />
       </InTurn>

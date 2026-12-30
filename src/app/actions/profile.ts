@@ -7,6 +7,7 @@ import { db } from '@/lib/db'
 import { profile } from '@/lib/schema'
 import { uploadFile, deleteFile } from '@/lib/r2'
 import { getAdminUser } from '@/lib/auth'
+import { cvProblem, photoProblem } from '@/lib/profile-files'
 
 export type ProfileActionResult = {
   success: boolean
@@ -21,7 +22,7 @@ async function fetchProfileRow() {
 }
 
 // Caché selectiva compartida entre el layout del admin, /admin/profile, /api/cv y la home.
-// Se invalida al instante al guardar desde updateProfile().
+// Se invalida al instante al guardar desde updateProfile() y updateCv().
 const readCachedProfile = cache(
   unstable_cache(fetchProfileRow, ['profile'], {
     revalidate: 300,
@@ -33,89 +34,87 @@ export async function getProfile() {
   return readCachedProfile()
 }
 
-export async function updateProfile(_prevState: ProfileActionResult, formData: FormData): Promise<ProfileActionResult> {
+/** Escribe solo las columnas que recibe: lo demás del perfil se queda como estaba. */
+async function saveProfile(id: number | undefined, values: Partial<typeof profile.$inferInsert>) {
+  const row = { ...values, updatedAt: new Date() }
+  if (id === undefined) await db.insert(profile).values(row)
+  else await db.update(profile).set(row).where(eq(profile.id, id))
+
+  updateTag(PROFILE_CACHE_TAG)
+  revalidatePath('/admin/profile')
+  revalidatePath('/')
+}
+
+const store = async (file: File, key: string) => uploadFile(Buffer.from(await file.arrayBuffer()), key, file.type)
+
+export async function updateProfile(formData: FormData): Promise<ProfileActionResult> {
   const admin = await getAdminUser()
   if (!admin) return { success: false, error: 'No autorizado.' }
 
+  const text = (name: string) => (formData.get(name) as string | null)?.trim() || null
+  const photo = formData.get('avatar') as File | null
+  const newPhoto = photo && photo.size > 0 ? photo : null
+  const problem = newPhoto && photoProblem(newPhoto)
+  if (problem) return { success: false, error: problem }
+
   try {
     const existing = await fetchProfileRow()
+    const uploaded = newPhoto && (await store(newPhoto, `avatars/${Date.now()}-${newPhoto.name}`))
 
-    // --- Avatar ---
-    let avatarUrl = (formData.get('existingAvatarUrl') as string) || null
-    let avatarKey = (formData.get('existingAvatarKey') as string) || null
-    const avatarFile = formData.get('avatar') as File | null
-
-    if (avatarFile && avatarFile.size > 0) {
-      // Borrar el anterior antes de subir el nuevo
-      if (existing?.avatarKey) {
-        await deleteFile(existing.avatarKey)
-      }
-      const buffer = Buffer.from(await avatarFile.arrayBuffer())
-      const key = `avatars/${Date.now()}-${avatarFile.name}`
-      const uploaded = await uploadFile(buffer, key, avatarFile.type)
-      avatarUrl = uploaded.url
-      avatarKey = uploaded.key
-    }
-
-    // --- CV ---
-    let cvUrl = (formData.get('existingCvUrl') as string) || null
-    let cvKey = (formData.get('existingCvKey') as string) || null
-    const cvFile = formData.get('cv') as File | null
-
-    if (cvFile && cvFile.size > 0) {
-      if (existing?.cvKey) {
-        await deleteFile(existing.cvKey)
-      }
-      const buffer = Buffer.from(await cvFile.arrayBuffer())
-      const key = `cv/${Date.now()}-${cvFile.name}`
-      const uploaded = await uploadFile(buffer, key, cvFile.type)
-      cvUrl = uploaded.url
-      cvKey = uploaded.key
-    }
-
-    const values = {
-      firstName: (formData.get('firstName') as string) || null,
-      lastName1: (formData.get('lastName1') as string) || null,
-      lastName2: (formData.get('lastName2') as string) || null,
-      birthDate: (formData.get('birthDate') as string) || null,
-      dni: (formData.get('dni') as string) || null,
-      email: (formData.get('email') as string) || null,
-      phone: (formData.get('phone') as string) || null,
-      location: (formData.get('location') as string) || null,
-      province: (formData.get('province') as string) || null,
-      zip: (formData.get('zip') as string) || null,
-      community: (formData.get('community') as string) || null,
-      country: (formData.get('country') as string) || null,
-      jobTitle: (formData.get('jobTitle') as string) || null,
-      experience: formData.get('experience') ? Number(formData.get('experience')) : null,
-      degree: (formData.get('degree') as string) || null,
-      bio: (formData.get('bio') as string) || null,
+    await saveProfile(existing?.id, {
+      firstName: text('firstName'),
+      lastName1: text('lastName1'),
+      lastName2: text('lastName2'),
+      birthDate: text('birthDate'),
+      dni: text('dni'),
+      email: text('email'),
+      phone: text('phone'),
+      location: text('location'),
+      province: text('province'),
+      zip: text('zip'),
+      community: text('community'),
+      country: text('country'),
+      jobTitle: text('jobTitle'),
+      experience: text('experience') ? Number(text('experience')) : null,
+      degree: text('degree'),
+      bio: text('bio'),
       available: formData.get('available') === 'true',
-      github: (formData.get('github') as string) || null,
-      linkedin: (formData.get('linkedin') as string) || null,
-      twitter: (formData.get('twitter') as string) || null,
-      instagram: (formData.get('instagram') as string) || null,
-      youtube: (formData.get('youtube') as string) || null,
-      website: (formData.get('website') as string) || null,
-      avatarUrl,
-      avatarKey,
-      cvUrl,
-      cvKey,
-      updatedAt: new Date(),
-    }
+      github: text('github'),
+      linkedin: text('linkedin'),
+      twitter: text('twitter'),
+      instagram: text('instagram'),
+      youtube: text('youtube'),
+      website: text('website'),
+      ...(uploaded && { avatarUrl: uploaded.url, avatarKey: uploaded.key }),
+    })
 
-    if (existing) {
-      await db.update(profile).set(values).where(eq(profile.id, existing.id))
-    } else {
-      await db.insert(profile).values(values)
-    }
-
-    updateTag(PROFILE_CACHE_TAG)
-    revalidatePath('/admin/profile')
-    revalidatePath('/')
+    // La foto anterior se borra cuando la nueva ya está guardada, nunca antes.
+    if (uploaded && existing?.avatarKey) await deleteFile(existing.avatarKey)
     return { success: true }
   } catch (err) {
     console.error('[updateProfile error]', err)
     return { success: false, error: 'Error al guardar el perfil.' }
+  }
+}
+
+/** El CV se cambia por su cuenta, sin pasar por el resto del perfil. */
+export async function updateCv(formData: FormData): Promise<ProfileActionResult> {
+  const admin = await getAdminUser()
+  if (!admin) return { success: false, error: 'No autorizado.' }
+
+  const file = formData.get('cv')
+  if (!(file instanceof File) || !file.size) return { success: false, error: 'Elige un PDF.' }
+  const problem = cvProblem(file)
+  if (problem) return { success: false, error: problem }
+
+  try {
+    const existing = await fetchProfileRow()
+    const { url, key } = await store(file, `cv/${Date.now()}-${file.name}`)
+    await saveProfile(existing?.id, { cvUrl: url, cvKey: key })
+    if (existing?.cvKey) await deleteFile(existing.cvKey)
+    return { success: true }
+  } catch (err) {
+    console.error('[updateCv error]', err)
+    return { success: false, error: 'No se pudo subir el CV.' }
   }
 }

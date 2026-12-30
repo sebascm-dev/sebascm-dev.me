@@ -89,7 +89,7 @@ function Positions() {
               <PositionPicture id={id} together={active && !even} />
             </Tile>
             {active && (
-              <span aria-hidden className="absolute -top-[5px] -right-[5px] size-[18px] grid place-items-center rounded-full border-2 border-[var(--panel)] bg-[#2c2c2c] pointer-events-none transition-colors group-hover/side:bg-[#f0f0f0] group-hover/side:text-black">
+              <span aria-hidden className="absolute -top-[5px] -right-[5px] size-[18px] grid place-items-center rounded-full border-2 border-[var(--panel)] bg-[var(--active)] pointer-events-none transition-colors group-hover/side:bg-[#f0f0f0] group-hover/side:text-black">
                 <IconArrowsLeftRight size={9} stroke={2.6} />
               </span>
             )}
@@ -127,7 +127,7 @@ function LineMenu({ index }: { index: number }) {
     })
     close()
   }
-  const arrow = 'h-[52px] grid place-content-center justify-items-center gap-0.5 rounded-[10px] text-[12px] text-[var(--ink-2)] enabled:hover:bg-[#2c2c2c] enabled:hover:text-[var(--ink)] disabled:opacity-35'
+  const arrow = 'h-[52px] grid place-content-center justify-items-center gap-0.5 rounded-[8px] text-[12px] text-[var(--ink-2)] enabled:hover:bg-[var(--active)] enabled:hover:text-[var(--ink)] disabled:opacity-35'
   return (
     <>
       <button
@@ -140,7 +140,7 @@ function LineMenu({ index }: { index: number }) {
           selectText(null)
           toggle()
         }}
-        className={cx('absolute -top-1.5 -right-1.5 size-7 grid place-items-center rounded-full bg-[var(--control)] transition-opacity hover:bg-[#222] focus-visible:opacity-100 group-hover:opacity-100', !open && 'opacity-0')}
+        className={cx('absolute -top-1.5 -right-1.5 size-7 grid place-items-center rounded-full bg-[var(--control)] transition-opacity hover:bg-[var(--over)] focus-visible:opacity-100 group-hover:opacity-100', !open && 'opacity-0')}
       >
         <IconDots size={16} />
       </button>
@@ -172,7 +172,7 @@ function TextList() {
   const rowRef = useRef<HTMLDivElement>(null)
   const selected = state.texts.find((t) => t.id === selectedTextId)
   return (
-    <div className="p-1.5 grid grid-cols-1 gap-1.5 rounded-[15px] bg-[var(--control)]">
+    <div className="p-1.5 grid grid-cols-1 gap-1.5 rounded-[10px] bg-[var(--control)]">
       {state.texts.map((item, i) => (
         <div key={item.id} ref={item.id === selectedTextId ? rowRef : undefined} className="group relative min-w-0">
           <button
@@ -181,7 +181,7 @@ function TextList() {
             aria-label={`Texto ${i + 1}: ${labelOf(item.content) || 'vacío'}`}
             aria-pressed={item.id === selectedTextId}
             onClick={() => write(item)}
-            className={cx('block w-full min-h-10 p-2 rounded-[9px] text-left transition-colors hover:bg-[#171717]', item.id === selectedTextId ? RING : 'shadow-[inset_0_0_0_1px_rgba(240,240,240,0.08)]')}
+            className={cx('block w-full min-h-10 p-2 rounded-[6px] text-left transition-colors hover:bg-[var(--over)]', item.id === selectedTextId ? RING : 'shadow-[inset_0_0_0_1px_rgba(240,240,240,0.08)]')}
           >
             <span className={cx('line-clamp-4 break-words', !item.content.trim() && 'opacity-40')} style={{ ...lettersOf(item), fontSize: listSize(item), lineHeight: lineHeightOf(item) }}>
               {labelOf(item.content) || 'Escribe aquí'}
@@ -191,7 +191,7 @@ function TextList() {
         </div>
       ))}
       {state.texts.length < TEXT_LIMITS.count && (
-        <button type="button" data-keep-popover onClick={add} className="h-8 px-2.5 flex items-center gap-1.5 rounded-[9px] text-[14px] text-[var(--ink-2)] transition-colors hover:bg-[#1c1c1c] hover:text-[var(--ink)]">
+        <button type="button" data-keep-popover onClick={add} className="h-8 px-2.5 flex items-center gap-1.5 rounded-[6px] text-[14px] text-[var(--ink-2)] transition-colors hover:bg-[var(--over)] hover:text-[var(--ink)]">
           <IconPlus size={18} />
           Nuevo texto
         </button>
@@ -277,7 +277,7 @@ function Placing() {
                 aria-pressed={state.textWidth === null}
                 title="Ajustar el ancho al texto"
                 onClick={() => update({ textWidth: null })}
-                className={cx('h-[34px] rounded-[12px] text-[12px] transition-colors active:scale-95', state.textWidth === null ? 'bg-[#f0f0f0] text-black' : 'bg-[var(--control)] hover:bg-[#222]')}
+                className={cx('h-[34px] rounded-[8px] text-[12px] transition-colors active:scale-95', state.textWidth === null ? 'bg-[#f0f0f0] text-black' : 'bg-[var(--control)] hover:bg-[var(--over)]')}
               >
                 Auto
               </button>

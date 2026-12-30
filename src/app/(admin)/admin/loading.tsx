@@ -1,10 +1,19 @@
+import { Skeleton } from '@/components/admin/ui'
+import { Page } from '@/components/admin/ui/Page'
+
 export default function Loading() {
   return (
-    <div role="status" className="space-y-5 motion-safe:animate-pulse">
-      <span className="sr-only">Cargando panel…</span>
-      <div className="h-6 w-44 rounded bg-white/10" />
-      <div className="h-3 w-2/5 rounded bg-white/5" />
-      <div className="h-36 rounded-lg border border-white/5 bg-white/[0.02]" />
-    </div>
+    <Page title="Inicio">
+      <div role="status">
+        <span className="sr-only">Cargando panel…</span>
+        <Skeleton className="h-8 w-64 lg:h-9" />
+        <Skeleton className="mt-2 mb-6 h-5 w-80 max-w-full lg:mb-8" />
+        <Skeleton className="h-[213px] rounded-xl md:h-[108px]" />
+        <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(360px,460px)]">
+          <Skeleton className="h-96 rounded-xl" />
+          <Skeleton className="h-96 rounded-xl" />
+        </div>
+      </div>
+    </Page>
   )
 }

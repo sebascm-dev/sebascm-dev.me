@@ -13,7 +13,7 @@ export function LinkPendingHint() {
   return (
     <span
       aria-hidden="true"
-      className="link-pending-dot ml-auto inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-[#22d3ee]"
+      className="link-pending-dot ml-auto inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-data"
     />
   )
 }

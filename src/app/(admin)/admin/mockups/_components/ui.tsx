@@ -33,8 +33,8 @@ export function IconButton({ active, className, title, ...props }: ButtonProps &
       aria-label={title}
       aria-pressed={active}
       className={cx(
-        'h-8 min-w-8 px-2 grid place-items-center rounded-full text-[var(--ink)] transition-colors hover:bg-[#222] active:scale-95 disabled:opacity-30 disabled:hover:bg-transparent',
-        active && 'bg-[#222]',
+        'h-8 min-w-8 px-2 grid place-items-center rounded-[6px] text-[var(--ink)] transition-colors hover:bg-[var(--over)] active:scale-95 disabled:opacity-30 disabled:hover:bg-transparent',
+        active && 'bg-[var(--over)]',
         className,
       )}
       {...props}
@@ -44,7 +44,7 @@ export function IconButton({ active, className, title, ...props }: ButtonProps &
 
 /** Recessed capsule that groups header buttons. */
 export function Pill({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cx(css.edge, 'h-9 p-0.5 flex items-center rounded-full bg-[var(--control)]', className)}>{children}</div>
+  return <div className={cx(css.edge, 'h-9 p-0.5 flex items-center rounded-[8px] bg-[var(--control)]', className)}>{children}</div>
 }
 
 /** Full-width recessed button of the panels. */
@@ -52,7 +52,7 @@ export function WideButton({ active, className, ...props }: ButtonProps) {
   return (
     <button
       type="button"
-      className={cx('w-full h-8 px-3 flex items-center justify-center gap-1.5 rounded-[9px] text-[14px] transition-colors hover:bg-[#222] active:scale-[0.98] disabled:opacity-40', active ? 'bg-[#222]' : 'bg-[var(--control)]', className)}
+      className={cx('w-full h-8 px-3 flex items-center justify-center gap-1.5 rounded-[6px] text-[14px] transition-colors hover:bg-[var(--over)] active:scale-[0.98] disabled:opacity-40', active ? 'bg-[var(--over)]' : 'bg-[var(--control)]', className)}
       {...props}
     />
   )
@@ -68,7 +68,7 @@ export const Menu = ({ title, children }: { title?: string; children: ReactNode 
 
 type MenuItemProps = Omit<ComponentProps<'button'>, 'className' | 'children'> & { icon: ComponentType<{ size?: number; className?: string }>; label: string; danger?: boolean }
 
-const menuItem = (danger = false) => cx('rounded-[10px] hover:bg-[#2c2c2c] disabled:opacity-40 disabled:hover:bg-transparent', danger && 'text-[#ff4444]')
+const menuItem = (danger = false) => cx('rounded-[8px] hover:bg-[var(--active)] disabled:opacity-40 disabled:hover:bg-transparent', danger && 'text-[#ff4444]')
 
 /** @param note What there is to know about it, under its name. */
 export const MenuItem = ({ icon: Icon, label, note, danger, ...props }: MenuItemProps & { note?: string }) => (
@@ -101,7 +101,7 @@ export function Vacant({ icon, color, title, hint, action = 'Añadir', onAdd }: 
         <h2 className="text-[17px] leading-6">{title}</h2>
         <p className="text-[12.5px] leading-5 font-normal text-[var(--ink-2)]">{hint}</p>
       </div>
-      <button type="button" onClick={onAdd} className="h-8 pl-2.5 pr-3.5 flex items-center gap-1 rounded-full text-[14px] text-white transition hover:brightness-110 active:scale-[0.97]" style={{ background: color }}>
+      <button type="button" onClick={onAdd} className="h-8 pl-2.5 pr-3.5 flex items-center gap-1 rounded-[6px] text-[14px] text-white transition hover:brightness-110 active:scale-[0.97]" style={{ background: color }}>
         <IconPlus size={18} />
         {action}
       </button>
@@ -114,11 +114,11 @@ export const hiding = (hidden: boolean, sound = false) => (sound ? (hidden ? { l
 
 /** Hide and delete, at the foot of the settings of something. */
 export function HideDelete({ hidden = false, sound = false, onHide, onDelete }: { /** It is out of the way, and the first button brings it back. */ hidden?: boolean; /** It is heard, and not seen. */ sound?: boolean; onHide: () => void; onDelete: () => void }) {
-  const base = 'h-8 flex items-center justify-center gap-1.5 rounded-full bg-[var(--control)] text-[14px] transition-colors active:scale-[0.97]'
+  const base = 'h-8 flex items-center justify-center gap-1.5 rounded-[6px] bg-[var(--control)] text-[14px] transition-colors active:scale-[0.97]'
   const { label, icon: Icon } = hiding(hidden, sound)
   return (
     <div className="grid grid-cols-2 gap-2">
-      <button type="button" onClick={onHide} className={cx(base, 'hover:bg-[#222]')}>
+      <button type="button" onClick={onHide} className={cx(base, 'hover:bg-[var(--over)]')}>
         <Icon size={16} />
         {label}
       </button>
@@ -143,7 +143,7 @@ export function Veiled({ on, title, onShow, children }: { on: boolean; title: st
           <IconEyeOff size={26} className="mb-1 text-[var(--ink-2)]" />
           <p className="text-[14px]">{title}</p>
           <p className="max-w-40 text-[12px] leading-4 text-[var(--ink-2)]">Muéstralo de nuevo para cambiarlo.</p>
-          <button type="button" onClick={onShow} className="mt-3 h-8 px-4 rounded-full bg-[#f0f0f0] text-[13px] text-black hover:bg-white">
+          <button type="button" onClick={onShow} className="mt-3 h-8 px-4 rounded-[6px] bg-[#f0f0f0] text-[13px] text-black hover:bg-white">
             Mostrar
           </button>
         </div>
@@ -169,7 +169,7 @@ export function Section({ title, action, strong = false, children }: { title?: R
   )
 }
 
-export const Divider = () => <div className="h-px bg-[linear-gradient(to_right,transparent,rgba(240,240,240,0.1)_20%,rgba(240,240,240,0.1)_80%,transparent)]" />
+export const Divider = () => <div className="h-px bg-[var(--ds-line-soft)]" />
 /** The one between the rows of a menu. */
 export const MenuDivider = () => <div className="mx-2 my-[3px] h-px bg-[rgba(240,240,240,0.1)]" />
 
@@ -201,11 +201,11 @@ export function Tile({
       aria-pressed={active}
       title={title ?? label}
       aria-label={title ?? label}
-      className="group block w-full min-w-0 text-center rounded-[13px] disabled:opacity-40 disabled:pointer-events-none"
+      className="group block w-full min-w-0 text-center rounded-[8px] disabled:opacity-40 disabled:pointer-events-none"
     >
       <span
         data-anchor
-        className={cx('relative block w-full overflow-hidden rounded-[13px] bg-[var(--control)] transition-[box-shadow,filter] duration-150 group-hover:brightness-125 group-active:scale-[0.97]', active && RING, className)}
+        className={cx('relative block w-full overflow-hidden rounded-[8px] bg-[var(--control)] transition-[box-shadow,filter] duration-150 group-hover:brightness-125 group-active:scale-[0.97]', active && RING, className)}
         style={{ height }}
       >
         {children}
@@ -221,8 +221,8 @@ export function Tile({
  */
 export function EffectTile({ label, icon, current, onClick, buttonRef, children }: { label: string; icon: ReactNode; /** Name of what is on, or null. */ current: string | null; onClick: () => void; buttonRef?: RefObject<HTMLButtonElement | null>; children: ReactNode }) {
   return (
-    <button ref={buttonRef} type="button" onClick={onClick} aria-haspopup="dialog" aria-label={current ? `${label}: ${current}` : label} className="group text-center rounded-[13px]">
-      <span data-anchor className="relative block h-10 overflow-hidden rounded-[13px] bg-[var(--control)] transition group-hover:brightness-125 group-active:scale-[0.97]">
+    <button ref={buttonRef} type="button" onClick={onClick} aria-haspopup="dialog" aria-label={current ? `${label}: ${current}` : label} className="group text-center rounded-[8px]">
+      <span data-anchor className="relative block h-10 overflow-hidden rounded-[8px] bg-[var(--control)] transition group-hover:brightness-125 group-active:scale-[0.97]">
         {current === null ? (
           <span className="absolute inset-0 grid place-items-center text-[var(--ink-2)]">{icon}</span>
         ) : (
@@ -275,7 +275,7 @@ export function SwatchGrid<T extends { id: string; label: string }>({
   // The chosen option is always in sight, even when it is not one of the first.
   const folded = options.length <= seats + 1 ? options : chosen >= seats ? [...options.slice(0, seats - 1), options[chosen]] : options.slice(0, seats)
   const hidden = options.filter((o) => !folded.includes(o))
-  const shape = round ? 'rounded-full' : 'rounded-[10px]'
+  const shape = round ? 'rounded-full' : 'rounded-[8px]'
   return (
     <div className={cx('grid', round ? 'gap-x-[7.5px] gap-y-2' : 'gap-[7px]')} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridAutoRows: height }}>
       {lead}
@@ -308,7 +308,7 @@ export function SwatchGrid<T extends { id: string; label: string }>({
           title={open ? 'Ver menos' : `Ver los ${options.length}`}
           aria-label={open ? `${label}: ver menos` : `${label}: ver los ${options.length}`}
           onClick={onToggle}
-          className={cx('relative grid place-items-center', shape, open ? 'bg-[#222] hover:bg-[#2c2c2c]' : round ? 'overflow-hidden hover:brightness-125' : css.deck)}
+          className={cx('relative grid place-items-center', shape, open ? 'bg-[var(--over)] hover:bg-[var(--active)]' : round ? 'overflow-hidden hover:brightness-125' : css.deck)}
         >
           {!open && round && <span className="absolute inset-0 brightness-[0.6]" style={{ background: picture(hidden[0]) }} />}
           {!open && !round && [hidden[1] ?? hidden[0], hidden[0]].map((option, i) => <span key={i} style={{ background: picture(option) }} />)}
@@ -350,9 +350,9 @@ export function Slider({
 }) {
   const ratio = Math.min(1, Math.max(0, (value - min) / (max - min)))
   return (
-    <div className={cx(css.slider, 'relative h-[34px] rounded-[12px] bg-[var(--control)] p-[3px] overflow-hidden transition-opacity', disabled && 'opacity-35 pointer-events-none')} onDoubleClick={reset === undefined ? undefined : () => onChange(reset)}>
-      <div className="relative h-7 rounded-[9px] overflow-hidden">
-        {variant === 'fill' && <div className="absolute inset-y-0 left-0 rounded-[9px] bg-[var(--active)]" style={{ width: `calc(8px + ${ratio} * (100% - 8px))` }} />}
+    <div className={cx(css.slider, 'relative h-[34px] rounded-[8px] bg-[var(--control)] p-[3px] overflow-hidden transition-opacity', disabled && 'opacity-35 pointer-events-none')} onDoubleClick={reset === undefined ? undefined : () => onChange(reset)}>
+      <div className="relative h-7 rounded-[6px] overflow-hidden">
+        {variant === 'fill' && <div className="absolute inset-y-0 left-0 rounded-[6px] bg-[var(--active)]" style={{ width: `calc(8px + ${ratio} * (100% - 8px))` }} />}
         <div
           className={cx('absolute top-1/2 -translate-y-1/2 rounded-full bg-[#777]', variant === 'fill' ? 'h-3 w-0.5' : 'h-[22px] w-1 bg-[#9a9a9a]')}
           style={{ left: `calc(3px + ${ratio} * (100% - 8px))` }}
@@ -393,7 +393,7 @@ export function Segmented<T extends string | number | null>({
 }) {
   const id = useId()
   return (
-    <div role="radiogroup" aria-label={label} className={cx('flex', raised ? 'bg-white/[0.06]' : 'bg-[var(--control)]', round ? 'p-0.5 rounded-full' : 'p-[3px] rounded-[12px]', className)}>
+    <div role="radiogroup" aria-label={label} className={cx('flex', raised ? 'bg-white/[0.06]' : 'bg-[var(--control)]', round ? 'p-0.5 rounded-[8px]' : 'p-[3px] rounded-[8px]', className)}>
       {options.map((option) => {
         const active = option.id === value
         return (
@@ -405,10 +405,10 @@ export function Segmented<T extends string | number | null>({
             title={option.title}
             aria-label={option.title}
             onClick={() => onChange(option.id)}
-            className={cx('relative flex-1 min-w-0 grid place-items-center transition-colors', round ? 'rounded-full text-[14px]' : 'rounded-[9px] text-[12px]', active || bright ? 'text-[var(--ink)]' : 'text-[var(--ink-3)] hover:text-[var(--ink-2)]')}
+            className={cx('relative flex-1 min-w-0 grid place-items-center transition-colors', round ? 'rounded-[6px] text-[14px]' : 'rounded-[6px] text-[12px]', active || bright ? 'text-[var(--ink)]' : 'text-[var(--ink-3)] hover:text-[var(--ink-2)]')}
             style={{ height }}
           >
-            {active && <motion.span layoutId={id} transition={SPRING} className={cx('absolute inset-0', round ? 'rounded-full bg-[#222]' : 'rounded-[9px] bg-[var(--active)]')} />}
+            {active && <motion.span layoutId={id} transition={SPRING} className={cx('absolute inset-0', round ? 'rounded-[6px] bg-[var(--over)]' : 'rounded-[6px] bg-[var(--active)]')} />}
             <span className="relative">{option.label}</span>
           </button>
         )
@@ -420,10 +420,10 @@ export function Segmented<T extends string | number | null>({
 /** @param bare Only the switch itself, for a title bar. */
 export function Toggle({ label, checked, onChange, bare = false }: { label: string; checked: boolean; onChange: (checked: boolean) => void; bare?: boolean }) {
   return (
-    <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)} className={cx('rounded-[12px]', !bare && 'w-full h-[34px] px-3 flex items-center justify-between bg-[var(--control)] text-[12px] text-[var(--ink-2)]')}>
+    <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)} className={cx('rounded-[8px]', !bare && 'w-full h-[34px] px-3 flex items-center justify-between bg-[var(--control)] text-[12px] text-[var(--ink-2)]')}>
       {!bare && label}
       <span className={cx('relative block w-8 h-[18px] rounded-full transition-colors', checked ? 'bg-[#f0f0f0]' : 'bg-[#333]')}>
-        <span className={cx('absolute top-0.5 size-3.5 rounded-full transition-[left,background-color]', checked ? 'left-4 bg-[#0e0e0e]' : 'left-0.5 bg-[#999]')} />
+        <span className={cx('absolute top-0.5 size-3.5 rounded-full transition-[left,background-color]', checked ? 'left-4 bg-[var(--control)]' : 'left-0.5 bg-[#999]')} />
       </span>
     </button>
   )
@@ -433,7 +433,7 @@ export function ColorField({ label, value, onChange }: { label: string; value: s
   // The draft lets a half-typed code stay on screen without reaching the canvas.
   const [draft, setDraft] = useState<string | null>(null)
   return (
-    <div className="h-[34px] pl-1.5 pr-3 flex items-center gap-2 rounded-[12px] bg-[var(--control)]">
+    <div className="h-[34px] pl-1.5 pr-3 flex items-center gap-2 rounded-[8px] bg-[var(--control)]">
       <label className="relative size-6 shrink-0 rounded-[8px] overflow-hidden shadow-[inset_0_0_0_1px_rgba(255,255,255,0.15)]" style={{ background: value }}>
         <span className="sr-only">{label}</span>
         <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="absolute -inset-2 opacity-0 cursor-pointer" />
@@ -761,8 +761,8 @@ function PopoverPanel({ onClose, anchor, side, width, title, icon, action, child
       initial="hidden"
       animate={position ? 'visible' : 'hidden'}
       exit="exit"
-      className={cx(css.panel, css.thinScroll, 'fixed z-[60] shadow-[0_10px_20px_-5px_rgba(0,0,0,0.5),0_24px_60px_-12px_rgba(0,0,0,0.45),0_0_0_0.5px_rgba(240,240,240,0.14)]')}
-      style={{ width, maxWidth: `calc(100vw - ${2 * EDGE}px)`, background: dark ? 'var(--control)' : undefined, left: position?.left ?? 0, top: position?.top ?? 0, maxHeight: position?.maxHeight, transformOrigin: origin }}
+      className={cx(css.panel, css.thinScroll, 'fixed z-[60] shadow-[0_10px_20px_-5px_rgba(0,0,0,0.5),0_24px_60px_-12px_rgba(0,0,0,0.45),0_0_0_1px_var(--ds-line)]')}
+      style={{ width, maxWidth: `calc(100vw - ${2 * EDGE}px)`, background: dark ? '#000' : undefined, left: position?.left ?? 0, top: position?.top ?? 0, maxHeight: position?.maxHeight, transformOrigin: origin }}
     >
       <div>
         {bare ? (
@@ -777,7 +777,7 @@ function PopoverPanel({ onClose, anchor, side, width, title, icon, action, child
               {icon ? (
                 action
               ) : (
-                <button type="button" onClick={onClose} aria-label="Cerrar" className="size-7 grid place-items-center rounded-full text-[var(--ink-3)] hover:bg-[#2c2c2c] hover:text-[var(--ink)]">
+                <button type="button" onClick={onClose} aria-label="Cerrar" className="size-7 grid place-items-center rounded-[6px] text-[var(--ink-3)] hover:bg-[var(--active)] hover:text-[var(--ink)]">
                   <IconX size={15} />
                 </button>
               )}
@@ -801,7 +801,7 @@ export function MoreButton({ title, icon = <IconSettings size={19} />, children,
   const close = useCallback(() => setOpen(false), [])
   return (
     <>
-      <button ref={ref} type="button" title={title} aria-label={title} aria-expanded={open} onClick={() => setOpen((o) => !o)} className={cx('grid place-items-center rounded-full transition-colors hover:text-[var(--ink)]', className ?? 'size-6 -mr-0.5 hover:bg-[#2c2c2c]', open ? 'bg-[#2c2c2c] text-[var(--ink)]' : 'text-[var(--ink-2)]')}>
+      <button ref={ref} type="button" title={title} aria-label={title} aria-expanded={open} onClick={() => setOpen((o) => !o)} className={cx('grid place-items-center rounded-[6px] transition-colors hover:text-[var(--ink)]', className ?? 'size-6 -mr-0.5 hover:bg-[var(--active)]', open ? 'bg-[var(--active)] text-[var(--ink)]' : 'text-[var(--ink-2)]')}>
         {icon}
       </button>
       <Popover open={open} onClose={close} anchor={ref} side={side} width={width} title={title} bare={bare || plain}>
@@ -881,12 +881,12 @@ export function Dialog({ open, onClose, title, width, compact = false, children 
                 initial="hidden"
                 animate="visible"
                 exit="exit"
-                className={cx(css.panel, compact ? 'max-h-full' : 'h-full', 'flex flex-col outline-none shadow-[0_30px_90px_-10px_rgba(0,0,0,0.8),0_0_0_0.5px_rgba(240,240,240,0.14)]')}
+                className={cx(css.panel, compact ? 'max-h-full' : 'h-full', 'flex flex-col outline-none shadow-[0_30px_90px_-10px_rgba(0,0,0,0.8),0_0_0_1px_var(--ds-line)]')}
                 style={{ width, maxWidth: '100%' }}
               >
                 <header className="relative shrink-0 h-16 grid place-items-center">
                   <h2 className="text-[17px] font-medium">{title}</h2>
-                  <button type="button" onClick={onClose} aria-label="Cerrar" className="absolute right-4 top-4 size-8 grid place-items-center rounded-full bg-[var(--control)] hover:bg-[#222]">
+                  <button type="button" onClick={onClose} aria-label="Cerrar" className="absolute right-4 top-4 size-8 grid place-items-center rounded-[6px] bg-[var(--control)] hover:bg-[var(--over)]">
                     <IconX size={17} />
                   </button>
                 </header>

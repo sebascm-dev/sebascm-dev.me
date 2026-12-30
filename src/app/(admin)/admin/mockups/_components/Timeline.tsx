@@ -113,8 +113,8 @@ function Joint({ slide, end, scale, height, open, onPress }: { slide: Slide; end
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => onPress(e.currentTarget)}
         className={cx(
-          'absolute top-1.5 z-20 h-7 min-w-7 -translate-x-1/2 flex items-center justify-center gap-[5px] rounded-full text-[12.5px] transition-[background-color,color,opacity]',
-          open ? 'bg-[#f0f0f0] text-black' : 'bg-[#0e0e0e] hover:bg-[#222]',
+          'absolute top-1.5 z-20 h-7 min-w-7 -translate-x-1/2 flex items-center justify-center gap-[5px] rounded-[6px] text-[12.5px] transition-[background-color,color,opacity]',
+          open ? 'bg-[#f0f0f0] text-black' : 'bg-[var(--control)] hover:bg-[var(--over)]',
           short ? 'px-[9px]' : !on && !open && css.offered,
           on && !open && 'shadow-[inset_0_0_0_1.5px_#f0f0f0]',
         )}
@@ -237,7 +237,7 @@ function TrackButton({ name, icon, blocks, children }: { name: string; icon: Rea
   const { ref, open, toggle, close } = usePopover()
   return (
     <>
-      <button ref={ref} type="button" title={name} aria-label={name} aria-haspopup="dialog" aria-expanded={open} onClick={toggle} className={cx('size-9 grid place-items-center rounded-full transition-colors hover:bg-[#222]', open && 'bg-[#222]')}>
+      <button ref={ref} type="button" title={name} aria-label={name} aria-haspopup="dialog" aria-expanded={open} onClick={toggle} className={cx('size-9 grid place-items-center rounded-[6px] transition-colors hover:bg-[var(--over)]', open && 'bg-[var(--over)]')}>
         {icon}
       </button>
       <Popover open={open} onClose={close} anchor={ref} side="right" width={236} title={name} bare>
@@ -298,7 +298,7 @@ function SoundTrackButton({ kind }: { kind: SoundKind }) {
 
 function Rail({ sounds }: { /** Those of which there is something. */ sounds: SoundKind[] }) {
   return (
-    <div className="absolute left-[14px] top-1/2 z-20 -translate-y-1/2 p-0.5 grid gap-0 rounded-full bg-[#0e0e0e] [&>button]:my-0">
+    <div className="absolute left-[14px] top-1/2 z-20 -translate-y-1/2 p-0.5 grid gap-0 rounded-[8px] bg-[var(--control)] [&>button]:my-0">
       <SlideTrackButton kind="text" name="Pista de texto" icon={<span className="text-[15px] font-normal text-[var(--text)]">Aa</span>} />
       <SlideTrackButton kind="move" name="Pista de animación" icon={<IconKeyframes size={19} className="text-[var(--mockup)]" />} />
       {sounds.map((kind) => (

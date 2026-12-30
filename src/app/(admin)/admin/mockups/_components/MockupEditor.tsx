@@ -43,11 +43,11 @@ function TabIcon({ id, slide }: { id: SeenTab; slide: number }) {
   return <span className="h-[22px] grid place-items-center text-[17px] leading-none font-normal">Aa</span>
 }
 
-const BAR = 'h-[52px] rounded-[26px] bg-[var(--control)]'
+const BAR = 'h-[52px] rounded-[12px] bg-[var(--control)]'
 
 /** Goes from what is seen of a film to what is heard in it, and back. */
 const Across = ({ name, onClick, children }: { name: string; onClick: () => void; children: ReactNode }) => (
-  <button type="button" title={name} aria-label={name} onClick={onClick} className={cx(css.edge, BAR, 'w-[52px] shrink-0 grid place-items-center transition-colors hover:bg-[#1c1c1c] active:scale-95')}>
+  <button type="button" title={name} aria-label={name} onClick={onClick} className={cx(css.edge, BAR, 'w-[52px] shrink-0 grid place-items-center transition-colors hover:bg-[var(--over)] active:scale-95')}>
     {children}
   </button>
 )
@@ -87,7 +87,7 @@ function Tabs() {
               aria-selected={active}
               onClick={() => setTab(id)}
               // Beside another button there is only room for each one to take what its name needs.
-              className={cx('relative grid place-content-center justify-items-center gap-0.5 rounded-[24px] text-[11px] transition-colors', doc.animated ? 'flex-auto' : 'flex-1', active ? 'text-[var(--ink)]' : 'text-[var(--ink-3)] hover:text-[var(--ink-2)]')}
+              className={cx('relative grid place-content-center justify-items-center gap-0.5 rounded-[10px] text-[11px] transition-colors', doc.animated ? 'flex-auto' : 'flex-1', active ? 'text-[var(--ink)]' : 'text-[var(--ink-3)] hover:text-[var(--ink-2)]')}
             >
               <span className="relative transition-colors" style={{ color: active ? color : undefined }}>
                 <TabIcon id={id} slide={number} />
@@ -168,7 +168,7 @@ function Workspace() {
 
         {doc.animated && <Timeline onAdd={openAdd} />}
 
-        {dropping && <div className="fixed inset-0 left-[var(--beside)] z-[65] m-1.5 rounded-[20px] border-2 border-dashed border-white/70 bg-black/20 pointer-events-none" />}
+        {dropping && <div className="fixed inset-0 left-[var(--beside)] z-[65] m-1.5 rounded-[12px] border-2 border-dashed border-white/70 bg-black/20 pointer-events-none" />}
         <AddSlideDialog open={adding} onClose={closeAdd} />
         <FilmDialog order={film.order} onClose={film.close} />
         <AnimatePresence>{presenting && <Presentation onClose={() => setPresenting(false)} />}</AnimatePresence>

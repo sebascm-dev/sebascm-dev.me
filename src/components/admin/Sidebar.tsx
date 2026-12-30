@@ -56,16 +56,17 @@ export function Sidebar({ children }: { children: ReactNode }) {
     <aside
       data-closed={open ? undefined : ''}
       // Escondida tampoco se llega a ella con el tabulador.
-      className="w-56 shrink-0 flex flex-col border-r border-[#1a1a1a] bg-[#0d0d0d] sticky top-0 h-screen transition-[margin,visibility] duration-200 ease-out motion-reduce:transition-none data-closed:-ml-56 data-closed:invisible"
+      className="sticky top-0 flex h-dvh w-(--admin-sidebar) shrink-0 flex-col border-r border-line bg-canvas transition-[margin,visibility] duration-200 ease-out motion-reduce:transition-none max-lg:hidden data-closed:invisible data-closed:-ml-(--admin-sidebar)"
     >
       {children}
     </aside>
   )
 }
 
-export function SidebarToggle({ besideSettings = false }: { besideSettings?: boolean }) {
+/** @param inside El que va dentro de la barra, para esconderla; el otro la trae de vuelta. */
+export function SidebarToggle({ inside = false }: { inside?: boolean }) {
   const sidebar = useSidebar()
-  if (!sidebar || sidebar.open !== besideSettings) return null
+  if (!sidebar || sidebar.open !== inside) return null
   const hint = sidebarHint(sidebar.open)
   return (
     <button
@@ -74,7 +75,7 @@ export function SidebarToggle({ besideSettings = false }: { besideSettings?: boo
       title={hint}
       aria-label={hint}
       aria-expanded={sidebar.open}
-      className={`${besideSettings ? 'size-9' : '-my-1.5 -ml-2 size-8'} shrink-0 grid place-items-center rounded-lg text-gray-400 hover:text-white hover:bg-[#1a1a1a] transition-colors cursor-pointer`}
+      className={`grid size-8 shrink-0 cursor-pointer place-items-center rounded-md text-muted transition-colors hover:bg-active hover:text-ink max-lg:hidden ${inside ? '' : '-ml-2'}`}
     >
       <IconLayoutSidebar size={18} />
     </button>

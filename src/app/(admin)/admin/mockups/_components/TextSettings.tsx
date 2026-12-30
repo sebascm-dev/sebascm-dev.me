@@ -134,7 +134,7 @@ function Words({ item, words, on, onPick }: { item: TextItem; words: TextSpan[];
               type="button"
               aria-pressed={active}
               onClick={() => onPick(active ? on.filter((i) => i !== index) : [...on, index])}
-              className={cx('max-w-full h-[26px] px-1.5 truncate rounded-[8px] text-[17px] leading-[26px] shadow-[inset_0_0_0_1px_rgba(240,240,240,0.1)] transition-colors', active ? 'bg-[#575757]' : 'hover:bg-[#2c2c2c]')}
+              className={cx('max-w-full h-[26px] px-1.5 truncate rounded-[8px] text-[17px] leading-[26px] shadow-[inset_0_0_0_1px_rgba(240,240,240,0.1)] transition-colors', active ? 'bg-[#575757]' : 'hover:bg-[var(--active)]')}
               style={lettersOf(item)}
             >
               {labelOf(item.content.slice(from, to))}
@@ -170,7 +170,7 @@ function FontList({ value, onPick }: { value: FontId; onPick: (id: FontId) => vo
               role="radio"
               aria-checked={value === font.id}
               onClick={() => onPick(font.id)}
-              className={cx('h-[59px] px-2.5 min-w-0 grid content-center gap-[3px] text-left rounded-[10px] hover:bg-[#222]', value === font.id && 'bg-[var(--active)]')}
+              className={cx('h-[59px] px-2.5 min-w-0 grid content-center gap-[3px] text-left rounded-[8px] hover:bg-[var(--over)]', value === font.id && 'bg-[var(--active)]')}
             >
               <span className="truncate text-[19px] leading-[26px]" style={{ fontFamily: fontFamily(font.id), fontWeight: fontWeight(font.id, 500) }}>
                 {font.label}
@@ -188,7 +188,7 @@ function FontButton({ value, onPick }: { value: FontId; onPick: (id: FontId) => 
   const { ref, open, toggle, close } = usePopover()
   return (
     <>
-      <button ref={ref} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} className="w-full h-12 px-3.5 flex items-center gap-3 rounded-[13px] bg-[var(--control)] text-left transition-colors hover:bg-[#141414]">
+      <button ref={ref} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} className="w-full h-12 px-3.5 flex items-center gap-3 rounded-[8px] bg-[var(--control)] text-left transition-colors hover:bg-[var(--over)]">
         <span className="w-7 shrink-0 text-center text-[24px] leading-none font-normal" style={{ fontFamily: fontFamily(value) }} aria-hidden>
           Aa
         </span>
@@ -208,7 +208,7 @@ function FontButton({ value, onPick }: { value: FontId; onPick: (id: FontId) => 
 // ─── Format ─────────────────────────────────────────────────────────────────
 
 function FormatButton({ label, active, className, ...props }: { label: string; active: boolean } & React.ComponentProps<'button'>) {
-  return <button type="button" title={label} aria-label={label} aria-pressed={active} className={cx('h-8 grid place-items-center rounded-[13px] transition-colors active:scale-95 disabled:opacity-40', active ? 'bg-[#f0f0f0] text-black' : 'bg-[var(--control)] text-[var(--ink-2)] enabled:hover:bg-[#222] enabled:hover:text-[var(--ink)]', className)} {...props} />
+  return <button type="button" title={label} aria-label={label} aria-pressed={active} className={cx('h-8 grid place-items-center rounded-[8px] transition-colors active:scale-95 disabled:opacity-40', active ? 'bg-[#f0f0f0] text-black' : 'bg-[var(--control)] text-[var(--ink-2)] enabled:hover:bg-[var(--over)] enabled:hover:text-[var(--ink)]', className)} {...props} />
 }
 
 /** A word with the highlight behind, as it will look on the canvas. */
@@ -318,7 +318,7 @@ function IconPicker({ onPick }: { onPick: (icon: TextIcon) => void }) {
   return (
     <>
       {picker.input}
-      <button ref={ref} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} className={cx('w-full h-[34px] flex items-center justify-center gap-1.5 rounded-full text-[14px] transition-colors hover:bg-[#222] active:scale-[0.98]', open ? 'bg-[#222]' : 'bg-[var(--control)]')}>
+      <button ref={ref} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} className={cx('w-full h-[34px] flex items-center justify-center gap-1.5 rounded-[8px] text-[14px] transition-colors hover:bg-[var(--over)] active:scale-[0.98]', open ? 'bg-[var(--over)]' : 'bg-[var(--control)]')}>
         <IconSquareRoundedPlus size={18} />
         Insertar icono
       </button>
@@ -334,7 +334,7 @@ function IconPicker({ onPick }: { onPick: (icon: TextIcon) => void }) {
         />
         {source === 'symbol' ? (
           <>
-            <label className="h-[34px] px-3 flex items-center gap-2 rounded-[12px] bg-[var(--control)] text-[var(--ink-3)]">
+            <label className="h-[34px] px-3 flex items-center gap-2 rounded-[8px] bg-[var(--control)] text-[var(--ink-3)]">
               <IconSearch size={15} />
               <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar: flecha, pago, reloj…" aria-label="Buscar un icono" className="w-full min-w-0 bg-transparent text-[13px] text-[var(--ink)] outline-none placeholder:text-[var(--ink-3)] select-text" />
             </label>
@@ -344,7 +344,7 @@ function IconPicker({ onPick }: { onPick: (icon: TextIcon) => void }) {
                   <p className="pb-1 text-[11px] text-[var(--ink-3)]">{label}</p>
                   <div className="grid grid-cols-7 gap-1">
                     {icons.map(([name, icon, keywords]) => (
-                      <button key={name} type="button" title={keywords.split(' ')[0]} aria-label={`Insertar ${keywords.split(' ')[0]}`} onClick={() => onPick({ kind: 'symbol', name })} className="aspect-square grid place-items-center rounded-[9px] bg-[var(--control)] transition-colors hover:bg-[var(--active)] active:scale-95">
+                      <button key={name} type="button" title={keywords.split(' ')[0]} aria-label={`Insertar ${keywords.split(' ')[0]}`} onClick={() => onPick({ kind: 'symbol', name })} className="aspect-square grid place-items-center rounded-[6px] bg-[var(--control)] transition-colors hover:bg-[var(--active)] active:scale-95">
                         {createElement(icon, { size: 18, stroke: 1.75 })}
                       </button>
                     ))}
@@ -358,7 +358,7 @@ function IconPicker({ onPick }: { onPick: (icon: TextIcon) => void }) {
           <button
             type="button"
             onClick={picker.open}
-            className="h-36 grid place-content-center justify-items-center gap-1 rounded-[14px] border border-dashed border-[#444] bg-[var(--control)] text-[13px] hover:border-[#777]"
+            className="h-36 grid place-content-center justify-items-center gap-1 rounded-[10px] border border-dashed border-[#444] bg-[var(--control)] text-[13px] hover:border-[#777]"
           >
             <IconPhotoPlus size={22} className="text-[var(--ink-3)]" />
             Elegir una imagen

@@ -83,7 +83,7 @@ export function HexField({ label, value, onChange }: { label: string; value: str
         <ColorField label={label} value={value} onChange={onChange} />
       </div>
       {eyeDropper() && (
-        <button type="button" title="Tomar un color de la pantalla" aria-label="Tomar un color de la pantalla" onClick={pickFromScreen} className="size-[34px] shrink-0 grid place-items-center rounded-[12px] bg-[var(--control)] text-[var(--ink-2)] hover:bg-[var(--active)] hover:text-[var(--ink)]">
+        <button type="button" title="Tomar un color de la pantalla" aria-label="Tomar un color de la pantalla" onClick={pickFromScreen} className="size-[34px] shrink-0 grid place-items-center rounded-[8px] bg-[var(--control)] text-[var(--ink-2)] hover:bg-[var(--active)] hover:text-[var(--ink)]">
           <IconColorPicker size={16} />
         </button>
       )}
@@ -108,7 +108,7 @@ export function ColorPicker({ label, value, onChange, swatches = [] }: { label: 
         role="application"
         aria-label={`${label}: saturación y brillo. Usa las flechas para moverlo.`}
         tabIndex={0}
-        className="relative h-[148px] rounded-[12px] touch-none cursor-crosshair"
+        className="relative h-[148px] rounded-[8px] touch-none cursor-crosshair"
         style={{ background: `linear-gradient(0deg, #000, transparent), linear-gradient(90deg, #fff, transparent), hsl(${hsv.h} 100% 50%)` }}
         {...track((x, y) => set({ s: x, v: 1 - y }))}
         onKeyDown={(e) => {

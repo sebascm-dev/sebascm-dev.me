@@ -1,4 +1,5 @@
 import { IconCode } from '@tabler/icons-react'
+import { Card, CardTitle } from '@/components/admin/ui'
 import { formatPercent } from '@/lib/github/format'
 import type { LanguageShare } from '@/lib/github/types'
 
@@ -26,17 +27,22 @@ export function LanguageBar({ languages }: LanguageBarProps) {
       : visible
 
   return (
-    <section aria-labelledby="languages-title" className="min-w-0 rounded-xl border border-white/10 bg-[#111113] p-4 @[38rem]:px-5">
-      <div className="mb-3 flex items-baseline justify-between gap-2">
-        <h2 id="languages-title" className="flex items-center gap-2 text-sm font-semibold">
-          <IconCode size={17} className="text-gray-400" aria-hidden="true" />
-          Lenguajes
-        </h2>
-        <span className="text-[11px] text-gray-400" title="No depende del periodo seleccionado">Global</span>
-      </div>
+    <Card aria-labelledby="languages-title">
+      <CardTitle
+        id="languages-title"
+        icon={IconCode}
+        aside={
+          <span className="text-[13px] text-faint" title="No depende del periodo seleccionado">
+            Global
+          </span>
+        }
+      >
+        Lenguajes
+      </CardTitle>
+      <div className="p-4 @[38rem]:px-5">
 
       {segments.length === 0 ? (
-        <p className="text-sm text-gray-400">Sin datos de lenguajes</p>
+        <p className="text-sm text-muted">Sin datos de lenguajes</p>
       ) : (
         <>
           <div aria-hidden="true" className="mb-3 flex h-2 gap-[2px] overflow-hidden rounded-[4px]">
@@ -50,11 +56,11 @@ export function LanguageBar({ languages }: LanguageBarProps) {
           <ul className="space-y-1.5">
             {segments.map((segment, index) => (
               <li key={segment.name} className="flex items-center justify-between gap-3 text-[13px]">
-                <span className={`flex items-center gap-2 ${index === 0 ? 'text-white' : 'text-gray-400'}`}>
+                <span className={`flex items-center gap-2 ${index === 0 ? 'text-ink' : 'text-muted'}`}>
                   <span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: SHADES[index] }} />
                   <span translate="no">{segment.name}</span>
                 </span>
-                <span className={`[font-variant-numeric:tabular-nums] ${index === 0 ? 'text-white' : 'text-gray-400'}`}>
+                <span className={`[font-variant-numeric:tabular-nums] ${index === 0 ? 'text-ink' : 'text-muted'}`}>
                   {formatPercent(segment.share)}
                 </span>
               </li>
@@ -62,6 +68,7 @@ export function LanguageBar({ languages }: LanguageBarProps) {
           </ul>
         </>
       )}
-    </section>
+      </div>
+    </Card>
   )
 }

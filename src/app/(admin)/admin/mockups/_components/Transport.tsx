@@ -27,7 +27,7 @@ export function useTogglePlay() {
 
 function Choice({ icon, label, active, onClick }: { icon: React.ReactNode; label: string; active: boolean; onClick: () => void }) {
   return (
-    <button type="button" role="radio" aria-checked={active} onClick={onClick} className={cx('h-[60px] grid place-content-center justify-items-center gap-1.5 rounded-[14px] text-[13px] transition-colors', active ? 'bg-[var(--active)] text-[var(--ink)]' : 'text-[var(--ink-2)] hover:bg-[#222] hover:text-[var(--ink)]')}>
+    <button type="button" role="radio" aria-checked={active} onClick={onClick} className={cx('h-[60px] grid place-content-center justify-items-center gap-1.5 rounded-[10px] text-[13px] transition-colors', active ? 'bg-[var(--active)] text-[var(--ink)]' : 'text-[var(--ink-2)] hover:bg-[var(--over)] hover:text-[var(--ink)]')}>
       {icon}
       {label}
     </button>
@@ -78,7 +78,7 @@ function Zoom() {
     <Pill className={cx(css.slider, '@max-[612px]:hidden')}>
       <span className="relative block w-[132px] h-8" onDoubleClick={() => setTimeline({ scale: 125 })}>
         <span aria-hidden className="absolute inset-x-1.5 top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-white/[0.09]" />
-        <span aria-hidden className="absolute top-1/2 h-[18px] w-7 -translate-y-1/2 rounded-full bg-[#3a3a3a] shadow-[inset_0_0.5px_0_rgba(255,255,255,0.16)]" style={{ left: `calc(6px + ${zoom / 100} * (100% - 40px))` }} />
+        <span aria-hidden className="absolute top-1/2 h-[18px] w-7 -translate-y-1/2 rounded-[4px] bg-[#3a3a3a] shadow-[inset_0_0.5px_0_rgba(255,255,255,0.16)]" style={{ left: `calc(6px + ${zoom / 100} * (100% - 40px))` }} />
         <input type="range" className={css.range} min={0} max={100} value={zoom} aria-label="Zoom de la línea de tiempo" onChange={(e) => setTimeline({ scale: scaleFrom(Number(e.target.value)) })} />
       </span>
     </Pill>

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { IconCopy, IconPhotoScan, IconRefresh } from '@tabler/icons-react'
+import { IconCopy, IconRefresh } from '@tabler/icons-react'
 import {
   acceptCandidate,
   candidates,
@@ -14,6 +14,9 @@ import {
 import { capturePrompt } from '@/lib/agent-prompts'
 import type { Guide, Edition } from '@/lib/project-editor'
 import { toast } from '@/lib/toast'
+import { Button, buttonLook, inputClass } from '@/components/admin/ui'
+import { useConfirm } from '@/components/admin/ui/Confirm'
+import { Group } from './Group'
 import { openSession, restoreSession, sessionKey, type Run } from './agent-session'
 import s from './editor.module.css'
 
@@ -114,6 +117,7 @@ export function AgentGallery({
     }
   }
   const [manual, setManual] = useState(false)
+  const ask = useConfirm()
   async function copyPrompt(session: Run) {
     try {
       await navigator.clipboard.writeText(capturePrompt(session.token))
@@ -153,10 +157,7 @@ export function AgentGallery({
     }
   }
   return (
-    <section className={s.agent}>
-      <h3>
-        <IconPhotoScan size={17} /> Capturas con agente
-      </h3>
+    <Group title="Capturas con agente">
       {!run ? (
         <>
           <p>
@@ -165,7 +166,7 @@ export function AgentGallery({
           </p>
           {repoUrl ? (
             <>
-              <strong>{repoUrl.replace(/^https:\/\/(www\.)?github\.com\//, '')}</strong>
+              <strong className="font-medium">{repoUrl.replace(/^https:\/\/(www\.)?github\.com\//, '')}</strong>
               <p>
                 El agente clona el proyecto y lo arranca en tu ordenador con datos inventados, sin internet ni conexión con
                 producción. Necesitas acceso de lectura desde Git local.
@@ -176,17 +177,19 @@ export function AgentGallery({
           ) : (
             <p>Selecciona un repositorio en GitHub y guarda la ficha para preparar la demo.</p>
           )}
-          <button
-            className={s.primary}
+          <Button
+            className="justify-self-start"
             disabled={checking || busy || !repoUrl || !guide.shots.length}
             onClick={() => act(begin)}
+            icon={<IconCopy size={15} aria-hidden="true" />}
           >
-            <IconCopy size={15} /> Crear y copiar prompt · {guide.shots.length} capturas + {guide.mockups.length}{' '}
-            composiciones
-          </button>
+            Crear y copiar prompt
+          </Button>
           {batch && (
-            <button
-              className={s.example}
+            <Button
+              variant="ghost"
+              size="sm"
+              className="-ml-2.5 justify-self-start"
               disabled={busy}
               onClick={() => {
                 setItems([])
@@ -196,9 +199,13 @@ export function AgentGallery({
               }}
             >
               {remote ? 'Abrir bandeja privada' : 'Ejemplo anterior sin verificar'} · {batch.count} propuestas
-            </button>
+            </Button>
           )}
-          {!guide.shots.length && <p>Genera primero el plan en GitHub.</p>}
+          <p>
+            {guide.shots.length
+              ? `El plan pide ${guide.shots.length} capturas y ${guide.mockups.length} composiciones.`
+              : 'Genera primero el plan en la pestaña GitHub.'}
+          </p>
         </>
       ) : (
         <>
@@ -211,7 +218,9 @@ export function AgentGallery({
                 Disponible hasta el {new Date(run.expires).toLocaleDateString('es-ES')}.
               </p>
               {!remote && (
-                <button
+                <Button
+                  size="sm"
+                  className="justify-self-start"
                   disabled={busy}
                   onClick={() => {
                     setItems([])
@@ -221,7 +230,7 @@ export function AgentGallery({
                   }}
                 >
                   Volver a capturas
-                </button>
+                </Button>
               )}
             </>
           ) : (
@@ -230,13 +239,18 @@ export function AgentGallery({
                 {run.target} · Demo aislada · Acceso del agente hasta las{' '}
                 {new Date(run.expires).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}
               </p>
-              <button className={s.primary} disabled={busy} onClick={() => act(() => copyPrompt(run))}>
-                <IconCopy size={15} />
+              <Button
+                className="justify-self-start"
+                disabled={busy}
+                onClick={() => act(() => copyPrompt(run))}
+                icon={<IconCopy size={15} aria-hidden="true" />}
+              >
                 Volver a copiar prompt
-              </button>
+              </Button>
               <details key={run.token} open={manual}>
                 <summary>{manual ? 'Copia el prompt manualmente' : 'Ver prompt'}</summary>
                 <textarea
+                  className={inputClass}
                   aria-label="Prompt para el agente"
                   readOnly
                   rows={8}
@@ -253,16 +267,20 @@ export function AgentGallery({
               </p>
             </>
           )}
-          <div className={s.row}>
-            <strong>Por revisar · {items.filter((item) => !selected.includes(item.hash)).length}</strong>
-            <button disabled={busy} onClick={() => act(async () => setItems(await candidates(id, run.token)))}>
-              <IconRefresh size={14} />
+          <div className="flex items-center justify-between gap-3">
+            <strong className="font-medium">Por revisar · {items.filter((item) => !selected.includes(item.hash)).length}</strong>
+            <Button
+              size="sm"
+              disabled={busy}
+              onClick={() => act(async () => setItems(await candidates(id, run.token)))}
+              icon={<IconRefresh size={14} aria-hidden="true" />}
+            >
               Actualizar
-            </button>
+            </Button>
           </div>
           {items.map((item) => (
             <div className={s.row} key={item.hash}>
-              <p style={{ flex: 1 }}>
+              <p className="flex-1">
                 {item.order}. {item.caption} · {item.kind === 'content' ? 'Captura' : 'Mockup'}
                 {item.accessory && (
                   <small style={{ display: 'block' }}>
@@ -276,6 +294,8 @@ export function AgentGallery({
                 ))}
               </p>
               <button
+                type="button"
+                {...buttonLook({ size: 'sm' }, 'data-[accepted=true]:text-ok')}
                 data-accepted={selected.includes(item.hash)}
                 disabled={busy}
                 onClick={() =>
@@ -292,34 +312,42 @@ export function AgentGallery({
             </div>
           ))}
           {!!selected.length && (
-            <button className={s.primary} disabled={busy} onClick={() => act(importBatch)}>
+            <Button variant="primary" className="justify-self-start" pending={busy} onClick={() => act(importBatch)}>
               Subir a la biblioteca y añadir a la ficha · {selected.length}
-            </button>
+            </Button>
           )}
           <p>
             {remote ? 'Las propuestas están en la bandeja privada.' : 'Las propuestas quedan en este equipo.'} Al
             subirlas tendrán URL pública. Guarda la ficha para mostrar la selección.
           </p>
-          <button
+          <Button
+            size="sm"
+            className="justify-self-start"
             disabled={busy}
-            onClick={() => {
-              if (confirm('¿Revocar el acceso del agente y eliminar las propuestas pendientes?'))
-                void act(async () => {
-                  if (remote || run.expires > Date.now()) await endCapture(id, run.token)
-                  forget()
-                })
-            }}
+            onClick={() =>
+              ask({
+                title: run.reviewOnly ? '¿Eliminar el lote pendiente?' : '¿Cerrar la sesión de capturas?',
+                description: 'El agente se queda sin acceso y se eliminan las propuestas que no hayas subido.',
+                action: run.reviewOnly ? 'Eliminar lote' : 'Cerrar sesión',
+                danger: true,
+                onConfirm: () =>
+                  void act(async () => {
+                    if (remote || run.expires > Date.now()) await endCapture(id, run.token)
+                    forget()
+                  }),
+              })
+            }
           >
             {run.reviewOnly ? 'Eliminar lote pendiente' : 'Cerrar sesión de capturas'}
-          </button>
+          </Button>
           <dialog className={s.dialog} ref={dialog} onClose={() => open(undefined)}>
             {opened && (
               <>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img alt={opened.item.caption} src={opened.url} onLoad={() => setReady(true)} />
-                <div className={s.row}>
-                  <button onClick={() => dialog.current?.close()}>Cerrar</button>
-                  <button
+                <div className={s.dialogActions}>
+                  <Button onClick={() => dialog.current?.close()}>Cerrar</Button>
+                  <Button
                     onClick={() => {
                       dialog.current?.close()
                       void act(async () => {
@@ -329,8 +357,8 @@ export function AgentGallery({
                     }}
                   >
                     Descartar
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     disabled={!ready}
                     onClick={() => {
                       dialog.current?.close()
@@ -343,9 +371,9 @@ export function AgentGallery({
                     }}
                   >
                     Usar de portada
-                  </button>
-                  <button
-                    className={s.primary}
+                  </Button>
+                  <Button
+                    variant="primary"
                     disabled={!ready}
                     onClick={() => {
                       const h = opened.item.hash
@@ -354,7 +382,7 @@ export function AgentGallery({
                     }}
                   >
                     {selected.includes(opened.item.hash) ? 'Quitar selección' : 'Sin datos privados · Aprobar'}
-                  </button>
+                  </Button>
                 </div>
               </>
             )}
@@ -362,6 +390,6 @@ export function AgentGallery({
         </>
       )}
       {error && <p role="alert">{error}</p>}
-    </section>
+    </Group>
   )
 }

@@ -33,7 +33,7 @@ function Tile({ label, icon, onClick, children }: { label: string; icon: ReactNo
   const { over, time, lively } = useLively()
   return (
     <button type="button" onClick={onClick} {...lively} className="min-w-0 flex-[0_1_220px] grid grid-cols-1 justify-items-center gap-2.5 transition-transform active:scale-[0.98]">
-      <span className={cx(css.edge, 'w-full grid place-items-center overflow-hidden rounded-[44px] bg-[var(--panel)]')} style={{ height: TILE.height }}>
+      <span className={cx(css.edge, 'w-full grid place-items-center overflow-hidden rounded-[16px] bg-[var(--panel)]')} style={{ height: TILE.height }}>
         {icon}
         {over && (
           <motion.span className="absolute inset-0 grid place-items-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
@@ -83,7 +83,7 @@ function ShotsButton({ shots, onChange, onBrowse }: { shots: SlotMedia[]; onChan
   }
   return (
     <>
-      <button ref={ref} type="button" title="Capturas con las que se hacen las plantillas" aria-haspopup="dialog" aria-expanded={open} onClick={captures.length > 0 ? toggle : onBrowse} className={cx('shrink-0 h-9 pl-2 pr-3.5 flex items-center gap-2 rounded-full whitespace-nowrap text-[13px] text-[var(--ink-2)] transition-colors hover:bg-[#222] hover:text-[var(--ink)]', open ? 'bg-[#222]' : 'bg-[var(--panel)]')}>
+      <button ref={ref} type="button" title="Capturas con las que se hacen las plantillas" aria-haspopup="dialog" aria-expanded={open} onClick={captures.length > 0 ? toggle : onBrowse} className={cx('shrink-0 h-9 pl-2 pr-3.5 flex items-center gap-2 rounded-[8px] whitespace-nowrap text-[13px] text-[var(--ink-2)] transition-colors hover:bg-[var(--over)] hover:text-[var(--ink)]', open ? 'bg-[var(--over)]' : 'bg-[var(--panel)]')}>
         {shots.length === 0 ? (
           <IconPlus size={16} className="ml-1" />
         ) : (
@@ -105,14 +105,14 @@ function ShotsButton({ shots, onChange, onBrowse }: { shots: SlotMedia[]; onChan
               close()
               onBrowse()
             }}
-            className="aspect-square grid place-items-center rounded-[14px] bg-[var(--control)] transition-colors hover:bg-[#222]"
+            className="aspect-square grid place-items-center rounded-[10px] bg-[var(--control)] transition-colors hover:bg-[var(--over)]"
           >
             <IconPlus size={20} />
           </button>
           {captures.map((capture) => {
             const place = shots.findIndex(({ id }) => id === capture.id) + 1
             return (
-              <button key={capture.id} type="button" title={capture.name} aria-pressed={place > 0} onClick={() => flip(capture)} className={cx('relative aspect-square rounded-[14px] transition-shadow', place > 0 ? 'shadow-[0_0_0_2px_#2f8bff]' : 'hover:shadow-[0_0_0_1px_rgba(240,240,240,0.35)]')}>
+              <button key={capture.id} type="button" title={capture.name} aria-pressed={place > 0} onClick={() => flip(capture)} className={cx('relative aspect-square rounded-[10px] transition-shadow', place > 0 ? 'shadow-[0_0_0_2px_#2f8bff]' : 'hover:shadow-[0_0_0_1px_rgba(240,240,240,0.35)]')}>
                 <img src={capture.thumb ?? ''} alt="" draggable={false} className="size-full rounded-[inherit] object-cover object-top" />
                 {place > 0 && <span className="absolute right-1 top-1 size-5 grid place-items-center rounded-full bg-[#2f8bff] text-[11px] tabular-nums text-white">{place}</span>}
               </button>
@@ -224,9 +224,9 @@ function Sheet({ onClose }: { onClose: () => void }) {
             </section>
           ))}
         </div>
-        <header className="absolute inset-x-0 top-0 h-16 grid place-items-center bg-[linear-gradient(#0e0e0e_60%,transparent)] pointer-events-none">
+        <header className="absolute inset-x-0 top-0 h-16 grid place-items-center bg-[linear-gradient(#000_60%,transparent)] pointer-events-none">
           <h2 className="text-[17px] font-medium">Nuevo mockup</h2>
-          <button type="button" onClick={onClose} title="Cerrar" aria-label="Cerrar" className={cx(css.edge, 'size-9 grid place-items-center rounded-full bg-[var(--control)] pointer-events-auto transition-colors hover:bg-[#222]')} style={{ position: 'absolute', right: 14, top: 14 }}>
+          <button type="button" onClick={onClose} title="Cerrar" aria-label="Cerrar" className={cx(css.edge, 'size-9 grid place-items-center rounded-[8px] bg-[var(--control)] pointer-events-auto transition-colors hover:bg-[var(--over)]')} style={{ position: 'absolute', right: 14, top: 14 }}>
             <IconX size={20} />
           </button>
         </header>

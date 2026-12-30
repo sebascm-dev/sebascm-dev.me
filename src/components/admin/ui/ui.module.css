@@ -1,0 +1,531 @@
+/* Piezas compartidas del panel. Van en la capa «components» para que las
+   utilidades de Tailwind puedan ajustarlas en cada sitio. */
+@layer components {
+  /* --- Botones --- */
+  .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex-shrink: 0;
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    transition:
+      background-color 0.15s,
+      box-shadow 0.15s,
+      color 0.15s;
+  }
+  .button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+  .button[data-size='sm'] {
+    height: 32px;
+    padding: 0 10px;
+    font-size: 13px;
+    gap: 6px;
+  }
+  .button[data-square] {
+    width: 36px;
+    padding: 0;
+  }
+  .button[data-square][data-size='sm'] {
+    width: 32px;
+  }
+  .button[data-variant='primary'] {
+    background: var(--ds-ink);
+    color: #0a0a0a;
+  }
+  .button[data-variant='primary']:hover:not(:disabled) {
+    background: #ccc;
+  }
+  .button[data-variant='secondary'] {
+    background: var(--ds-card);
+    color: var(--ds-ink);
+    box-shadow: inset 0 0 0 1px var(--ds-line);
+  }
+  .button[data-variant='secondary']:hover:not(:disabled) {
+    background: var(--ds-raised);
+    box-shadow: inset 0 0 0 1px var(--ds-line-strong);
+  }
+  .button[data-variant='ghost'] {
+    color: var(--ds-muted);
+  }
+  .button[data-variant='ghost']:hover:not(:disabled) {
+    background: var(--ds-active);
+    color: var(--ds-ink);
+  }
+  .button[data-variant='danger'] {
+    background: var(--ds-danger);
+    color: #fff;
+  }
+  .button[data-variant='danger']:hover:not(:disabled) {
+    background: oklch(52% 0.2 25);
+  }
+  .spin {
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+
+  /* --- Tarjetas --- */
+  .card {
+    min-width: 0;
+    border: 1px solid var(--ds-line);
+    border-radius: 12px;
+    background: var(--ds-card);
+  }
+  .cardFooter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 16px;
+    min-height: 57px;
+    padding: 10px 20px;
+    border-top: 1px solid var(--ds-line);
+    border-radius: 0 0 11px 11px;
+    background: var(--ds-canvas);
+    color: var(--ds-muted);
+    font-size: 13px;
+  }
+  @media (width < 40rem) {
+    .cardFooter {
+      padding-inline: 16px;
+    }
+  }
+
+  /* --- Campos --- */
+  .label {
+    display: block;
+    margin-bottom: 8px;
+    color: var(--ds-muted);
+    font-size: 13px;
+    line-height: 16px;
+  }
+  .input {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    height: 40px;
+    padding: 0 12px;
+    border: 1px solid var(--ds-line);
+    border-radius: 6px;
+    background: var(--ds-card);
+    color: var(--ds-ink);
+    color-scheme: dark;
+    font-size: 14px;
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s;
+  }
+  textarea.input {
+    height: auto;
+    padding: 10px 12px;
+    line-height: 1.55;
+    resize: vertical;
+  }
+  .input::placeholder {
+    color: #ffffff52;
+  }
+  .input:hover:not(:disabled) {
+    border-color: var(--ds-line-strong);
+  }
+  .input:focus {
+    /* El anillo general de la web va sin capa y ganaría a este. */
+    outline: none !important;
+    border-color: #ffffff82;
+    box-shadow: 0 0 0 3px #ffffff1f;
+  }
+  .input:disabled {
+    background: var(--ds-raised);
+    color: var(--ds-faint);
+    cursor: not-allowed;
+  }
+  .withIcon {
+    position: relative;
+  }
+  .withIcon > svg {
+    position: absolute;
+    top: 50%;
+    left: 12px;
+    translate: 0 -50%;
+    color: var(--ds-faint);
+    pointer-events: none;
+  }
+  .withIcon > .input {
+    padding-left: 36px;
+  }
+
+  /* --- Interruptor: una casilla nativa con otra ropa --- */
+  .switch {
+    appearance: none;
+    position: relative;
+    flex-shrink: 0;
+    width: 36px;
+    height: 20px;
+    margin: 0;
+    border-radius: 999px;
+    background: var(--ds-raised-active);
+    box-shadow: inset 0 0 0 1px var(--ds-line);
+    cursor: pointer;
+    transition: background-color 0.15s;
+  }
+  .switch::before {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--ds-muted);
+    transition:
+      translate 0.15s,
+      background-color 0.15s;
+  }
+  .switch:checked {
+    background: var(--ds-data);
+    box-shadow: none;
+  }
+  .switch:checked::before {
+    translate: 16px 0;
+    background: #00272e;
+  }
+  .switch:disabled {
+    cursor: progress;
+    opacity: 0.6;
+  }
+  /* Con el dedo hace falta más superficie que la que se ve. */
+  .switch::after {
+    content: '';
+    position: absolute;
+    inset: -12px -6px;
+  }
+
+  .check {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 13px;
+    line-height: 18px;
+    cursor: pointer;
+  }
+  .check input {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    margin: 1px 0 0;
+    accent-color: var(--ds-data);
+    cursor: inherit;
+  }
+
+  /* --- Zona para archivos --- */
+  .drop {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+    padding: 14px 16px;
+    border: 1px dashed var(--ds-line-strong);
+    border-radius: 8px;
+    background: var(--ds-card);
+    transition: background-color 0.15s;
+  }
+  .drop > svg {
+    flex-shrink: 0;
+    color: var(--ds-muted);
+  }
+  .drop > input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .drop:hover {
+    background: var(--ds-raised);
+  }
+  .drop:has(:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .drop:has(:disabled) {
+    opacity: 0.5;
+  }
+
+  /* --- Selector de opciones --- */
+  .segmented {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 8px;
+    background: var(--ds-card);
+    box-shadow: inset 0 0 0 1px var(--ds-line);
+  }
+  .segmented > * {
+    display: inline-flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 5px;
+    color: var(--ds-muted);
+    font-size: 13px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color 0.15s,
+      color 0.15s;
+  }
+  .segmented > :hover {
+    color: var(--ds-ink);
+  }
+  .segmented > :is([aria-pressed='true'], [aria-checked='true'], [aria-current]) {
+    background: var(--ds-raised-active);
+    color: var(--ds-ink);
+  }
+
+  /* --- Pestañas subrayadas --- */
+  .tabs {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tabs > * {
+    position: relative;
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 6px;
+    height: 44px;
+    padding: 0 10px;
+    color: var(--ds-muted);
+    font-size: 14px;
+    cursor: pointer;
+    transition: color 0.15s;
+  }
+  .tabs > :hover,
+  .tabs > :is([aria-current], [aria-selected='true']) {
+    color: var(--ds-ink);
+  }
+  .tabs > :is([aria-current], [aria-selected='true'])::after {
+    content: '';
+    position: absolute;
+    inset: auto 8px 0;
+    height: 2px;
+    background: var(--ds-ink);
+  }
+  /* El anillo de foco por dentro: la fila recorta lo que sobresale. */
+  .tabs > :focus-visible {
+    outline-offset: -4px !important;
+    border-radius: 8px;
+  }
+
+  /* --- Menú desplegable (Popover nativo) --- */
+  .menu {
+    position: fixed;
+    inset: auto;
+    width: max-content;
+    min-width: 208px;
+    max-width: calc(100vw - 16px);
+    margin: 0;
+    padding: 6px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--ds-card);
+    box-shadow: var(--ds-shadow-menu);
+    color: var(--ds-ink);
+  }
+  .menu hr {
+    margin: 6px -6px;
+    border: 0;
+    border-top: 1px solid var(--ds-line);
+  }
+  .menuItem {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 36px;
+    padding: 0 8px;
+    border-radius: 6px;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .menuItem > svg {
+    flex-shrink: 0;
+    color: var(--ds-muted);
+  }
+  .menuItem:is(:hover, :focus-visible) {
+    outline: none !important;
+    background: var(--ds-active);
+  }
+  .menuItem[data-danger],
+  .menuItem[data-danger] > svg {
+    color: var(--ds-bad);
+  }
+
+  /* --- Diálogos --- */
+  .dialog {
+    width: min(480px, calc(100vw - 32px));
+    max-height: calc(100dvh - 32px);
+    margin: auto;
+    padding: 0;
+    overflow: auto;
+    border: 0;
+    border-radius: 12px;
+    background: var(--ds-card);
+    box-shadow: var(--ds-shadow-modal);
+    color: var(--ds-ink);
+  }
+  .dialog::backdrop,
+  .command::backdrop,
+  .sheet::backdrop {
+    background: #000000b3;
+  }
+
+  /* --- Menú de comandos --- */
+  .command {
+    width: min(640px, calc(100vw - 24px));
+    max-height: min(560px, calc(100dvh - 24px));
+    margin: 14vh auto auto;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: 12px;
+    background: var(--ds-card);
+    box-shadow: var(--ds-shadow-modal);
+    color: var(--ds-ink);
+  }
+  .command[open] {
+    display: flex;
+    flex-direction: column;
+  }
+  .commandList {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 8px 8px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ds-line) transparent;
+  }
+  .commandItem {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 12px;
+    scroll-margin: 40px 0 8px;
+    border-radius: 6px;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .commandItem > svg {
+    flex-shrink: 0;
+    color: var(--ds-muted);
+  }
+  .commandItem[aria-selected='true'] {
+    background: var(--ds-active);
+  }
+
+  /* --- Hoja inferior del móvil --- */
+  .sheet {
+    width: 100%;
+    max-width: 100%;
+    margin: auto 0 0;
+    padding: 8px 12px calc(16px + env(safe-area-inset-bottom));
+    border: 0;
+    border-radius: 16px 16px 0 0;
+    background: var(--ds-card);
+    box-shadow: 0 -1px 0 var(--ds-line);
+    color: var(--ds-ink);
+  }
+  .sheet .menuItem {
+    min-height: 48px;
+    padding: 0 12px;
+    font-size: 15px;
+  }
+  .sheet hr {
+    margin: 8px 0;
+    border: 0;
+    border-top: 1px solid var(--ds-line);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .menu:popover-open,
+    .dialog[open],
+    .command[open] {
+      animation: appear 0.14s ease-out;
+    }
+    .sheet[open] {
+      animation: rise 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+      scale: 0.98;
+    }
+  }
+  @keyframes rise {
+    from {
+      translate: 0 100%;
+    }
+  }
+
+  /* --- Dedos --- */
+  @media (pointer: coarse) {
+    .button,
+    .button[data-size='sm'] {
+      height: 40px;
+    }
+    .button[data-square],
+    .button[data-square][data-size='sm'] {
+      width: 40px;
+    }
+    .menuItem {
+      min-height: 44px;
+    }
+    .segmented > * {
+      height: 36px;
+    }
+    /* Por debajo de 16 px, iOS amplía la página al escribir. */
+    .input {
+      height: 44px;
+      font-size: 16px;
+    }
+  }
+
+  /* --- Esqueleto --- */
+  .skeleton {
+    border-radius: 6px;
+    background: var(--ds-raised);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .skeleton {
+      animation: breathe 1.6s ease-in-out infinite;
+    }
+  }
+  @keyframes breathe {
+    50% {
+      opacity: 0.45;
+    }
+  }
+}

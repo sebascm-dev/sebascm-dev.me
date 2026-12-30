@@ -7,7 +7,7 @@ export function PrivateMark({ size = 12 }: { size?: number }) {
       size={size}
       role="img"
       aria-label="Repositorio privado"
-      className="shrink-0 text-gray-400"
+      className="shrink-0 text-muted"
     />
   )
 }

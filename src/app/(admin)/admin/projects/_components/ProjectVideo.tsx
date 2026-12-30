@@ -2,10 +2,14 @@
 
 import { useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
+import { IconTrash, IconVideo } from '@tabler/icons-react'
 import { deleteProjectImage, prepareProjectVideo, uploadVideoPart, finishVideo } from '@/app/actions/projects'
 import { acceptsProjectVideo, MAX_PROXIED_VIDEO_BYTES } from '@/lib/project-video'
 import { badMedia } from '@/lib/project-editor'
 import { toast } from '@/lib/toast'
+import { Button, Check, FileDrop } from '@/components/admin/ui'
+import { useConfirm } from '@/components/admin/ui/Confirm'
+import { Group } from './Group'
 
 export function ProjectVideo({
   projectId,
@@ -29,6 +33,7 @@ export function ProjectVideo({
   const [checked, setChecked] = useState(false)
   const [pending, start] = useTransition()
   const [phase, setPhase] = useState('')
+  const ask = useConfirm()
   const upload = (file: File) => {
     if (!projectId || !checked || pending) return
     const type =
@@ -74,52 +79,59 @@ export function ProjectVideo({
     })
   }
   return (
-    <section className="space-y-2 border-t border-white/10 pt-4" aria-label="Vídeo de presentación">
-      <h2 className="text-sm font-semibold">Vídeo de presentación</h2>
-      <p className="text-xs text-gray-400">
+    <Group title="Vídeo de presentación" aria-label="Vídeo de presentación">
+      <p>
         30 a 60 segundos. MP4 o WebM, hasta 100 MB. Al subirlo sustituye el vídeo anterior y se muestra de
         inmediato si el proyecto está publicado.
       </p>
       {beats.length > 0 && (
-        <ol className="list-decimal space-y-1 pl-5 text-xs text-gray-300">
+        <ol className="list-decimal space-y-1 pl-5 text-[13px] text-muted">
           {beats.map((beat, i) => (
             <li key={i}>{beat}</li>
           ))}
         </ol>
       )}
       {videoId && (
-        <div className="space-y-2">
+        <div className="space-y-3">
           <video
-            className="w-full max-w-sm rounded-md bg-black"
+            className="aspect-video w-full rounded-lg border border-line bg-black"
             aria-label="Vídeo actual del proyecto"
             controls
             playsInline
             preload="none"
             src={`/api/project-video/${slug}/${videoId}`}
           />
-          <button
-            type="button"
-            className="text-xs text-red-400"
+          <Button
+            size="sm"
             disabled={pending}
+            icon={<IconTrash size={15} aria-hidden="true" />}
             onClick={() =>
-              start(async () => {
-                if (!window.confirm('¿Quitar el vídeo de la galería?')) return
-                const result = await deleteProjectImage(videoId, slug)
-                if (result.success) router.refresh()
-                else toast.error(result.error ?? 'No se pudo quitar el vídeo.')
+              ask({
+                title: '¿Quitar el vídeo de la galería?',
+                description: 'Se borra el archivo y deja de verse en la web en este momento.',
+                action: 'Quitar vídeo',
+                danger: true,
+                onConfirm: () =>
+                  start(async () => {
+                    const result = await deleteProjectImage(videoId, slug)
+                    if (result.success) router.refresh()
+                    else toast.error(result.error ?? 'No se pudo quitar el vídeo.')
+                  }),
               })
             }
           >
             Quitar vídeo
-          </button>
+          </Button>
         </div>
       )}
       {!projectId ? (
-        <p className="text-xs text-gray-400">Guarda el proyecto para habilitar la subida.</p>
+        <p>Guarda el proyecto para habilitar la subida.</p>
       ) : (
         <>
-          <input
-            type="file"
+          <FileDrop
+            icon={IconVideo}
+            title={selected ? selected.file.name : videoId ? 'Cambiar el vídeo' : 'Elegir un vídeo'}
+            hint="Arrastra un MP4 o WebM o pulsa para elegirlo · hasta 100 MB"
             accept="video/mp4,video/webm,.mp4,.webm"
             disabled={pending}
             onChange={(event) => {
@@ -139,33 +151,33 @@ export function ProjectVideo({
           {selected && (
             <>
               <video
-                className="w-full rounded-lg bg-black"
+                className="w-full rounded-lg border border-line bg-black"
                 controls
                 playsInline
                 src={selected.url}
                 aria-label="Revisión local del vídeo"
               />
-              <label>
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  disabled={pending}
-                  onChange={(event) => setChecked(event.target.checked)}
-                />
+              <Check checked={checked} disabled={pending} onChange={(event) => setChecked(event.target.checked)}>
                 He revisado la imagen y el audio. Solo hay datos ficticios y pantallas de usuario.
-              </label>
-              <button disabled={!checked || pending} onClick={() => upload(selected.file)}>
+              </Check>
+              <Button
+                variant="primary"
+                className="justify-self-start"
+                disabled={!checked}
+                pending={pending}
+                onClick={() => upload(selected.file)}
+              >
                 {videoId ? 'Reemplazar vídeo' : 'Subir vídeo'}
-              </button>
+              </Button>
             </>
           )}
           {phase && (
-            <p className="text-xs text-gray-300" role="status">
+            <p role="status">
               {phase}
             </p>
           )}
         </>
       )}
-    </section>
+    </Group>
   )
 }

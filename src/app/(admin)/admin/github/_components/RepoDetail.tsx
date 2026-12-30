@@ -4,6 +4,7 @@ import { IconArrowLeft, IconExternalLink } from '@tabler/icons-react'
 import { buildFeed, FEED_LIMIT } from '@/lib/github/activity'
 import { formatNumber, formatRelative } from '@/lib/github/format'
 import { getBranches, getProjects, getRuns, runState } from '@/lib/github/operations'
+import { Card, buttonLook } from '@/components/admin/ui'
 import { settle } from '@/lib/github/settle'
 import type { ActivityData, RangeKey, RangeWindows, RepoSummary } from '@/lib/github/types'
 import { ActivityFeed } from './ActivityFeed'
@@ -12,23 +13,23 @@ import { dashboardHref } from './navigation'
 
 function Panel({ title, href, children }: { title: string; href: string; children: ReactNode }) {
   return (
-    <section className="min-w-0 rounded-xl border border-white/10 bg-[#111113] px-4 py-3">
+    <Card className="px-4 py-3 @[38rem]:px-5">
       <a href={href} target="_blank" rel="noopener noreferrer"
-        className="flex items-center justify-between gap-2 py-1 text-sm font-semibold hover:text-cyan-300">
-        {title}<IconExternalLink size={15} className="text-gray-400" aria-hidden="true" />
+        className="flex items-center justify-between gap-2 py-1 text-sm font-medium hover:underline">
+        {title}<IconExternalLink size={15} className="text-muted" aria-hidden="true" />
       </a>
-      <div className="scrollbar-thin mt-2 max-h-64 divide-y divide-white/5 overflow-y-auto text-xs text-gray-400">
+      <div className="scrollbar-thin mt-2 max-h-64 divide-y divide-line-soft overflow-y-auto text-xs text-muted">
         {children}
       </div>
-    </section>
+    </Card>
   )
 }
 
 function Entry({ url, title, note }: { url: string; title: string; note: string }) {
   return (
     <a href={url} target="_blank" rel="noopener noreferrer"
-      className="block py-2 hover:text-cyan-300" title={title}>
-      <span className="block truncate text-[13px] text-gray-200">{title}</span>
+      className="group block py-2" title={title}>
+      <span className="block truncate text-[13px] text-ink group-hover:underline">{title}</span>
       <span className="mt-1 block truncate">{note}</span>
     </a>
   )
@@ -52,8 +53,8 @@ export async function RepoDetail({ repo, range, activity }: Props) {
   const unavailable = 'Datos no disponibles'
   const branch = project?.defaultBranchRef?.name
   return (
-    <div className="space-y-4">
-      <Link href={dashboardHref(range, 'repos')} className="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-white">
+    <div className="space-y-6">
+      <Link href={dashboardHref(range, 'repos')} className="inline-flex items-center gap-1 text-xs text-muted hover:text-ink">
         <IconArrowLeft size={14} /> Repositorios
       </Link>
       <div className="space-y-1">
@@ -62,10 +63,13 @@ export async function RepoDetail({ repo, range, activity }: Props) {
             {repo.isPrivate && <PrivateMark />}
             <span>{repo.name}</span>
           </h2>
-          <a className="text-xs text-cyan-300 hover:underline" href={repo.url} target="_blank" rel="noopener noreferrer">Abrir en GitHub ↗</a>
+          <a href={repo.url} target="_blank" rel="noopener noreferrer" {...buttonLook({ size: 'sm' })}>
+            Abrir en GitHub
+            <IconExternalLink size={15} aria-hidden="true" />
+          </a>
         </div>
-        {repo.description && <p className="text-xs text-gray-400">{repo.description}</p>}
-        <p className="flex flex-wrap items-center gap-x-2 text-xs text-gray-400">
+        {repo.description && <p className="text-xs text-muted">{repo.description}</p>}
+        <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
           {repo.primaryLanguage && <span>{repo.primaryLanguage}</span>}
           {repo.primaryLanguage && <span aria-hidden="true">·</span>}
           <span>{formatNumber(repo.totalCommits)} commits históricos</span>
@@ -77,13 +81,13 @@ export async function RepoDetail({ repo, range, activity }: Props) {
           )}
         </p>
       </div>
-      <div className="grid items-start gap-4 @[55rem]:grid-cols-[1.5fr_1fr]">
-        <div className="grid min-w-0 gap-4">
-          <section className="min-w-0 rounded-xl border border-white/10 bg-[#111113] px-4 pt-4">
-            <h3 className="mb-2 text-sm font-semibold">Tus commits del periodo · {branch ?? 'Rama principal'}</h3>
+      <div className="grid items-start gap-6 @[55rem]:grid-cols-[1.5fr_1fr]">
+        <div className="grid min-w-0 gap-6">
+          <Card className="px-4 pt-4 @[38rem]:px-5">
+            <h3 className="mb-2 text-sm font-medium">Tus commits del periodo · {branch ?? 'Rama principal'}</h3>
             {feed.length ? <ActivityFeed hideRepo items={feed} nowIso={new Date().toISOString()} limitReached={feed.length === FEED_LIMIT} />
-              : <p className="pb-4 text-xs text-gray-400">{activity ? 'Sin commits en este periodo' : unavailable}</p>}
-          </section>
+              : <p className="pb-4 text-xs text-muted">{activity ? 'Sin commits en este periodo' : unavailable}</p>}
+          </Card>
           <Panel title="Últimas versiones" href={repo.url + '/releases'}>
             {releases?.length ? releases.map(release => (
               <Entry key={release.url} url={release.url} title={release.name || release.tagName}
@@ -91,7 +95,7 @@ export async function RepoDetail({ repo, range, activity }: Props) {
             )) : releases ? 'Sin versiones publicadas' : unavailable}
           </Panel>
         </div>
-        <div className="grid min-w-0 gap-4">
+        <div className="grid min-w-0 gap-6">
           <Panel title={'GitHub Actions · ' + (branch ?? 'Rama principal')} href={repo.url + '/actions'}>
             {runs?.ok ? runs.value.length ? runs.value.map(run => (
               <Entry key={run.workflow_id} url={run.html_url} title={run.name}
@@ -120,7 +124,7 @@ export async function RepoDetail({ repo, range, activity }: Props) {
           </Panel>
         </div>
       </div>
-      <p className="text-xs text-gray-400">Estado actual del proyecto. Se muestran hasta 8 issues y PR por sección, 30 ramas, 10 versiones y la última ejecución por flujo entre las 30 más recientes. Abre cada sección para ver más en GitHub.</p>
+      <p className="text-xs text-muted">Estado actual del proyecto. Se muestran hasta 8 issues y PR por sección, 30 ramas, 10 versiones y la última ejecución por flujo entre las 30 más recientes. Abre cada sección para ver más en GitHub.</p>
     </div>
   )
 }

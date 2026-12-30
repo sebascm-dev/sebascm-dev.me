@@ -12,7 +12,7 @@ import { EASE, SPRING } from './motion'
 import { Segmented, cx } from './ui'
 import { useStudio } from './useStudio'
 
-const ROUND = 'size-7 shrink-0 grid place-items-center rounded-full transition-colors active:scale-95'
+const ROUND = 'size-7 shrink-0 grid place-items-center rounded-[6px] transition-colors active:scale-95'
 /** Dark enough to be read over any background. */
 const FAINT = 'bg-black/40 text-white hover:bg-black/60'
 
@@ -106,14 +106,14 @@ function Help({ narrow, onClose }: { narrow: boolean; onClose: () => void }) {
   return (
     <div role="dialog" aria-label="Cómo mover el mockup" className="contents">
       <div className="absolute inset-x-0 bottom-[52px] flex justify-center">
-        <p aria-live="polite" className="flex items-center gap-3 rounded-[18px] bg-black/65 p-1.5 pr-4 text-[13px] text-white backdrop-blur-md">
-          <span className="w-[92px] h-[60px] grid place-items-center overflow-hidden rounded-[13px] bg-black/50">
+        <p aria-live="polite" className="flex items-center gap-3 rounded-[12px] bg-black/65 p-1.5 pr-4 text-[13px] text-white backdrop-blur-md">
+          <span className="w-[92px] h-[60px] grid place-items-center overflow-hidden rounded-[8px] bg-black/50">
             <Hand key={`${input}-${gesture}`} input={input} gesture={gesture} />
           </span>
           <span className="flex items-center gap-1.5">{HOW[input][gesture]}</span>
         </p>
       </div>
-      <button type="button" autoFocus onClick={onClose} className="h-8 px-3.5 rounded-full bg-white text-[13px] text-[#0e0e0e] transition-colors hover:bg-white/85 active:scale-95">
+      <button type="button" autoFocus onClick={onClose} className="h-8 px-3.5 rounded-[6px] bg-white text-[13px] text-[#0e0e0e] transition-colors hover:bg-white/85 active:scale-95">
         Hecho
       </button>
       <Segmented
@@ -165,7 +165,7 @@ export function CanvasControls({ width, helping, onHelp }: { width: number; help
                 initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1, transition: SPRING }}
                 exit={{ opacity: 0, scale: 0.95, transition: EASE }}
-                className={cx(FAINT, 'h-7 pl-2.5 pr-1.5 flex items-center gap-1.5 rounded-full text-[13px] transition-colors')}
+                className={cx(FAINT, 'h-7 pl-2.5 pr-1.5 flex items-center gap-1.5 rounded-[6px] text-[13px] transition-colors')}
               >
                 <IconWand size={14} />
                 Ordenar

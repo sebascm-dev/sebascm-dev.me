@@ -64,7 +64,7 @@ function ImageTile() {
             const file = e.dataTransfer.files[0]
             if (file) loadBackground(file)
           }}
-          className="h-[150px] grid place-content-center justify-items-center rounded-[10px] border border-dashed border-[#444] bg-[var(--control)] text-[14px] hover:border-[#777]"
+          className="h-[150px] grid place-content-center justify-items-center rounded-[8px] border border-dashed border-[#444] bg-[var(--control)] text-[14px] hover:border-[#777]"
           style={slide.backgroundImage ? { background: `url("${slide.backgroundImage}") center / cover` } : undefined}
         >
           {!slide.backgroundImage && (
@@ -180,13 +180,13 @@ function PaletteStrip() {
           aria-label="Cambiar los colores"
           aria-expanded={editing}
           onClick={() => setEditing((e) => !e)}
-          className={cx('ml-auto -mr-0.5 size-6 grid place-items-center rounded-full transition-colors hover:bg-[#2c2c2c] hover:text-[var(--ink)]', editing ? 'bg-[#2c2c2c] text-[var(--ink)]' : 'text-[var(--ink-2)]')}
+          className={cx('ml-auto -mr-0.5 size-6 grid place-items-center rounded-[6px] transition-colors hover:bg-[var(--active)] hover:text-[var(--ink)]', editing ? 'bg-[var(--active)] text-[var(--ink)]' : 'text-[var(--ink-2)]')}
         >
           <IconSettings size={19} />
         </button>
       </div>
       {editing && (
-        <div ref={ref} className="p-2 rounded-[13px] bg-[var(--control)]">
+        <div ref={ref} className="p-2 rounded-[8px] bg-[var(--control)]">
           <div className="flex gap-1">
             {palette.map((color, i) => (
               <button
@@ -242,7 +242,7 @@ function Magic({ open, onToggle }: { open: string | null; onToggle: (id: string)
   if (palette.length === 0) {
     return (
       <Section title="Magic" strong>
-        <p className="h-[72px] px-5 grid place-items-center text-center text-[11px] leading-4 text-[var(--ink-3)] rounded-[13px] bg-[var(--control)]">Con tu captura crea fondos a juego con sus colores.</p>
+        <p className="h-[72px] px-5 grid place-items-center text-center text-[11px] leading-4 text-[var(--ink-3)] rounded-[8px] bg-[var(--control)]">Con tu captura crea fondos a juego con sus colores.</p>
       </Section>
     )
   }

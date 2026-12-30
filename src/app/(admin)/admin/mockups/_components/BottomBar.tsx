@@ -40,7 +40,7 @@ function Peek({ slide, anchor }: { slide: Slide; anchor: HTMLElement }) {
       initial="hidden"
       animate="visible"
       exit="exit"
-      className="fixed z-40 overflow-hidden rounded-[18px] bg-[var(--panel)] pointer-events-none shadow-[0_24px_60px_-12px_rgba(0,0,0,0.75)]"
+      className="fixed z-40 overflow-hidden rounded-[12px] bg-[var(--panel)] pointer-events-none shadow-[0_24px_60px_-12px_rgba(0,0,0,0.75)]"
       style={{ left, bottom: window.innerHeight - at.top + 17, transformOrigin: 'center bottom' }}
     >
       <Preview slide={slide} {...own} />
@@ -82,7 +82,7 @@ function SlideThumb({ slide, index }: { slide: Slide; index: number }) {
           e.preventDefault()
           setMenu(true)
         }}
-        className={cx('grid place-items-center overflow-hidden rounded-[14px] transition-[filter]', active ? 'shadow-[inset_0_0_0_1.5px_#f0f0f0]' : 'hover:brightness-110')}
+        className={cx('grid place-items-center overflow-hidden rounded-[10px] transition-[filter]', active ? 'shadow-[inset_0_0_0_1.5px_#f0f0f0]' : 'hover:brightness-110')}
         style={size}
       >
         <span className={cx('overflow-hidden', active && 'rounded-[8.5px]')}>
@@ -96,7 +96,7 @@ function SlideThumb({ slide, index }: { slide: Slide; index: number }) {
         aria-haspopup="dialog"
         aria-expanded={menu}
         onClick={() => setMenu((m) => !m)}
-        className={cx('absolute -right-1.5 -top-1.5 size-6 grid place-items-center rounded-full bg-[#0e0e0e] shadow-[0_0_0_1px_rgba(240,240,240,0.1)] transition-opacity hover:bg-[#2c2c2c] focus-visible:opacity-100 group-hover:opacity-100', menu ? 'opacity-100' : 'opacity-0')}
+        className={cx('absolute -right-1.5 -top-1.5 size-6 grid place-items-center rounded-full bg-[var(--control)] shadow-[0_0_0_1px_rgba(240,240,240,0.1)] transition-opacity hover:bg-[var(--active)] focus-visible:opacity-100 group-hover:opacity-100', menu ? 'opacity-100' : 'opacity-0')}
       >
         <IconDots size={14} />
       </button>
@@ -176,7 +176,7 @@ export function AddSlideDialog({ open, onClose }: { open: boolean; onClose: () =
           {TEMPLATES.filter((t) => t.category === category.id).map((template) => {
             const next = withMedia(applyTemplate(state, template))
             return (
-              <button key={template.id} type="button" title={template.label} aria-label={template.label} onClick={() => add({ ...next, id: createSlide().id, backgroundImage: null, customPalette: null }, 'mockup')} className={cx(CARD, 'overflow-hidden rounded-[20px] bg-[var(--control)]')} style={CARD_SIZE}>
+              <button key={template.id} type="button" title={template.label} aria-label={template.label} onClick={() => add({ ...next, id: createSlide().id, backgroundImage: null, customPalette: null }, 'mockup')} className={cx(CARD, 'overflow-hidden rounded-[12px] bg-[var(--control)]')} style={CARD_SIZE}>
                 <InTurn>
                   <Preview slide={next} {...CARD_SIZE} />
                 </InTurn>
@@ -196,9 +196,9 @@ const CARD_SIZE = { width: 240, height: 180 }
 function KindPicture({ kind }: { kind: SlideKind }) {
   const { state } = useStudio()
   const [slide] = useState(() => createSlide({ ...slideOfKind('mockup', state), hasMockup: false }))
-  const part = 'grid place-items-center rounded-[14px] bg-[rgba(100,100,100,0.4)] text-white'
+  const part = 'grid place-items-center rounded-[10px] bg-[rgba(100,100,100,0.4)] text-white'
   return (
-    <span className="relative block overflow-hidden rounded-[20px]" style={CARD_SIZE}>
+    <span className="relative block overflow-hidden rounded-[12px]" style={CARD_SIZE}>
       <Preview slide={slide} {...CARD_SIZE} cover />
       <span className="absolute inset-3 flex gap-3">
         {kind !== 'mockup' && <span className={cx(part, 'flex-[76] text-[20px] font-medium')}>Aa</span>}
@@ -219,7 +219,7 @@ function AnimateButton() {
   const filmed = hasVideo(doc)
   if (!doc.animated) {
     return (
-      <button type="button" onClick={() => changeDoc((d) => setAnimated(d, true))} className="relative isolate shrink-0 h-11 px-3 flex items-center gap-2 rounded-full bg-[#222] text-[15px]">
+      <button type="button" onClick={() => changeDoc((d) => setAnimated(d, true))} className="relative isolate shrink-0 h-11 px-3 flex items-center gap-2 rounded-[8px] bg-[var(--over)] text-[15px]">
         <span aria-hidden className={css.lively} />
         <IconKeyframes size={22} />
         Animar
@@ -228,7 +228,7 @@ function AnimateButton() {
   }
   return (
     <>
-      <button ref={ref} type="button" title="Más opciones" aria-label="Más opciones" aria-haspopup="dialog" aria-expanded={open} onClick={toggle} className={cx('shrink-0 size-11 grid place-items-center rounded-full transition-colors hover:bg-[#222]', open && 'bg-[#222]')}>
+      <button ref={ref} type="button" title="Más opciones" aria-label="Más opciones" aria-haspopup="dialog" aria-expanded={open} onClick={toggle} className={cx('shrink-0 size-11 grid place-items-center rounded-[8px] transition-colors hover:bg-[var(--over)]', open && 'bg-[var(--over)]')}>
         <IconDots size={20} />
       </button>
       <Popover open={open} onClose={close} anchor={ref} side="top" width={236} title="Más opciones" bare>
@@ -255,7 +255,7 @@ export function BottomBar({ onAdd }: { onAdd: () => void }) {
   const { doc, state, changeDoc } = useStudio()
   const ids = doc.slides.map((s) => s.id)
   return (
-    <div className={cx(css.edge, 'h-16 max-w-full px-2.5 flex items-center gap-2 rounded-[32px] bg-[var(--control)] shadow-[0_10px_20px_-5px_rgba(0,0,0,0.5)]')}>
+    <div className={cx(css.edge, 'h-16 max-w-full px-2.5 flex items-center gap-2 rounded-[14px] bg-[var(--panel)] shadow-[0_10px_20px_-5px_rgba(0,0,0,0.5)]')}>
       <SizePicker />
       {SEPARATOR}
       <Reorder.Group
@@ -269,7 +269,7 @@ export function BottomBar({ onAdd }: { onAdd: () => void }) {
           <SlideThumb key={slide.id} slide={slide} index={i} />
         ))}
       </Reorder.Group>
-      <button type="button" onClick={onAdd} disabled={doc.slides.length >= MAX_SLIDES} title="Añadir una diapositiva (N)" aria-label="Añadir una diapositiva" className="shrink-0 grid place-items-center rounded-[14px] bg-[#222] transition-colors hover:bg-[#2c2c2c] disabled:opacity-40" style={thumbSize(state)}>
+      <button type="button" onClick={onAdd} disabled={doc.slides.length >= MAX_SLIDES} title="Añadir una diapositiva (N)" aria-label="Añadir una diapositiva" className="shrink-0 grid place-items-center rounded-[10px] bg-[var(--over)] transition-colors hover:bg-[var(--active)] disabled:opacity-40" style={thumbSize(state)}>
         <IconPlus size={18} />
       </button>
       {SEPARATOR}

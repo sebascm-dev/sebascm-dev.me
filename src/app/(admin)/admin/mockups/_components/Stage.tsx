@@ -131,10 +131,10 @@ export function Stage({ onAddSlide, covered }: { onAddSlide: () => void; covered
             <div
               style={centred}
               className={cx(
-                'relative rounded-[14px] overflow-clip touch-none transition-shadow',
+                'relative rounded-[10px] overflow-clip touch-none transition-shadow',
                 still && 'cursor-grab active:cursor-grabbing',
                 // A white line around the canvas while the wheel works on it.
-                placing && wheel ? 'shadow-[0_0_0_1px_#0d0d0d,0_0_0_2px_#f0f0f0]' : 'shadow-[0_0_0_1px_rgba(240,240,240,0.06)]',
+                placing && wheel ? 'shadow-[0_0_0_1px_#0a0a0a,0_0_0_2px_#f0f0f0]' : 'shadow-[0_0_0_1px_rgba(240,240,240,0.06)]',
                 helping && 'z-30',
                 state.backgroundId === 'transparent' && css.checker,
               )}

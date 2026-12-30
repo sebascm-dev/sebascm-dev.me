@@ -1,251 +1,191 @@
 'use client'
 
-import { useActionState, useEffect, useRef, useState } from 'react'
-import { toast } from '@/lib/toast'
+import { useEffect, useState, type ComponentProps, type ReactNode, type Ref } from 'react'
 import Image from 'next/image'
 import {
-  IconUser, IconId, IconPhone, IconMail,
-  IconMapPin, IconMap2, IconMailbox, IconWorld,
-  IconBriefcase, IconSchool, IconClock, IconAlignLeft, IconCalendar,
-  IconBrandGithub, IconBrandLinkedin, IconBrandX,
-  IconBrandInstagram, IconBrandYoutube, IconLink,
+  IconBrandGithub, IconBrandInstagram, IconBrandLinkedin, IconBrandX, IconBrandYoutube, IconBriefcase, IconCamera,
+  IconClock, IconId, IconLink, IconLock, IconMail, IconMailbox, IconMap2, IconMapPin, IconPhone, IconSchool, IconShare,
+  IconUser, IconWorld, type Icon,
 } from '@tabler/icons-react'
-import { updateProfile, type ProfileActionResult } from '@/app/actions/profile'
-import type { profile } from '@/lib/schema'
 import type { InferSelectModel } from 'drizzle-orm'
+import { Card, CardTitle, Field, Switch, cx, inputClass, labelClass } from '@/components/admin/ui'
+import { photoProblem } from '@/lib/profile-files'
+import type { profile } from '@/lib/schema'
+import { toast } from '@/lib/toast'
 
-type Profile = InferSelectModel<typeof profile>
+export type Profile = InferSelectModel<typeof profile>
+type FieldName = Exclude<keyof Profile, 'available'>
 
-export interface ProfileFormProps {
+/** Se guardan, pero la web no los enseña. */
+const PRIVATE: ReadonlySet<FieldName> = new Set<FieldName>([
+  'dni', 'birthDate', 'community', 'country', 'zip', 'experience', 'twitter', 'instagram', 'youtube', 'website',
+])
+
+const Lock = () => <IconLock size={12} role="img" aria-label="Solo en el panel" className="shrink-0 text-faint" />
+
+function Section({ title, icon, aside, children }: { title: string; icon: Icon; aside?: ReactNode; children: ReactNode }) {
+  return (
+    <Card>
+      <CardTitle icon={icon} aside={aside}>
+        {title}
+      </CardTitle>
+      <div className="grid gap-4 p-4 sm:p-5">{children}</div>
+    </Card>
+  )
+}
+
+function PhotoField({ url }: { url: string | null }) {
+  const [preview, setPreview] = useState('')
+  useEffect(() => () => URL.revokeObjectURL(preview), [preview])
+  const shown = preview || url
+
+  return (
+    <label className="relative row-span-2 block cursor-pointer overflow-hidden rounded-lg border border-line bg-raised transition-colors hover:border-line-strong has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent @[34rem]:row-span-4">
+      {shown ? (
+        // La recién elegida vive en el navegador: no hay nada que optimizar.
+        <Image src={shown} alt="" fill sizes="200px" loading="eager" unoptimized={!!preview} className="object-cover" />
+      ) : (
+        <IconUser size={36} className="absolute inset-0 m-auto text-faint" aria-hidden="true" />
+      )}
+      <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1.5 bg-linear-to-t from-black/85 to-transparent px-2 pt-8 pb-2.5 text-xs font-medium">
+        <IconCamera size={14} aria-hidden="true" />
+        {shown ? 'Cambiar' : 'Subir foto'}
+      </span>
+      <input
+        type="file"
+        name="avatar"
+        accept="image/*"
+        aria-label="Foto de perfil"
+        title="Hasta 4 MB. De momento solo sale en este panel."
+        className="absolute inset-0 cursor-pointer opacity-0"
+        onChange={(event) => {
+          const file = event.target.files?.[0]
+          const problem = file ? photoProblem(file) : ''
+          if (problem) {
+            event.target.value = ''
+            toast.error(problem)
+          }
+          setPreview(file && !problem ? URL.createObjectURL(file) : '')
+        }}
+      />
+    </label>
+  )
+}
+
+interface ProfileFormProps {
+  ref: Ref<HTMLFormElement>
   initialData: Profile | null
+  /** Se ha tocado algo: quien guarda decide si hay cambios. */
+  onChange: () => void
+  onSubmit: () => void
 }
 
-const initialState: ProfileActionResult = { success: false }
-
-function Field({
-  label,
-  name,
-  type = 'text',
-  defaultValue,
-  placeholder,
-  className,
-  icon: Icon,
-  inputProps,
-}: {
-  label: string
-  name: string
-  type?: string
-  defaultValue?: string | number | null
-  placeholder?: string
-  className?: string
-  icon?: React.ComponentType<{ size?: number; className?: string }>
-  inputProps?: React.InputHTMLAttributes<HTMLInputElement>
-}) {
-  return (
-    <div className={`flex flex-col gap-1 min-w-0 ${className ?? ''}`}>
-      <label className="text-xs text-gray-500 font-[var(--font-fira-code)]">{label}</label>
-      <div className="relative">
-        {Icon && (
-          <Icon size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-600 pointer-events-none" />
-        )}
-        <input
-          type={type}
-          name={name}
-          defaultValue={defaultValue ?? ''}
-          placeholder={placeholder}
-          className={`bg-[#111] border border-[#1a1a1a] rounded-lg py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-[#22d3ee] transition-colors w-full ${Icon ? 'pl-8 pr-3' : 'px-3'}`}
-          {...inputProps}
-        />
-      </div>
-    </div>
+export function ProfileForm({ ref, initialData, onChange, onSubmit }: ProfileFormProps) {
+  const field = (name: FieldName, label: string, icon?: Icon, props: Omit<ComponentProps<typeof Field>, 'label' | 'name' | 'icon'> = {}) => (
+    <Field
+      label={
+        PRIVATE.has(name) ? (
+          <span className="flex items-center gap-1.5">
+            {label}
+            <Lock />
+          </span>
+        ) : (
+          label
+        )
+      }
+      name={name}
+      icon={icon}
+      defaultValue={String(initialData?.[name] ?? '')}
+      {...props}
+    />
   )
-}
-
-// Convierte YYYY-MM-DD → dd/mm/yyyy para mostrar
-function isoToDisplay(iso: string | null | undefined): string {
-  if (!iso) return ''
-  const [y, m, d] = iso.split('-')
-  if (!y || !m || !d) return ''
-  return `${d}/${m}/${y}`
-}
-
-// Convierte dd/mm/yyyy → YYYY-MM-DD para la DB
-function displayToIso(display: string): string {
-  const [d, m, y] = display.split('/')
-  if (!d || !m || !y) return display
-  return `${y}-${m}-${d}`
-}
-
-function BirthDateField({ defaultValue }: { defaultValue: string | null | undefined }) {
-  const [display, setDisplay] = useState(isoToDisplay(defaultValue))
-
-  function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
-    let val = e.target.value.replace(/[^\d]/g, '')
-    if (val.length > 2) val = val.slice(0, 2) + '/' + val.slice(2)
-    if (val.length > 5) val = val.slice(0, 5) + '/' + val.slice(5)
-    if (val.length > 10) val = val.slice(0, 10)
-    setDisplay(val)
-  }
-
-  const isoValue = display.length === 10 ? displayToIso(display) : ''
 
   return (
-    <div className="flex flex-col gap-1 min-w-0">
-      <label className="text-xs text-gray-500 font-[var(--font-fira-code)]">Fecha de nacimiento</label>
-      <div className="relative">
-        <IconCalendar size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-600 pointer-events-none" />
-        <input
-          type="text"
-          value={display}
-          onChange={handleChange}
-          placeholder="dd/mm/yyyy"
-          maxLength={10}
-          className="bg-[#111] border border-[#1a1a1a] rounded-lg py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-[#22d3ee] transition-colors w-full pl-8 pr-3"
-        />
-        <input type="hidden" name="birthDate" value={isoValue} />
-      </div>
-    </div>
-  )
-}
+    <form
+      ref={ref}
+      aria-label="Perfil"
+      className="@container grid min-w-0 gap-6"
+      onChange={onChange}
+      onSubmit={(event) => {
+        event.preventDefault()
+        onSubmit()
+      }}
+    >
+      {/* Con Intro se guarda desde cualquier campo. */}
+      <button type="submit" className="hidden" tabIndex={-1} />
 
-export function ProfileForm({ initialData }: ProfileFormProps) {
-  const [state, formAction] = useActionState(updateProfile, initialState)
-  const [avatarPreview, setAvatarPreview] = useState<string | null>(initialData?.avatarUrl ?? null)
-  const avatarRef = useRef<HTMLInputElement>(null)
-
-  useEffect(() => {
-    if (state.success) toast.success('Perfil guardado correctamente.')
-    else if (state.error) toast.error(state.error)
-  }, [state])
-
-  return (
-    <form id="profile-form" action={formAction} className="space-y-6">
-      {/* Campos ocultos */}
-      <input type="hidden" name="existingAvatarUrl" value={initialData?.avatarUrl ?? ''} />
-      <input type="hidden" name="existingAvatarKey" value={initialData?.avatarKey ?? ''} />
-      <input type="hidden" name="existingCvUrl" value={initialData?.cvUrl ?? ''} />
-      <input type="hidden" name="existingCvKey" value={initialData?.cvKey ?? ''} />
-
-      {/* DATOS PERSONALES */}
-      <section className="space-y-4">
-        <div className="flex gap-3">
-          {/* Avatar */}
-          <div
-            className="relative shrink-0 rounded-lg overflow-hidden bg-[#111] border border-[#1a1a1a] cursor-pointer group"
-            style={{ width: 200, height: 268 }}
-            onClick={() => avatarRef.current?.click()}
-          >
-            {avatarPreview ? (
-              <Image src={avatarPreview} alt="Avatar" fill sizes="200px" loading="eager" className="object-cover" />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center text-gray-600 text-3xl">?</div>
-            )}
-            <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-              <span className="text-xs text-white">Cambiar</span>
-            </div>
-            <input
-              ref={avatarRef}
-              type="file"
-              name="avatar"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                if (file) setAvatarPreview(URL.createObjectURL(file))
-              }}
-            />
-          </div>
-
-          {/* Nombre + contacto */}
-          <div className="flex-1 flex flex-col gap-3">
-            <Field label="Nombre" name="firstName" defaultValue={initialData?.firstName} placeholder="Sebastián" icon={IconUser} />
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Primer apellido" name="lastName1" defaultValue={initialData?.lastName1} placeholder="Contreras" icon={IconUser} />
-              <Field label="Segundo apellido" name="lastName2" defaultValue={initialData?.lastName2} placeholder="Marín" icon={IconUser} />
-            </div>
-            <Field label="Email" name="email" type="email" defaultValue={initialData?.email} placeholder="correo@ejemplo.com" icon={IconMail} />
-            <div className="grid grid-cols-3 gap-3">
-              <Field label="DNI" name="dni" defaultValue={initialData?.dni} placeholder="12345678A" icon={IconId} />
-              <Field label="Teléfono" name="phone" defaultValue={initialData?.phone} placeholder="+34 600 000 000" icon={IconPhone} />
-              <BirthDateField defaultValue={initialData?.birthDate} />
-            </div>
+      <Section
+        title="Datos personales"
+        icon={IconUser}
+        aside={
+          <span className="flex shrink-0 items-center gap-1.5 text-xs text-faint">
+            <IconLock size={12} aria-hidden="true" />
+            No sale en la web
+          </span>
+        }
+      >
+        {/* La foto, tan alta como las cuatro filas de al lado. En estrecho, solo como el nombre y el primer apellido. */}
+        <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-4 @[34rem]:grid-cols-[11rem_repeat(6,minmax(0,1fr))] @[34rem]:gap-x-3 @[44rem]:grid-cols-[13rem_repeat(6,minmax(0,1fr))]">
+          <PhotoField url={initialData?.avatarUrl ?? null} />
+          {field('firstName', 'Nombre', IconUser, { autoComplete: 'given-name', className: '@[34rem]:col-span-6' })}
+          {field('lastName1', 'Primer apellido', IconUser, { className: '@[34rem]:col-span-3' })}
+          {field('lastName2', 'Segundo apellido', IconUser, { className: 'col-span-2 @[34rem]:col-span-3' })}
+          {field('email', 'Correo', IconMail, { type: 'email', autoComplete: 'email', className: 'col-span-2 @[34rem]:col-span-6' })}
+          <div className="col-span-2 grid grid-cols-2 gap-4 @[34rem]:col-span-6 @[34rem]:grid-cols-[1fr_1.2fr_1.1fr] @[34rem]:gap-x-3">
+            {field('dni', 'DNI', IconId, { autoComplete: 'off', placeholder: '12345678A' })}
+            {field('phone', 'Teléfono', IconPhone, {
+              type: 'tel',
+              autoComplete: 'tel',
+              placeholder: '+34 600 000 000',
+              title: 'Abre WhatsApp desde el botón de contacto de la web',
+              className: '@max-[34rem]:order-first @max-[34rem]:col-span-2',
+            })}
+            {field('birthDate', 'Nacimiento', undefined, { type: 'date' })}
           </div>
         </div>
-
-        {/* Dirección */}
-        <div className="space-y-3">
-          <div className="grid grid-cols-3 gap-3">
-            <Field label="Provincia" name="province" defaultValue={initialData?.province} placeholder="Huelva" icon={IconMap2} />
-            <Field label="Comunidad autónoma" name="community" defaultValue={initialData?.community} placeholder="Andalucía" icon={IconMap2} />
-            <Field label="País" name="country" defaultValue={initialData?.country} placeholder="España" icon={IconWorld} />
-          </div>
-          <div className="grid grid-cols-3 gap-3">
-            <div className="col-span-2">
-              <Field label="Localidad" name="location" defaultValue={initialData?.location} placeholder="Rociana del Condado" icon={IconMapPin} />
-            </div>
-            <Field label="Código postal" name="zip" defaultValue={initialData?.zip} placeholder="21730" icon={IconMailbox} />
-          </div>
+        <div className="grid grid-cols-2 gap-4 @[34rem]:grid-cols-3 @[34rem]:gap-x-3">
+          {field('province', 'Provincia', IconMap2)}
+          {field('community', 'Comunidad autónoma', IconMap2)}
+          {field('country', 'País', IconWorld, { autoComplete: 'country-name', className: '@max-[34rem]:order-1' })}
+          {field('location', 'Localidad', IconMapPin, { className: 'col-span-2' })}
+          {field('zip', 'Código postal', IconMailbox, { inputMode: 'numeric', autoComplete: 'postal-code', className: '@max-[34rem]:order-1' })}
         </div>
-      </section>
+      </Section>
 
-      {/* PERFIL PROFESIONAL */}
-      <section className="space-y-4">
-        <p className="text-xs font-semibold text-gray-500 uppercase tracking-widest font-[var(--font-fira-code)]">
-          Perfil profesional
-        </p>
-        <div className="flex gap-3 items-end">
-          {/* Toggle disponible */}
-          <div className="flex flex-col gap-1 shrink-0">
-            <span className="text-xs text-gray-500 font-[var(--font-fira-code)]">Disponible</span>
-            <label className="relative inline-flex items-center cursor-pointer h-[38px] w-16">
-              <input
-                type="checkbox"
-                id="available"
-                name="available"
-                value="true"
-                defaultChecked={initialData?.available ?? false}
-                className="sr-only peer"
-              />
-              <div className="w-16 h-[38px] bg-[#111] border border-[#1a1a1a] rounded-lg peer-checked:bg-[#22d3ee] peer-checked:border-[#22d3ee] transition-colors duration-200" />
-              <div className="absolute left-[5px] top-1/2 -translate-y-1/2 w-[14px] h-[26px] bg-white/30 rounded-md shadow transition-all duration-200 peer-checked:translate-x-[40px] peer-checked:bg-white" />
-            </label>
-          </div>
-          <Field label="Puesto de trabajo" name="jobTitle" defaultValue={initialData?.jobTitle} placeholder="Frontend Developer" icon={IconBriefcase} className="flex-1 min-w-0" />
-          <Field label="Título / Grado" name="degree" defaultValue={initialData?.degree} placeholder="Ingeniería Informática" icon={IconSchool} className="flex-1 min-w-0" />
-          <Field label="Experiencia" name="experience" type="number" defaultValue={initialData?.experience} placeholder="2" icon={IconClock} className="w-20 shrink-0" />
-        </div>
-        <div className="flex flex-col gap-1">
-          <label className="text-xs text-gray-500 font-[var(--font-fira-code)]">
-            <span className="inline-flex items-center gap-1.5">
-              <IconAlignLeft size={14} className="text-gray-600" />
-              Bio
+      <Section title="Perfil profesional" icon={IconBriefcase}>
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-4 @[34rem]:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_5.5rem] @[34rem]:gap-x-3">
+          <label className="block" title="Apagado, la portada dice «Trabajando en…» con tu puesto de trabajo">
+            <span className={labelClass}>Disponible</span>
+            <span className={cx(inputClass, 'flex! w-auto! cursor-pointer items-center justify-center px-4!')}>
+              <Switch name="available" value="true" defaultChecked={initialData?.available ?? false} />
             </span>
           </label>
+          {field('jobTitle', 'Puesto de trabajo', IconBriefcase)}
+          {field('degree', 'Titulación', IconSchool, { placeholder: 'Ingeniería Informática', className: '@max-[34rem]:order-1' })}
+          {field('experience', 'Años', IconClock, { type: 'number', min: 0, max: 80 })}
+        </div>
+        <label className="block">
+          <span className={labelClass}>Biografía</span>
           <textarea
             name="bio"
             defaultValue={initialData?.bio ?? ''}
             rows={4}
-            placeholder="Cuéntanos sobre vos..."
-            className="bg-[#111] border border-[#1a1a1a] rounded-lg px-3 py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-[#22d3ee] transition-colors resize-none"
+            placeholder="Qué haces, para quién y qué te diferencia."
+            className={inputClass}
           />
-        </div>
-      </section>
+        </label>
+      </Section>
 
-      {/* REDES SOCIALES */}
-      <section className="space-y-4">
-        <p className="text-xs font-semibold text-gray-500 uppercase tracking-widest font-[var(--font-fira-code)]">
-          Redes sociales
-        </p>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="GitHub" name="github" defaultValue={initialData?.github} placeholder="https://github.com/usuario" icon={IconBrandGithub} />
-          <Field label="LinkedIn" name="linkedin" defaultValue={initialData?.linkedin} placeholder="https://linkedin.com/in/usuario" icon={IconBrandLinkedin} />
-          <Field label="Twitter / X" name="twitter" defaultValue={initialData?.twitter} placeholder="https://x.com/usuario" icon={IconBrandX} />
-          <Field label="Instagram" name="instagram" defaultValue={initialData?.instagram} placeholder="https://instagram.com/usuario" icon={IconBrandInstagram} />
-          <Field label="YouTube" name="youtube" defaultValue={initialData?.youtube} placeholder="https://youtube.com/@usuario" icon={IconBrandYoutube} />
-          <Field label="Website" name="website" defaultValue={initialData?.website} placeholder="https://tusitio.com" icon={IconLink} />
+      <Section title="Redes sociales" icon={IconShare}>
+        <div className="grid gap-4 @[34rem]:grid-cols-2 @[34rem]:gap-x-3">
+          {field('github', 'GitHub', IconBrandGithub, { placeholder: 'https://github.com/usuario' })}
+          {field('linkedin', 'LinkedIn', IconBrandLinkedin, { placeholder: 'https://linkedin.com/in/usuario' })}
+          {field('twitter', 'X', IconBrandX, { placeholder: 'https://x.com/usuario' })}
+          {field('instagram', 'Instagram', IconBrandInstagram, { placeholder: 'https://instagram.com/usuario' })}
+          {field('youtube', 'YouTube', IconBrandYoutube, { placeholder: 'https://youtube.com/@usuario' })}
+          {field('website', 'Otra web', IconLink, { placeholder: 'https://ejemplo.com' })}
         </div>
-      </section>
-
+      </Section>
     </form>
   )
 }

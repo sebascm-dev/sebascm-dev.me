@@ -22,11 +22,11 @@ let lastView: View = { square: false, bare: false, order: 'recent' }
 const byName = new Intl.Collator('es', { numeric: true, sensitivity: 'base' })
 const count = (n: number) => (n === 1 ? '1 captura' : `${n} capturas`)
 
-const round = 'grid place-items-center rounded-full bg-[var(--control)] transition-colors hover:bg-[#222]'
+const round = 'grid place-items-center rounded-[8px] bg-[var(--control)] transition-colors hover:bg-[var(--over)]'
 
 function ViewOption({ icon, label, active, onClick }: { icon: React.ReactNode; label: string; active: boolean; onClick: () => void }) {
   return (
-    <button type="button" aria-pressed={active} onClick={onClick} className={cx('h-14 grid place-content-center justify-items-center gap-1 rounded-[12px] text-[11px] transition-colors hover:bg-[#2c2c2c]', active ? 'bg-[var(--active)] text-[var(--ink)]' : 'text-[var(--ink-2)]')}>
+    <button type="button" aria-pressed={active} onClick={onClick} className={cx('h-14 grid place-content-center justify-items-center gap-1 rounded-[8px] text-[11px] transition-colors hover:bg-[var(--active)]', active ? 'bg-[var(--active)] text-[var(--ink)]' : 'text-[var(--ink-2)]')}>
       {icon}
       {label}
     </button>
@@ -37,7 +37,7 @@ function ViewMenu({ view, onChange }: { view: View; onChange: (patch: Partial<Vi
   const { ref, open, toggle, close } = usePopover()
   return (
     <>
-      <button ref={ref} type="button" title="Vista" aria-label="Vista" aria-expanded={open} onClick={toggle} className={cx(round, 'size-9', open && 'bg-[#222]')}>
+      <button ref={ref} type="button" title="Vista" aria-label="Vista" aria-expanded={open} onClick={toggle} className={cx(round, 'size-9', open && 'bg-[var(--over)]')}>
         <IconAlignCenter size={17} />
       </button>
       <Popover open={open} onClose={close} anchor={ref} side="bottom" align="end" width={212} title="Vista" bare>
@@ -94,11 +94,11 @@ function CaptureCard({ capture, view, used, chosen, onClick, onDelete }: CardPro
       <button type="button" onClick={onClick} aria-pressed={chosen ?? used} title={capture.name} className="block w-full text-center">
         <span
           className={cx(
-            'relative grid place-items-center aspect-square w-full rounded-[16px] p-1 transition-shadow',
+            'relative grid place-items-center aspect-square w-full rounded-[10px] p-1 transition-shadow',
             chosen ? 'shadow-[0_0_0_2px_#2f8bff]' : used ? 'shadow-[0_0_0_1.5px_#f0f0f0]' : 'group-hover:shadow-[0_0_0_1px_rgba(240,240,240,0.25)]',
           )}
         >
-          <img src={capture.thumb ?? ''} alt="" draggable={false} className={cx('rounded-[12px]', view.square ? 'w-full h-full object-cover object-top' : 'max-w-full max-h-full')} style={{ maxHeight: 108 }} />
+          <img src={capture.thumb ?? ''} alt="" draggable={false} className={cx('rounded-[8px]', view.square ? 'w-full h-full object-cover object-top' : 'max-w-full max-h-full')} style={{ maxHeight: 108 }} />
           {capture.video && <VideoBadge video={capture.video} square={view.square} />}
         </span>
         {!view.bare && (
@@ -185,7 +185,7 @@ function LibraryPanel() {
             <span className="text-[14px]" role="status">
               {chosen.length === 1 ? '1 elegida' : `${chosen.length} elegidas`}
             </span>
-            <button type="button" title="Terminar" aria-label="Terminar de elegir" onClick={() => setChosen(null)} className="size-9 grid place-items-center rounded-full bg-[#1f7bff] text-white hover:brightness-110">
+            <button type="button" title="Terminar" aria-label="Terminar de elegir" onClick={() => setChosen(null)} className="size-9 grid place-items-center rounded-[8px] bg-[#1f7bff] text-white hover:brightness-110">
               <IconCheck size={18} />
             </button>
           </>
@@ -233,14 +233,14 @@ function LibraryPanel() {
                 removeCaptures(chosen)
                 setChosen(null)
               }}
-              className="h-10 px-4 flex items-center gap-2 rounded-full bg-[#ff4444] text-[13px] text-white shadow-[0_8px_24px_rgba(0,0,0,0.5)] hover:brightness-110"
+              className="h-10 px-4 flex items-center gap-2 rounded-[8px] bg-[#ff4444] text-[13px] text-white shadow-[0_8px_24px_rgba(0,0,0,0.5)] hover:brightness-110"
             >
               <IconTrash size={16} />
               Eliminar {count(chosen.length)}
             </button>
           )
         ) : (
-          <button type="button" title="Añadir capturas" aria-label="Añadir capturas" onClick={open} className={cx(css.edge, 'h-10 w-24 grid place-items-center rounded-full bg-[#0e0e0e] shadow-[0_8px_24px_rgba(0,0,0,0.5)] transition-colors hover:bg-[#222]', captures.length === 0 && RING)}>
+          <button type="button" title="Añadir capturas" aria-label="Añadir capturas" onClick={open} className={cx(css.edge, 'h-10 w-24 grid place-items-center rounded-[8px] bg-[var(--control)] shadow-[0_8px_24px_rgba(0,0,0,0.5)] transition-colors hover:bg-[var(--over)]', captures.length === 0 && RING)}>
             <IconPlus size={18} />
           </button>
         )}

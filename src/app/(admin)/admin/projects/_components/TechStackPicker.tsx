@@ -1,17 +1,18 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
-import { IconStack2, IconX } from '@tabler/icons-react'
+import { useMemo, useState, type KeyboardEvent } from 'react'
+import { IconX } from '@tabler/icons-react'
+import { cx, inputClass } from '@/components/admin/ui'
 import { TECH_OPTIONS, findTechIcon } from '@/lib/tech-icons'
 
-const inputClass = 'bg-[#111] border border-[#1a1a1a] rounded-lg py-2 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-[#22d3ee] transition-colors w-full'
 const MAX_SUGGESTIONS = 8
+/** Las que caben en la ficha pública. */
+const SHOWN = 6
 
-/** Buscador con autocompletado para el stack: escribís, Tab/Enter agrega, con ícono de marca cuando lo conocemos */
-export function TechStackPicker({ value, onChange }: { value: string[]; onChange: (next: string[]) => void }) {
+/** Buscador con autocompletado: Intro o Tab añaden, y cada tecnología sale con su icono si se conoce. */
+export function TechStackPicker({ id, value, onChange }: { id: string; value: string[]; onChange: (next: string[]) => void }) {
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
-  const inputRef = useRef<HTMLInputElement>(null)
 
   const selectedLower = useMemo(() => new Set(value.map((tech) => tech.toLowerCase())), [value])
 
@@ -35,18 +36,17 @@ export function TechStackPicker({ value, onChange }: { value: string[]; onChange
     onChange(value.filter((tech) => tech !== name))
   }
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       setActiveIndex((i) => Math.min(i + 1, Math.max(suggestions.length - 1, 0)))
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
       setActiveIndex((i) => Math.max(i - 1, 0))
-    } else if (e.key === 'Enter' || e.key === 'Tab') {
+    } else if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) {
       if (!query.trim()) return
       e.preventDefault()
-      const picked = suggestions[activeIndex]?.name ?? query
-      addTech(picked)
+      addTech(suggestions[activeIndex]?.name ?? query)
     } else if (e.key === 'Backspace' && !query && value.length > 0) {
       removeTech(value[value.length - 1])
     } else if (e.key === 'Escape') {
@@ -55,65 +55,79 @@ export function TechStackPicker({ value, onChange }: { value: string[]; onChange
   }
 
   return (
-    <div className="flex flex-col gap-1.5 min-w-0">
-      <label className="text-xs text-gray-500 font-[var(--font-fira-code)]">
-        <span className="inline-flex items-center gap-1.5"><IconStack2 size={14} className="text-gray-600" />Stack</span>
-      </label>
-
+    <div className="grid min-w-0 gap-2.5">
       {value.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {value.map((tech) => {
+        <ul className="flex flex-wrap gap-1.5">
+          {value.map((tech, i) => {
             const Icon = findTechIcon(tech)
             return (
-              <span
+              <li
                 key={tech}
-                className="inline-flex items-center gap-1.5 pl-2 pr-1 py-1 text-xs font-mono bg-[#111] border border-[#1a1a1a] text-gray-200 rounded-md"
+                title={i < SHOWN ? undefined : 'No se ve en la ficha: solo salen las seis primeras'}
+                className={cx(
+                  'inline-flex h-8 items-center gap-2 rounded-md border border-line bg-card pl-2.5 text-[13px]',
+                  i >= SHOWN && 'border-dashed text-faint',
+                )}
               >
-                {Icon && <Icon size={12} className="text-[#22d3ee]" />}
+                {Icon && <Icon size={14} className="text-muted" aria-hidden="true" />}
                 {tech}
                 <button
                   type="button"
                   onClick={() => removeTech(tech)}
-                  className="cursor-pointer p-0.5 rounded hover:bg-[#1a1a1a] text-gray-500 hover:text-red-400 transition-colors"
+                  className="grid h-full w-7 cursor-pointer place-items-center rounded-r-md text-faint transition-colors hover:bg-active hover:text-ink"
                   aria-label={`Quitar ${tech}`}
                 >
-                  <IconX size={11} />
+                  <IconX size={13} aria-hidden="true" />
                 </button>
-              </span>
+              </li>
             )
           })}
-        </div>
+        </ul>
       )}
 
       <div className="relative">
         <input
-          ref={inputRef}
+          id={id}
           type="text"
+          role="combobox"
+          aria-expanded={suggestions.length > 0}
+          aria-controls={`${id}-options`}
+          aria-activedescendant={suggestions.length ? `${id}-${activeIndex}` : undefined}
+          aria-autocomplete="list"
+          autoComplete="off"
           value={query}
           onChange={(e) => {
             setQuery(e.target.value)
             setActiveIndex(0)
           }}
           onKeyDown={handleKeyDown}
-          placeholder="Buscar tecnología… Next.js, TypeScript, Supabase"
-          className={`${inputClass} px-3`}
+          placeholder="Next.js, TypeScript, Supabase…"
+          className={inputClass}
         />
 
         {suggestions.length > 0 && (
-          <ul className="absolute z-20 mt-1 w-full bg-[#111] border border-[#1a1a1a] rounded-lg overflow-hidden shadow-lg">
+          <ul
+            id={`${id}-options`}
+            role="listbox"
+            aria-label="Tecnologías"
+            className="absolute z-20 mt-1.5 w-full rounded-xl bg-card p-1.5 shadow-(--ds-shadow-menu)"
+          >
             {suggestions.map((tech, i) => (
-              <li key={tech.name}>
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => addTech(tech.name)}
-                  className={`w-full cursor-pointer flex items-center gap-2 px-3 py-2 text-sm text-left transition-colors ${
-                    i === activeIndex ? 'bg-[#1a1a1a] text-white' : 'text-gray-300 hover:bg-[#1a1a1a]'
-                  }`}
-                >
-                  <tech.Icon size={14} className="text-[#22d3ee] shrink-0" />
-                  {tech.name}
-                </button>
+              <li
+                key={tech.name}
+                id={`${id}-${i}`}
+                role="option"
+                aria-selected={i === activeIndex}
+                onMouseDown={(e) => e.preventDefault()}
+                onMouseMove={() => setActiveIndex(i)}
+                onClick={() => addTech(tech.name)}
+                className={cx(
+                  'flex min-h-9 cursor-pointer items-center gap-2.5 rounded-md px-2 pointer-coarse:min-h-11',
+                  i === activeIndex && 'bg-active',
+                )}
+              >
+                <tech.Icon size={15} className="shrink-0 text-muted" aria-hidden="true" />
+                {tech.name}
               </li>
             ))}
           </ul>

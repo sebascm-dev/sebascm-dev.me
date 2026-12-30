@@ -8,7 +8,7 @@ vi.mock('next/navigation', () => ({ usePathname: () => pathname }))
 
 const page = () => (
   <SidebarProvider initial={{ panel: true, studio: false }}>
-    <Sidebar>Menú<SidebarToggle besideSettings /></Sidebar>
+    <Sidebar>Menú<SidebarToggle inside /></Sidebar>
     <SidebarToggle />
     <textarea aria-label="Notas" />
   </SidebarProvider>

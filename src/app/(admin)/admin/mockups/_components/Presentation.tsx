@@ -17,7 +17,7 @@ import { useTogglePlay } from './Transport'
 import { cx } from './ui'
 import { useStudio } from './useStudio'
 
-const BUTTON = 'size-10 grid place-items-center rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-25'
+const BUTTON = 'size-10 grid place-items-center rounded-[8px] bg-white/10 hover:bg-white/20 disabled:opacity-25'
 
 function Pages() {
   const { doc, slide, goToSlide } = useStudio()
@@ -78,7 +78,7 @@ export function Presentation({ onClose }: { onClose: () => void }) {
     <motion.div role="dialog" aria-modal="true" aria-label="Vista previa" className="fixed inset-0 z-[80] flex flex-col bg-black" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={EASE}>
       <div ref={ref} className="flex-1 min-h-0 m-6 mb-3 grid place-items-center" onClick={onClose}>
         {width > 0 && (
-          <div className="rounded-[10px] overflow-hidden" onClick={(e) => e.stopPropagation()}>
+          <div className="rounded-[8px] overflow-hidden" onClick={(e) => e.stopPropagation()}>
             {animated ? <FilmCanvas width={width} /> : <MockupCanvas slide={slide} width={width} empty="blank" />}
           </div>
         )}

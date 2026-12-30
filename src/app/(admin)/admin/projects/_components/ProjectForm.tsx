@@ -1,17 +1,24 @@
 'use client'
 
-import { useEffect, useRef, useState, useTransition } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { SidebarToggle, useSidebar } from '@/components/admin/Sidebar'
 import Link from 'next/link'
 import {
-  IconArrowLeft,
-  IconDeviceFloppy,
-  IconBrandGithub,
+  IconDeviceImac,
+  IconExternalLink,
+  IconEye,
   IconLock,
   IconLockOpen,
+  IconPencil,
+  IconPhoto,
+  IconPlus,
   IconSparkles,
+  IconX,
 } from '@tabler/icons-react'
+import { Breadcrumb } from '@/components/admin/Breadcrumb'
+import { SidebarToggle, useSidebar } from '@/components/admin/Sidebar'
+import { useUnsavedGuard } from '@/components/admin/useUnsavedGuard'
+import { Button, Check, FileDrop, Pill, Status, Switch, buttonLook, cx, inputClass, labelClass, segmentedClass, tabsClass } from '@/components/admin/ui'
 import { saveProject } from '@/app/actions/projects'
 import { readProjectStream, type LiveCopy, type GenerateFromRepoResult } from '@/lib/project-stream'
 import {
@@ -23,6 +30,7 @@ import {
   badMedia,
   type ProjectInput,
 } from '@/lib/project-editor'
+import { EDITOR_TABS, type EditorTab } from '@/lib/admin-checklist'
 import { projectSummary } from '@/lib/public-project'
 import { isProjectOfRepo } from '@/lib/project-repos'
 import { plotTheme } from '@/lib/project-plot'
@@ -32,17 +40,20 @@ import { ProjectVideo } from './ProjectVideo'
 import { AgentGallery } from './AgentGallery'
 import { ProjectMedia } from './ProjectMedia'
 import { TechStackPicker } from './TechStackPicker'
+import { Group } from './Group'
 import { ProjectPreview } from './ProjectPreview'
 import s from './editor.module.css'
 
 type Props = {
   initialData: (ProjectInput & { id: number; published: boolean | null }) | null
+  /** La pestaña que pide la dirección. */
+  initialTab?: EditorTab
   source?: string
   repositories: { id: string; name: string; url: string; isPrivate: boolean; pushedAt?: string | null }[]
   recent: { slug: string; title: string; description: string | null }[]
 }
 const month = (v?: string | null) => v?.replace(/^(\d\d)-(\d{4})$/, '$2-$1') ?? ''
-const tabs = ['Ficha', 'Galería', 'Vídeo', 'GitHub']
+const TAB_LABELS: Record<EditorTab, string> = { ficha: 'Ficha', galeria: 'Galería', video: 'Vídeo', github: 'GitHub' }
 const slugify = (v: string) =>
   v
     .toLowerCase()
@@ -51,10 +62,11 @@ const slugify = (v: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
 
-export function ProjectForm({ initialData: p, source, repositories, recent }: Props) {
+export function ProjectForm({ initialData: p, initialTab, source, repositories, recent }: Props) {
   const router = useRouter()
   const sidebar = useSidebar()
-  const [tab, setTab] = useState(p ? 0 : 3)
+  const [tab, setTab] = useState<EditorTab>(initialTab ?? (p ? 'ficha' : 'github'))
+  const [pane, setPane] = useState<'edit' | 'preview'>('edit')
   const [pending, start] = useTransition()
   const [phase, setPhase] = useState('')
   const [live, setLive] = useState<LiveCopy>({})
@@ -65,6 +77,7 @@ export function ProjectForm({ initialData: p, source, repositories, recent }: Pr
   const [notes, setNotes] = useState('')
   const [cover, setCover] = useState<File>()
   const [coverId, setCoverId] = useState<number>()
+  const [savedCoverId, setSavedCoverId] = useState<number>()
   const [reviewed, setReviewed] = useState(false)
   const [preview, setPreview] = useState('')
   useEffect(
@@ -86,6 +99,17 @@ export function ProjectForm({ initialData: p, source, repositories, recent }: Pr
     liveUrl: p?.liveUrl ?? '',
     repoUrl: p?.repoUrl ?? repositories.find((r) => r.url === source)?.url ?? '',
   }))
+  // La foto de lo último guardado: con ella se sabe si hay cambios pendientes.
+  const [saved, setSaved] = useState(() => JSON.stringify(d))
+  const dirty = JSON.stringify(d) !== saved || !!cover || coverId !== savedCoverId
+  useUnsavedGuard(dirty && !pending)
+  const openTab = (next: EditorTab) => {
+    setTab(next)
+    // La pestaña va en la dirección: al recargar o al volver se sigue donde se estaba.
+    const query = new URLSearchParams(location.search)
+    query.set('tab', next)
+    history.replaceState(null, '', '?' + query)
+  }
   const patch = (values: Partial<typeof d>, key?: string) =>
     set((old) => ({ ...old, ...values, ...(key ? { locks: Array.from(new Set([...old.locks, key])) } : {}) }))
   const repo = repositories.find((r) => isProjectOfRepo({ repoId: null, repoUrl: d.repoUrl }, r))
@@ -101,13 +125,14 @@ export function ProjectForm({ initialData: p, source, repositories, recent }: Pr
     const label = locked ? 'Permitir que GitHub actualice este campo' : 'Proteger de la siguiente generación'
     return (
       <button
+        type="button"
         className={s.lock}
         title={label}
         aria-label={label}
         aria-pressed={locked}
         onClick={() => patch({ locks: locked ? d.locks.filter((k) => k !== key) : [...d.locks, key] })}
       >
-        {locked ? <IconLock size={14} /> : <IconLockOpen size={14} />}
+        {locked ? <IconLock size={15} /> : <IconLockOpen size={15} />}
       </button>
     )
   }
@@ -118,7 +143,8 @@ export function ProjectForm({ initialData: p, source, repositories, recent }: Pr
     lines = 1,
   ) => {
     const props = {
-      'aria-label': label,
+      id: 'project-' + key,
+      className: inputClass,
       maxLength: max,
       value: d[key],
       onChange: (e: { target: { value: string } }) => {
@@ -135,7 +161,7 @@ export function ProjectForm({ initialData: p, source, repositories, recent }: Pr
     return (
       <div>
         <div className={s.caption}>
-          {label}
+          <label htmlFor={props.id}>{label}</label>
           <small>
             {d[key].length} / {max}
           </small>
@@ -165,9 +191,9 @@ export function ProjectForm({ initialData: p, source, repositories, recent }: Pr
     const values = proposedValues(r)
     patch({ ...values, guide: r.guide ? frameGuide(r.guide) : d.guide, slug: d.slug || slugify(values.title || d.title) })
     setProposal(undefined)
-    setTab(0)
+    openTab('ficha')
   }
-  const showing = tab === 3 && (generating || !!proposal)
+  const showing = tab === 'github' && (generating || !!proposal)
   const shown = !showing
     ? d
     : {
@@ -218,6 +244,16 @@ export function ProjectForm({ initialData: p, source, repositories, recent }: Pr
       setLive({})
     }
   }
+  /** Por qué no se puede guardar todavía, si hay algo que lo impide. */
+  const blocker = showing
+    ? generating
+      ? 'Generando la propuesta…'
+      : 'Aplica o descarta la propuesta'
+    : !d.title.trim()
+      ? 'Falta el título'
+      : cover && !reviewed
+        ? 'Confirma la revisión de la portada'
+        : ''
   const save = () =>
     start(async () => {
       const data = new FormData()
@@ -238,7 +274,9 @@ export function ProjectForm({ initialData: p, source, repositories, recent }: Pr
       try {
         const result = await saveProject({ success: false }, data)
         if (!result.success) return void toast.error(result.error || 'Error al guardar.')
-        toast.success('Proyecto guardado')
+        toast.success(d.published ? 'Guardado. Ya se ve en la web.' : 'Borrador guardado')
+        setSaved(JSON.stringify(d))
+        setSavedCoverId(coverId)
         setPreview('')
         setCover(undefined)
         setReviewed(false)
@@ -248,132 +286,238 @@ export function ProjectForm({ initialData: p, source, repositories, recent }: Pr
         toast.error('Error al guardar. Comprueba la conexión.')
       }
     })
+  const onSaveKey = useEffectEvent((event: KeyboardEvent) => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 's') return
+    event.preventDefault()
+    if (event.repeat || pending) return
+    if (blocker) toast.error(blocker)
+    else save()
+  })
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => onSaveKey(event)
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  const counts: Partial<Record<EditorTab, number>> = { galeria: d.album.length, video: video ? 1 : 0 }
+
   return (
-    <section aria-label="Editor de proyectos" className={s.studio} data-sidebar={sidebar?.open}>
+    <section
+      aria-label="Editor de proyectos"
+      className={s.studio}
+      data-sidebar={sidebar?.open}
+      data-pane={pane}
+    >
       <header className={s.bar}>
         <SidebarToggle />
-        <Link aria-label="Volver a proyectos" href="/admin/projects">
-          <IconArrowLeft size={17} />
-          Proyectos
-        </Link>
-        <h1>{d.title || 'Nuevo proyecto'}</h1>
-        <label>
-          <input type="checkbox" checked={d.published} onChange={(e) => patch({ published: e.target.checked })} />
-          {d.published ? 'Visible en la web' : 'Borrador'}
-        </label>
-        <button
-          className={s.primary}
-          disabled={showing || pending || !d.title.trim() || (!!cover && !reviewed)}
-          onClick={save}
-        >
-          <IconDeviceFloppy size={16} />
-          {pending ? 'Guardando…' : d.published ? 'Guardar y publicar' : 'Guardar'}
-        </button>
+        <Breadcrumb title={d.title || 'Nueva ficha'} parent={{ href: '/admin/projects', label: 'Proyectos' }} />
+        <div className="ml-auto flex shrink-0 items-center gap-3 lg:gap-4">
+          <span role="status" className="max-md:hidden">
+            {blocker && dirty ? (
+              <Status tone="warn">{blocker}</Status>
+            ) : dirty ? (
+              <Status tone="warn">Cambios sin guardar</Status>
+            ) : (
+              p && <span className="text-[13px] text-faint">Todo guardado</span>
+            )}
+          </span>
+          {p?.published && (
+            <a
+              href={'/proyectos/' + p.slug}
+              target="_blank"
+              rel="noopener"
+              title="Ver en la web"
+              aria-label="Ver en la web"
+              {...buttonLook({ variant: 'ghost', square: true }, 'max-sm:hidden')}
+            >
+              <IconExternalLink size={16} aria-hidden="true" />
+            </a>
+          )}
+          <label className="flex cursor-pointer items-center gap-2.5 text-[13px] text-muted">
+            <span className="max-sm:sr-only">{d.published ? 'Visible en la web' : 'Borrador'}</span>
+            <Switch checked={d.published} onChange={(e) => patch({ published: e.target.checked })} />
+          </label>
+          <Button
+            variant={dirty || !p ? 'primary' : 'secondary'}
+            disabled={!!blocker}
+            pending={pending}
+            title={blocker || 'Guardar (Ctrl S)'}
+            onClick={save}
+          >
+            {pending ? 'Guardando…' : d.published && !p?.published ? 'Publicar' : 'Guardar'}
+          </Button>
+        </div>
       </header>
-      <aside className={s.tools}>
-        <nav className={s.segment}>
-          {tabs.map((name, i) => (
-            <button key={i} aria-pressed={tab === i} onClick={() => setTab(i)}>
-              {i === 3 && <IconBrandGithub size={15} />}
-              {name}
+
+      <div className={s.tools}>
+        <div className={cx(tabsClass, s.toolTabs)} role="tablist" aria-label="Partes de la ficha">
+          {EDITOR_TABS.map((name) => (
+            <button
+              key={name}
+              type="button"
+              role="tab"
+              id={'tab-' + name}
+              aria-selected={tab === name}
+              aria-controls="editor-panel"
+              onClick={() => openTab(name)}
+            >
+              {TAB_LABELS[name]}
+              {!!counts[name] && <span className="text-xs text-faint tabular-nums">{counts[name]}</span>}
             </button>
           ))}
-        </nav>
-        <div key={tab} className={s.scroll}>
-          {tab === 0 && (
+        </div>
+        <div key={tab} id="editor-panel" role="tabpanel" aria-labelledby={'tab-' + tab} className={s.scroll}>
+          {tab === 'ficha' && (
             <>
-              {field('title', 'Título', 80)}
-              <label>
-                Dirección de la ficha
-                <input
-                  value={d.slug}
-                  onChange={(e) => patch({ slug: e.target.value })}
-                  placeholder="nombre-del-proyecto"
-                />
-              </label>
-              {field('description', 'Qué permite hacer', 210, 3)}
-              {field('challenge', 'El reto', 215, 3)}
-              {field('solution', 'Cómo lo resolví', 275, 4)}
-              <div className={s.caption}>Funciones destacadas{lock('features')}</div>
-              {d.features.map((f, i) => {
-                const update = (value: typeof f) =>
-                  patch({ features: d.features.map((item, j) => (j === i ? value : item)) }, 'features')
-                return (
-                  <div key={i} className={s.feature}>
-                    <div className={s.row}>
+              <Group title="Presentación">
+                {field('title', 'Título', 80)}
+                <label className="block">
+                  <span className={labelClass}>Dirección de la ficha</span>
+                  <span className="flex items-stretch">
+                    <span className="flex shrink-0 items-center rounded-l-md border border-r-0 border-line bg-raised px-3 text-[13px] text-faint">
+                      /proyectos/
+                    </span>
+                    <input
+                      className={cx(inputClass, 'rounded-l-none')}
+                      value={d.slug}
+                      onChange={(e) => patch({ slug: e.target.value })}
+                      placeholder="nombre-del-proyecto"
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                  </span>
+                </label>
+                {field('description', 'Qué permite hacer', 210, 3)}
+              </Group>
+
+              <Group title="La historia">
+                {field('challenge', 'El reto', 215, 3)}
+                {field('solution', 'Cómo lo resolví', 275, 4)}
+              </Group>
+
+              <Group title="Funciones destacadas" aside={lock('features')}>
+                {d.features.map((f, i) => {
+                  const update = (value: typeof f) =>
+                    patch({ features: d.features.map((item, j) => (j === i ? value : item)) }, 'features')
+                  return (
+                    <div key={i} className={s.feature}>
                       <input
+                        className={inputClass}
                         aria-label={'Función ' + (i + 1)}
+                        placeholder="Qué puede hacer la persona que lo usa"
                         maxLength={80}
                         value={f.text}
                         onChange={(e) => update({ ...f, text: e.target.value })}
                       />
-                      <button
-                        aria-label="Quitar función"
+                      <Button
+                        variant="ghost"
+                        square
+                        aria-label={'Quitar la función ' + (i + 1)}
                         onClick={() => patch({ features: d.features.filter((_, j) => i !== j) }, 'features')}
                       >
-                        ×
-                      </button>
-                    </div>
-                    <select
-                      aria-label="Captura asociada"
-                      value={f.imageId ?? ''}
-                      onChange={(e) => update({ ...f, imageId: Number(e.target.value) || undefined })}
-                    >
-                      <option value="">Sin captura asociada</option>
-                      {d.album.map((a, j) => (
-                        <option key={a.id} value={a.id}>
-                          {a.caption || 'Captura ' + (j + 1)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )
-              })}
-              {d.features.length < 5 && (
-                <button onClick={() => patch({ features: [...d.features, { text: '' }] }, 'features')}>
-                  + Añadir función
-                </button>
-              )}
-              {field('liveUrl', 'Web pública', 250)}
-              <div className={s.row}>
-                {(['status', 'periodStart', 'periodEnd'] as const).map((key, i) => (
-                  <div key={key}>
-                    <div className={s.caption}>
-                      {['Estado', 'Inicio', 'Fin'][i]}
-                      {lock(key)}
-                    </div>
-                    {i === 0 ? (
+                        <IconX size={16} aria-hidden="true" />
+                      </Button>
                       <select
-                        aria-label="Estado"
-                        value={d.status}
-                        onChange={(e) => patch({ status: e.target.value }, key)}
+                        className={inputClass}
+                        aria-label={'Captura de la función ' + (i + 1)}
+                        value={f.imageId ?? ''}
+                        onChange={(e) => update({ ...f, imageId: Number(e.target.value) || undefined })}
                       >
-                        {['', 'En producción', 'En desarrollo', 'Prototipo', 'Archivado'].map((option) => (
-                          <option key={option}>{option}</option>
+                        <option value="">Sin captura asociada</option>
+                        {d.album.map((a, j) => (
+                          <option key={a.id} value={a.id}>
+                            {a.caption || 'Captura ' + (j + 1)}
+                          </option>
                         ))}
                       </select>
-                    ) : (
-                      <input
-                        aria-label={i === 1 ? 'Inicio' : 'Fin'}
-                        type="month"
-                        value={d[key]}
-                        onChange={(e) => patch({ [key]: e.target.value }, key)}
-                      />
-                    )}
+                    </div>
+                  )
+                })}
+                {d.features.length < 5 && (
+                  <Button
+                    className="justify-self-start"
+                    size="sm"
+                    icon={<IconPlus size={15} aria-hidden="true" />}
+                    onClick={() => patch({ features: [...d.features, { text: '' }] }, 'features')}
+                  >
+                    Añadir función
+                  </Button>
+                )}
+              </Group>
+
+              <Group title="Datos del proyecto">
+                {field('liveUrl', 'Web pública', 250)}
+                <div className={s.trio}>
+                  {(['status', 'periodStart', 'periodEnd'] as const).map((key, i) => (
+                    <div key={key}>
+                      <div className={s.caption}>
+                        <label htmlFor={'project-' + key}>{['Estado', 'Inicio', 'Fin'][i]}</label>
+                        {lock(key)}
+                      </div>
+                      {i === 0 ? (
+                        <select
+                          id={'project-' + key}
+                          className={inputClass}
+                          value={d.status}
+                          onChange={(e) => patch({ status: e.target.value }, key)}
+                        >
+                          {['', 'En producción', 'En desarrollo', 'Prototipo', 'Archivado'].map((option) => (
+                            <option key={option} value={option}>
+                              {option || 'Sin estado'}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          id={'project-' + key}
+                          className={inputClass}
+                          type="month"
+                          value={d[key]}
+                          onChange={(e) => patch({ [key]: e.target.value }, key)}
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
+                <div>
+                  <div className={s.caption}>
+                    <label htmlFor="project-tech">Tecnologías</label>
+                    <small>Se ven las seis primeras</small>
+                    {lock('techStack')}
                   </div>
-                ))}
-              </div>
-              <div className={s.caption}>Tecnologías · se muestran seis{lock('techStack')}</div>
-              <TechStackPicker value={d.techStack} onChange={(techStack) => patch({ techStack }, 'techStack')} />
+                  <TechStackPicker
+                    id="project-tech"
+                    value={d.techStack}
+                    onChange={(techStack) => patch({ techStack }, 'techStack')}
+                  />
+                </div>
+              </Group>
             </>
           )}
-          {tab === 1 && (
+
+          {tab === 'galeria' && (
             <>
-              <label>
-                Portada del proyecto
-                <input
+              <Group
+                title="Portada"
+                aside={
+                  <Link href="/admin/mockups" target="_blank" rel="noopener" {...buttonLook({ variant: 'ghost', size: 'sm' }, '-mr-2.5')}>
+                    <IconDeviceImac size={15} aria-hidden="true" />
+                    Estudio de mockups
+                  </Link>
+                }
+              >
+                {coverUrl && (
+                  <div className={s.cover}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={coverUrl} alt="Portada elegida" />
+                  </div>
+                )}
+                <FileDrop
                   key={coverId ?? 'upload'}
-                  type="file"
+                  icon={IconPhoto}
+                  title={cover ? cover.name : coverUrl ? 'Cambiar la portada' : 'Subir una portada'}
+                  hint="Arrastra una imagen o pulsa para elegirla · hasta 4 MB"
+                  aria-label="Portada del proyecto"
                   accept="image/png,image/jpeg,image/webp,image/avif"
                   onChange={(e) => {
                     const file = e.target.files?.[0]
@@ -387,26 +531,29 @@ export function ProjectForm({ initialData: p, source, repositories, recent }: Pr
                     setReviewed(false)
                   }}
                 />
-              </label>
-              {cover && (
-                <div>
-                  <a href={preview} target="_blank" rel="noopener" className="text-amber-300">
-                    Revisar portada completa ↗
-                  </a>
-                  <label>
-                    <input type="checkbox" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} />
-                    Portada revisada, sin datos privados
-                  </label>
-                </div>
-              )}
-              <Link className="text-sm text-amber-300" href="/admin/mockups" target="_blank" rel="noopener">
-                Abrir el estudio de mockups ↗
-              </Link>
+                {cover && (
+                  <div className={s.box}>
+                    <Check checked={reviewed} onChange={(e) => setReviewed(e.target.checked)}>
+                      Portada revisada, sin datos privados
+                    </Check>
+                    <a
+                      href={preview}
+                      target="_blank"
+                      rel="noopener"
+                      {...buttonLook({ size: 'sm' }, 'justify-self-start')}
+                    >
+                      Verla completa
+                      <IconExternalLink size={14} aria-hidden="true" />
+                    </a>
+                  </div>
+                )}
+              </Group>
+
               {p && (
                 <AgentGallery
-                  key={p.id+'-'+p.repoUrl}
+                  key={p.id + '-' + p.repoUrl}
                   id={p.id}
-                  repoUrl={p.repoUrl===d.repoUrl ? d.repoUrl : ''}
+                  repoUrl={p.repoUrl === d.repoUrl ? d.repoUrl : ''}
                   guide={d.guide}
                   append={(items) => {
                     set((old) => ({ ...old, album: [...old.album, ...items] }))
@@ -445,136 +592,181 @@ export function ProjectForm({ initialData: p, source, repositories, recent }: Pr
                   })
                 }
               />
-              <h3>Plan de capturas</h3>
-              <p>Mockups horizontales en 16:9 · 2560 × 1440. El escritorio se captura a ventana completa y el móvil se mantiene en vertical.</p>
-              {!d.guide.shots.length && (
-                <p>Genera la ficha desde GitHub para obtener recomendaciones de pantallas y mockups.</p>
-              )}
-              {d.guide.shots.map((a, i) => (
-                <details key={i}>
-                  <summary>
-                    {i + 1}. {a.caption} · {a.device}
-                  </summary>
-                  <p>{a.screen}</p>
-                  <p>{a.prepare}</p>
-                  <p>Oculta {a.avoid}</p>
-                </details>
-              ))}
-              {d.guide.mockups.map((m, i) => (
-                <p key={i}>
-                  Mockup {i + 1} · {m}
+
+              <Group title="Plan de capturas">
+                <p>
+                  Mockups horizontales en 16:9 · 2560 × 1440. El escritorio se captura a ventana completa y el móvil se
+                  mantiene en vertical.
                 </p>
-              ))}
+                {!d.guide.shots.length && (
+                  <p>Genera la ficha desde GitHub para obtener recomendaciones de pantallas y mockups.</p>
+                )}
+                {d.guide.shots.map((a, i) => (
+                  <details key={i}>
+                    <summary>
+                      {i + 1}. {a.caption} · {a.device}
+                    </summary>
+                    <p>{a.screen}</p>
+                    <p>{a.prepare}</p>
+                    <p>Oculta {a.avoid}</p>
+                  </details>
+                ))}
+                {d.guide.mockups.map((m, i) => (
+                  <p key={i}>
+                    Mockup {i + 1} · {m}
+                  </p>
+                ))}
+              </Group>
             </>
           )}
-          {tab === 2 && (
+
+          {tab === 'video' && (
             <>
               <ProjectVideo projectId={p?.id} slug={p?.slug ?? d.slug} videoId={video?.id} beats={[]} />
               <FilmPrompt id={p?.id} repoUrl={p && p.repoUrl === d.repoUrl ? d.repoUrl : ''} guide={d.guide} />
             </>
           )}
-          {tab === 3 && (
+
+          {tab === 'github' && (
             <>
-              <h3>Contenido desde GitHub</h3>
-              <label>
-                Repositorio
-                <select
-                  disabled={generating}
-                  value={repo?.url ?? ''}
-                  onChange={(e) => {
-                    patch({ repoUrl: e.target.value })
-                    setProposal(undefined)
-                  }}
-                >
-                  <option value="">Selecciona un repositorio</option>
-                  {repositories.map((r) => (
-                    <option key={r.id} value={r.url}>
-                      {r.name}
-                      {r.isPrivate ? ' · Privado' : ''}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <input
-                disabled={generating}
-                aria-label="URL de GitHub"
-                placeholder="https://github.com/usuario/proyecto"
-                value={d.repoUrl}
-                onChange={(e) => {
-                  patch({ repoUrl: e.target.value })
-                  setProposal(undefined)
-                }}
-              />
-              {repo?.isPrivate === false ? (
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={d.showRepo}
-                    onChange={(e) => patch({ showRepo: e.target.checked })}
-                  />
-                  Mostrar enlace a GitHub
+              <Group title="Repositorio">
+                <label className="block">
+                  <span className={labelClass}>Elígelo de tu cuenta</span>
+                  <select
+                    className={inputClass}
+                    disabled={generating}
+                    value={repo?.url ?? ''}
+                    onChange={(e) => {
+                      patch({ repoUrl: e.target.value })
+                      setProposal(undefined)
+                    }}
+                  >
+                    <option value="">Selecciona un repositorio</option>
+                    {repositories.map((r) => (
+                      <option key={r.id} value={r.url}>
+                        {r.name}
+                        {r.isPrivate ? ' · Privado' : ''}
+                      </option>
+                    ))}
+                  </select>
                 </label>
-              ) : (
-                <p>Solo se enlazan repositorios públicos verificados.</p>
-              )}
-              <label>
-                Contexto para esta generación
-                <textarea
-                  rows={4}
-                  disabled={generating}
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Qué decisión tomaste y por qué. Usa ejemplos ficticios."
-                />
-              </label>
-              <p>
-                Se enviarán fragmentos del repositorio y tus notas a OpenAI. Usa material autorizado. Los campos
-                que edites quedan protegidos con un candado.
-              </p>
-              <button className={s.primary} disabled={generating || !d.repoUrl} onClick={generate}>
-                <IconSparkles size={16} />
-                {phase || 'Generar propuesta'}
-              </button>
-              {generating && <button onClick={() => request.current?.abort()}>Cancelar generación</button>}
-              {proposal && (
-                <>
-                  <h3>{proposal.title}</h3>
-                  <p>{proposal.description}</p>
-                  <p>{projectSummary(proposal.content).challenge}</p>
-                  <p>{projectSummary(proposal.content).solution}</p>
-                  {proposal.notices?.map((n, i) => (
-                    <p key={i}>{n}</p>
-                  ))}
-                  <p>
-                    {proposal.guide?.shots.length} capturas · {proposal.guide?.mockups.length} mockups ·{' '}
-                    {proposal.guide?.beats.length} escenas
-                  </p>
-                  <button onClick={() => apply(proposal)}>Aplicar a campos sin candado</button>
-                  <button onClick={() => setProposal(undefined)}>Descartar</button>
-                </>
-              )}
-              {d.guide.generatedAt && (
+                <label className="block">
+                  <span className={labelClass}>O pega su dirección</span>
+                  <input
+                    className={inputClass}
+                    disabled={generating}
+                    aria-label="URL de GitHub"
+                    placeholder="https://github.com/usuario/proyecto"
+                    value={d.repoUrl}
+                    onChange={(e) => {
+                      patch({ repoUrl: e.target.value })
+                      setProposal(undefined)
+                    }}
+                  />
+                </label>
+                {repo?.isPrivate === false ? (
+                  <label className="flex cursor-pointer items-center justify-between gap-3 text-[13px]">
+                    Mostrar el enlace a GitHub en la ficha
+                    <Switch checked={d.showRepo} onChange={(e) => patch({ showRepo: e.target.checked })} />
+                  </label>
+                ) : (
+                  <p>Solo se enlazan repositorios públicos verificados.</p>
+                )}
+              </Group>
+
+              <Group title="Escribir la ficha con IA">
+                <label className="block">
+                  <span className={labelClass}>Contexto para esta generación</span>
+                  <textarea
+                    className={inputClass}
+                    rows={4}
+                    disabled={generating}
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Qué decisión tomaste y por qué. Usa ejemplos ficticios."
+                  />
+                </label>
                 <p>
-                  Última generación · {new Date(d.guide.generatedAt).toLocaleDateString('es-ES')} ·{' '}
-                  {d.guide.category}
-                  {repo?.pushedAt && repo.pushedAt > d.guide.generatedAt
-                    ? ' · Hay cambios nuevos en el repositorio'
-                    : ''}
+                  Se enviarán fragmentos del repositorio y tus notas a OpenAI. Usa material autorizado. Los campos que
+                  edites quedan protegidos con un candado.
                 </p>
-              )}
-              {!!d.guide.sources.length && (
-                <details>
-                  <summary>Archivos consultados · {d.guide.sources.length}</summary>
-                  {d.guide.sources.map((path) => (
-                    <p key={path}>{path}</p>
-                  ))}
-                </details>
-              )}
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant={proposal ? 'secondary' : 'primary'}
+                    disabled={!d.repoUrl}
+                    pending={generating}
+                    onClick={generate}
+                    icon={<IconSparkles size={16} aria-hidden="true" />}
+                  >
+                    {phase || (proposal ? 'Generar otra' : 'Generar propuesta')}
+                  </Button>
+                  {generating && (
+                    <Button variant="ghost" onClick={() => request.current?.abort()}>
+                      Cancelar generación
+                    </Button>
+                  )}
+                </div>
+                {proposal && (
+                  <div className={s.box}>
+                    <div className="flex items-center justify-between gap-3">
+                      <h3 className="font-medium">{proposal.title}</h3>
+                      <Pill className="shrink-0">Propuesta</Pill>
+                    </div>
+                    <p>{proposal.description}</p>
+                    <p>{projectSummary(proposal.content).challenge}</p>
+                    <p>{projectSummary(proposal.content).solution}</p>
+                    {proposal.notices?.map((n, i) => (
+                      <p key={i}>{n}</p>
+                    ))}
+                    <p>
+                      {proposal.guide?.shots.length} capturas · {proposal.guide?.mockups.length} mockups ·{' '}
+                      {proposal.guide?.beats.length} escenas
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button variant="primary" onClick={() => apply(proposal)}>
+                        Aplicar a campos sin candado
+                      </Button>
+                      <Button variant="ghost" onClick={() => setProposal(undefined)}>
+                        Descartar
+                      </Button>
+                    </div>
+                  </div>
+                )}
+                {d.guide.generatedAt && (
+                  <p>
+                    Última generación · {new Date(d.guide.generatedAt).toLocaleDateString('es-ES')} · {d.guide.category}
+                    {repo?.pushedAt && repo.pushedAt > d.guide.generatedAt ? ' · Hay cambios nuevos en el repositorio' : ''}
+                  </p>
+                )}
+                {!!d.guide.sources.length && (
+                  <details>
+                    <summary>Archivos consultados · {d.guide.sources.length}</summary>
+                    {d.guide.sources.map((path) => (
+                      <p key={path}>{path}</p>
+                    ))}
+                  </details>
+                )}
+              </Group>
             </>
           )}
         </div>
-      </aside>
+      </div>
+
       <ProjectPreview view={view} theme={theme} progress={showing ? phase || 'Propuesta · Sin aplicar' : ''} />
+
+      {/* En una pantalla estrecha se ve una cosa o la otra. */}
+      <div className={s.panes}>
+        <div className={segmentedClass} role="group" aria-label="Qué se ve">
+          <button type="button" aria-pressed={pane === 'edit'} onClick={() => setPane('edit')}>
+            <IconPencil size={15} aria-hidden="true" />
+            Editar
+          </button>
+          <button type="button" aria-pressed={pane === 'preview'} onClick={() => setPane('preview')}>
+            <IconEye size={15} aria-hidden="true" />
+            Vista previa
+          </button>
+        </div>
+      </div>
     </section>
   )
 }

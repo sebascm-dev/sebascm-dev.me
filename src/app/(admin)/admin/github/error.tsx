@@ -2,6 +2,8 @@
 
 import { useEffect } from 'react'
 import { IconAlertTriangle, IconRefresh } from '@tabler/icons-react'
+import { Button, Card, EmptyState } from '@/components/admin/ui'
+import { Page } from '@/components/admin/ui/Page'
 
 interface GithubErrorProps {
   error: Error & { digest?: string }
@@ -20,24 +22,21 @@ export default function GithubError({ error, retry }: GithubErrorProps) {
   }, [error])
 
   return (
-    <div role="alert" className="flex min-h-[400px] flex-col items-center justify-center gap-3 text-center">
-      <p className="flex items-center gap-2 text-sm font-medium text-red-400">
-        <IconAlertTriangle size={18} aria-hidden="true" />
-        No se pudo cargar la página de GitHub.
-      </p>
-      <p className="max-w-sm text-sm text-gray-400">
-        Vuelve a intentarlo. Si el problema continúa, revisa que <code className="text-gray-200">GITHUB_TOKEN</code> siga
-        siendo válido en Vercel.
-      </p>
-      {error.digest && <p className="text-xs text-gray-400">Referencia: {error.digest}</p>}
-      <button
-        type="button"
-        onClick={() => retry()}
-        className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#262626] px-4 py-2 text-sm text-gray-200 transition-colors duration-150 hover:border-[#22d3ee]/50 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
-      >
-        <IconRefresh size={14} aria-hidden="true" />
-        Reintentar
-      </button>
-    </div>
+    <Page title="GitHub">
+      <Card role="alert">
+        <EmptyState
+          icon={IconAlertTriangle}
+          title="No se pudo cargar la página de GitHub"
+          action={
+            <Button onClick={() => retry()} icon={<IconRefresh size={16} aria-hidden="true" />}>
+              Reintentar
+            </Button>
+          }
+        >
+          Vuelve a intentarlo. Si el problema continúa, revisa que <code className="text-ink">GITHUB_TOKEN</code> siga
+          siendo válido en Vercel.{error.digest && ` Referencia: ${error.digest}`}
+        </EmptyState>
+      </Card>
+    </Page>
   )
 }

@@ -3,6 +3,41 @@
 @import "tailwindcss/utilities.css" layer(utilities) source("./");
 @source "../../../components/admin";
 
+/* Sistema visual del panel, con los valores del tema oscuro de Geist (Vercel).
+   Un solo acento de color, el cian de la marca, reservado para datos y foco. */
+:root {
+  --ds-canvas: #000;
+  --ds-card: #0a0a0a;
+  --ds-raised: hsl(0 0% 10%);
+  --ds-raised-active: hsl(0 0% 18%);
+  --ds-hover: #ffffff0f;
+  --ds-active: #ffffff1a;
+  --ds-line: #ffffff24;
+  --ds-line-soft: #ffffff17;
+  --ds-line-strong: #ffffff3d;
+  --ds-ink: hsl(0 0% 93%);
+  --ds-muted: hsl(0 0% 63%);
+  --ds-faint: hsl(0 0% 56%);
+  --ds-ok: oklch(73.1% 0.2158 148.29);
+  --ds-warn: oklch(77.21% 0.1991 64.28);
+  --ds-bad: oklch(69.96% 0.2136 22.03);
+  --ds-danger: oklch(58.01% 0.227 25.12);
+  --ds-data: var(--accent);
+  --ds-data-soft: #22d3ee1f;
+  --ds-shadow-menu: 0 0 0 1px var(--ds-line), 0 4px 8px -4px #0008, 0 16px 24px -8px #000a;
+  --ds-shadow-modal: 0 0 0 1px var(--ds-line), 0 8px 16px -4px #0008, 0 24px 48px -8px #000c;
+
+  /* Ancho de la barra lateral: también lo leen el editor de fichas y el estudio de mockups. */
+  --admin-sidebar: 256px;
+  /* Sitio que ocupa la barra inferior del móvil. */
+  --admin-tabbar: calc(88px + env(safe-area-inset-bottom));
+}
+
+/* Con un diálogo abierto, la página de detrás no se desplaza. */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -10,6 +45,22 @@
   --color-accent-muted: var(--accent-muted);
   --color-surface: var(--surface);
   --color-border: var(--border);
+  --color-canvas: var(--ds-canvas);
+  --color-card: var(--ds-card);
+  --color-raised: var(--ds-raised);
+  --color-hover: var(--ds-hover);
+  --color-active: var(--ds-active);
+  --color-line: var(--ds-line);
+  --color-line-soft: var(--ds-line-soft);
+  --color-line-strong: var(--ds-line-strong);
+  --color-ink: var(--ds-ink);
+  --color-muted: var(--ds-muted);
+  --color-faint: var(--ds-faint);
+  --color-ok: var(--ds-ok);
+  --color-warn: var(--ds-warn);
+  --color-bad: var(--ds-bad);
+  --color-data: var(--ds-data);
+  --color-data-soft: var(--ds-data-soft);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
