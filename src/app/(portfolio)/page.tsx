@@ -14,7 +14,7 @@ import { about } from '@/data/about'
 
 export const metadata = socialMetadata(
   `${about.name} · Portfolio`,
-  'Desarrollo aplicaciones web y automatizaciones a medida. Descubre mis proyectos y cómo resolví cada reto.',
+  'Analizo tu problema y lo resuelvo con software a medida, webs, automatizaciones e IA.',
   '/',
 )
 
