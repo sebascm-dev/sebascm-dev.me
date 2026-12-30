@@ -1,0 +1,81 @@
+{
+  "title": "Portfolio del Estanque",
+  "voice": "libre",
+  "mood": "calma",
+  "theme": { "dark": "#06110f", "deep": "#0e3533", "accent": "#5eead4", "soft": "#e9c58b" },
+  "hide": ["[data-testid=custom-cursor]"],
+  "scenes": [
+    {
+      "kind": "title",
+      "say": "Un portfolio suele ser una lista de trabajos. Este es un estanque.",
+      "path": "/?hora=13",
+      "heading": "Un portfolio que se recorre",
+      "steps": [{ "at": "Este", "do": "camera" }]
+    },
+    {
+      "say": "Cada proyecto es un lugar junto al río. Y el río lleva la actividad real de GitHub, día a día.",
+      "path": "/?hora=13",
+      "transition": "fade",
+      "steps": [
+        { "at": "proyecto", "do": "camera", "target": ["a:has-text('Tienda de Cerámica')", "a:has-text('Reservas de Taller')", "a:has-text('Web de Servicios')"], "zoom": 1.9, "before": 0.6 },
+        { "at": "proyecto", "do": "move", "target": "a:has-text('Reservas de Taller')" },
+        { "at": "lugar", "do": "move", "target": "a:has-text('Web de Servicios')" },
+        { "at": "río#2", "do": "camera", "target": [0.76, 0.8], "zoom": 1.75, "before": 0.7 },
+        { "at": "río#2", "do": "move", "target": [0.46, 0.765], "seconds": 0.8 },
+        { "at": "actividad", "do": "move", "target": [0.565, 0.76], "seconds": 1.1 },
+        { "at": "GitHub", "do": "focus", "target": "[data-testid=tooltip-card]", "text": "Lo que se hizo ese día", "seconds": 1.9, "before": 0 }
+      ]
+    },
+    {
+      "say": "Si entras de noche, aquí también ha anochecido.",
+      "path": "/?hora=23",
+      "transition": "wipe",
+      "steps": [{ "at": "noche", "do": "camera", "seconds": 2 }]
+    },
+    {
+      "say": "En el móvil se convierte en un paseo. Una familia de patos te guía río abajo, de un proyecto al siguiente.",
+      "device": "móvil",
+      "path": "/?hora=13",
+      "heading": "En el móvil, un paseo",
+      "steps": [
+        { "at": "paseo", "do": "scroll", "target": "[data-journey-stop] >> nth=0", "seconds": 1.4, "before": 0.6 },
+        { "at": "familia", "do": "note", "title": "Los patos hacen de guía", "text": "Nadan río abajo al ritmo de tu dedo" },
+        { "at": "guía", "do": "scroll", "target": "[data-journey-stop] >> nth=1", "seconds": 1.9 },
+        { "at": "siguiente", "do": "scroll", "target": "[data-journey-stop] >> nth=2", "seconds": 1.8, "before": 0.6 }
+      ]
+    },
+    {
+      "say": "Te paras en el que quieras y lo tienes todo a la vista: la galería, el reto, cómo se resolvió y con qué está hecho.",
+      "path": "/?hora=13",
+      "heading": "La ficha de un proyecto",
+      "steps": [
+        { "at": "paras", "do": "click", "target": "a:has-text('Web de Servicios')", "before": 0.9 },
+        { "at": "galería", "do": "click", "target": "button[aria-label='Servicios']", "before": 0.8 },
+        { "at": "reto", "do": "camera", "target": ["h1:has-text('Web de Servicios')", "button:has-text('Ver detalles')"], "zoom": 1.65, "before": 0.6 },
+        { "at": "resolvió", "do": "move", "target": "h2:has-text('Cómo lo resolví')", "before": 0.6 },
+        { "at": "qué", "do": "click", "target": "button:has-text('Ver detalles')", "before": 0.7 },
+        { "at": "hecho", "do": "focus", "target": "ul[aria-label='Tecnologías']", "text": "Con qué está hecho", "seconds": 1.6, "before": 0.1 }
+      ]
+    },
+    {
+      "say": "Y donde el río llega al mar, solo queda una pregunta: ¿hablamos?",
+      "device": "móvil",
+      "path": "/?hora=13",
+      "heading": "Y al final, el mar",
+      "start": [{ "do": "scroll", "target": "[data-journey-stop] >> nth=2" }],
+      "steps": [
+        { "at": "río", "do": "scroll", "target": "#journey-contact", "seconds": 2.4 },
+        { "at": "pregunta", "do": "camera", "target": "a:has-text('Escríbeme')", "zoom": 1.5 },
+        { "at": "hablamos", "do": "focus", "target": "a:has-text('Escríbeme')", "seconds": 1.7 }
+      ]
+    },
+    {
+      "kind": "end",
+      "say": "Portfolio del Estanque. Entra, y sigue el río.",
+      "path": "/?hora=13",
+      "transition": "dive",
+      "text": "Entra y sigue el río",
+      "chips": ["Next.js", "React", "TypeScript", "Three.js", "WebGL"]
+    }
+  ]
+}

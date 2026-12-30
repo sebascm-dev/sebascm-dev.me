@@ -6,15 +6,18 @@
     "test": "node --test test.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/inter": "6.0.1",
+    "@electric-sql/pglite": "0.6.4",
+    "@electric-sql/pglite-socket": "0.3.5",
+    "@fontsource-variable/geist": "6.0.2",
     "@modelcontextprotocol/sdk": "1.32.3",
-    "@react-oauth/google": "0.13.4",
-    "clsx": "2.1.1",
-    "date-fns": "4.4.0",
-    "date-fns-tz": "3.2.0",
+    "@remotion/bundler": "4.0.539",
+    "@remotion/renderer": "4.0.539",
+    "@tabler/icons-react": "3.64.0",
     "esbuild": "0.28.2",
     "playwright-core": "1.66.1",
-    "tailwind-merge": "3.7.3",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "remotion": "4.0.539",
     "zod": "^4.3.6"
   }
 }
