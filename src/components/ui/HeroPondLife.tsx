@@ -65,7 +65,7 @@ export default function HeroPondLife({ getPondRect, getSpots, isNavigable, onRip
 
       return {
         screen: { left: 0, top: scroll, width: window.innerWidth, height: window.innerHeight },
-        ducks: scenePresence.ducks.map(lower),
+        ducks: [...scenePresence.ducks, ...scenePresence.deer].map(lower),
         pointer: pointer && lower(pointer),
         pond,
         isPondWater: (x, y) => {

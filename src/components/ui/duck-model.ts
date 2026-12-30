@@ -46,8 +46,8 @@ export interface DuckRig {
 /** Escala global del pato dentro de su lienzo local pixel-art (56×56 → 112×112 px) */
 export const DUCK_WORLD_SCALE = 0.72
 
-/** Utilidades comunes de los modelos voxel: materiales recortados por el agua, cajas y limpieza */
-function createVoxelKit(three: DuckThree, waterClipPlane: THREE.Plane) {
+/** Utilidades comunes de los modelos voxel: materiales recortados por el agua (si nadan), cajas y limpieza */
+export function createVoxelKit(three: DuckThree, waterClipPlane?: THREE.Plane) {
   const geometries: THREE.BufferGeometry[] = []
   const materials: THREE.Material[] = []
 
@@ -65,7 +65,7 @@ function createVoxelKit(three: DuckThree, waterClipPlane: THREE.Plane) {
       new three.MeshLambertMaterial({
         color,
         flatShading: true,
-        clippingPlanes: [waterClipPlane],
+        clippingPlanes: waterClipPlane ? [waterClipPlane] : null,
       })
     )
 

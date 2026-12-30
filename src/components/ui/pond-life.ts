@@ -12,7 +12,7 @@ export interface Point {
 export interface LifeWorld {
   /** La parte de la página que se ve: por sus bordes entran y salen los que vuelan */
   screen: { left: number; top: number; width: number; height: number }
-  /** Mamá y crías: lo que asusta a los bichos */
+  /** Mamá, crías y ciervos de visita: lo que asusta a los bichos */
   ducks: Point[]
   pointer: Point | null
   /** Rectángulo del estanque; null mientras no se conozca */

@@ -9,9 +9,12 @@ export interface PresencePoint {
 export const scenePresence: {
   /** Mamá y crías: asustan a los bichos */
   ducks: PresencePoint[]
+  /** Los ciervos de visita: cuerpo y hocico. Peces, rana y gorrión se apartan */
+  deer: PresencePoint[]
   /** La mariposa del prado, a la que persiguen las crías */
   butterfly: PresencePoint | null
 } = {
   ducks: [],
+  deer: [],
   butterfly: null,
 }
