@@ -1,32 +1,98 @@
-# Capturas con agente
+# Mockups y vídeo con agente
 
-El servidor local usa Node 22 o superior, Chrome y Git con acceso de lectura al repositorio. Desde la raíz del portfolio, instala las dependencias con `npm ci` y `npm ci --prefix scripts/mockup-mcp`. Abre una sesión nueva de Codex o Claude Code tras actualizar el MCP. El motor de composición se empaqueta en memoria en el ordenador.
+Un servidor MCP que clona un proyecto desde GitHub, lo arranca en tu ordenador con datos inventados y saca de ahí mockups y un vídeo narrado. La web que se ve es la real. Los datos, no.
 
-## Conexión con producción
+## Instalación
 
-El MCP usa por defecto `https://sebascm-dev.vercel.app/api/mockup-agent`. Para probar otra instalación, configura `PORTFOLIO_ORIGIN` en el entorno del proceso MCP con el origen HTTPS de confianza o un servidor de pruebas HTTP en localhost con puerto. No sigue redirecciones. No necesita credenciales de PostgreSQL, R2 ni del administrador.
+Hacen falta Node 22 o superior, Chrome y Git con acceso de lectura al repositorio. Para el vídeo, además, `ffmpeg`, Python y el proyecto `reels-motion-ai` en la carpeta de al lado, con su narrador instalado.
 
-El primer lote de producción crea el esquema privado `portfolio_private` y sus dos tablas en la base de datos del portfolio. La cuenta de `DATABASE_URL` debe poder crear ese esquema y referenciar `public.projects`. Mantén el esquema fuera de los expuestos por Supabase. Se admite un lote por proyecto, con hasta 32 WebP QHD de 4 MB cada uno. El cron de mantenimiento elimina los lotes caducados. Cierra el lote al acabar para recuperar espacio antes.
+```
+npm ci
+npm ci --prefix scripts/mockup-mcp
+```
+
+El servidor está declarado en `.codex/config.toml` y `.mcp.json`. Tras actualizarlo, abre una sesión nueva de Codex o Claude Code.
 
 ## Uso
 
-1. Guarda la ficha con su repositorio de GitHub y prepara el plan de capturas. En Galería pulsa «Crear y copiar prompt».
-2. Abre Codex o Claude Code en la raíz del portfolio con el MCP actualizado y pega el prompt. Contiene un token temporal. Evita compartirlo. El servidor se declara en `.codex/config.toml` y `.mcp.json`.
-3. `prepare_demo` clona sin directorio de trabajo y devuelve el commit y las rutas disponibles. `load_demo({path})` compila en memoria la página y sus layouts desde los objetos Git. La interfaz solo admite rutas fijas de Next.js App Router con módulos compatibles. Las dependencias se resuelven desde el estudio. Las acciones de datos admitidas se sustituyen por funciones locales predefinidas. Chromium se mantiene sin red. Los servicios externos como OAuth pueden quedar ocultos. Si falla la compilación, omite esa pantalla y comunica la causa. Nunca reconstruyas el diseño. Para recorrer una secuencia usa una primera ruta y después pasos sin ruta, conservando el estado. Si una vista requiere servicios reales, déjala pendiente. Al terminar llama a `finish_demo` para retirar la copia local. Si el proceso termina abruptamente, puede quedar una carpeta temporal `portfolio-captures-*`.
-4. Reabre Galería en el administrador desde cualquier dispositivo. Revisa las propuestas y aprueba las que quieras subir. La biblioteca usa URLs públicas. Elige la portada y guarda la ficha para mostrar la selección. Cerrar el lote revoca el acceso y elimina lo pendiente.
+1. Guarda la ficha con su repositorio y genera el plan desde GitHub.
+2. En Galería pulsa «Crear y copiar prompt» para los mockups, o en la pestaña del vídeo «Crear y copiar prompt de vídeo». Los dos comparten sesión, que dura dos horas. El prompt lleva un token: no lo compartas.
+3. Abre el agente en la raíz del portfolio y pega el prompt.
+4. Los mockups llegan a la bandeja privada de Galería. El vídeo queda en `out/video`, con sus subtítulos. Tú decides qué se sube.
 
-## Qué viaja
+Los trabajos largos devuelven `pending` y se repite la llamada. La primera preparación de un proyecto tarda unos dos minutos. Las siguientes, unos segundos.
 
-Durante dos horas el agente puede leer el plan de una ficha, listar órdenes y pies, y proponer WebP. La API solo guarda un resumen SHA-256 del token. Los archivos enviados y los metadatos de origen quedan en la bandeja privada siete días. La aprobación exige una sesión de administrador. El MCP comprueba las rutas y el commit localmente. El servidor valida el formato y la coherencia de los metadatos, pero no puede demostrar el origen de los píxeles de un cliente modificado. Comprueba las imágenes antes de aprobarlas.
+## La demo local
 
-En desarrollo, usa `npm run dev -- --port 3124`. Los lotes creados desde localhost permanecen en `~/.portfolio-mockups/inbox` y requieren la misma máquina. Git usa su autenticación local. El navegador de la demo está aislado, el terminal del agente conserva sus permisos habituales.
+`prepare_demo` clona el último commit en `%LOCALAPPDATA%/portfolio-demos/<dueño>--<repositorio>`, instala las dependencias sin ejecutar sus scripts, crea una base de datos PostgreSQL en memoria, compila y arranca.
 
-## Composición
+- La web no recibe ninguna variable de tu equipo. Las que pide y la receta no define se rellenan con valores falsos.
+- Un guardia corta cualquier conexión que no sea local. `prepare_demo` devuelve en `blocked` a qué servicios ha intentado llamar.
+- El navegador solo habla con la demo y no entra en rutas de administración.
+- Los archivos `.env` del repositorio se borran del clon.
 
-Usa `get_project_brief` una vez. Si una composición trae `accessory`, usa `create_mockup` con su `order` y una sola captura verificada del dispositivo `capture`. El estudio añade automáticamente un correo de confirmación de ejemplo junto al móvil o un recordatorio de calendario de ejemplo junto al portátil. Nunca recrees la interfaz de la app. Agrupa hasta ocho vistas por dispositivo con `capture_screen`. Con `create_mockup`, omite la plantilla para que se elija en función del propósito y los dispositivos. Crea una composición por cada captura y otra por cada idea. Respeta su contenido, dispositivo y número de orden. Para móvil usa `detail: [inicio, alto]` en porcentajes para ampliar la zona relevante junto al teléfono. Cada mockup es horizontal 16:9 a 2560 × 1440. El escritorio usa una ventana completa de 1600 × 900. El móvil conserva su orientación vertical dentro del lienzo. Evita titulares grandes y comprueba que las cámaras no tapen texto. Revisa el resultado y ajusta zoom, fondo o plantilla si hace falta. `list_templates` ofrece una selección breve y admite `all=true`. `upload_asset` requiere el número de proyecto devuelto por la sesión y una revisión visual. No hace falta exportar al chat.
+El guardia evita fugas por descuido. No es una jaula para código hostil: úsalo solo con repositorios tuyos.
 
-## Prueba de integración
+Para liberar espacio, borra la carpeta del proyecto en `portfolio-demos`.
 
-Para comprobar la API con PostgreSQL, usa una base vacía llamada `mockup_test` en `127.0.0.1`, define `MOCKUP_TEST_DATABASE` con su cadena de conexión y ejecuta `npx vitest run remote-inbox`. La prueba revierte su transacción.
+## Receta
 
-Con el portfolio local en el puerto 3124, ejecuta `npm test --prefix scripts/mockup-mcp`. Para otro puerto define `STUDIO_URL`. La prueba arranca una demo efímera y utiliza el cliente MCP, Chrome y el motor de exportación real. No sube imágenes a la biblioteca pública.
+Cada proyecto necesita una receta en `demos/<dueño>--<repositorio>/`, en minúsculas. Las escribe el agente la primera vez. Solo se versiona la del portfolio, porque este repositorio es público.
+
+| Archivo | Para qué |
+|---|---|
+| `demo.mjs` | Datos y arranque |
+| `mocks.mjs` | Respuestas de servicios externos. Opcional |
+| `public/` | Imágenes inventadas, que se copian a `public/` del clon. Opcional |
+| `film.json` | Guion del vídeo. Su formato está en `film/GUIA.md` |
+
+`demo.mjs` exporta un objeto. Todo es opcional:
+
+| Campo | Qué es |
+|---|---|
+| `env` | Variables que la web necesita con un valor concreto |
+| `schema` | `'drizzle'`, la carpeta de las migraciones o el propio SQL. Sin él se buscan en `supabase/migrations`, `drizzle`, `db/migrations` y `prisma/migrations` |
+| `seed({ now })` | SQL con los datos inventados. Usa `now` para que las fechas sean siempre recientes |
+| `ready` | Expresión que es verdadera cuando la pantalla está lista |
+| `hide` | Selectores que no deben salir |
+| `build`, `start` | Órdenes, si no es una web Next.js. `start` debe escuchar en `127.0.0.1` y el puerto `PORT` |
+
+`mocks.mjs` exporta por defecto una función que recibe cada `Request` externa y devuelve una `Response`, o nada para bloquearla.
+
+La base de datos es PostgreSQL sin los servicios de Supabase. Si la web llama a su API o a su acceso, contéstalo en `mocks.mjs`.
+
+Los datos tienen que ser creíbles y no parecerse a nadie: nombres, negocios, importes y fotos inventados, correos en `example.com`. Tras cambiar la receta, `prepare_demo({ restart: true })`.
+
+## Mockups
+
+`capture_screen` admite hasta ocho vistas por llamada, con pasos `click`, `hover`, `fill`, `press`, `scroll`, `wait`, `gone` y `pause`. `hover` acepta en `value` un punto del elemento, como `0.7,0.5`.
+
+`create_mockup` elige plantilla y fondo según el propósito y los dispositivos. Cada pieza sale a 2560 × 1440. `detail: [inicio, alto]` amplía una zona del móvil al lado. `apart` separa portátil y móvil cuando uno tapa al otro. Dos ordenadores se componen como díptico. `upload_asset` exige haber revisado la pieza.
+
+## Vídeo
+
+`film_guide`, `narrate_film`, `record_film`, `film_stills` y `render_film`, en ese orden. También sin agente:
+
+```
+node film/cli.mjs <dueño>/<repositorio> [voz|graba|cuadros|monta|video] [escenas]
+```
+
+- **Voz**: se genera en la gráfica con el narrador de `reels-motion-ai`. Si está en otra carpeta, indícala en `REELS_HOME`. La muestra de `film/voice` es una voz sintética libre.
+- **Música y efectos**: originales, compuestos por código. Sin licencias de terceros.
+- **Montaje**: Remotion, gratuito para particulares y empresas de hasta tres personas. Con más, necesita licencia.
+
+## Conexión con producción
+
+El MCP usa `https://sebascm-dev.vercel.app/api/mockup-agent` para leer el plan y dejar propuestas. Para otra instalación define `PORTFOLIO_ORIGIN` con un origen HTTPS de confianza o un servidor local con puerto. No sigue redirecciones ni necesita credenciales de la base de datos, R2 o el administrador.
+
+El primer lote crea el esquema privado `portfolio_private` y sus dos tablas. La cuenta de `DATABASE_URL` debe poder crearlo y referenciar `public.projects`. Mantenlo fuera de los esquemas expuestos por Supabase. Se admite un lote por proyecto, con hasta 32 WebP de 4 MB. El cron de mantenimiento elimina los caducados.
+
+Durante dos horas el agente puede leer el plan, listar órdenes y pies, y proponer imágenes. La API guarda solo un resumen SHA-256 del token. Las propuestas quedan siete días en la bandeja y aprobarlas exige sesión de administrador. El servidor valida el formato y los metadatos, pero no puede demostrar el origen de los píxeles: revisa las imágenes antes de aprobarlas.
+
+En desarrollo, los lotes creados desde localhost se guardan en `~/.portfolio-mockups/inbox` y solo valen en la misma máquina.
+
+## Pruebas
+
+`npm test --prefix scripts/mockup-mcp` crea un repositorio mínimo, lo arranca y recorre captura, mockup y bandeja local. No usa la red ni sube nada.
+
+Para probar la API con PostgreSQL, usa una base vacía llamada `mockup_test` en `127.0.0.1`, define `MOCKUP_TEST_DATABASE` y ejecuta `npx vitest run remote-inbox`. La prueba revierte su transacción.
