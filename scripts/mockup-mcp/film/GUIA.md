@@ -41,7 +41,8 @@
 
 - **theme**: colores del proyecto. `dark` y `deep` son el fondo, `accent` resalta y `soft` da calidez.
 - **mood**: `calma` o `ritmo`. La música se compone para la duración exacta y no tiene licencia ajena.
-- **voice**: `libre` por defecto, una voz sintética sin restricciones. `canal` es el narrador del canal KUVO. Úsala solo si Sebastián la pide: su muestra original se creó con un plan sin uso comercial.
+- **voice**: `canal` por defecto, la voz propia de KUVO. `libre` es otra voz sintética. Las dos permiten uso comercial.
+- **pace**: palabras por minuto como mucho, 190 si no se indica. Bájalo solo si el vídeo pide más calma: frena la voz.
 - **hide**: selectores que no deben grabarse, como un cursor propio de la web. El montaje dibuja el suyo.
 
 ### Escenas
