@@ -6,7 +6,7 @@ import { revalidatePath, unstable_cache, updateTag } from 'next/cache'
 import { eq, desc, and, inArray, isNotNull } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { projects, projectImages } from '@/lib/schema'
-import { uploadFile, deleteFile, deleteImageFiles, joinVideoParts, headObject } from '@/lib/r2'
+import { uploadFile, deleteFile, deleteFiles, joinVideoParts, headObject } from '@/lib/r2'
 import { getAdminUser } from '@/lib/auth'
 import { parseGithubUrl } from '@/lib/github/client'
 import { getActivityRepositories } from '@/lib/github/queries'
@@ -423,7 +423,7 @@ async function saveProjectVideo(projectId: number, key: string): Promise<Project
   }
 }
 
-export async function deleteProject(id: number): Promise<ProjectActionResult> {
+export async function deleteProject(id: number): Promise<ProjectActionResult & { warning?: string }> {
   const admin = await getAdminUser()
   if (!admin) return { success: false, error: 'No autorizado.' }
 
@@ -434,15 +434,19 @@ export async function deleteProject(id: number): Promise<ProjectActionResult> {
     })
     if (!project) return { success: false, error: 'Proyecto no encontrado.' }
 
-    if (project.coverKey && !project.images.some((a) => a.key === project.coverKey)) await deleteFile(project.coverKey)
-    for (const image of project.images) {
-      await deleteFile(image.key)
-    }
-
+    // Primero la ficha: si falla la base de datos, sigue teniendo sus archivos.
     await db.delete(projects).where(eq(projects.id, id))
-
     revalidateProjects(project.slug)
-    return { success: true }
+
+    const keys = new Set(project.images.map((image) => image.key))
+    if (project.coverKey) keys.add(project.coverKey)
+    const left = await deleteFiles([...keys])
+    if (!left.length) return { success: true }
+    const folders = [...new Set(left.map((key) => key.slice(0, key.lastIndexOf('/'))))]
+    return {
+      success: true,
+      warning: `Ficha eliminada, pero ${left.length === 1 ? 'un archivo sigue' : `${left.length} archivos siguen`} en R2. Bórralos desde Cloudflare, en ${folders.join(' y ')}.`,
+    }
   } catch (err) {
     console.error('[deleteProject error]', err)
     return { success: false, error: 'Error al borrar el proyecto.' }
@@ -492,15 +496,11 @@ export async function deleteLibraryImages(
     })
     revalidateProjects(result.slug)
     revalidatePath('/admin/projects/' + projectId)
-    try {
-      await deleteImageFiles(result.keys)
-    } catch (error) {
-      console.error('[deleteLibraryImages R2]', error)
+    if ((await deleteFiles(result.keys)).length)
       return {
         success: true,
         warning: 'Retiradas de la biblioteca y la ficha. Algunos archivos podrían seguir accesibles en R2.',
       }
-    }
     return { success: true }
   } catch (error) {
     console.error('[deleteLibraryImages]', error)

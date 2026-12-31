@@ -1,12 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { deleteProject, setRepoVisible } from '@/app/actions/projects'
+import { toast } from '@/lib/toast'
 import { ProjectsList } from './ProjectsList'
 
 const router = { refresh: vi.fn() }
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
 vi.mock('@/app/actions/projects', () => ({ deleteProject: vi.fn(), setRepoVisible: vi.fn() }))
-vi.mock('@/lib/toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('@/lib/toast', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }))
 
 const repo = (id: string, name: string) => ({ id, name, url: `https://github.com/demo/${name}`, isPrivate: false })
 const project = (id: number, title: string, published: boolean, techStack: string[] = []) => ({
@@ -76,6 +77,17 @@ describe('ProjectsList', () => {
     expect(deleteProject).not.toHaveBeenCalled()
     remove()
     await waitFor(() => expect(deleteProject).toHaveBeenCalledWith(1))
+    vi.unstubAllGlobals()
+  })
+
+  it('avisa de los archivos que siguen en R2 al eliminar una ficha', async () => {
+    vi.mocked(deleteProject).mockResolvedValue({ success: true, warning: 'Un archivo sigue en R2.' })
+    vi.stubGlobal('confirm', () => true)
+    show()
+    fireEvent.click(screen.getAllByRole('menuitem', { name: 'Eliminar ficha', hidden: true })[0])
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith('Un archivo sigue en R2.', { duration: Infinity }))
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(router.refresh).toHaveBeenCalled()
     vi.unstubAllGlobals()
   })
 

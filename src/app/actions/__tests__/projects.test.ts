@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import sharp from 'sharp'
 import { uploadFile } from '@/lib/r2'
 
-const { saved, stored, transaction, deleteImageFiles } = vi.hoisted(() => ({
+const { saved, stored, transaction, deleteFiles, removeProject } = vi.hoisted(() => ({
   transaction: vi.fn(),
-  deleteImageFiles: vi.fn(),
+  deleteFiles: vi.fn(async (): Promise<string[]> => []),
+  removeProject: vi.fn(async () => {}),
   saved: [] as Record<string, unknown>[],
   stored: [] as Record<string, unknown>[],
 }))
@@ -18,17 +19,18 @@ vi.mock('@/lib/auth', () => ({ getAdminUser: async () => ({ id: 'admin' }) }))
 vi.mock('@/lib/r2', () => ({
   uploadFile: vi.fn(async (_: Buffer, key: string) => ({ url: `https://r2/${key}`, key })),
   deleteFile: vi.fn(),
-  deleteImageFiles,
+  deleteFiles,
 }))
 vi.mock('@/lib/db', () => ({
   db: {
     transaction,
     query: {
       projects: {
-        findFirst: async () => ({ id: 7, slug: 'fisio', images: [{ id: 3, key: 'foto.webp', url: '/foto.webp', kind: 'content' }] }),
+        findFirst: async () => ({ id: 7, slug: 'fisio', coverKey: 'proyectos/fisio/portada.webp', images: [{ id: 3, key: 'foto.webp', url: '/foto.webp', kind: 'content' }] }),
       },
     },
     $count: async () => 0,
+    delete: () => ({ where: removeProject }),
     update: () => ({ set: (values: Record<string, unknown>) => ({ where: async () => void saved.push(values) }) }),
     insert: () => ({ values: async (values: Record<string, unknown>) => void stored.push(values) }),
   },
@@ -38,7 +40,7 @@ vi.mock('@/lib/github/queries', () => ({}))
 vi.mock('@/lib/ai/generate-project-brief', () => ({}))
 
 import { editionFor } from '@/lib/project-editor'
-import { deleteLibraryImages, saveProject, uploadReviewedImage, uploadVideoPart } from '../projects'
+import { deleteLibraryImages, deleteProject, saveProject, uploadReviewedImage, uploadVideoPart } from '../projects'
 
 const form = (extra: Record<string, string | File>) => {
   const data = new FormData()
@@ -111,7 +113,7 @@ describe('revisión de la ficha', () => {
 
 describe('borrado de la biblioteca', () => {
   beforeEach(() => {
-    deleteImageFiles.mockClear()
+    deleteFiles.mockClear()
     const content = JSON.stringify({
       ...editionFor({ title: 'Citas', slug: 'citas' }),
       album: [{ id: 2, caption: 'Fecha' }, { id: 3, caption: 'Hora' }],
@@ -125,7 +127,7 @@ describe('borrado de la biblioteca', () => {
   })
   it('limpia las referencias sin borrar la función ni otras capturas', async () => {
     expect((await deleteLibraryImages(7,[2,2])).success).toBe(true)
-    expect(deleteImageFiles).toHaveBeenCalledExactlyOnceWith(['fecha.webp'])
+    expect(deleteFiles).toHaveBeenCalledExactlyOnceWith(['fecha.webp'])
     expect(JSON.parse(String(saved[0].content))).toMatchObject({
       album:[{id:3,caption:'Hora'}],
       features:[{text:'Reservar'}],
@@ -136,8 +138,35 @@ describe('borrado de la biblioteca', () => {
     const error = vi.spyOn(console,'error').mockImplementation(()=>{})
     try {
       expect((await deleteLibraryImages(7,[2,99])).success).toBe(false)
-      expect(deleteImageFiles).not.toHaveBeenCalled()
+      expect(deleteFiles).not.toHaveBeenCalled()
       expect(saved).toHaveLength(0)
     } finally { error.mockRestore() }
+  })
+})
+
+describe('borrado de una ficha', () => {
+  const files = ['foto.webp', 'proyectos/fisio/portada.webp']
+  beforeEach(() => {
+    deleteFiles.mockClear()
+    removeProject.mockClear()
+  })
+  it('borra la ficha y después todos sus archivos', async () => {
+    expect(await deleteProject(7)).toEqual({ success: true })
+    expect(deleteFiles).toHaveBeenCalledExactlyOnceWith(files)
+    expect(removeProject.mock.invocationCallOrder[0]).toBeLessThan(deleteFiles.mock.invocationCallOrder[0])
+  })
+  it('avisa de los archivos que siguen en R2 y de dónde están', async () => {
+    deleteFiles.mockResolvedValueOnce(['proyectos/fisio/portada.webp', 'demos/7/video.mp4'])
+    const { success, warning } = await deleteProject(7)
+    expect(success).toBe(true)
+    expect(warning).toContain('2 archivos siguen')
+    expect(warning).toContain('proyectos/fisio y demos/7')
+  })
+  it('no toca los archivos si la base de datos no borra la ficha', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    removeProject.mockRejectedValueOnce(new Error('sin conexión'))
+    expect((await deleteProject(7)).success).toBe(false)
+    expect(deleteFiles).not.toHaveBeenCalled()
+    error.mockRestore()
   })
 })
