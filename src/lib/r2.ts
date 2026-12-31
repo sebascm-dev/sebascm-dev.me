@@ -1,5 +1,6 @@
 import sharp from "sharp";
-import { S3Client, PutObjectCommand, DeleteObjectCommand, DeleteObjectsCommand, GetObjectCommand, HeadObjectCommand, CreateMultipartUploadCommand, UploadPartCommand, CompleteMultipartUploadCommand, AbortMultipartUploadCommand } from "@aws-sdk/client-s3";
+import { S3Client, ListObjectsV2Command, PutObjectCommand, DeleteObjectCommand, DeleteObjectsCommand, GetObjectCommand, HeadObjectCommand, CreateMultipartUploadCommand, UploadPartCommand, CompleteMultipartUploadCommand, AbortMultipartUploadCommand } from "@aws-sdk/client-s3";
+import { isVideoPart } from "./project-video";
 
 export const r2 = new S3Client({
   region: "auto",
@@ -106,13 +107,40 @@ export async function joinVideoParts(key: string, type: string, sizes: number[])
   }
 }
 
+// Borra varios archivos y devuelve los que siguen en R2.
 // R2 admite hasta mil claves en cada petición. Un 200 puede incluir errores individuales.
-export async function deleteImageFiles(keys: string[]) {
+export async function deleteFiles(keys: string[]): Promise<string[]> {
+  const left: string[] = []
   for (let i = 0; i < keys.length; i += 1000) {
-    const result = await r2.send(new DeleteObjectsCommand({
-      Bucket: process.env.R2_BUCKET_NAME!,
-      Delete: { Objects: keys.slice(i, i + 1000).map(Key => ({ Key })), Quiet: true },
-    }))
-    if (result.Errors?.length) throw new Error('Borrado incompleto en R2')
+    const batch = keys.slice(i, i + 1000)
+    try {
+      const { Errors = [] } = await r2.send(new DeleteObjectsCommand({
+        Bucket: process.env.R2_BUCKET_NAME!,
+        Delete: { Objects: batch.map(Key => ({ Key })), Quiet: true },
+      }))
+      left.push(...Errors.map(({ Key }) => Key ?? 'sin nombre'))
+    } catch (error) {
+      console.error('[deleteFiles]', error)
+      left.push(...batch)
+    }
   }
+  if (left.length) console.error('[deleteFiles] siguen en R2', left)
+  return left
+}
+
+// Una subida nunca dura tanto: pasado este tiempo, sus trozos son restos de una que se cortó.
+const PART_LIFETIME = 24 * 60 * 60 * 1000
+
+// Borra los trozos de vídeo abandonados. Los vídeos ya montados no se tocan.
+export async function purgeVideoParts() {
+  const stale: string[] = []
+  let ContinuationToken: string | undefined
+  do {
+    const page = await r2.send(new ListObjectsV2Command({ Bucket: process.env.R2_BUCKET_NAME!, Prefix: 'demos/', ContinuationToken }))
+    for (const { Key, LastModified } of page.Contents ?? []) {
+      if (Key && LastModified && isVideoPart(Key) && Date.now() - LastModified.getTime() > PART_LIFETIME) stale.push(Key)
+    }
+    ContinuationToken = page.IsTruncated ? page.NextContinuationToken : undefined
+  } while (ContinuationToken)
+  await deleteFiles(stale)
 }

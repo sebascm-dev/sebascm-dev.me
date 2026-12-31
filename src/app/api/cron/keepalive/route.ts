@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { purgeInbox } from '@/lib/remote-inbox'
+import { purgeVideoParts } from '@/lib/r2'
 import { refreshGithubSnapshots } from '@/lib/github/snapshot'
 
 export const dynamic = 'force-dynamic'
@@ -23,6 +24,7 @@ export async function GET(request: Request) {
   try {
     await db.execute(sql`select 1`)
     await purgeInbox().catch(() => console.error('Error al limpiar la bandeja caducada'))
+    await purgeVideoParts().catch((error) => console.error('Error al limpiar los trozos de vídeo', error))
     let githubSynced = false
     try {
       await refreshGithubSnapshots()

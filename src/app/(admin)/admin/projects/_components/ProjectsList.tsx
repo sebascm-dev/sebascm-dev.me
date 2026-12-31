@@ -74,7 +74,9 @@ function ProjectMenu({ project, repo }: { project: Project; repo?: ProjectRepo }
           try {
             const result = await deleteProject(project.id)
             if (!result.success) return void toast.error(result.error ?? 'Error al borrar el proyecto.')
-            toast.success('Ficha eliminada.')
+            // Con lo que hay que hacer: no se va hasta que se cierra.
+            if (result.warning) toast.warning(result.warning, { duration: Infinity })
+            else toast.success('Ficha eliminada.')
             router.refresh()
           } catch {
             toast.error('Error de conexión. Recarga la página antes de reintentar.')
