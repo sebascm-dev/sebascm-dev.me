@@ -1,9 +1,9 @@
 'use client'
 
-import { useCallback, useState } from 'react'
-import Link from 'next/link'
-import { IconArrowsDiagonal, IconChevronLeft, IconHistory, IconLayoutSidebar, IconPlus, IconTrash } from '@tabler/icons-react'
-import { sidebarHint, useSidebar } from '@/components/admin/Sidebar'
+import { useState } from 'react'
+import { IconArrowsDiagonal, IconHistory, IconPlus, IconTrash } from '@tabler/icons-react'
+import { Button, Status } from '@/components/admin/ui'
+import { PageHeader } from '@/components/admin/ui/Page'
 import { getActiveSlide } from '@/lib/mockup'
 import { toast } from '@/lib/toast'
 import { ago } from './ago'
@@ -12,45 +12,31 @@ import { LightMode } from './LightMode'
 import css from './studio.module.css'
 import { Preview } from './Preview'
 import { deleteDoc, listDocs, type SavedDoc } from './storage'
-import { IconButton, Pill, Popover, cx, usePopover } from './ui'
+import { Popover, cx, usePopover } from './ui'
 import type { FilmExport } from './useFilmExport'
 import { useStudio, type SaveStatus } from './useStudio'
 
-const STATUS: Record<SaveStatus, { label: string; color: string; hint: string }> = {
-  empty: { label: 'Panel', color: '#ff4444', hint: 'Nada que guardar todavía' },
-  pending: { label: 'Panel', color: '#facc15', hint: 'Guardando…' },
-  saved: { label: 'Panel', color: '#22c55e', hint: 'Guardado en este navegador' },
-  error: { label: 'Panel', color: '#ff4444', hint: 'No se ha podido guardar en este navegador' },
+const STATUS: Record<SaveStatus, string | null> = {
+  empty: null,
+  pending: 'Guardando…',
+  saved: 'Guardado en este navegador',
+  error: 'No se ha podido guardar',
 }
 
-export function LeftHeader({ onNew }: { onNew: () => void }) {
+/** On a phone there is room for no more than the dot that says it has gone wrong. */
+function Saving() {
   const { saveStatus } = useStudio()
-  const sidebar = useSidebar()
-  const status = STATUS[saveStatus]
+  const label = STATUS[saveStatus]
   return (
-    <header className="shrink-0 px-1.5 pt-1.5 flex gap-1.5">
-      <Pill>
-        {sidebar && !sidebar.open && (
-          <IconButton title={sidebarHint(sidebar.open)} aria-expanded={sidebar.open} onClick={sidebar.toggle} className="max-lg:hidden text-[var(--ink-2)] hover:text-[var(--ink)]">
-            <IconLayoutSidebar size={17} />
-          </IconButton>
-        )}
-        <Link href="/admin" title={`Volver al panel · ${status.hint}`} className="relative h-8 pl-1.5 pr-3.5 flex items-center gap-1 rounded-[6px] text-[14px] text-[var(--ink-2)] hover:bg-[var(--over)] hover:text-[var(--ink)]">
-          <IconChevronLeft size={16} />
-          {status.label}
-          <span className="absolute right-1.5 top-1 size-1.5 rounded-full transition-colors" style={{ background: status.color }} />
-          <span className="sr-only" role="status">
-            {status.hint}
-          </span>
-        </Link>
-      </Pill>
-      <Pill className="flex-1">
-        <button type="button" onClick={onNew} aria-haspopup="dialog" title="Empezar otro mockup; el actual queda en Recientes" className="h-8 w-full pr-2 flex items-center justify-center gap-1 rounded-[6px] bg-[#f0f0f0] text-[14px] text-black transition hover:bg-white active:scale-[0.97]">
-          <IconPlus size={17} />
-          Nuevo
-        </button>
-      </Pill>
-    </header>
+    <span role="status" className="shrink-0 text-[13px] text-faint max-md:contents">
+      {saveStatus === 'error' ? (
+        <Status tone="bad">
+          <span className="max-md:sr-only">{label}</span>
+        </Status>
+      ) : (
+        <span className="max-md:sr-only">{label}</span>
+      )}
+    </span>
   )
 }
 
@@ -80,10 +66,10 @@ function Recents() {
 
   return (
     <>
-      <IconButton ref={ref} title="Recientes" active={open} onClick={open ? close : load}>
+      <Button ref={ref} variant="ghost" size="sm" square title="Recientes" aria-label="Recientes" aria-haspopup="dialog" aria-expanded={open} className={cx(open && 'bg-active text-ink')} onClick={open ? close : load}>
         <IconHistory size={17} />
-      </IconButton>
-      <Popover open={open} onClose={close} anchor={ref} side="left" width={300} title="Recientes" align="start">
+      </Button>
+      <Popover open={open} onClose={close} anchor={ref} side="bottom" width={300} title="Recientes" align="end">
         {saved?.length === 0 && <p className="py-8 text-center text-[12px] leading-4 text-[var(--ink-3)]">Tus mockups se guardan solos en este navegador y aparecen aquí.</p>}
         {saved === null && <p className="py-8 text-center text-[12px] text-[var(--ink-3)]">Cargando…</p>}
         <div className="grid grid-cols-2 gap-2">
@@ -120,19 +106,31 @@ function Recents() {
   )
 }
 
-export function RightHeader({ film, onPreview }: { film: FilmExport; onPreview: () => void }) {
+/** The same header as any other page of the panel, with what is done with the whole mockup. */
+export function StudioHeader({ film, onNew, onPreview }: { film: FilmExport; onNew: () => void; onPreview: () => void }) {
   const { doc } = useStudio()
-  const preview = useCallback(() => onPreview(), [onPreview])
   return (
-    <header className={cx(css.exportBar, 'shrink-0 px-1.5 pt-1.5 flex justify-between gap-1.5')}>
-      <Pill>
-        {doc.animated && <LightMode />}
-        <Recents />
-        <IconButton title="Vista previa (F)" onClick={preview}>
-          <IconArrowsDiagonal size={17} />
-        </IconButton>
-      </Pill>
-      <ExportMenu film={film} />
-    </header>
+    <div className={css.top}>
+      <PageHeader
+        title="Mockups"
+        back
+        status={<Saving />}
+        actions={
+          <>
+            <div className="flex items-center">
+              {doc.animated && <LightMode />}
+              <Recents />
+              <Button variant="ghost" size="sm" square title="Vista previa (F)" aria-label="Vista previa (F)" onClick={onPreview}>
+                <IconArrowsDiagonal size={17} />
+              </Button>
+            </div>
+            <Button size="sm" icon={<IconPlus size={16} />} title="Empezar otro mockup; el actual queda en Recientes" aria-haspopup="dialog" onClick={onNew}>
+              <span className="max-sm:sr-only">Nuevo</span>
+            </Button>
+            <ExportMenu film={film} />
+          </>
+        }
+      />
+    </div>
   )
 }

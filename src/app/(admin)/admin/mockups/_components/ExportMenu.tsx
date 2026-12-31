@@ -5,10 +5,10 @@
 
 import { useState } from 'react'
 import { IconCheck, IconCircleArrowDown, IconCopy, IconLoader2, IconUpload, type Icon } from '@tabler/icons-react'
+import { Button } from '@/components/admin/ui'
 import { EXPORT_FORMATS, EXPORT_SCALES, FILM_FORMATS, clockTime, filmLength, filmSize, findFilmFormat, formatResolution, qualityLabel, resolveOutputSize, sideName, slideHasContent, type Fineness } from '@/lib/mockup'
 import { drawsFast } from './export/stage'
-import css from './studio.module.css'
-import { Divider, Popover, Section, Segmented, cx, usePopover } from './ui'
+import { Divider, Popover, Section, Segmented, usePopover } from './ui'
 import type { FilmExport } from './useFilmExport'
 import { useStudio } from './useStudio'
 
@@ -210,10 +210,9 @@ export function ExportMenu({ film }: { film: FilmExport }) {
   const [still, setStill] = useState(false)
   return (
     <>
-      <button ref={ref} type="button" onClick={toggle} aria-haspopup="dialog" aria-expanded={open} className={cx(css.edge, 'h-9 flex items-center gap-1.5 rounded-[8px] bg-[var(--control)] text-[14px] transition-colors hover:bg-[var(--over)]', doc.animated ? 'px-2.5' : 'px-3.5')}>
-        {exporting ? <IconLoader2 size={17} className="animate-spin" /> : <IconUpload size={17} />}
-        Exportar
-      </button>
+      <Button ref={ref} variant="primary" size="sm" icon={exporting ? <IconLoader2 size={16} className="animate-spin" /> : <IconUpload size={16} />} aria-haspopup="dialog" aria-expanded={open} onClick={toggle}>
+        <span className="max-[380px]:sr-only">Exportar</span>
+      </Button>
       <Popover open={open} onClose={close} anchor={ref} side="bottom" width={240} title="Exportar" align="end" bare dark>
         <div className="p-3 grid grid-cols-1 gap-3">
           {doc.animated && (

@@ -12,11 +12,22 @@ const WIDTHS = {
   text: 'max-w-[1160px]',
 }
 
-export function PageHeader({ title, parent, actions }: { title: string; parent?: Crumb; actions?: ReactNode }) {
+type HeaderProps = {
+  title: string
+  parent?: Crumb
+  /** Donde no se ve la barra de abajo del móvil: allí, una flecha para volver a Inicio. */
+  back?: boolean
+  /** Junto a la ruta, cómo va lo que se está haciendo. */
+  status?: ReactNode
+  actions?: ReactNode
+}
+
+export function PageHeader({ title, parent, back, status, actions }: HeaderProps) {
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-canvas/85 px-4 backdrop-blur-md sm:px-6">
       <SidebarToggle />
-      <Breadcrumb title={title} parent={parent} />
+      <Breadcrumb title={title} parent={parent} back={back} />
+      {status}
       {actions && <div className="ml-auto flex shrink-0 items-center gap-2">{actions}</div>}
     </header>
   )
