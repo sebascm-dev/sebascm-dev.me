@@ -13,7 +13,7 @@ import { AnimatePanel, ModeSwitch, SeveralPicked } from './AnimatePanel'
 import { AddSlideDialog } from './BottomBar'
 import { FilmDialog } from './FilmDialog'
 import { studioFontVariables } from './fonts'
-import { LeftHeader, RightHeader } from './Header'
+import { StudioHeader } from './Header'
 import { IconNote, IconSlideNumber } from './icons'
 import { MockupPanel } from './MockupPanel'
 import { NewSheet } from './NewSheet'
@@ -125,8 +125,9 @@ function Workspace() {
   const column = 'min-h-0 flex flex-col gap-1.5'
   return (
     <>
+      {/* As one, so that the header also takes what is dropped on it. */}
       <div
-        className={cx(css.desk, starting && css.aside)}
+        className={cx('contents', starting && css.aside)}
         inert={starting || making}
         onDragOver={(e) => {
           if (!e.dataTransfer.types.includes('Files')) return
@@ -143,35 +144,36 @@ function Workspace() {
           loadFiles(Array.from(e.dataTransfer.files))
         }}
       >
-        {!focused && (
-          <aside data-column className={cx(css.panel, css.edge, column)} aria-label="Ajustes">
-            <LeftHeader onNew={() => setStarting(true)} />
-            <Tabs />
-            <ModeSwitch />
-            <div key={`${tab}-${tab === 'sound' ? track : mode}`} role="tabpanel" className={cx(css.scroll, 'min-h-0 flex-1 px-[10px] pt-1.5', doc.animated ? 'pb-16 max-[980px]:pb-8' : 'pb-8')}>
-              {picks.length > 1 ? <SeveralPicked /> : tab === 'sound' ? <SoundPanel /> : mode === 'animate' ? <AnimatePanel /> : tab === 'slide' ? <SlidePanel /> : tab === 'mockup' ? <MockupPanel /> : <TextPanel />}
-            </div>
-          </aside>
-        )}
+        {!focused && <StudioHeader film={film} onNew={() => setStarting(true)} onPreview={() => setPresenting(true)} />}
+        <div className={css.desk}>
+          {!focused && (
+            <aside data-column className={cx(css.panel, css.edge, column, 'pt-1.5')} aria-label="Ajustes">
+              <Tabs />
+              <ModeSwitch />
+              <div key={`${tab}-${tab === 'sound' ? track : mode}`} role="tabpanel" className={cx(css.scroll, 'min-h-0 flex-1 px-[10px] pt-1.5', doc.animated ? 'pb-16 max-[980px]:pb-8' : 'pb-8')}>
+                {picks.length > 1 ? <SeveralPicked /> : tab === 'sound' ? <SoundPanel /> : mode === 'animate' ? <AnimatePanel /> : tab === 'slide' ? <SlidePanel /> : tab === 'mockup' ? <MockupPanel /> : <TextPanel />}
+              </div>
+            </aside>
+          )}
 
-        <Stage onAddSlide={openAdd} covered={presenting} />
-        {!focused && <Library />}
+          <Stage onAddSlide={openAdd} covered={presenting} />
+          {!focused && <Library />}
 
-        {!focused && (
-          <aside data-column className={cx(css.panel, css.edge, css.right, column)} aria-label="Composición y exportación">
-            <RightHeader film={film} onPreview={() => setPresenting(true)} />
-            <div className="relative min-h-0 flex-1 px-[10px] flex flex-col">
-              <RightColumn />
-            </div>
-          </aside>
-        )}
+          {!focused && (
+            <aside data-column className={cx(css.panel, css.edge, css.right, column)} aria-label="Composición y exportación">
+              <div className="relative min-h-0 flex-1 px-[10px] flex flex-col">
+                <RightColumn />
+              </div>
+            </aside>
+          )}
 
-        {doc.animated && <Timeline onAdd={openAdd} />}
+          {doc.animated && <Timeline onAdd={openAdd} />}
 
-        {dropping && <div className="fixed inset-0 left-[var(--beside)] z-[65] m-1.5 rounded-[12px] border-2 border-dashed border-white/70 bg-black/20 pointer-events-none" />}
-        <AddSlideDialog open={adding} onClose={closeAdd} />
-        <FilmDialog order={film.order} onClose={film.close} />
-        <AnimatePresence>{presenting && <Presentation onClose={() => setPresenting(false)} />}</AnimatePresence>
+          {dropping && <div className="fixed inset-0 left-[var(--beside)] top-[var(--top)] z-[65] m-1.5 rounded-[12px] border-2 border-dashed border-white/70 bg-black/20 pointer-events-none" />}
+          <AddSlideDialog open={adding} onClose={closeAdd} />
+          <FilmDialog order={film.order} onClose={film.close} />
+          <AnimatePresence>{presenting && <Presentation onClose={() => setPresenting(false)} />}</AnimatePresence>
+        </div>
       </div>
       <NewSheet open={starting} onClose={closeNew} />
     </>
@@ -179,8 +181,8 @@ function Workspace() {
 }
 
 export function MockupEditor() {
-  // The studio covers the admin panel, all but its sidebar when that is asked
-  // for. Mounted on <body>, no ancestor's transform or overflow can clip it.
+  // The studio covers the admin panel, all but its sidebar when that is in
+  // sight. Mounted on <body>, no ancestor's transform or overflow can clip it.
   const beside = useSidebar()?.open
   const [root, setRoot] = useState<HTMLDivElement | null>(null)
   return createPortal(

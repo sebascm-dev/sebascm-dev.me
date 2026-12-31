@@ -178,7 +178,7 @@ function Catalogue() {
   )
 
   return (
-    <div ref={top} className="min-h-[calc(100vh-130px)]">
+    <div ref={top} className="min-h-[calc(100vh-144px)]">
       <div role="radiogroup" aria-label="Tipo de dispositivo" className="sticky top-0 z-[2] flex gap-1.5 px-4 pt-4 pb-6 bg-[linear-gradient(#000_calc(100%-20px),transparent)]">
         {FILTERS.map(({ id, icon, name }) => (
           <button

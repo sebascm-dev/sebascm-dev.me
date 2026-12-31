@@ -1,6 +1,5 @@
 // Admin shell layout — Server Component with defense-in-depth auth check
 import './admin.css'
-import Link from 'next/link'
 import { cookies } from 'next/headers'
 import { Toaster } from 'sonner'
 import { requireAdmin } from '@/lib/auth'
@@ -48,17 +47,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <CommandMenuProvider projects={projects}>
             <div className="flex min-h-dvh bg-canvas text-sm text-ink">
               <Sidebar>
-                <div className="flex h-14 shrink-0 items-center gap-2 pr-3 pl-4">
-                  <Link href="/admin" className="flex min-w-0 flex-1 items-center gap-2.5 rounded font-semibold tracking-tight">
-                    <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-md bg-ink text-xs font-bold text-black">
-                      S
-                    </span>
-                    <span className="truncate">sebascm.dev</span>
-                  </Link>
-                  <SidebarToggle inside />
-                </div>
-                <div className="px-2 pb-1">
+                {/* Tan alta como la cabecera de las páginas, que queda al lado. */}
+                <div className="flex h-14 shrink-0 items-center gap-1 px-2">
                   <SidebarSearch />
+                  <SidebarToggle inside />
                 </div>
                 <AdminNav projects={projects.slice(0, RECENT_PROJECTS)} />
                 <div className="space-y-1 border-t border-line p-2">

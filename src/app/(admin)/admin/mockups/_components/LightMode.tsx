@@ -7,6 +7,7 @@ import { useContext, useEffect, useId, useRef, useState, type CSSProperties } fr
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { IconGaugeFilled, IconMaximize, IconMovie, IconPhoto } from '@tabler/icons-react'
+import { buttonLook } from '@/components/admin/ui'
 import css from './studio.module.css'
 import { EASE, SPRING_SOFT } from './motion'
 import { useClock } from './player'
@@ -44,10 +45,8 @@ export function LightMode() {
   }, [told, light])
 
   const show = () => {
-    const { left, top, bottom } = button.current!.getBoundingClientRect()
-    const aside = left - 6 - CARD_WIDTH
-    // On its left or, with no room there, under it.
-    setPlace(aside > 0 ? { left: aside, top } : { left, top: bottom + 8 })
+    const { left, bottom } = button.current!.getBoundingClientRect()
+    setPlace({ left: Math.min(left, window.innerWidth - 12 - CARD_WIDTH), top: bottom + 8 })
   }
   const hide = () => setPlace(null)
 
@@ -59,7 +58,7 @@ export function LightMode() {
         aria-label="Modo ligero"
         aria-pressed={light}
         aria-describedby={place ? id : undefined}
-        className={cx('h-8 min-w-8 grid place-items-center rounded-[6px] transition-colors hover:bg-[var(--over)] active:scale-95', light && 'text-[var(--slide)]')}
+        {...buttonLook({ variant: 'ghost', size: 'sm', square: true }, cx(light && 'text-[var(--slide)]'))}
         onClick={() => {
           setLight({ on: !light })
           setTold(true)
@@ -110,7 +109,7 @@ export function LightMode() {
                   animate={{ opacity: 1, x: '-50%', y: 0 }}
                   exit={{ opacity: 0, x: '-50%', y: -16, transition: EASE }}
                   transition={SPRING_SOFT}
-                  className={cx(css.edge, 'left-1/2 top-[17px] z-[70] h-[46px] px-4 grid place-items-center rounded-[10px] bg-[var(--control)] pointer-events-none')}
+                  className={cx(css.edge, 'left-1/2 top-[calc(var(--top)+17px)] z-[70] h-[46px] px-4 grid place-items-center rounded-[10px] bg-[var(--control)] pointer-events-none')}
                   style={{ position: 'fixed' }}
                 >
                   {nameOf(light)}

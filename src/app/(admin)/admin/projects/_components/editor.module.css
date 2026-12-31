@@ -3,6 +3,8 @@
    la otra. Va en la capa «components» para poder ajustarlo con utilidades. */
 @layer components {
   .studio {
+    /* Alto de las pestañas y de la barra de la vista previa: van una junto a otra. */
+    --strip: 48px;
     position: fixed;
     inset: 0;
     z-index: 40;
@@ -32,9 +34,14 @@
     border-right: 1px solid var(--ds-line);
   }
   .toolTabs {
+    box-sizing: content-box;
     flex-shrink: 0;
+    height: var(--strip);
     padding: 0 10px;
     border-bottom: 1px solid var(--ds-line);
+  }
+  .tools .toolTabs > * {
+    height: 100%;
   }
   .scroll {
     container-type: inline-size;
@@ -372,7 +379,7 @@
     align-items: center;
     gap: 12px;
     flex-shrink: 0;
-    height: 56px;
+    height: var(--strip);
     padding: 0 16px 0 20px;
     font-size: 13px;
   }

@@ -1,9 +1,9 @@
 'use client'
 
 // La barra lateral del panel, que se esconde y se recuerda. El estudio de
-// mockups va por su cuenta: allí empieza escondida para dejarle sitio al lienzo.
+// mockups va por su cuenta: allí empieza escondida si no caben los dos.
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { usePathname } from 'next/navigation'
 import { IconLayoutSidebar } from '@tabler/icons-react'
 import { SIDEBAR_COOKIES, type SidebarState } from './sidebarCookies'
@@ -18,9 +18,25 @@ const SidebarContext = createContext<SidebarContextValue | null>(null)
 /** La barra de la página en la que se está, o null fuera del panel. */
 export const useSidebar = () => useContext(SidebarContext)
 
-export const sidebarHint = (open: boolean) => `${open ? 'Ocultar' : 'Mostrar'} el panel (Ctrl B)`
+const sidebarHint = (open: boolean) => `${open ? 'Ocultar' : 'Mostrar'} el panel (Ctrl B)`
 
 const YEAR = 60 * 60 * 24 * 365
+
+/** Hasta aquí la barra saca de la ventana parte del estudio: el mismo ancho que en studio.module.css. */
+const CRAMPED = '(max-width: 1271px)'
+
+function watchWidth(onChange: () => void) {
+  const query = window.matchMedia(CRAMPED)
+  query.addEventListener('change', onChange)
+  return () => query.removeEventListener('change', onChange)
+}
+
+const useCramped = () =>
+  useSyncExternalStore(
+    watchWidth,
+    () => window.matchMedia(CRAMPED).matches,
+    () => false,
+  )
 
 const isTyping = ({ target }: Event) =>
   target instanceof HTMLElement && (target.isContentEditable || target.closest('textarea, select, input:not([type="range"], [type="file"], [type="checkbox"], [type="radio"])') !== null)
@@ -29,7 +45,8 @@ const isTyping = ({ target }: Event) =>
 export function SidebarProvider({ initial, children }: { initial: SidebarState; children: ReactNode }) {
   const [state, setState] = useState(initial)
   const place = usePathname().startsWith('/admin/mockups') ? 'studio' : 'panel'
-  const open = state[place]
+  const cramped = useCramped()
+  const open = state[place] ?? !cramped
 
   const toggle = useCallback(() => {
     document.cookie = `${SIDEBAR_COOKIES[place]}=${open ? 'closed' : 'open'}; path=/admin; max-age=${YEAR}; samesite=lax`

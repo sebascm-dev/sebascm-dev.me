@@ -6,12 +6,12 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useTransition } from 'react'
-import { IconDots, IconExternalLink, IconLogout, IconSearch } from '@tabler/icons-react'
+import { IconLogout, IconSearch } from '@tabler/icons-react'
 import { logout } from '@/app/actions/auth'
 import { useCommandMenu } from './CommandMenu'
-import { PROFILE_PAGE, SETTINGS_PAGE, isCurrent, type AdminUser } from './pages'
-import { Kbd, buttonLook, cx } from './ui'
-import { Menu, MenuItem, MenuLink } from './ui/Menu'
+import { PROFILE_PAGE, isCurrent, type AdminUser } from './pages'
+import { Button, Kbd, cx } from './ui'
+import { useConfirm } from './ui/Confirm'
 
 export function SidebarSearch() {
   const openMenu = useCommandMenu()
@@ -43,9 +43,11 @@ export function Avatar({ user, size = 28 }: { user: AdminUser; size?: number }) 
   )
 }
 
+/** La cuenta: la foto y el nombre abren el perfil, y el icono del final cierra la sesión. */
 export function AdminUserRow({ user }: { user: AdminUser }) {
   const active = isCurrent(PROFILE_PAGE.href, usePathname())
   const [leaving, startLeaving] = useTransition()
+  const ask = useConfirm()
   return (
     <div className="flex items-center gap-1">
       <Link
@@ -61,17 +63,24 @@ export function AdminUserRow({ user }: { user: AdminUser }) {
           <span className="block truncate text-xs text-faint">{user.email}</span>
         </span>
       </Link>
-      <Menu label="Opciones de la cuenta" trigger={<IconDots size={16} />} look={buttonLook({ variant: 'ghost', size: 'sm', square: true })}>
-        <MenuLink {...PROFILE_PAGE}>{PROFILE_PAGE.label}</MenuLink>
-        <MenuLink {...SETTINGS_PAGE}>{SETTINGS_PAGE.label}</MenuLink>
-        <MenuLink href="/" icon={IconExternalLink} external>
-          Ver la web
-        </MenuLink>
-        <hr />
-        <MenuItem icon={IconLogout} disabled={leaving} onClick={() => startLeaving(() => logout())}>
-          {leaving ? 'Cerrando sesión…' : 'Cerrar sesión'}
-        </MenuItem>
-      </Menu>
+      <Button
+        variant="ghost"
+        size="sm"
+        square
+        title="Cerrar sesión"
+        aria-label="Cerrar sesión"
+        pending={leaving}
+        icon={<IconLogout size={16} aria-hidden="true" />}
+        // Está pegado al perfil: un clic de más no debe echar a nadie ni perder lo que esté escribiendo.
+        onClick={() =>
+          ask({
+            title: '¿Cerrar sesión?',
+            description: 'Tendrás que volver a entrar para usar el panel. Si tienes cambios sin guardar, se pierden.',
+            action: 'Cerrar sesión',
+            onConfirm: () => startLeaving(() => logout()),
+          })
+        }
+      />
     </div>
   )
 }

@@ -698,7 +698,7 @@ function PopoverPanel({ onClose, anchor, side, width, title, icon, action, child
         left: { left: column.left - GAP - across, top: along(trigger.top, trigger.height, height) },
         top: { left: along(trigger.left, trigger.width, across), top: trigger.top - GAP - height },
         bottom: { left: along(trigger.left, trigger.width, across), top: trigger.bottom + GAP },
-        over: { left: column.left + 10, top: column.top + 104 },
+        over: { left: column.left + 10, top: column.top + 62 },
         under: { left: trigger.left, top: (anchor.current?.querySelector('[data-anchor]')?.getBoundingClientRect() ?? trigger).bottom + 8 },
         corner: { left: trigger.left + 2, top: trigger.bottom + 4 },
         upon: { left: trigger.left, top: trigger.top + trigger.height / 2 - height / 2 },
