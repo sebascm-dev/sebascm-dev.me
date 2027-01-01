@@ -28,6 +28,8 @@ it('abre la sesión con el guion y copia el encargo completo', async () => {
   expect(startCapture).toHaveBeenCalledWith(7, location.origin, repoUrl, expect.objectContaining({ beats: guide.beats }))
   for (const text of ['token-nuevo', 'prepare_demo', 'film_guide', 'scout_app', 'promo.json', 'narrate_film', 'record_film', 'film_stills', 'render_film', 'finish_demo', 'Nunca publiques'])
     expect(box.value).toContain(text)
+  // La ficha no admite SRT: el encargo no puede decir que los subtítulos se suben desde ella
+  expect(box.value).toContain('solo admite MP4 o WebM: los subtítulos no se suben ahí')
   expect(writeText).toHaveBeenCalledWith(box.value)
 })
 
