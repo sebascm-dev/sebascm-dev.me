@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { unstable_isUnrecognizedActionError as isOldVersion } from 'next/navigation'
 import { IconCopy, IconRefresh } from '@tabler/icons-react'
 import {
   acceptCandidate,
@@ -17,8 +18,14 @@ import { toast } from '@/lib/toast'
 import { Button, buttonLook, inputClass } from '@/components/admin/ui'
 import { useConfirm } from '@/components/admin/ui/Confirm'
 import { Group } from './Group'
-import { openSession, restoreSession, sessionKey, type Run } from './agent-session'
+import { approvedKey, openSession, restoreApproved, restoreSession, sessionKey, type Run } from './agent-session'
 import s from './editor.module.css'
+
+// Tras un despliegue, una pestaña abierta llama a acciones que ya no existen: la sesión sigue viva.
+const problem = (error: unknown, text: string) =>
+  isOldVersion(error)
+    ? 'Hay una versión nueva del panel. Copia lo que no hayas guardado en la ficha y recarga la página. Las aprobadas se conservan.'
+    : text
 
 export function AgentGallery({
   id,
@@ -61,7 +68,12 @@ export function AgentGallery({
     }
   }, [id, remote, repoUrl, key])
   const [items, setItems] = useState<Candidate[]>([])
-  const [selected, select] = useState<string[]>([])
+  const [selected, select] = useState(() => restoreApproved(id))
+  const approved = items.filter((item) => selected.includes(item.hash))
+  useEffect(() => {
+    if (selected.length) localStorage.setItem(approvedKey(id), JSON.stringify(selected))
+    else localStorage.removeItem(approvedKey(id))
+  }, [id, selected])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [opened, open] = useState<{ item: Candidate; url: string }>()
@@ -83,19 +95,18 @@ export function AgentGallery({
           setItems(list)
           select((previous) => previous.filter((hash) => list.some((item) => item.hash === hash)))
         }
-      } catch {
+      } catch (error) {
         if (alive && remote) {
           const pending = await preparedBatch(id).catch(() => undefined)
           if (!alive) return
           if (pending !== undefined && pending?.token !== run.token) {
             sessionStorage.removeItem(key)
             setItems([])
-            select([])
             setRun(pending ?? undefined)
             return
           }
         }
-        if (alive) setError('No se pudo leer la sesión. Si ha caducado, inicia otra.')
+        if (alive) setError(problem(error, 'No se pudo leer la sesión. Si ha caducado, inicia otra.'))
       }
     }
     void refresh()
@@ -110,8 +121,8 @@ export function AgentGallery({
     setError('')
     try {
       await fn()
-    } catch {
-      setError('No se pudo completar la operación. Comprueba la sesión y actualiza la bandeja.')
+    } catch (error) {
+      setError(problem(error, 'No se pudo completar la operación. Comprueba la sesión y actualiza la bandeja.'))
     } finally {
       setBusy(false)
     }
@@ -146,7 +157,7 @@ export function AgentGallery({
     if (!run) return
     const uploaded: Edition['album'] = []
     try {
-      for (const row of items.filter((i) => selected.includes(i.hash))) {
+      for (const row of approved) {
         uploaded.push(await acceptCandidate(id, run.token, row.hash))
         select((prev) => prev.filter((h) => h !== row.hash))
         setItems((prev) => prev.filter((i) => i.hash !== row.hash))
@@ -193,7 +204,6 @@ export function AgentGallery({
               disabled={busy}
               onClick={() => {
                 setItems([])
-                select([])
                 setError('')
                 setRun(batch)
               }}
@@ -224,7 +234,6 @@ export function AgentGallery({
                   disabled={busy}
                   onClick={() => {
                     setItems([])
-                    select([])
                     setRun(restore())
                     setError('')
                   }}
@@ -268,7 +277,7 @@ export function AgentGallery({
             </>
           )}
           <div className="flex items-center justify-between gap-3">
-            <strong className="font-medium">Por revisar · {items.filter((item) => !selected.includes(item.hash)).length}</strong>
+            <strong className="font-medium">Por revisar · {items.length - approved.length}</strong>
             <Button
               size="sm"
               disabled={busy}
@@ -311,9 +320,9 @@ export function AgentGallery({
               </button>
             </div>
           ))}
-          {!!selected.length && (
+          {!!approved.length && (
             <Button variant="primary" className="justify-self-start" pending={busy} onClick={() => act(importBatch)}>
-              Subir a la biblioteca y añadir a la ficha · {selected.length}
+              Subir a la biblioteca y añadir a la ficha · {approved.length}
             </Button>
           )}
           <p>
