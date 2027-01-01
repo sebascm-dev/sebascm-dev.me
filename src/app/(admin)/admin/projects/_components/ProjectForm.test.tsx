@@ -28,3 +28,47 @@ it.each([
   expect(vi.mocked(toast.error).mock.calls[0][0]).toMatch(text)
   expect(title.value).toBe('Demo nueva')
 })
+
+it('cada pregunta de la IA se responde en su sitio, viaja en la siguiente generación y no se pierde al aplicarla', async () => {
+  const requests: { notes: string }[] = []
+  const propose = (questions: string[]) =>
+    JSON.stringify({
+      type: 'done',
+      result: { success: true, title: 'Demo', guide: { shots: [], mockups: [], beats: [], sources: [], questions } },
+    }) + '\n'
+  const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
+    requests.push(JSON.parse(String(init.body)))
+    return new Response(propose(requests.length === 1 ? ['¿Cómo era antes?', '¿Qué ha cambiado?'] : ['¿Quién lo usa?']))
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  vi.mocked(saveProject).mockResolvedValueOnce({ success: true, id: 7 })
+  render(
+    <ProjectForm
+      initialData={{ id: 7, slug: 'demo', title: 'Demo', published: false, repoUrl: 'https://github.com/yo/demo' }}
+      initialTab="github"
+      repositories={[]}
+      recent={[]}
+    />,
+  )
+  fireEvent.change(screen.getByLabelText('Lo que el código no cuenta'), { target: { value: 'Se llama Demo.' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Generar propuesta' }))
+  fireEvent.change(await screen.findByLabelText('¿Cómo era antes?'), { target: { value: 'Todo a mano.' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Generar otra' }))
+
+  await screen.findByLabelText('¿Quién lo usa?')
+  expect(requests[1].notes).toBe('Se llama Demo.\n\nPregunta: ¿Cómo era antes?\nRespuesta: Todo a mano.')
+  // La que se quedó sin responder deja paso a las nuevas; la respondida sigue ahí.
+  expect(screen.queryByLabelText('¿Qué ha cambiado?')).toBeNull()
+  expect(screen.getByLabelText('¿Cómo era antes?')).toHaveProperty('value', 'Todo a mano.')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Aplicar a campos sin candado' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+  await waitFor(() => expect(saveProject).toHaveBeenCalledOnce())
+  const { guide } = JSON.parse(String(vi.mocked(saveProject).mock.calls[0][1].get('content')))
+  expect(guide).toMatchObject({
+    notes: 'Se llama Demo.',
+    questions: ['¿Quién lo usa?'],
+    answers: [{ question: '¿Cómo era antes?', answer: 'Todo a mano.' }],
+  })
+  vi.unstubAllGlobals()
+})

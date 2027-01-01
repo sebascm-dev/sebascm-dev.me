@@ -35,6 +35,7 @@ describe('separación entre guía y ficha pública', () => {
   it('nunca publica notas, rutas del repositorio o material sin aprobar', () => {
     const e = editionFor({ ...project, content: '## Notas\ninterno' })
     e.guide.sources.push('src/private.ts')
+    e.guide.answers = [{ question: '¿Cómo era antes?', answer: 'Un detalle interno' }]
     expect(parseEdition(JSON.stringify(e))).toEqual(e)
     expect(JSON.stringify(projectView(project, e, false))).not.toMatch(
       /privado|interno|private|admin.webp|turnos.webp/,
