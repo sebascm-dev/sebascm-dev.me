@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { unstable_isUnrecognizedActionError as isOldVersion } from 'next/navigation'
 import { IconCopy, IconRefresh } from '@tabler/icons-react'
 import {
   acceptCandidate,
@@ -19,13 +18,11 @@ import { Button, buttonLook, inputClass } from '@/components/admin/ui'
 import { useConfirm } from '@/components/admin/ui/Confirm'
 import { Group } from './Group'
 import { approvedKey, openSession, restoreApproved, restoreSession, sessionKey, type Run } from './agent-session'
+import { problem as describe } from './old-version'
 import s from './editor.module.css'
 
-// Tras un despliegue, una pestaña abierta llama a acciones que ya no existen: la sesión sigue viva.
-const problem = (error: unknown, text: string) =>
-  isOldVersion(error)
-    ? 'Hay una versión nueva del panel. Copia lo que no hayas guardado en la ficha y recarga la página. Las aprobadas se conservan.'
-    : text
+// Lo aprobado se guarda en el navegador, así que recargar no lo pierde.
+const problem = (error: unknown, text: string) => describe(error, text, ' Las aprobadas se conservan.')
 
 export function AgentGallery({
   id,
