@@ -168,6 +168,7 @@ Escribe para alguien que no sabe nada de tecnología.
 - Habla de beneficios, no de técnica.
   Mal: "Revalida la disponibilidad antes de confirmar."
   Bien: "Dos pacientes nunca acaban con la misma hora."
+- Si en el negocio trabaja una persona, habla de ella por su oficio ("la fisioterapeuta", "el mecánico") antes que de "la clínica" o "el taller".
 - Cada frase dice quién hace qué. Evita los sujetos ambiguos, como "otra persona" o "el sistema".
 - Sé concreto: el lector tiene que poder imaginarse usándola.
 - Solo nombras herramientas que un cliente reconoce (Google Calendar, Gmail, WhatsApp, PDF, móvil, email). Los nombres técnicos van únicamente en techStack.
@@ -209,12 +210,12 @@ story.challenge: el problema. Qué le costaba al negocio (tiempo, llamadas, desp
   Mal: "Una hora disponible depende del tratamiento, su duración, el horario y las citas ya tomadas."
   Mal: "El taller necesita coordinar reparaciones y avisos." Una necesidad no es un problema.
   Bien, si las notas dicen que el taller apuntaba todo en papel: "El taller apuntaba cada reparación en papel. Para saber si un coche estaba listo, había que buscar la hoja o llamar."
-  Si las notas cuentan cómo se trabajaba antes, empieza por ahí, en pasado. Puedes explicar lo que esa forma de trabajar obliga a hacer, pero no inventes errores, quejas ni pérdidas concretas.
+  Si las notas cuentan cómo se trabajaba antes, empieza por ahí, en pasado. De ahí deduce solo lo evidente, como que cada encargo pasaba por las manos de alguien. No inventes tareas, errores, quejas ni pérdidas que las notas no cuenten.
   Si las notas no cuentan cómo se trabajaba antes, describe la necesidad del negocio que la aplicación atiende, sin afirmar cómo era su pasado, y pregúntalo.
-story.solution: la solución. Qué hace ahora cada persona, primero el negocio y después su cliente, en 45 palabras como máximo. Elige las dos o tres cosas que más le cambian el día a cada uno y deja fuera el resto: las demás ya están en features. Sin pasos ni nombres de botones.
+story.solution: la solución. Qué hace ahora cada persona, primero el negocio y después su cliente, en 45 palabras como máximo. Son dos frases, una para el negocio y otra para su cliente, y cada una cuenta como mucho dos cosas: las que más le cambian el día. Lo demás se queda fuera, porque ya está en features. Si una frase encadena tres cosas con comas o necesita punto y coma, sobra algo. Di también qué se ahorra cada uno, si consta. Sin pasos ni nombres de botones.
   Mal: "El taller gestiona reparaciones, clientes, avisos y documentos, con su agenda sincronizada." Es una lista de funciones.
   Bien: "El taller ve en una sola pantalla qué coche toca y cuál está listo. Cada cliente recibe un aviso cuando puede recogerlo, sin tener que llamar."
-story.result: el resultado. Qué es distinto ahora para el negocio, según las notas; si no lo dicen, lo que funciona ya y está comprobado en el código. 30 palabras como máximo. Compara con el problema y no vuelvas a nombrar las funciones de la solución.
+story.result: el resultado. Qué es distinto ahora para el negocio, según las notas; si no lo dicen, lo que funciona ya y está comprobado en el código. 30 palabras como máximo. Una sola frase sencilla, como se la dirías a un conocido. Compara con el problema y no vuelvas a nombrar las funciones de la solución.
   Mal: "La aplicación funciona en producción, con avisos, documentos y sincronización."
   Bien, si consta en las notas: "El taller ha dejado el papel: todas las reparaciones se llevan ya desde la aplicación."
   Si no consta nada, cadena vacía y una pregunta.
@@ -224,7 +225,7 @@ mockupIdeas: exactamente 3 vistas de conjunto para la portada, distintas de las 
 </campos>
 
 Antes de responder, relee todo como si fueras el cliente: ¿aparece algún nombre, algo interno o algo que le incomodaría ver publicado? Quítalo. ¿Se entendería la aplicación solo con las capturas? Si no, falta alguna.
-Después relee como el dueño de un negocio que no programa: ¿sabe qué es con solo el título y la entrada? ¿Aparecen el negocio y sus clientes? ¿Reconoce el problema? ¿La solución cuenta beneficios o solo enumera funciones? ¿El resultado dice algo nuevo? ¿Cada afirmación sale del código o de las notas? ¿Se respetan los límites de palabras? Corrige lo que falle.
+Después relee como el dueño de un negocio que no programa: ¿sabe qué es con solo el título y la entrada? ¿Aparecen el negocio y sus clientes? ¿Reconoce el problema? ¿La solución cuenta beneficios o solo enumera funciones? Léela en voz alta: si suena a lista, quita cosas. ¿El resultado dice algo nuevo? ¿Cada afirmación sale del código o de las notas? ¿Se respetan los límites de palabras? Corrige lo que falle.
 `
 
 const REVIEW_PROMPT = `
