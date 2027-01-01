@@ -5,7 +5,6 @@
  *   fish.webp              16×16 · 4  carpa bajo el agua (ciclo de nado)
  *   fish-jump.webp         16×16 · 5  asoma, sale, punto más alto, cae, chapuzón
  *   frog.webp              16×16 · 5  sentada, croando, agazapada, saltando, nadando
- *   turtle.webp            20×20 · 5  ciclo de patas (0-3) y escondida (4)
  *   sparrow.webp           14×14 · 5  posado, picoteando, saltito, alas abiertas, recogidas
  *   butterfly-cyan.webp    10×10 · 4  abiertas, a medias, casi cerradas, a medias
  *   butterfly-amber.webp   10×10 · 4  igual, en ámbar
@@ -340,81 +339,6 @@ const FROG_FRAMES = [
   ),
 ];
 
-/* --------------------------------------------------------------- Tortuga */
-
-const TURTLE = {
-  b: parseHex("#6b4a26"),
-  c: parseHex("#a87a3a"),
-  l: parseHex("#d9ad5c"),
-  r: parseHex("#8c6230"),
-  s: parseHex("#8fb865"),
-  h: parseHex("#c3dd8c"),
-  p: parseHex("#1a1a12"),
-};
-const TURTLE_OUTLINE = parseHex("#2a2018");
-
-/** Caparazón (medias filas): placas claras separadas por juntas oscuras. */
-const TURTLE_SHELL = [
-  ".......rrr",
-  ".....rrccb",
-  "....rccblb",
-  "....cclbll",
-  "...rcllbll",
-  "...rbbbbll",
-  "...rcclbbb",
-  "...rcllbll",
-  "...rcclbll",
-  "....bbbbll",
-  "....rccbbb",
-  ".....rccbc",
-  "......rrrr",
-].map(mirror);
-
-const TURTLE_HEAD = ["........hh", ".......hhh", ".......hph", ".......ssh"].map(mirror);
-
-/** Patas izquierdas en tres posturas; las derechas son su reflejo. */
-const TURTLE_LEGS = {
-  front: {
-    forward: { x: 2, y: 3, rows: ["hh..", "sss.", ".sss", "..ss"] },
-    middle: { x: 1, y: 6, rows: ["hsss", "hsss", ".s.."] },
-    back: { x: 1, y: 7, rows: ["..ss", ".sss", "hss.", "hh.."] },
-  },
-  rear: {
-    forward: { x: 2, y: 13, rows: ["hsss", ".hss"] },
-    middle: { x: 3, y: 14, rows: ["..ss", "hss.", "hs.."] },
-    back: { x: 4, y: 15, rows: [".ss", "ss.", "hs.", "h.."] },
-  },
-};
-
-function drawTurtle(pose) {
-  const canvas = createCanvas(20, 20);
-  if (pose) {
-    const { left, right, tail } = pose;
-    stamp(canvas, TURTLE_HEAD, TURTLE, { y: 1 });
-    stamp(canvas, ["s", "s"], TURTLE, { x: tail, y: 17 });
-    for (const [side, flip] of [[left, false], [right, true]]) {
-      const front = TURTLE_LEGS.front[side[0]];
-      const rear = TURTLE_LEGS.rear[side[1]];
-      stamp(canvas, front.rows, TURTLE, { ...front, flip });
-      stamp(canvas, rear.rows, TURTLE, { ...rear, flip });
-    }
-  }
-  stamp(canvas, TURTLE_SHELL, TURTLE, { y: 4 });
-  addOutline(canvas, TURTLE_OUTLINE);
-  // Escondida: solo el hueco oscuro del cuello y la punta del hocico.
-  if (!pose) stamp(canvas, ["pssp"], TURTLE, { x: 8, y: 4 });
-  return canvas;
-}
-
-/** Marcha en diagonal: cada pata delantera avanza con la trasera contraria. */
-const TURTLE_FRAMES = [
-  drawTurtle({ left: ["forward", "back"], right: ["back", "forward"], tail: 9 }),
-  drawTurtle({ left: ["middle", "middle"], right: ["middle", "middle"], tail: 9 }),
-  drawTurtle({ left: ["back", "forward"], right: ["forward", "back"], tail: 10 }),
-  drawTurtle({ left: ["middle", "middle"], right: ["middle", "middle"], tail: 10 }),
-  drawTurtle(null),
-];
-
 /* --------------------------------------------------------------- Gorrión */
 
 const SPARROW = {
@@ -507,7 +431,6 @@ const SHEETS = {
   "fish.webp": FISH_WAVE.map(drawFish),
   "fish-jump.webp": LEAP_FRAMES,
   "frog.webp": FROG_FRAMES,
-  "turtle.webp": TURTLE_FRAMES,
   "sparrow.webp": SPARROW_FRAMES,
   "butterfly-cyan.webp": drawButterfly(BUTTERFLIES.cyan),
   "butterfly-amber.webp": drawButterfly(BUTTERFLIES.amber),

@@ -680,11 +680,31 @@ html[data-dive]::view-transition-new(cursor) {
 
 /* ------------------------------------------------ Río vertical de móvil y tableta */
 
+/* Diez posturas de 60 px, que pinta scripts/assets/make-duck-sprites.mjs. Ocupa lo mismo que antes, 40 px: el resto sobresale */
 .journey-turtle {
-  width: 40px;
-  height: 40px;
-  background: url(/images/scene/turtle.webp) 0 0 / 200px 40px no-repeat;
+  width: 60px;
+  height: 60px;
+  margin: -10px;
+  background: url(/images/scene/turtle.webp) 0 0 / 600px 60px no-repeat;
   image-rendering: pixelated;
+  animation: journey-turtle 16s step-end infinite;
+}
+/* Respira, mira, parpadea, se come una flor, se esconde, asoma y vuelta a empezar */
+@keyframes journey-turtle {
+  0%, 8%, 16%, 31%, 35%, 44%, 78%, 94% { background-position-x: 0; }
+  4%, 12%, 46%, 96% { background-position-x: -60px; }
+  18%, 84.5% { background-position-x: -120px; }
+  24%, 89% { background-position-x: -180px; }
+  33%, 42%, 76% { background-position-x: -240px; }
+  48% { background-position-x: -300px; }
+  53%, 56%, 59%, 62% { background-position-x: -360px; }
+  54.5%, 57.5%, 60.5% { background-position-x: -420px; }
+  64% { background-position-x: 0; }
+  66% { background-position-x: -480px; }
+  72% { background-position-x: -540px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .journey-turtle { animation: none; }
 }
 
 /* Sitios de proyecto en la ribera del escritorio: la captura lleva la luz de la escena y se aviva al acercarse */

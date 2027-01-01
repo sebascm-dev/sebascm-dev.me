@@ -57,6 +57,18 @@ export function getPondDepthSync(): Uint8Array | null {
   return depthCache
 }
 
+/** ¿Hay agua del estanque en este punto? `pond` es su caja, en las mismas coordenadas. Sin la máscara cargada, no */
+export function isPondWaterAt(
+  pond: { left: number; top: number; width: number; height: number },
+  x: number,
+  y: number
+): boolean {
+  const col = Math.floor(((x - pond.left) / pond.width) * POND_MASK_SAMPLE_W)
+  const row = Math.floor(((y - pond.top) / pond.height) * POND_MASK_SAMPLE_H)
+  if (!depthCache || col < 0 || row < 0 || col >= POND_MASK_SAMPLE_W || row >= POND_MASK_SAMPLE_H) return false
+  return depthCache[row * POND_MASK_SAMPLE_W + col] > 60
+}
+
 export function ensurePondDepth(): Promise<Uint8Array | null> {
   if (depthCache) return Promise.resolve(depthCache)
   if (depthPromise) return depthPromise

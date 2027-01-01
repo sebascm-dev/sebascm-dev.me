@@ -14,6 +14,7 @@ import HeroDeerLayer from './HeroDeerLayer'
 import HeroDuckLayer, { type HeroDuckHandle } from './HeroDuckLayer'
 import HeroNatureScene, { type SceneParticle, type WetFootprint } from './HeroNatureScene'
 import HeroPondLife from './HeroPondLife'
+import HeroTurtle from './HeroTurtle'
 import { linkProgram } from './gl-program'
 import { extractPondDepth, loadPondAsset, POND_MASK_SAMPLE_H, POND_MASK_SAMPLE_W } from './pond-assets'
 import { registerPondRipples } from './pond-ripples'
@@ -473,7 +474,7 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
         onBushClick={handleBushRustle}
       />
 
-      {/* Peces, rana, tortuga, gorrión y mariposas (no pinta nada: los entrega a HeroCritters) */}
+      {/* Peces, rana, gorrión y mariposas (no pinta nada: los entrega a HeroCritters) */}
       <HeroPondLife
         getPondRect={getPondRect}
         getSpots={getLifeSpots}
@@ -481,6 +482,9 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
         onRipple={addRipple}
         onSplash={handleSplash}
       />
+
+      {/* La tortuga que vive junto a la roca del arroyo */}
+      <HeroTurtle getSpots={getLifeSpots} onDream={handleDream} />
 
       {/* De vez en cuando, un ciervo que viene a beber, solo o con su cría */}
       <HeroDeerLayer getSpots={getLifeSpots} onRipple={addRipple} onSplash={handleSplash} onHeart={handleHeart} />

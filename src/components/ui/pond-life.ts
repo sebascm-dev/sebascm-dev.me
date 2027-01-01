@@ -1,4 +1,4 @@
-// Vida del estanque y del prado: peces, rana, tortuga, gorrión y mariposas. Cada uno decide
+// Vida del estanque y del prado: peces, rana, gorrión y mariposas. Cada uno decide
 // y se mueve por su cuenta y devuelve los sprites a pintar. Todo en coordenadas del documento,
 // para que sigan en su sitio al hacer scroll. Sin DOM: se prueba solo.
 
@@ -24,8 +24,6 @@ export interface LifeWorld {
   }
   lilypads: Point[]
   feeder: Point | null
-  /** Roca junto a la que vive la tortuga */
-  rock: Point | null
   /** Zona de juego de las crías (x, y es el centro) */
   home: { x: number; y: number; width: number; height: number } | null
   /** Manta del picnic (x, y es el centro), con su enjambre de mariposas */
@@ -59,7 +57,6 @@ export const SHEETS = {
   fish: sheet('fish', 4, 16),
   fishJump: sheet('fish-jump', 5, 16),
   frog: sheet('frog', 5, 16),
-  turtle: sheet('turtle', 5, 20),
   sparrow: sheet('sparrow', 5, 14),
   cyan: sheet('butterfly-cyan', 4, 10),
   amber: sheet('butterfly-amber', 4, 10),
@@ -484,75 +481,6 @@ export class Frog implements Animal {
   }
 }
 
-// ─── Tortuga ─────────────────────────────────────────────────────────────────
-
-const TURTLE_SPEED = 9
-const TURTLE_SHY = 56
-
-/** Pasea despacio alrededor de su roca y se mete en el caparazón si alguien se arrima */
-export class Turtle implements Animal {
-  private offset: Point = { x: 14, y: 36 }
-  private goal: Point | null = null
-  private timer = 3
-  private calm = 0
-  private hidden = false
-  private angle = 250
-  private clock = 0
-
-  constructor(private readonly random: () => number = Math.random) {}
-
-  get isHidden() {
-    return this.hidden
-  }
-
-  step(dt: number, world: LifeWorld): CritterSprite[] {
-    if (!world.rock) return []
-    const at = { x: world.rock.x + this.offset.x, y: world.rock.y + this.offset.y }
-    if (threatNear(at, world, TURTLE_SHY, TURTLE_SHY)) {
-      this.hidden = true
-      this.calm = 0
-    } else if (this.hidden) {
-      this.calm += dt
-      if (this.calm > 1.5) {
-        this.hidden = false
-        this.timer = 1 + this.random() * 2
-        this.goal = null
-      }
-    }
-    if (this.hidden) return [draw(SHEETS.turtle, 4, at, this.angle, 'floor')]
-
-    if (!this.goal) {
-      this.timer -= dt
-      if (this.timer <= 0) {
-        // Solo por la derecha y por debajo: a la izquierda de la roca está el arbusto
-        const angle = (-0.15 + this.random() * 0.75) * Math.PI
-        const radius = 34 + this.random() * 12
-        const goal = { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius }
-        // El arroyo pasa al lado: si ahí hay agua, lo piensa otra vez
-        if (world.river.sample(world.rock.x + goal.x, world.rock.y + goal.y)) this.timer = 0.5
-        else this.goal = goal
-      }
-      return [draw(SHEETS.turtle, 0, at, this.angle, 'floor')]
-    }
-
-    const gap = distance(this.offset, this.goal)
-    if (gap < 1.5) {
-      this.goal = null
-      this.timer = 3 + this.random() * 5
-      return [draw(SHEETS.turtle, 0, at, this.angle, 'floor')]
-    }
-    const stride = Math.min(gap, TURTLE_SPEED * dt)
-    const dx = (this.goal.x - this.offset.x) / gap
-    const dy = (this.goal.y - this.offset.y) / gap
-    this.offset = { x: this.offset.x + dx * stride, y: this.offset.y + dy * stride }
-    this.angle = turnTowards(this.angle, angleOf(dx, dy), 90 * dt)
-    this.clock += dt
-    return [draw(SHEETS.turtle, Math.floor(this.clock * 4) % 4, at, this.angle, 'floor')]
-  }
-
-  dispose() {}
-}
-
 // ─── Gorrión ─────────────────────────────────────────────────────────────────
 
 /** Velocidad media de vuelo (px/s) y lo mínimo que dura un trayecto */
@@ -854,7 +782,6 @@ export function createPondLife(random: () => number = Math.random) {
     new RiverFish(random),
     new RiverFish(random),
     new Frog(random),
-    new Turtle(random),
     new Sparrow(random),
     meadowButterfly,
     new Butterfly(
