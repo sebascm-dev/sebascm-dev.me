@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFile, execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { tmpdir } from 'node:os'
@@ -15,6 +16,7 @@ import { asset, beginJob, closeJob, discard, gallery, localOrigin, stage } from 
 import { FPS, LEAD, TAIL } from './film/record.mjs'
 import { captions, plan, srt } from './film/render.mjs'
 import { cues, Film, readFilm } from './film/script.mjs'
+import { python } from './film/voice.mjs'
 import { allowed, entryFor, pageRoutes } from './sandbox/routes.mjs'
 
 const run = promisify(execFile)
@@ -83,11 +85,42 @@ test('rechaza los guiones que fallarían al grabar', async (t) => {
     return readFilm(file)
   }
   const good = [{ kind: 'title', say: 'Una agenda clara' }, { say: 'Eliges la hora', path: '/', steps: [{ at: 'hora', do: 'click', target: 'button' }] }, { kind: 'end', say: 'Reserva tu hora' }]
-  assert.equal((await check(good)).voice, 'libre')
+  assert.equal((await check(good)).voice, 'canal')
   await assert.rejects(check([good[0], { say: 'Eliges la hora' }, good[2]]), /path o continues/)
   await assert.rejects(check([good[0], { say: 'Eliges la hora', continues: true }, good[2]]), /no graba/)
   await assert.rejects(check([good[0], { ...good[1], steps: [{ at: 'pista', do: 'click', target: 'button' }] }, good[2]]), /no dice «pista»/)
   await assert.rejects(check([good[0], { ...good[1], inventado: 1 }, good[2]]), /inventado|válido/)
+})
+
+/** WAV mono de 16 bits que solo suena en los tramos dados, en segundos. */
+function tone(spans, seconds, rate = 24000) {
+  const wav = Buffer.alloc(44 + seconds * rate * 2)
+  wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22)
+  wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(wav.length - 44, 40)
+  for (const [from, to] of spans) for (let i = Math.round(from * rate); i < to * rate; i++) wav.writeInt16LE(Math.round(9000 * Math.sin(i / 8)), 44 + i * 2)
+  return wav
+}
+
+test('las palabras caen donde suenan, sea cual sea la pausa del narrador', { skip: !existsSync(python) && 'sin el narrador de reels-motion-ai' }, async (t) => {
+  const root = await folder(t, 'voz-'), takes = join(root, 'voice/takes')
+  await mkdir(takes, { recursive: true })
+  // Pausas de 0,9 y 0,37 s: ninguna es la que usa el narrador
+  const spans = [[0.5, 0.9], [1.1, 1.6], [2.5, 3], [3.2, 3.8], [4.17, 4.6]]
+  const words = spans.map(([start, end], i) => ({ text: 'p' + i, start, end, line: Math.floor(i / 2) }))
+  const lines = [[0, 1], [2, 3], [4, 4]].map(([a, b], index) => ({ index, text: 'Frase.', start: spans[a][0], end: spans[b][1] }))
+  await writeFile(join(takes, 'toma.wav'), tone(spans, 5))
+  await writeFile(join(takes, 'local.words.json'), JSON.stringify({ audio: { file: 'toma.wav' }, lines, words }))
+  await run(python, ['-I', fileURLToPath(new URL('film/voice/prepare.py', import.meta.url)), root, '190'])
+  const out = JSON.parse(await readFile(join(root, 'lines.json'), 'utf8'))
+  for (const [index, line] of out.entries()) {
+    const wav = await readFile(join(root, `L${index}.wav`)), data = wav.indexOf('data') + 8
+    const loud = (second) => Math.max(...Array.from({ length: 480 }, (_, i) => Math.abs(wav.readInt16LE(data + (Math.round(second * 48000) + i) * 2))))
+    assert.equal(line.words.length, words.filter((w) => w.line === index).length)
+    for (const word of line.words) {
+      assert.ok(loud(word.start + 0.05) > 1000, `${word.text} no suena en su sitio`)
+      if (word.start > 0.05) assert.ok(loud(word.start - 0.04) < 300, `${word.text} empieza antes`)
+    }
+  }
 })
 
 test('el plan de montaje encadena las escenas y los subtítulos no se pisan', () => {

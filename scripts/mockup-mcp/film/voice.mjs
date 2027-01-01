@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path'
 
 const here = import.meta.dirname
 export const reels = resolve(process.env.REELS_HOME || join(here, '../../../../reels-motion-ai'))
-const python = join(reels, '.venvs/qwen-tts', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
+export const python = join(reels, '.venvs/qwen-tts', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
 
 export function run(command, args, { signal, cwd, both } = {}) {
   return new Promise((done, fail) => {
@@ -20,17 +20,23 @@ export function run(command, args, { signal, cwd, both } = {}) {
   })
 }
 
+/** La voz de KUVO vive en reels-motion-ai: si allí cambia, aquí también. */
+const samples = { canal: join(reels, 'videos/_voice/kuvo-own-ref'), libre: join(here, 'voice/narrador') }
+
 /** Solo se vuelve a narrar si cambian el texto o la voz. El ritmo se ajusta sobre lo ya narrado. */
 export async function narrate(film, folder, signal) {
   if (!existsSync(python)) throw Error('Falta el narrador local de reels-motion-ai. Indica su carpeta en REELS_HOME.')
   const says = film.scenes.map((s) => s.say.replace(/\s+/g, ' ').trim())
-  const print = createHash('sha256').update(JSON.stringify([says, film.voice])).digest('hex').slice(0, 12)
+  const sample = samples[film.voice]
+  const clip = await readFile(sample + '.wav').catch(() => {
+    throw Error('Falta la muestra de la voz: ' + sample + '.wav')
+  })
+  const print = createHash('sha256').update(JSON.stringify([says, film.voice])).update(clip).digest('hex').slice(0, 12)
   const target = join(folder, 'voz-' + print)
   if (!existsSync(join(target, 'voice/takes/local.words.json'))) {
     await mkdir(target, { recursive: true })
     await writeFile(join(target, 'script.md'), `<!-- narration:start -->\n${says.join('\n')}\n<!-- narration:end -->\n`)
-    const reference = film.voice === 'canal' ? [] : [join(here, 'voice/narrador.wav'), join(here, 'voice/narrador.txt')]
-    await run(python, ['-I', join(here, 'voice/narrate.py'), reels, target, ...reference], { signal })
+    await run(python, ['-I', join(here, 'voice/narrate.py'), reels, target, sample + '.wav', sample + '.txt'], { signal })
   }
   const paced = join(target, 'ritmo.txt')
   if ((await readFile(paced, 'utf8').catch(() => '')) !== String(film.pace)) {

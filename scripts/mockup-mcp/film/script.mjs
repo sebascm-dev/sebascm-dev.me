@@ -37,8 +37,8 @@ const scene = z.strictObject({
 const hex = z.string().regex(/^#[\da-f]{6}$/i)
 export const Film = z.strictObject({
   title: z.string().min(2).max(60),
-  voice: z.enum(['libre', 'canal']).default('libre'),
-  pace: z.number().min(130).max(190).default(168).describe('Palabras por minuto como mucho'),
+  voice: z.enum(['canal', 'libre']).default('canal'),
+  pace: z.number().min(130).max(190).default(190).describe('Palabras por minuto como mucho'),
   mood: z.enum(['calma', 'ritmo']).default('calma'),
   captions: z.boolean().default(true),
   theme: z.strictObject({ dark: hex, deep: hex, accent: hex, soft: hex }),

@@ -77,7 +77,7 @@ Los datos tienen que ser creíbles y no parecerse a nadie: nombres, negocios, im
 node film/cli.mjs <dueño>/<repositorio> [voz|graba|cuadros|monta|video] [escenas]
 ```
 
-- **Voz**: se genera en la gráfica con el narrador de `reels-motion-ai`. Si está en otra carpeta, indícala en `REELS_HOME`. La muestra de `film/voice` es una voz sintética libre.
+- **Voz**: se genera en la gráfica con el narrador de `reels-motion-ai`. Si está en otra carpeta, indícala en `REELS_HOME`. Por defecto usa la voz propia de KUVO, `videos/_voice/kuvo-own-ref.wav` de ese proyecto. La de `film/voice` es una alternativa. Las dos permiten uso comercial.
 - **Música y efectos**: originales, compuestos por código. Sin licencias de terceros.
 - **Montaje**: Remotion, gratuito para particulares y empresas de hasta tres personas. Con más, necesita licencia.
 

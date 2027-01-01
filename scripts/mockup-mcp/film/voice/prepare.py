@@ -2,6 +2,7 @@
 
 Uso: python -I prepare.py <carpeta> [palabras por minuto]
 Lee voice/takes/ (lo que deja el narrador) y escribe L<n>.wav y lines.json.
+Corta de la toma completa con los tiempos que da el narrador, sin suponer sus pausas ni sus recortes.
 """
 import json
 import subprocess
@@ -12,19 +13,17 @@ import numpy as np
 import soundfile as sf
 
 folder = Path(sys.argv[1])
-pace = float(sys.argv[2]) if len(sys.argv) > 2 else 168.0
+pace = float(sys.argv[2]) if len(sys.argv) > 2 else 190.0
 takes = folder / "voice/takes"
 data = json.loads((takes / "local.words.json").read_text(encoding="utf-8"))
-PAUSES = {".": 0.2, "?": 0.4, "!": 0.4, "…": 0.4}  # lo que el narrador deja entre dos frases
-cursor, lines = 0.0, []
-for line in data["lines"]:
+audio, rate = sf.read(takes / data["audio"]["file"], dtype="float32")
+starts = [line["start"] for line in data["lines"]] + [float("inf")]
+lines = []
+for line, following in zip(data["lines"], starts[1:]):
     i = line["index"]
-    audio, rate = sf.read(takes / f"lines/L{i}.wav", dtype="float32")
-    if i:
-        cursor += PAUSES.get(data["lines"][i - 1]["text"].rstrip()[-1], 0.2)
     words = [w for w in data["words"] if w["line"] == i]
-    start = max(0.0, words[0]["start"] - cursor - 0.06)
-    end = min(len(audio) / rate, words[-1]["end"] - cursor + 0.22)
+    start = max(0.0, words[0]["start"] - 0.06)
+    end = min(len(audio) / rate, words[-1]["end"] + 0.22, following - 0.06)
     cut = audio[int(start * rate) : int(end * rate)].copy()
     edge = int(0.02 * rate)
     cut[:edge] *= np.linspace(0, 1, edge)
@@ -45,12 +44,11 @@ for line in data["lines"]:
             "words": [
                 {
                     "text": w["text"],
-                    "start": round((w["start"] - cursor - start) / tempo, 3),
-                    "end": round((w["end"] - cursor - start) / tempo, 3),
+                    "start": round((w["start"] - start) / tempo, 3),
+                    "end": round((w["end"] - start) / tempo, 3),
                 }
                 for w in words
             ],
         }
     )
-    cursor += len(audio) / rate
 (folder / "lines.json").write_text(json.dumps(lines, ensure_ascii=False, indent=1), encoding="utf-8")

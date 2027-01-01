@@ -1,6 +1,5 @@
 {
   "title": "Portfolio del Estanque",
-  "voice": "libre",
   "mood": "calma",
   "theme": { "dark": "#06110f", "deep": "#0e3533", "accent": "#5eead4", "soft": "#e9c58b" },
   "hide": ["[data-testid=custom-cursor]"],
