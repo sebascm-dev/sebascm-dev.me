@@ -15,10 +15,10 @@ import { capturePrompt } from '@/lib/agent-prompts'
 import type { Guide, Edition } from '@/lib/project-editor'
 import { toast } from '@/lib/toast'
 import { Button, buttonLook, inputClass } from '@/components/admin/ui'
+import { problem as describe } from '@/components/admin/old-version'
 import { useConfirm } from '@/components/admin/ui/Confirm'
 import { Group } from './Group'
 import { approvedKey, openSession, restoreApproved, restoreSession, sessionKey, type Run } from './agent-session'
-import { problem as describe } from './old-version'
 import s from './editor.module.css'
 
 // Lo aprobado se guarda en el navegador, así que recargar no lo pierde.
@@ -43,6 +43,7 @@ export function AgentGallery({
   const [run, setRun] = useState<Run | undefined>(() => (remote ? undefined : restore()))
   const [checking, setChecking] = useState(remote)
   const [batch, setBatch] = useState<(Run & { count: number }) | null>(null)
+  const [error, setError] = useState('')
   useEffect(() => {
     let active = true
     const stored = remote ? sessionStorage.getItem(key) : null
@@ -56,7 +57,10 @@ export function AgentGallery({
           setRun(value ? (valid ? previous : value) : undefined)
         }
       })
-      .catch(() => {})
+      .catch((error) => {
+        // Sin bandeja se puede seguir, pero una pestaña antigua la daría por vacía.
+        if (active) setError(problem(error, ''))
+      })
       .finally(() => {
         if (active) setChecking(false)
       })
@@ -72,7 +76,6 @@ export function AgentGallery({
     else localStorage.removeItem(approvedKey(id))
   }, [id, selected])
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
   const [opened, open] = useState<{ item: Candidate; url: string }>()
   const [ready, setReady] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)

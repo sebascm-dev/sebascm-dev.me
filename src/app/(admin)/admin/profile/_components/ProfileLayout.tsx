@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState, useTransition } from 'react'
 import { updateProfile } from '@/app/actions/profile'
+import { problem } from '@/components/admin/old-version'
 import { Button, Status } from '@/components/admin/ui'
 import { Page } from '@/components/admin/ui/Page'
 import { useUnsavedGuard } from '@/components/admin/useUnsavedGuard'
@@ -44,8 +45,8 @@ export function ProfileLayout({ initialData }: { initialData: Profile | null }) 
         saved.current = snapshot(data)
         check()
         toast.success('Perfil guardado')
-      } catch {
-        toast.error('No se pudo guardar. Comprueba la conexión.')
+      } catch (error) {
+        toast.error(problem(error, 'No se pudo guardar. Comprueba la conexión.'))
       }
     })
   }

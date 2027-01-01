@@ -6,6 +6,7 @@ import { deleteLibraryImages, uploadReviewedImage } from '@/app/actions/projects
 import { badMedia, type Asset, type Edition } from '@/lib/project-editor'
 import { toast } from '@/lib/toast'
 import { Button, FileDrop, Status, inputClass, segmentedClass } from '@/components/admin/ui'
+import { problem } from '@/components/admin/old-version'
 import { useConfirm } from '@/components/admin/ui/Confirm'
 import { Group } from './Group'
 import s from './editor.module.css'
@@ -131,8 +132,8 @@ export function ProjectMedia({
             if (result.warning) toast.error(result.warning)
             else toast.success(ids.length === 1 ? 'Imagen eliminada.' : ids.length + ' imágenes eliminadas.')
             refresh()
-          } catch {
-            toast.error('Error de conexión. Comprueba la biblioteca antes de reintentar.')
+          } catch (error) {
+            toast.error(problem(error, 'Error de conexión. Comprueba la biblioteca antes de reintentar.'))
           }
         }),
     })
@@ -150,8 +151,8 @@ export function ProjectMedia({
           setFiles((current) => current.filter((f) => f !== file))
         }
         toast.success('Archivos en la biblioteca. Selecciona los que se verán en la ficha.')
-      } catch {
-        toast.error('No se pudo completar la subida.')
+      } catch (error) {
+        toast.error(problem(error, 'No se pudo completar la subida.'))
       } finally {
         refresh()
       }

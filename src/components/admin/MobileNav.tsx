@@ -2,14 +2,14 @@
 
 // En el móvil no hay barra lateral: la navegación flota abajo, al alcance del pulgar.
 
-import { useRef, useTransition } from 'react'
+import { useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { IconChevronRight, IconDots, IconExternalLink, IconLogout, IconSearch } from '@tabler/icons-react'
-import { logout } from '@/app/actions/auth'
 import { Avatar } from './AdminSidebarLinks'
 import { useCommandMenu } from './CommandMenu'
 import { MAIN_PAGES, PROFILE_PAGE, SETTINGS_PAGE, isCurrent, isWorkspace, type AdminUser } from './pages'
+import { useLogout } from './useLogout'
 import { cx } from './ui'
 import css from './ui/ui.module.css'
 
@@ -19,7 +19,7 @@ export function MobileNav({ user }: { user: AdminUser }) {
   const pathname = usePathname()
   const sheet = useRef<HTMLDialogElement>(null)
   const openMenu = useCommandMenu()
-  const [leaving, startLeaving] = useTransition()
+  const [leaving, leave] = useLogout()
   if (isWorkspace(pathname)) return null
 
   const more = [PROFILE_PAGE, SETTINGS_PAGE].some(({ href }) => isCurrent(href, pathname))
@@ -83,7 +83,7 @@ export function MobileNav({ user }: { user: AdminUser }) {
           Ver la web
         </a>
         <hr />
-        <button type="button" disabled={leaving} className={css.menuItem} onClick={() => startLeaving(() => logout())}>
+        <button type="button" disabled={leaving} className={css.menuItem} onClick={leave}>
           <IconLogout size={18} aria-hidden="true" />
           {leaving ? 'Cerrando sesión…' : 'Cerrar sesión'}
         </button>

@@ -5,6 +5,7 @@ import { IconCopy } from '@tabler/icons-react'
 import { filmPrompt } from '@/lib/agent-prompts'
 import type { Guide } from '@/lib/project-editor'
 import { toast } from '@/lib/toast'
+import { problem } from '@/components/admin/old-version'
 import { Button, inputClass } from '@/components/admin/ui'
 import { openSession, restoreSession } from './agent-session'
 import { Group } from './Group'
@@ -28,8 +29,8 @@ export function FilmPrompt({ id, repoUrl, guide }: { id?: number; repoUrl: strin
         () => toast.success('Prompt copiado. Pégalo en Codex o Claude Code.'),
         () => toast.error('Selecciona el texto y cópialo manualmente.'),
       )
-    } catch {
-      setError('No se pudo abrir la sesión. Si hay un lote anterior en Galería, ciérralo y vuelve a intentarlo.')
+    } catch (error) {
+      setError(problem(error, 'No se pudo abrir la sesión. Si hay un lote anterior en Galería, ciérralo y vuelve a intentarlo.'))
     } finally {
       setBusy(false)
     }

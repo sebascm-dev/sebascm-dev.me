@@ -8,9 +8,9 @@ import { acceptsProjectVideo, MAX_PROXIED_VIDEO_BYTES } from '@/lib/project-vide
 import { badMedia } from '@/lib/project-editor'
 import { toast } from '@/lib/toast'
 import { Button, Check, FileDrop } from '@/components/admin/ui'
+import { problem } from '@/components/admin/old-version'
 import { useConfirm } from '@/components/admin/ui/Confirm'
 import { Group } from './Group'
-import { problem } from './old-version'
 
 export function ProjectVideo({
   projectId,
