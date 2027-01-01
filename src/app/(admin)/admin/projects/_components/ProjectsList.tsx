@@ -18,6 +18,7 @@ import {
   IconTrash,
 } from '@tabler/icons-react'
 import { deleteProject } from '@/app/actions/projects'
+import { problem } from '@/components/admin/old-version'
 import { Button, Card, CardTitle, EmptyState, Pill, SearchField, Status, buttonLook, cx, segmentedClass } from '@/components/admin/ui'
 import { useConfirm } from '@/components/admin/ui/Confirm'
 import { Menu, MenuItem, MenuLink } from '@/components/admin/ui/Menu'
@@ -78,8 +79,8 @@ function ProjectMenu({ project, repo }: { project: Project; repo?: ProjectRepo }
             if (result.warning) toast.warning(result.warning, { duration: Infinity })
             else toast.success('Ficha eliminada.')
             router.refresh()
-          } catch {
-            toast.error('Error de conexión. Recarga la página antes de reintentar.')
+          } catch (error) {
+            toast.error(problem(error, 'Error de conexión. Recarga la página antes de reintentar.'))
           }
         }),
     })

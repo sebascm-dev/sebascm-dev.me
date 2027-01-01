@@ -5,11 +5,10 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useTransition } from 'react'
 import { IconLogout, IconSearch } from '@tabler/icons-react'
-import { logout } from '@/app/actions/auth'
 import { useCommandMenu } from './CommandMenu'
 import { PROFILE_PAGE, isCurrent, type AdminUser } from './pages'
+import { useLogout } from './useLogout'
 import { Button, Kbd, cx } from './ui'
 import { useConfirm } from './ui/Confirm'
 
@@ -46,7 +45,7 @@ export function Avatar({ user, size = 28 }: { user: AdminUser; size?: number }) 
 /** La cuenta: la foto y el nombre abren el perfil, y el icono del final cierra la sesión. */
 export function AdminUserRow({ user }: { user: AdminUser }) {
   const active = isCurrent(PROFILE_PAGE.href, usePathname())
-  const [leaving, startLeaving] = useTransition()
+  const [leaving, leave] = useLogout()
   const ask = useConfirm()
   return (
     <div className="flex items-center gap-1">
@@ -77,7 +76,7 @@ export function AdminUserRow({ user }: { user: AdminUser }) {
             title: '¿Cerrar sesión?',
             description: 'Tendrás que volver a entrar para usar el panel. Si tienes cambios sin guardar, se pierden.',
             action: 'Cerrar sesión',
-            onConfirm: () => startLeaving(() => logout()),
+            onConfirm: leave,
           })
         }
       />

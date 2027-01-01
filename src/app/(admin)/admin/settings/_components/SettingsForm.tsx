@@ -4,6 +4,7 @@ import { startTransition, useActionState, useEffect, useState } from 'react'
 import { IconChartLine } from '@tabler/icons-react'
 import type { InferSelectModel } from 'drizzle-orm'
 import { updateSettings, type SettingsActionResult } from '@/app/actions/settings'
+import { warnOldVersion } from '@/components/admin/old-version'
 import { Button, Card, CardFooter, CardTitle, Switch } from '@/components/admin/ui'
 import type { settings } from '@/lib/schema'
 import { toast } from '@/lib/toast'
@@ -12,10 +13,19 @@ type Settings = InferSelectModel<typeof settings>
 
 const initialState: SettingsActionResult = { success: false }
 
+async function save(previous: SettingsActionResult, data: FormData) {
+  try {
+    return await updateSettings(previous, data)
+  } catch (error) {
+    warnOldVersion(error)
+    return initialState
+  }
+}
+
 export function SettingsForm({ initialData }: { initialData: Settings | null }) {
   const saved = initialData?.activityTooltipEnabled ?? true
   const [tooltip, setTooltip] = useState(saved)
-  const [state, formAction, pending] = useActionState(updateSettings, initialState)
+  const [state, formAction, pending] = useActionState(save, initialState)
 
   useEffect(() => {
     if (state.success) toast.success('Ajustes guardados')

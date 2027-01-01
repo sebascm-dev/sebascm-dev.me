@@ -4,6 +4,7 @@ import { useTransition, type ChangeEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { IconDownload, IconExternalLink, IconFileCv, IconLoader2, IconUpload } from '@tabler/icons-react'
 import { updateCv } from '@/app/actions/profile'
+import { problem } from '@/components/admin/old-version'
 import { Card, CardTitle, FileDrop, Status, buttonLook, cx } from '@/components/admin/ui'
 import { cvProblem } from '@/lib/profile-files'
 import { toast } from '@/lib/toast'
@@ -17,8 +18,8 @@ export function CvPanel({ cvUrl }: { cvUrl: string | null }) {
   const [pending, start] = useTransition()
 
   function upload(file: File) {
-    const problem = cvProblem(file)
-    if (problem) return void toast.error(problem)
+    const wrong = cvProblem(file)
+    if (wrong) return void toast.error(wrong)
     const data = new FormData()
     data.set('cv', file)
     start(async () => {
@@ -27,8 +28,8 @@ export function CvPanel({ cvUrl }: { cvUrl: string | null }) {
         if (!result.success) return void toast.error(result.error ?? 'No se pudo subir el CV.')
         toast.success('CV actualizado. Ya se descarga desde la web.')
         router.refresh()
-      } catch {
-        toast.error('No se pudo subir el CV. Comprueba la conexión.')
+      } catch (error) {
+        toast.error(problem(error, 'No se pudo subir el CV. Comprueba la conexión.'))
       }
     })
   }

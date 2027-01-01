@@ -3,6 +3,7 @@
 import { useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { setRepoVisible } from '@/app/actions/projects'
+import { problem } from '@/components/admin/old-version'
 import { Switch } from '@/components/admin/ui'
 import { toast } from '@/lib/toast'
 
@@ -18,8 +19,8 @@ export function VisibleSwitch({ repoId, name, visible }: { repoId: string; name:
         if (!result.success) return void toast.error(result.error ?? 'No se pudo cambiar la visibilidad.')
         toast.success(visible ? `«${name}» ya no se ve en la web.` : `«${name}» ya se ve en la web.`)
         router.refresh()
-      } catch {
-        toast.error('Error de conexión. Recarga la página para ver cómo ha quedado.')
+      } catch (error) {
+        toast.error(problem(error, 'Error de conexión. Recarga la página para ver cómo ha quedado.'))
       }
     })
 

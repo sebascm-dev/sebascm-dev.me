@@ -2,6 +2,7 @@
 
 import { useTransition } from 'react'
 import { IconRefresh } from '@tabler/icons-react'
+import { warnOldVersion } from '@/components/admin/old-version'
 import { Button } from '@/components/admin/ui'
 import { refreshGithub } from '../actions'
 
@@ -15,7 +16,11 @@ export function RefreshButton() {
       pending={isPending}
       onClick={() =>
         startTransition(async () => {
-          await refreshGithub()
+          try {
+            await refreshGithub()
+          } catch (error) {
+            warnOldVersion(error)
+          }
         })
       }
     >

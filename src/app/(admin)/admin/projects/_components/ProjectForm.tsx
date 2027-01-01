@@ -17,6 +17,7 @@ import {
 } from '@tabler/icons-react'
 import { Breadcrumb } from '@/components/admin/Breadcrumb'
 import { SidebarToggle, useSidebar } from '@/components/admin/Sidebar'
+import { problem } from '@/components/admin/old-version'
 import { useUnsavedGuard } from '@/components/admin/useUnsavedGuard'
 import { Button, Check, FileDrop, Pill, Status, Switch, buttonLook, cx, inputClass, labelClass, segmentedClass, tabsClass } from '@/components/admin/ui'
 import { saveProject } from '@/app/actions/projects'
@@ -42,7 +43,6 @@ import { ProjectMedia } from './ProjectMedia'
 import { TechStackPicker } from './TechStackPicker'
 import { Group } from './Group'
 import { ProjectPreview } from './ProjectPreview'
-import { problem } from './old-version'
 import s from './editor.module.css'
 
 type Props = {

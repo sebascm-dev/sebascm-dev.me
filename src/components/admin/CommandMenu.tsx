@@ -11,15 +11,14 @@ import {
   useMemo,
   useRef,
   useState,
-  useTransition,
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
 import Link from 'next/link'
 import { IconChartBar, IconExternalLink, IconGitBranch, IconLayoutSidebar, IconLogout, IconPlus, IconSearch, type Icon } from '@tabler/icons-react'
-import { logout } from '@/app/actions/auth'
 import { MAIN_PAGES, PROFILE_PAGE, SETTINGS_PAGE, type AdminProject } from './pages'
 import { useSidebar } from './Sidebar'
+import { useLogout } from './useLogout'
 import { Kbd } from './ui'
 import css from './ui/ui.module.css'
 
@@ -64,7 +63,7 @@ export function CommandMenuProvider({ projects, children }: { projects: AdminPro
   const sidebar = useSidebar()
   const [query, setQuery] = useState('')
   const [picked, pick] = useState(0)
-  const [, startLeaving] = useTransition()
+  const [, leave] = useLogout()
 
   const open = useCallback(() => {
     if (dialog.current?.open) return
@@ -106,7 +105,7 @@ export function CommandMenuProvider({ projects, children }: { projects: AdminPro
             },
           ]
         : []),
-      { id: 'logout', group: 'Acciones', label: 'Cerrar sesión', words: 'salir', icon: IconLogout, run: () => startLeaving(() => logout()) },
+      { id: 'logout', group: 'Acciones', label: 'Cerrar sesión', words: 'salir', icon: IconLogout, run: leave },
       ...projects.map(({ id, title, published }) => ({
         id: `project-${id}`,
         group: 'Fichas',
@@ -117,7 +116,7 @@ export function CommandMenuProvider({ projects, children }: { projects: AdminPro
         href: `/admin/projects/${id}`,
       })),
     ],
-    [projects, sidebar],
+    [projects, sidebar, leave],
   )
   const found = findCommands(commands, query)
   const current = Math.min(picked, found.length - 1)
