@@ -38,12 +38,13 @@ export function projectSummary(markdown: string | null | undefined) {
       sections.set(active, [sections.get(active), line].filter(Boolean).join(' '))
     }
   }
-  const challenge = sections.get('el reto') ?? sections.get('reto')
+  const challenge = sections.get('el problema') ?? sections.get('el reto') ?? sections.get('reto')
   // En las fichas antiguas la primera frase suele repetir la presentación.
   const constraints = walkthrough && challenge?.split(/(?<=[.!?])\s+/).slice(1, 3)
   return {
-    challenge: publicCopy(constraints && constraints.length === 2 ? constraints.join(' ') : challenge, 215),
-    solution: publicCopy(sections.get('la solución') ?? sections.get('solución') ?? (walkthrough && sections.get(walkthrough)) ?? sections.get('lo que construí'), 275),
+    challenge: publicCopy(constraints && constraints.length === 2 ? constraints.join(' ') : challenge, 285),
+    solution: publicCopy(sections.get('la solución') ?? sections.get('solución') ?? (walkthrough && sections.get(walkthrough)) ?? sections.get('lo que construí'), 285),
+    result: publicCopy(sections.get('el resultado'), 195),
   }
 }
 

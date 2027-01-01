@@ -75,7 +75,6 @@ export function ProjectForm({ initialData: p, initialTab, source, repositories, 
   useEffect(() => () => request.current?.abort(), [])
   const generating = !!phase
   const [proposal, setProposal] = useState<GenerateFromRepoResult>()
-  const [notes, setNotes] = useState('')
   const [cover, setCover] = useState<File>()
   const [coverId, setCoverId] = useState<number>()
   const [savedCoverId, setSavedCoverId] = useState<number>()
@@ -138,7 +137,7 @@ export function ProjectForm({ initialData: p, initialTab, source, repositories, 
     )
   }
   const field = (
-    key: 'title' | 'description' | 'challenge' | 'solution' | 'liveUrl',
+    key: 'title' | 'description' | 'challenge' | 'solution' | 'result' | 'liveUrl',
     label: string,
     max: number,
     lines = 1,
@@ -190,10 +189,11 @@ export function ProjectForm({ initialData: p, initialTab, source, repositories, 
   }
   const apply = (r: GenerateFromRepoResult) => {
     const values = proposedValues(r)
-    patch({ ...values, guide: r.guide ? frameGuide(r.guide) : d.guide, slug: d.slug || slugify(values.title || d.title) })
+    patch({ ...values, guide: r.guide ? { ...frameGuide(r.guide), notes: d.guide.notes } : d.guide, slug: d.slug || slugify(values.title || d.title) })
     setProposal(undefined)
     openTab('ficha')
   }
+  const questions = (proposal?.guide ?? d.guide).questions
   const showing = tab === 'github' && (generating || !!proposal)
   const shown = !showing
     ? d
@@ -221,7 +221,7 @@ export function ProjectForm({ initialData: p, initialTab, source, repositories, 
       const response = await fetch('/api/admin/project-brief', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ repoUrl: d.repoUrl, notes }),
+        body: JSON.stringify({ repoUrl: d.repoUrl, notes: d.guide.notes }),
         signal: controller.signal,
       })
       await readProjectStream(response, (e) => {
@@ -259,11 +259,11 @@ export function ProjectForm({ initialData: p, initialTab, source, repositories, 
     start(async () => {
       const data = new FormData()
       if (p) data.set('id', String(p.id))
-      const { version, challenge, solution, features, album, locks, guide, original, showRepo, ...fields } = d
+      const { version, challenge, solution, result, features, album, locks, guide, original, showRepo, ...fields } = d
       for (const [key, value] of Object.entries(fields)) data.set(key, String(value))
       data.set(
         'content',
-        JSON.stringify({ version, challenge, solution, features, album, locks, guide, original, showRepo }),
+        JSON.stringify({ version, challenge, solution, result, features, album, locks, guide, original, showRepo }),
       )
       data.set('features', features.map((f) => f.text).join('\n'))
       data.set('highlights', features.map((f) => f.text).join('\n'))
@@ -388,12 +388,13 @@ export function ProjectForm({ initialData: p, initialTab, source, repositories, 
                     />
                   </span>
                 </label>
-                {field('description', 'Qué permite hacer', 210, 3)}
+                {field('description', 'Qué es, para quién y qué consigue', 210, 3)}
               </Group>
 
               <Group title="La historia">
-                {field('challenge', 'El reto', 215, 3)}
-                {field('solution', 'Cómo lo resolví', 275, 4)}
+                {field('challenge', 'El problema', 285, 4)}
+                {field('solution', 'La solución', 285, 4)}
+                {field('result', 'El resultado', 195, 3)}
               </Group>
 
               <Group title="Funciones destacadas" aside={lock('features')}>
@@ -677,16 +678,26 @@ export function ProjectForm({ initialData: p, initialTab, source, repositories, 
 
               <Group title="Escribir la ficha con IA">
                 <label className="block">
-                  <span className={labelClass}>Contexto para esta generación</span>
+                  <span className={labelClass}>Lo que el código no cuenta</span>
                   <textarea
                     className={inputClass}
                     rows={4}
                     disabled={generating}
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Qué decisión tomaste y por qué. Usa ejemplos ficticios."
+                    value={d.guide.notes ?? ''}
+                    onChange={(e) => patch({ guide: { ...d.guide, notes: e.target.value } })}
+                    placeholder="Nombre comercial, cómo se trabajaba antes, qué se usa ya y qué ha cambiado. Sin datos de clientes reales."
                   />
                 </label>
+                {!!questions?.length && (
+                  <div className={s.box}>
+                    <h3 className="font-medium">Para mejorar la ficha, responde arriba y vuelve a generarla</h3>
+                    <ol className="list-decimal space-y-1 pl-5">
+                      {questions.map((question) => (
+                        <li key={question}>{question}</li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
                 <p>
                   Se enviarán fragmentos del repositorio y tus notas a OpenAI. Usa material autorizado. Los campos que
                   edites quedan protegidos con un candado.
@@ -716,6 +727,7 @@ export function ProjectForm({ initialData: p, initialTab, source, repositories, 
                     <p>{proposal.description}</p>
                     <p>{projectSummary(proposal.content).challenge}</p>
                     <p>{projectSummary(proposal.content).solution}</p>
+                    <p>{projectSummary(proposal.content).result}</p>
                     {proposal.notices?.map((n, i) => (
                       <p key={i}>{n}</p>
                     ))}

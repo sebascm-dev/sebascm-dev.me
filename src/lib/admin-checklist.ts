@@ -38,7 +38,7 @@ export function projectTask(project: ChecklistProject): PendingTask | null {
   const edition = parseEdition(content)
   const gaps: [string, EditorTab][] = []
   if (!description?.trim()) gaps.push(['descripción', 'ficha'])
-  if (edition && !(edition.challenge.trim() && edition.solution.trim())) gaps.push(['reto y solución', 'ficha'])
+  if (edition && !(edition.challenge.trim() && edition.solution.trim())) gaps.push(['problema y solución', 'ficha'])
   if (!coverUrl) gaps.push(['portada', 'galeria'])
   if (!edition?.album.length) gaps.push(['galería', 'galeria'])
 

@@ -14,7 +14,7 @@ const { generateProjectBrief, liveCopy } = await import('../generate-project-bri
 
 const draft = (extra = {}) => ({
   title: 'App Fisioterapia', description: 'Citas sin llamadas', highlights: ['Ana López reserva sola'], features: ['Agenda'], techStack: [{ name: 'Next.js', role: 'Web' }],
-  status: 'En desarrollo', links: { demo: 'https://demo.es', repo: null }, period: { start: '2026-01', end: null }, story: story(), mockupIdeas: ['La agenda'], ...extra,
+  status: 'En desarrollo', links: { demo: 'https://demo.es', repo: null }, period: { start: '2026-01', end: null }, story: story(), mockupIdeas: ['La agenda'], questions: ['¿Cómo se daban antes las citas?'], ...extra,
 })
 const answer = (value: unknown) => ({ output: [], output_text: JSON.stringify(value) })
 const reads = (...paths: string[]) => ({ output: [{ type: 'function_call', call_id: '1', name: 'read_files', arguments: JSON.stringify({ paths }) }], output_text: '' })
@@ -28,7 +28,10 @@ beforeEach(() => {
 describe('generar la ficha de un proyecto', () => {
   it('a la IA no le llegan archivos ni datos privados, aunque los pida', async () => {
     create.mockResolvedValueOnce(reads('src/page.tsx', '.env.production')).mockResolvedValueOnce(answer(draft())).mockResolvedValueOnce(answer({ changes: [] }))
-    expect((await run()).sources).toEqual(['src/page.tsx'])
+    const brief = await run()
+    expect(brief.sources).toEqual(['src/page.tsx'])
+    expect(brief.questions).toEqual(['¿Cómo se daban antes las citas?'])
+    expect(create.mock.calls[2][0].input).toContain('<notas_del_autor>')
     expect(getFileContents.mock.calls[0][3]).toEqual(['src/page.tsx'])
     const sent = JSON.stringify(create.mock.calls)
     expect(sent).toContain('llama al [teléfono]')

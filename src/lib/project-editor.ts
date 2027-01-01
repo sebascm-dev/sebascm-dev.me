@@ -10,12 +10,16 @@ export type Guide = {
   beats: string[]
   sources: string[]
   generatedAt?: string
+  /** Lo que contó el autor y lo que la IA aún quiere saber: se guarda para la siguiente generación */
+  notes?: string
+  questions?: string[]
   category?: string
 }
 export interface Edition {
   version: 2
   challenge: string
   solution: string
+  result: string
   features: Feature[]
   // Solo aparecen en la ficha los ID revisados, en este orden.
   album: { id: number; caption: string }[]
@@ -80,6 +84,10 @@ export function parseEdition(value?: string | null): Edition | null {
       data.version !== 2 ||
       typeof data.challenge !== 'string' ||
       typeof data.solution !== 'string' ||
+      (data.result != null && typeof data.result !== 'string') ||
+      (data.guide.notes != null && typeof data.guide.notes !== 'string') ||
+      (data.guide.questions != null &&
+        !(Array.isArray(data.guide.questions) && data.guide.questions.every((q) => typeof q === 'string'))) ||
       typeof data.showRepo !== 'boolean' ||
       !Array.isArray(data.album) ||
       !Array.isArray(data.features) ||
@@ -96,7 +104,8 @@ export function parseEdition(value?: string | null): Edition | null {
       )
     )
       return null
-    return data
+    // Las fichas guardadas antes de este apartado no lo llevan
+    return { ...data, result: data.result ?? '' }
   } catch {
     return null
   }
@@ -211,8 +220,9 @@ export function projectView(p: ProjectInput, edition: Edition, verifiedRepo: boo
     description: publicCopy(introduction(p), 210),
     status: publicCopy(p.status, 32),
     period: start ? [start, end].filter(Boolean).join(' – ') : '',
-    challenge: publicCopy(edition.challenge, 215),
-    solution: publicCopy(edition.solution, 275),
+    challenge: publicCopy(edition.challenge, 285),
+    solution: publicCopy(edition.solution, 285),
+    result: publicCopy(edition.result, 195),
     stack: (p.techStack ?? []).map(safeLabel).filter(Boolean).slice(0, 6),
     live: publicProjectLink(p.liveUrl),
     repo: verifiedRepo && edition.showRepo ? publicProjectLink(p.repoUrl) : undefined,

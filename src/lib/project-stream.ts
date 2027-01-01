@@ -16,7 +16,7 @@ export type GenerateFromRepoResult = {
   notices?: string[]
 }
 
-export type LiveCopy = Partial<Record<'title' | 'description' | 'challenge' | 'solution', string>>
+export type LiveCopy = Partial<Record<'title' | 'description' | 'challenge' | 'solution' | 'result', string>>
 export type ProjectEvent =
   | { type: 'reading'; files: number }
   | { type: 'writing'; copy: LiveCopy }

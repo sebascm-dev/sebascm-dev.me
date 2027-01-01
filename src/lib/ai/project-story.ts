@@ -9,6 +9,8 @@ export interface Shot {
 export interface ProjectStory {
   challenge: string
   solution: string
+  /** Vacío si ni el código ni las notas acreditan nada: entonces no se publica el apartado */
+  result: string
   shots: Shot[]
   videoBeats: string[]
 }
@@ -26,8 +28,9 @@ const SHOT = object({
 })
 
 export const STORY_SCHEMA = object({
-  challenge: text('Qué complicaba la tarea y qué condición debía respetarse. Aporta información distinta del resumen. Máximo 210 caracteres'),
-  solution: text('En primera persona, explica qué decisión tomaste para resolver esa dificultad, cómo funciona y qué cambia para quien lo usa. Máximo 270 caracteres'),
+  challenge: text('El problema: qué le costaba al negocio en su día a día, nunca la dificultad de programarlo. Máximo 45 palabras y 280 caracteres'),
+  solution: text('La solución: qué hace ahora cada persona, el negocio y su cliente. Máximo 45 palabras y 280 caracteres'),
+  result: text('El resultado: qué ha mejorado según las notas o, si no lo dicen, qué funciona ya. Vacío si no consta nada. Máximo 30 palabras y 190 caracteres'),
   shots: list(SHOT, 'De cinco a ocho pantallas públicas distintas si existen. Si hay menos, no inventes vistas. Deja la lista vacía si no hay vistas seguras.', 0, 8),
   videoBeats: list(text('Una escena en formato «acción concreta sobre el control real | frase exacta de voz en off». Datos ficticios y sin rutas internas.'), 'Guion de 45 segundos con inicio, decisión, acción y resultado, solo para el editor', 4, 6),
 })
@@ -40,6 +43,9 @@ export function shotMarker({ caption, device, screen, prepare, avoid }: Shot): s
   return '<!-- CAPTURA: ' + inComment(caption) + ' || ' + notes.map(inComment).join(' · ') + ' -->'
 }
 
-export function composeContent({ challenge, solution, shots }: ProjectStory): string {
-  return ['## El reto', oneLine(challenge), '## La solución', oneLine(solution), ...shots.slice(0, 8).map(shotMarker)].filter(Boolean).join('\n\n')
+export function composeContent({ challenge, solution, result, shots }: ProjectStory): string {
+  const sections = [['El problema', challenge], ['La solución', solution], ['El resultado', result]]
+    .filter(([, value]) => value.trim())
+    .map(([title, value]) => `## ${title}\n\n${oneLine(value)}`)
+  return [...sections, ...shots.slice(0, 8).map(shotMarker)].join('\n\n')
 }

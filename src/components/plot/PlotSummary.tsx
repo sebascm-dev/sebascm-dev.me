@@ -7,7 +7,7 @@ import styles from './project-sheet.module.css'
 export function PlotSummary({ view }: { view: ProjectView }) {
   const { select, selected } = useGallery()
   const [more, setMore] = useState(false)
-  const { description, challenge, solution, features, stack, live, repo } = view
+  const { description, challenge, solution, result, features, stack, live, repo } = view
   const details = !!(features.length || stack.length)
   return (
     <section
@@ -23,14 +23,20 @@ export function PlotSummary({ view }: { view: ProjectView }) {
         {description && <p className={styles.lede}>{description}</p>}
         {challenge && (
           <section>
-            <h2>El reto</h2>
+            <h2>El problema</h2>
             <p>{challenge}</p>
           </section>
         )}
         {solution && (
           <section>
-            <h2>Cómo lo resolví</h2>
+            <h2>La solución</h2>
             <p>{solution}</p>
+          </section>
+        )}
+        {result && (
+          <section>
+            <h2>El resultado</h2>
+            <p>{result}</p>
           </section>
         )}
       </div>

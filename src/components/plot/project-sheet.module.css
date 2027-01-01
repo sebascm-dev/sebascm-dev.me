@@ -406,7 +406,7 @@
 .summary .stack li { color:#c8dbc3; font:500 .78em/1.5 var(--font-geist-mono),monospace; padding:.12em .5em; border:1px solid #d5efcb29; background:#0b1c17ab; border-radius:4px; }
 .more { display:none; }
 .links:empty, .story:empty { display:none; }
-@media (min-width: 701px) and (min-height: 591px) and ((max-height: 920px) or (max-width: 1180px)) {
+@media (min-width: 701px) and (min-height: 591px) and ((max-height: 1040px) or (max-width: 1180px)) {
   .summary[data-more='true'] .story, .summary[data-more='false'] .specifics { display:none; }
   .more { display:block; font-size:.84em; color:#c5e1bc; cursor:pointer; text-decoration:underline; text-underline-offset:3px; padding:.45rem .25rem; }
 }
