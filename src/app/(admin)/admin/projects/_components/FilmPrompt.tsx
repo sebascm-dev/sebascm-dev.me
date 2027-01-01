@@ -9,7 +9,7 @@ import { Button, inputClass } from '@/components/admin/ui'
 import { openSession, restoreSession } from './agent-session'
 import { Group } from './Group'
 
-/** El encargo del vídeo: el agente clona el proyecto, lo narra, lo graba y lo monta. */
+/** El encargo del promo: el agente clona el proyecto, elige qué enseñar, lo rueda y lo monta. */
 export function FilmPrompt({ id, repoUrl, guide }: { id?: number; repoUrl: string; guide: Guide }) {
   const [prompt, setPrompt] = useState('')
   const [busy, setBusy] = useState(false)
@@ -38,9 +38,9 @@ export function FilmPrompt({ id, repoUrl, guide }: { id?: number; repoUrl: strin
   return (
     <Group title="Vídeo con agente">
       <p>
-        El agente clona el proyecto, lo arranca en tu ordenador con datos inventados, graba la web real, genera la voz con
-        la gráfica y monta el vídeo con música y subtítulos. Lo deja en <code>out/video</code> para que lo revises y lo
-        subas aquí.
+        El agente clona el proyecto, lo arranca en tu ordenador con datos inventados, elige qué enseñar y monta un promo
+        con música, rótulos y la app real en un móvil 3D. La voz se genera en tu gráfica. Lo deja en{' '}
+        <code>out/video</code>, con voz y sin voz, para que lo revises y lo subas aquí.
       </p>
       {!ready && <p>Guarda la ficha con su repositorio y genera el plan desde GitHub para crear el prompt.</p>}
       <Button
