@@ -1,9 +1,10 @@
-// Vídeo narrado de un proyecto: guion → voz → grabación de la web real → montaje.
+// Vídeo de un proyecto. Dos formatos: el promo (promo/), que es el de siempre, y la demo narrada de este directorio.
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
 import sharp from 'sharp'
 import { z } from 'zod'
+import { PromoStudio } from '../promo/index.mjs'
 import { recipeFolder, workFolder } from '../sandbox/demo.mjs'
 import { readFilm, recorded } from './script.mjs'
 import { narrate } from './voice.mjs'
@@ -62,7 +63,8 @@ export class Studio {
     times ??= props.scenes.flatMap((s) => [0.28, 0.6, 0.86].map((k) => (s.from + s.frames * k) / 60))
     const files = await stills({ props, assets, times, folder: join(this.folder, 'cuadros') })
     const width = 640, height = 360, columns = 3
-    const tiles = await Promise.all(files.map(async (f, i) => ({ input: await sharp(f).resize(width, height).toBuffer(), left: (i % columns) * (width + 6), top: Math.floor(i / columns) * (height + 6) })))
+    // Cada cuadro se lee aparte: en Windows, sharp deja bloqueado el archivo que abre por su ruta.
+    const tiles = await Promise.all(files.map(async (f, i) => ({ input: await sharp(await readFile(f)).resize(width, height).toBuffer(), left: (i % columns) * (width + 6), top: Math.floor(i / columns) * (height + 6) })))
     const sheet = join(this.folder, 'hoja.jpg')
     await sharp({ create: { width: columns * (width + 6) - 6, height: Math.ceil(files.length / columns) * (height + 6) - 6, channels: 3, background: '#555' } }).composite(tiles).jpeg({ quality: 86 }).toFile(sheet)
     return { sheet, files, times: times.map((t) => Math.round(t * 10) / 10) }
@@ -78,38 +80,49 @@ export class Studio {
   }
 }
 
-let studio
-export const stop = () => { studio?.stop(); studio = undefined }
+let studios = {}, chosen
+export const stop = () => { for (const s of Object.values(studios)) s.stop(); studios = {}; chosen = undefined }
 
 export function register({ tool, json, work, demo, alive }) {
-  const open = async () => {
-    const job = await alive()
-    if (!job.repository) throw Error('Sesión sin repositorio')
-    return (studio ??= new Studio(job.repository))
+  const open = async (format) => {
+    const { repository } = await alive()
+    if (!repository) throw Error('Sesión sin repositorio')
+    studios.promo ??= new PromoStudio(repository)
+    studios.demo ??= new Studio(repository)
+    if (format) chosen = format
+    // Sin elegir, manda el guion que haya. Si no hay ninguno, promo.
+    return studios[chosen ?? (!existsSync(studios.promo.script) && existsSync(studios.demo.script) ? 'demo' : 'promo')]
   }
+  const image = async (path) => ({ type: 'image', mimeType: 'image/jpeg', data: (await readFile(path)).toString('base64') })
   const ready = () => {
     if (demo()?.step !== 'Lista') throw Error('Usa prepare_demo')
     return demo()
   }
-  tool('film_guide', 'Cómo se escribe el guion del vídeo narrado (film.json), con el formato, el ritmo y los criterios de montaje. Empieza por aquí.', {}, async () => {
-    const s = await open()
-    return [{ type: 'text', text: await readFile(join(import.meta.dirname, 'GUIA.md'), 'utf8') }, json({ write: s.script, exists: existsSync(s.script) })]
+  tool('film_guide', 'Cómo se hace el vídeo: qué enseñar, estructura, formato del guion y criterios de montaje. Empieza por aquí. Sin format es el promo (promo.json). demo es la explicación narrada paso a paso (film.json), solo si se pide.', { format: z.enum(['promo', 'demo']).optional() }, async ({ format }) => {
+    const s = await open(format)
+    return [{ type: 'text', text: await readFile(join(import.meta.dirname, s === studios.demo ? 'GUIA.md' : '../promo/GUIA.md'), 'utf8') }, json({ write: s.script, exists: existsSync(s.script) })]
   })
-  tool('narrate_film', 'Valida film.json y genera la locución en local. Devuelve el segundo exacto de cada palabra. Repite la llamada mientras devuelva pending.', {}, async () => {
+  tool('scout_app', 'Recorre la app clonada y devuelve una hoja con todas sus pantallas y las piezas que se pueden sacar, numeradas y con selector. Mírala antes de decidir qué enseñar. Con paths elige las rutas.', { device: z.enum(['móvil', 'ordenador']).default('móvil'), paths: z.array(z.string().startsWith('/').max(200)).max(16).optional() }, async ({ device, paths }) => {
+    await open()
+    const d = ready()
+    const r = await work('reconocimiento-' + device, () => studios.promo.scout(d, { device, paths }), () => studios.promo.step)
+    return r.pending ? [json(r)] : [json({ screens: r.screens, redirected: r.redirected, missing: r.missing, failures: r.failures }), await image(r.sheet)]
+  })
+  tool('narrate_film', 'Valida el guion y genera la voz en la gráfica. Devuelve la duración de cada escena y, en notes, lo que hay que corregir. Repite la llamada mientras devuelva pending.', {}, async () => {
     const s = await open()
     return [json(await work('voz', () => s.narrate(), () => s.step))]
   })
-  tool('record_film', 'Graba la web clonada en directo, con cada gesto en su palabra. Con scenes repite solo esas. Repite la llamada mientras devuelva pending.', { scenes: z.array(z.number().int().min(1).max(16)).optional() }, async ({ scenes }) => {
+  tool('record_film', 'Graba la web clonada con los gestos del guion. El promo se rueda entero cada vez. En la demo narrada, scenes repite solo esas. Repite la llamada mientras devuelva pending.', { scenes: z.array(z.number().int().min(1).max(16)).optional() }, async ({ scenes }) => {
     const s = await open(), d = ready()
     return [json(await work('toma', () => s.record(d, scenes), () => s.step))]
   })
-  tool('film_stills', 'Hoja con cuadros del montaje para revisarlo antes de renderizar. Con seconds elige los instantes.', { seconds: z.array(z.number().min(0).max(300)).max(24).optional() }, async ({ seconds }) => {
+  tool('film_stills', 'Hoja con cuadros del montaje para revisarlo antes de renderizar. Con seconds elige los instantes: en el promo, hasta seis salen en grande.', { seconds: z.array(z.number().min(0).max(300)).max(80).optional() }, async ({ seconds }) => {
     const s = await open()
     const r = await work('cuadros', () => s.stills(seconds), () => s.step)
     if (r.pending) return [json(r)]
-    return [json({ times: r.times }), { type: 'image', mimeType: 'image/jpeg', data: (await readFile(r.sheet)).toString('base64') }]
+    return [json({ times: r.times, shots: r.shots }), await image(r.sheet)]
   })
-  tool('render_film', 'Monta el vídeo final con música, efectos y subtítulos: MP4 1080p a 60 fps y SRT en out/video. No lo publica. Repite la llamada mientras devuelva pending.', {}, async () => {
+  tool('render_film', 'Monta el vídeo final con música y efectos: MP4 1080p a 60 fps y SRT en out/video. El promo deja también una versión sin voz. No lo publica. Repite la llamada mientras devuelva pending.', {}, async () => {
     const s = await open()
     return [json(await work('montaje', () => s.render(), () => s.step))]
   })
