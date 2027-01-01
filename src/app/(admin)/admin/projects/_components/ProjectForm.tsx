@@ -199,6 +199,8 @@ export function ProjectForm({ initialData: p, initialTab, source, repositories, 
   const questions = [
     ...new Set([...((proposal?.guide ?? d.guide).questions ?? []), ...answers.map(({ question }) => question)]),
   ]
+  const answered = answers.some(({ answer }) => answer.trim())
+  const pendingQuestions = !!(proposal?.guide ?? d.guide).questions?.length
   const answerTo = (question: string) => answers.find((a) => a.question === question)?.answer ?? ''
   const setAnswer = (question: string, answer: string) =>
     patch({
@@ -249,7 +251,11 @@ export function ProjectForm({ initialData: p, initialTab, source, repositories, 
         }
         if (e.type === 'planning') setPhase('Preparando capturas y guion…')
         if (e.type === 'reviewing') setPhase('Revisando privacidad…')
-        if (e.type === 'done') setProposal(e.result)
+        if (e.type === 'done') {
+          const { guide } = e.result
+          // Pregunta una sola vez: con respuestas ya no insiste, aunque la IA devuelva más.
+          setProposal(guide && answered ? { ...e.result, guide: { ...guide, questions: [] } } : e.result)
+        }
       })
     } catch (error) {
       if (!controller.signal.aborted)
@@ -705,8 +711,12 @@ export function ProjectForm({ initialData: p, initialTab, source, repositories, 
                 </label>
                 {!!questions.length && (
                   <div className={s.box}>
-                    <h3 className="font-medium">La IA te pregunta</h3>
-                    <p>Responde las que sepas, con una frase basta, y vuelve a generar la ficha. No se publican.</p>
+                    <h3 className="font-medium">{pendingQuestions ? 'La IA te pregunta' : 'Lo que ya has respondido'}</h3>
+                    <p>
+                      {pendingQuestions
+                        ? 'Responde las que sepas, con una frase basta, y vuelve a generar la ficha. Solo pregunta una vez y no se publica.'
+                        : 'La ficha ya lo tiene en cuenta. Puedes corregirlo y volver a generarla. No se publica.'}
+                    </p>
                     {questions.map((question) => (
                       <label key={question} className="block">
                         <span className={labelClass}>{question}</span>

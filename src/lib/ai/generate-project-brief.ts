@@ -82,7 +82,7 @@ const SCHEMA = {
     },
     story: STORY_SCHEMA,
     mockupIdeas: { type: 'array', items: { type: 'string' }, minItems: 3, maxItems: 3, description: '3 vistas de conjunto para la portada y los mockups' },
-    questions: { type: 'array', items: { type: 'string' }, maxItems: 5, description: 'Hasta 5 preguntas al autor sobre lo que el código no puede contar y mejoraría la ficha. Vacío si las notas ya lo responden' },
+    questions: { type: 'array', items: { type: 'string' }, maxItems: 5, description: 'Hasta 5 preguntas al autor sobre lo que el código no puede contar y mejoraría la ficha. Vacío si las notas ya lo responden o traen preguntas respondidas' },
   },
   required: ['category', 'title', 'description', 'highlights', 'features', 'techStack', 'status', 'links', 'period', 'story', 'mockupIdeas', 'questions'],
   additionalProperties: false,
@@ -220,7 +220,7 @@ story.result: el resultado. Qué es distinto ahora para el negocio, según las n
   Bien, si consta en las notas: "El taller ha dejado el papel: todas las reparaciones se llevan ya desde la aplicación."
   Si no consta nada, cadena vacía y una pregunta.
 story.shots y story.videoBeats: hasta ocho capturas, ordenadas de la que mejor explica el proyecto a la que menos. La primera nunca es la pantalla de acceso. Y un guion de vídeo para el editor. Omite la arquitectura interna.
-questions: hasta 5 preguntas concretas y fáciles de contestar en una frase: cómo se trabajaba antes, qué se usa ya de verdad, qué ha cambiado. Las notas pueden traer preguntas tuyas ya respondidas: úsalas y no las repitas. No preguntes lo que ya responden el código o las notas. No se publican.
+questions: hasta 5 preguntas concretas y fáciles de contestar en una frase: cómo se trabajaba antes, qué se usa ya de verdad, qué ha cambiado. Solo se pregunta una vez: si las notas traen ya alguna pregunta respondida, usa esas respuestas y deja questions vacía. No pidas cifras exactas ni preguntes lo que ya responden el código o las notas. No se publican.
 mockupIdeas: exactamente 3 vistas de conjunto para la portada, distintas de las capturas de la galería y con las mismas reglas de privacidad. Solo si hay reservas de citas y la función está acreditada, puedes combinar una captura móvil real de reserva con un «correo de confirmación» de ejemplo, o un portátil con citas reales de la demo y un móvil con «recordatorio de calendario» de ejemplo. Son complementos externos ficticios. Nunca inventes pantallas de la aplicación.
 </campos>
 

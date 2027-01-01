@@ -29,7 +29,7 @@ it.each([
   expect(title.value).toBe('Demo nueva')
 })
 
-it('cada pregunta de la IA se responde en su sitio, viaja en la siguiente generación y no se pierde al aplicarla', async () => {
+it('la IA pregunta una sola vez y la respuesta viaja en la siguiente generación sin perderse al aplicarla', async () => {
   const requests: { notes: string }[] = []
   const propose = (questions: string[]) =>
     JSON.stringify({
@@ -55,9 +55,10 @@ it('cada pregunta de la IA se responde en su sitio, viaja en la siguiente genera
   fireEvent.change(await screen.findByLabelText('¿Cómo era antes?'), { target: { value: 'Todo a mano.' } })
   fireEvent.click(screen.getByRole('button', { name: 'Generar otra' }))
 
-  await screen.findByLabelText('¿Quién lo usa?')
+  await screen.findByText('Lo que ya has respondido')
   expect(requests[1].notes).toBe('Se llama Demo.\n\nPregunta: ¿Cómo era antes?\nRespuesta: Todo a mano.')
-  // La que se quedó sin responder deja paso a las nuevas; la respondida sigue ahí.
+  // Ni insiste con la que se quedó sin responder ni añade otras; la respondida sigue ahí.
+  expect(screen.queryByLabelText('¿Quién lo usa?')).toBeNull()
   expect(screen.queryByLabelText('¿Qué ha cambiado?')).toBeNull()
   expect(screen.getByLabelText('¿Cómo era antes?')).toHaveProperty('value', 'Todo a mano.')
 
@@ -67,7 +68,7 @@ it('cada pregunta de la IA se responde en su sitio, viaja en la siguiente genera
   const { guide } = JSON.parse(String(vi.mocked(saveProject).mock.calls[0][1].get('content')))
   expect(guide).toMatchObject({
     notes: 'Se llama Demo.',
-    questions: ['¿Quién lo usa?'],
+    questions: [],
     answers: [{ question: '¿Cómo era antes?', answer: 'Todo a mano.' }],
   })
   vi.unstubAllGlobals()
