@@ -17,7 +17,13 @@ import { FPS, LEAD, TAIL } from './film/record.mjs'
 import { captions, plan, srt } from './film/render.mjs'
 import { cues, Film, readFilm } from './film/script.mjs'
 import { python } from './film/voice.mjs'
+import { Set as Shooting, shoot } from './promo/capture.mjs'
+import { aim, beside, captions as promoCaptions, plan as promoPlan } from './promo/plan.mjs'
+import { clock, Promo, readPromo, taste } from './promo/script.mjs'
+import { DIM, LENS, poseAt, rotate } from './promo/studio/space.js'
+import { order } from './promo/scout.mjs'
 import { allowed, entryFor, pageRoutes } from './sandbox/routes.mjs'
+import { closeChrome } from './sandbox/stage.mjs'
 
 const run = promisify(execFile)
 const folder = async (t, name) => {
@@ -144,7 +150,115 @@ test('el plan de montaje encadena las escenas y los subtítulos no se pisan', ()
   assert.match(srt(list), /^1\n00:00:00,\d{3} --> /)
 })
 
-const PAGE = `<!doctype html><meta name=viewport content="width=device-width, initial-scale=1"><body style="margin:0;background:#edf5ee;padding:10%;font:24px Arial;color:#174331;min-height:1600px"><h1>Reservar pista</h1><p id=d></p><p>Precio 25 €</p><button style="font:inherit" onclick="this.textContent='Reservado';document.body.style.background='#123c2b'">Reservar</button><input type=email aria-label=Correo><script>d.textContent=innerWidth>700?'En escritorio':'En móvil'</script>`
+const PROMO = {
+  title: 'Demo', bpm: 120, theme: { accent: '#0092c7', deep: '#06344f', soft: '#f2b48c' }, brand: { name: 'Demo' },
+  idea: { para: 'Quien juega al pádel', dolor: 'Llamar para reservar pista', promesa: 'Reservas desde el móvil', momento: 'El botón que cambia de color', acciones: ['Elegir hora', 'Reservar'], fuera: 'Administración' },
+  screens: { inicio: { path: '/' }, pista: { path: '/pistas/norte' } },
+  shots: [
+    { kind: 'hook', ground: 'oscuro', lines: ['Sin *llamar*.'], say: 'Reserva sin llamar.' },
+    { kind: 'reveal', ground: 'suave', screen: 'inicio', text: 'Tu pista' },
+    { kind: 'use', ground: 'claro', path: '/', steps: [{ do: 'tap', target: 'button', text: 'Reserva', beats: 3, save: 'hecha' }, { do: 'lift', target: 'button', beats: 3, save: 'boton' }] },
+    { kind: 'beats', ground: 'vivo', words: ['Fácil', 'Rápido'] },
+    { kind: 'wall', ground: 'oscuro', screens: ['inicio', 'pista', 'hecha'] },
+    { kind: 'end', ground: 'claro', text: 'Juega *ya*' },
+  ],
+}
+
+test('el guion del promo se cae antes de rodar si algo no existe', async (t) => {
+  const file = join(await folder(t, 'promo-'), 'promo.json')
+  const check = async (change = {}) => { await writeFile(file, JSON.stringify({ ...PROMO, ...change })); return readPromo(file) }
+  const film = await check()
+  assert.deepEqual(taste(film).filter((n) => !/Dura/.test(n)), [], 'El ejemplo cumple los criterios salvo la duración')
+  assert.match(taste(Promo.parse({ ...PROMO, shots: PROMO.shots.slice(2).concat(PROMO.shots[3]) })).join(), /reveal.*hook.*end/s)
+  const swap = (i, shot) => check({ shots: PROMO.shots.map((s, n) => (n === i ? { ...s, ...shot } : s)) })
+  await assert.rejects(swap(1, { screen: 'nada' }), /no existe la pantalla «nada»/)
+  await assert.rejects(swap(4, { device: 'ordenador' }), /es de móvil/)
+  await assert.rejects(swap(2, { path: undefined }), /indica path/)
+  await assert.rejects(swap(2, { steps: [{ do: 'tap' }] }), /necesita target/)
+  await assert.rejects(check({ idea: undefined }), /idea/)
+})
+
+test('el reconocimiento mira antes la app que el acceso y los textos legales', () => {
+  assert.deepEqual(order(['/auth/login', '/auth/register', '/legal/terms', '/portal/citas', '/']), ['/portal/citas', '/', '/auth/login', '/auth/register', '/legal/terms'])
+})
+
+test('cada escena del promo empieza en su golpe, sin huecos', () => {
+  for (const bpm of [120, 127]) {
+    const time = clock(Promo.parse({ ...PROMO, bpm }))
+    time.shots.forEach((s, i) => assert.equal(s.from + s.frames, time.shots[i + 1]?.from ?? time.frames))
+    const use = time.shots[2]
+    assert.equal(use.steps.reduce((n, s) => n + s.frames, 0), use.frames)
+    for (const s of use.steps) assert.ok(s.act < s.frames)
+  }
+})
+
+test('la cámara deja lo que se cuenta donde se le pide, en cualquier ángulo', () => {
+  const d = DIM.móvil, box = { x: 16, y: 500, w: 358, h: 80 }
+  for (const angle of [[0, 0, 0], [14, 27, -7], [40, 0, -18], [-16, 22, 6]]) {
+    const pose = aim('móvil', box, { at: { x: 450, y: 30 }, fill: { w: 860, h: 900 }, angle })
+    const q = rotate({ x: (box.x + box.w / 2 - d.w / 2) * pose.s, y: (d.top + box.y + box.h / 2 - d.h / 2) * pose.s, z: (d.deep / 2) * pose.s }, pose), k = LENS / (LENS - (pose.z + q.z))
+    assert.ok(Math.hypot((pose.x + q.x) * k - 450, (pose.y + q.y) * k - 30) < 0.01)
+  }
+})
+
+test('el aparato no pisa el texto de al lado', () => {
+  const d = DIM.móvil
+  for (const side of [-1, 1]) for (const angle of [[14, 27, -7], [40, 0, -18], [-16, 22, 6]]) {
+    const pose = beside('móvil', { x: 16, y: 200, w: 358, h: 240 }, { at: { x: side * 450, y: 0 }, fill: { w: 860, h: 900 }, angle })
+    assert.ok(pose.s > 1.1, 'se sigue leyendo')
+    for (const x of [-d.w / 2, d.w / 2]) for (let y = -d.h / 2; y <= d.h / 2; y += 20) {
+      const q = rotate({ x: x * pose.s, y: y * pose.s, z: 0 }, pose), k = LENS / (LENS - pose.z - q.z)
+      if (Math.abs((pose.y + q.y) * k) < 180) assert.ok((pose.x + q.x) * k * side > -45, `${side} ${angle}: ${Math.round((pose.x + q.x) * k)}`)
+    }
+  }
+})
+
+test('el plan del promo lleva un solo aparato de escena en escena y ata el sonido a la imagen', () => {
+  const film = Promo.parse(PROMO), lines = [{ ...said('Reserva sin llamar.'), take: 0 }]
+  const box = { x: 20, y: 200, w: 200, h: 60 }, steps = clock(film).shots[2].steps
+  const take = { index: 2, file: 'toma-3.mp4', frames: 180, bars: [], saved: { hecha: { file: 'h.png' } }, pieces: { boton: { file: 'b.png', box } }, events: [{ do: 'tap', act: steps[0].act, focus: box, x: 100, y: 230 }, { do: 'lift', act: steps[1].from, focus: box, pieces: [{ file: 'b.png', box, radius: 8 }] }] }
+  const cut = promoPlan(film, { lines, takes: [take], stock: { screens: { inicio: { file: 'i.png' }, pista: { file: 'p.png' } }, pieces: {} } })
+  assert.equal(cut.runs.length, 2, 'beats lo saca de cuadro y wall lo vuelve a traer')
+  const [run] = cut.runs
+  assert.equal(run.from, cut.shots[1].from)
+  // Nada salta: entre un cuadro y el siguiente, el aparato se mueve poco hasta que sale de escena.
+  const exit = run.keys.at(-1)
+  assert.equal(exit.ease, 'salida')
+  for (let f = run.from + 3; f < exit.f; f++) { const a = poseAt(run.keys, f - 1), z = poseAt(run.keys, f); assert.ok(Math.hypot(z.x - a.x, z.y - a.y) < 190, 'salto en ' + f) }
+  const touch = cut.shots[2].from + steps[0].act
+  assert.ok(cut.sounds.some((s) => s.name === 'toque' && s.f === touch))
+  assert.equal(run.touches[0].f, touch)
+  assert.equal(run.lifts.length, 1)
+  assert.ok(cut.grounds.filter((g) => g.how === 'iris').length >= 2)
+  assert.equal((cut.drop - 0) % cut.beat, 0, 'la música estalla en un tiempo')
+  assert.deepEqual(promoCaptions(cut, lines).flatMap((l) => l.words.map((w) => w.text)), ['Reserva', 'sin', 'llamar.'])
+  const long = [said('Tus citas, tus avisos y tus papeles, en un sitio.')]
+  assert.deepEqual(promoCaptions(cut, long).map((l) => l.words.map((w) => w.text).join(' ')), ['Tus citas, tus avisos y', 'tus papeles, en un sitio.'])
+})
+
+test('rueda la web cuadro a cuadro, con sus animaciones al ritmo del vídeo', { timeout: 60000 }, async (t) => {
+  const stock = await folder(t, 'rodaje-')
+  const server = createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end('<!doctype html><meta name=viewport content="width=device-width"><style>body{margin:0;background:#fff}button{position:absolute;left:0;top:100px;width:90px;height:60px;border:0;background:#f00;transition:transform .5s linear}button.on{transform:translateX(300px)}</style><button onclick="this.className=\'on\'"></button>') }).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(async () => { await closeChrome(); server.close(); server.closeAllConnections() })
+  const film = Promo.parse({ ...PROMO, shots: PROMO.shots.map((s) => (s.kind === 'use' ? { ...s, steps: [{ do: 'tap', target: 'button', beats: 2, act: 0.5 }] } : s)) })
+  const set = new Shooting({ origin: 'http://127.0.0.1:' + server.address().port, routes: [], recipe: {} }, film)
+  const take = await shoot(set, clock(film).shots[2], stock, 'toma')
+  await set.close()
+  assert.equal(take.frames, 60)
+  // El botón tarda medio segundo en cruzar: a mitad de camino, 15 cuadros después del toque, va por el medio.
+  const at = async (frame) => {
+    const out = join(stock, frame + '.png')
+    await run('ffmpeg', ['-v', 'error', '-y', '-i', join(stock, 'toma.mp4'), '-vf', `select=eq(n\\,${frame}),scale=390:-2`, '-frames:v', '1', out])
+    const { data, info } = await sharp(await readFile(out)).extract({ left: 0, top: 130, width: 390, height: 1 }).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+    return Array.from({ length: 390 }, (_, x) => x).find((x) => data[x * info.channels + 1] < 120)
+  }
+  const [before, middle, after] = [await at(10), await at(15 + 15), await at(55)]
+  assert.ok(before <= 2 && after >= 296, `${before} → ${after}`)
+  assert.ok(Math.abs(middle - 150) < 24, 'a mitad de camino va por ' + middle)
+})
+
+const PAGE = `<!doctype html><meta name=viewport content="width=device-width, initial-scale=1"><body style="margin:0;background:#edf5ee;padding:10%;font:24px Arial;color:#174331;min-height:1600px"><h1>Reservar pista</h1><p id=d></p><p>Precio 25 €</p><button style="font:inherit;padding:14px 28px;border:0;border-radius:14px;background:oklch(0.9 0.1 150)" onclick="this.textContent='Reservado';document.body.style.background='#123c2b'">Reservar</button><input type=email aria-label=Correo><script>d.textContent=innerWidth>700?'En escritorio':'En móvil'</script>`
 
 test('repositorio → demo local → captura → mockup → bandeja privada', { timeout: 170000 }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'mockup-mcp-'))
@@ -185,7 +299,7 @@ test('repositorio → demo local → captura → mockup → bandeja privada', { 
     env: { ...process.env, DEMO_HOME: join(root, 'demos'), DEMO_RECIPES: join(root, 'recetas'), GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'url.' + pathToFileURL(fixture).href + '.insteadOf', GIT_CONFIG_VALUE_0: 'https://github.com/test/demo.git' },
   }))
   const { tools } = await client.listTools()
-  for (const name of ['film_guide', 'narrate_film', 'record_film', 'film_stills', 'render_film']) assert.ok(tools.some((tool) => tool.name === name), name)
+  for (const name of ['film_guide', 'scout_app', 'narrate_film', 'record_film', 'film_stills', 'render_film']) assert.ok(tools.some((tool) => tool.name === name), name)
   assert.equal(tools.find((tool) => tool.name === 'create_mockup').inputSchema.properties.detail.items.type, 'number', 'Codex descarta herramientas con tuplas en items')
 
   async function call(name, args = {}, fail = false) {
@@ -244,7 +358,11 @@ test('repositorio → demo local → captura → mockup → bandeja privada', { 
   await assert.rejects(stage(session, bytes, { ...proposal, origins: [] }), /origen/)
   await discard(session, hash)
 
-  assert.match((await call('film_guide'))[0].text, /Guion del vídeo/)
+  assert.match((await call('film_guide'))[0].text, /Guion del promo/)
+  assert.match((await call('film_guide', { format: 'demo' }))[0].text, /Guion del vídeo/)
+  const tour = await call('scout_app', { paths: ['/'] })
+  assert.match(data(tour).screens[0].pieces.join(), /Reservar/)
+  assert.equal(tour[1].type, 'image')
   assert.match(await call('narrate_film', {}, true), /No hay guion/)
   await call('finish_demo')
   await call('capture_screen', { device: 'ordenador', views: [{ path: '/' }] }, true)

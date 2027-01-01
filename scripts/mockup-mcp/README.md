@@ -1,6 +1,6 @@
 # Mockups y vídeo con agente
 
-Un servidor MCP que clona un proyecto desde GitHub, lo arranca en tu ordenador con datos inventados y saca de ahí mockups y un vídeo narrado. La web que se ve es la real. Los datos, no.
+Un servidor MCP que clona un proyecto desde GitHub, lo arranca en tu ordenador con datos inventados y saca de ahí mockups y un vídeo promocional. La web que se ve es la real. Los datos, no.
 
 ## Instalación
 
@@ -44,7 +44,8 @@ Cada proyecto necesita una receta en `demos/<dueño>--<repositorio>/`, en minús
 | `demo.mjs` | Datos y arranque |
 | `mocks.mjs` | Respuestas de servicios externos. Opcional |
 | `public/` | Imágenes inventadas, que se copian a `public/` del clon. Opcional |
-| `film.json` | Guion del vídeo. Su formato está en `film/GUIA.md` |
+| `promo.json` | Guion del promo. Su formato está en `promo/GUIA.md` |
+| `film.json` | Guion de la demo narrada, si se pide. Su formato está en `film/GUIA.md` |
 
 `demo.mjs` exporta un objeto. Todo es opcional:
 
@@ -71,11 +72,22 @@ Los datos tienen que ser creíbles y no parecerse a nadie: nombres, negocios, im
 
 ## Vídeo
 
-`film_guide`, `narrate_film`, `record_film`, `film_stills` y `render_film`, en ese orden. También sin agente:
+Hay dos formatos:
+
+| Formato | Qué es | Guion | Sale en `out/video` |
+|---|---|---|---|
+| Promo, por defecto | Anuncio de 25 a 45 s: rótulos grandes, la app en un móvil 3D y cada corte en un golpe de la música | `promo.json` | `<receta>-promo.mp4`, otro `-promo-sin-voz.mp4` y los subtítulos |
+| Demo | Explicación narrada paso a paso, solo si se pide | `film.json` | `<receta>.mp4` y los subtítulos |
+
+Las herramientas, en orden: `film_guide`, `scout_app`, `narrate_film`, `record_film`, `film_stills` y `render_film`. `scout_app` recorre la app y devuelve una hoja con sus pantallas y piezas para decidir qué enseñar. También sin agente:
 
 ```
+node promo/cli.mjs <dueño>/<repositorio> [mira|voz|rueda|cuadros|monta|sonido|todo] [segundos]
 node film/cli.mjs <dueño>/<repositorio> [voz|graba|cuadros|monta|video] [escenas]
 ```
+
+- **Rodaje del promo**: el reloj de la web se para y avanza cuadro a cuadro, así que sus animaciones salen a 60 fps y a cuatro veces la resolución. Una app entera se rueda en medio minuto.
+- **Montaje del promo**: unos tres minutos. `sonido` rehace solo la mezcla, en segundos.
 
 - **Voz**: se genera en la gráfica con el narrador de `reels-motion-ai`. Si está en otra carpeta, indícala en `REELS_HOME`. Por defecto usa la voz propia de KUVO, `videos/_voice/kuvo-own-ref.wav` de ese proyecto. La de `film/voice` es una alternativa. Las dos permiten uso comercial.
 - **Música y efectos**: originales, compuestos por código. Sin licencias de terceros.
@@ -93,6 +105,6 @@ En desarrollo, los lotes creados desde localhost se guardan en `~/.portfolio-moc
 
 ## Pruebas
 
-`npm test --prefix scripts/mockup-mcp` crea un repositorio mínimo, lo arranca y recorre captura, mockup y bandeja local. No usa la red ni sube nada.
+`npm test --prefix scripts/mockup-mcp` crea un repositorio mínimo, lo arranca y recorre captura, mockup, bandeja local y el rodaje del vídeo. No usa la red ni sube nada.
 
 Para probar la API con PostgreSQL, usa una base vacía llamada `mockup_test` en `127.0.0.1`, define `MOCKUP_TEST_DATABASE` y ejecuta `npx vitest run remote-inbox`. La prueba revierte su transacción.

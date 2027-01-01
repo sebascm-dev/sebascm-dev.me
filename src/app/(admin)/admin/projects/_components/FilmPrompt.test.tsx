@@ -26,7 +26,7 @@ it('abre la sesión con el guion y copia el encargo completo', async () => {
   press()
   const box = await screen.findByLabelText<HTMLTextAreaElement>('Prompt de vídeo para el agente')
   expect(startCapture).toHaveBeenCalledWith(7, location.origin, repoUrl, expect.objectContaining({ beats: guide.beats }))
-  for (const text of ['token-nuevo', 'prepare_demo', 'film_guide', 'narrate_film', 'record_film', 'film_stills', 'render_film', 'finish_demo', 'Nunca publiques'])
+  for (const text of ['token-nuevo', 'prepare_demo', 'film_guide', 'scout_app', 'promo.json', 'narrate_film', 'record_film', 'film_stills', 'render_film', 'finish_demo', 'Nunca publiques'])
     expect(box.value).toContain(text)
   expect(writeText).toHaveBeenCalledWith(box.value)
 })
