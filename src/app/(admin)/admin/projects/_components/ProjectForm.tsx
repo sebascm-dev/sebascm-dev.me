@@ -23,6 +23,7 @@ import { Button, Check, FileDrop, Pill, Status, Switch, buttonLook, cx, inputCla
 import { saveProject } from '@/app/actions/projects'
 import { readProjectStream, type LiveCopy, type GenerateFromRepoResult } from '@/lib/project-stream'
 import {
+  authorNotes,
   editionFor,
   frameGuide,
   introduction,
@@ -189,11 +190,25 @@ export function ProjectForm({ initialData: p, initialTab, source, repositories, 
   }
   const apply = (r: GenerateFromRepoResult) => {
     const values = proposedValues(r)
-    patch({ ...values, guide: r.guide ? { ...frameGuide(r.guide), notes: d.guide.notes } : d.guide, slug: d.slug || slugify(values.title || d.title) })
+    patch({ ...values, guide: r.guide ? { ...frameGuide(r.guide), notes: d.guide.notes, answers: d.guide.answers } : d.guide, slug: d.slug || slugify(values.title || d.title) })
     setProposal(undefined)
     openTab('ficha')
   }
-  const questions = (proposal?.guide ?? d.guide).questions
+  // Primero las últimas preguntas; lo que ya respondiste antes se queda debajo para poder corregirlo.
+  const answers = d.guide.answers ?? []
+  const questions = [
+    ...new Set([...((proposal?.guide ?? d.guide).questions ?? []), ...answers.map(({ question }) => question)]),
+  ]
+  const answerTo = (question: string) => answers.find((a) => a.question === question)?.answer ?? ''
+  const setAnswer = (question: string, answer: string) =>
+    patch({
+      guide: {
+        ...d.guide,
+        answers: answers.some((a) => a.question === question)
+          ? answers.map((a) => (a.question === question ? { question, answer } : a))
+          : [...answers, { question, answer }],
+      },
+    })
   const showing = tab === 'github' && (generating || !!proposal)
   const shown = !showing
     ? d
@@ -221,7 +236,7 @@ export function ProjectForm({ initialData: p, initialTab, source, repositories, 
       const response = await fetch('/api/admin/project-brief', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ repoUrl: d.repoUrl, notes: d.guide.notes }),
+        body: JSON.stringify({ repoUrl: d.repoUrl, notes: authorNotes(d.guide) }),
         signal: controller.signal,
       })
       await readProjectStream(response, (e) => {
@@ -688,18 +703,26 @@ export function ProjectForm({ initialData: p, initialTab, source, repositories, 
                     placeholder="Nombre comercial, cómo se trabajaba antes, qué se usa ya y qué ha cambiado. Sin datos de clientes reales."
                   />
                 </label>
-                {!!questions?.length && (
+                {!!questions.length && (
                   <div className={s.box}>
-                    <h3 className="font-medium">Para mejorar la ficha, responde arriba y vuelve a generarla</h3>
-                    <ol className="list-decimal space-y-1 pl-5">
-                      {questions.map((question) => (
-                        <li key={question}>{question}</li>
-                      ))}
-                    </ol>
+                    <h3 className="font-medium">La IA te pregunta</h3>
+                    <p>Responde las que sepas, con una frase basta, y vuelve a generar la ficha. No se publican.</p>
+                    {questions.map((question) => (
+                      <label key={question} className="block">
+                        <span className={labelClass}>{question}</span>
+                        <textarea
+                          className={inputClass}
+                          rows={2}
+                          disabled={generating}
+                          value={answerTo(question)}
+                          onChange={(e) => setAnswer(question, e.target.value)}
+                        />
+                      </label>
+                    ))}
                   </div>
                 )}
                 <p>
-                  Se enviarán fragmentos del repositorio y tus notas a OpenAI. Usa material autorizado. Los campos que
+                  Se enviarán fragmentos del repositorio y tus notas y respuestas a OpenAI. Usa material autorizado. Los campos que
                   edites quedan protegidos con un candado.
                 </p>
                 <div className="flex flex-wrap gap-2">

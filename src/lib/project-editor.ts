@@ -4,6 +4,7 @@ import type { Shot } from './ai/project-story'
 
 export type Feature = { text: string; imageId?: number }
 export type Asset = { id: number; kind: string; key: string; url: string }
+export type Answer = { question: string; answer: string }
 export type Guide = {
   shots: Shot[]
   mockups: string[]
@@ -13,6 +14,7 @@ export type Guide = {
   /** Lo que contó el autor y lo que la IA aún quiere saber: se guarda para la siguiente generación */
   notes?: string
   questions?: string[]
+  answers?: Answer[]
   category?: string
 }
 export interface Edition {
@@ -46,6 +48,13 @@ export type ProjectInput = {
 }
 
 export const emptyGuide = (): Guide => ({ shots: [], mockups: [], beats: [], sources: [] })
+/** Todo lo que ha contado el autor, para la siguiente generación: sus notas y las preguntas que ya ha respondido. */
+export function authorNotes({ notes, answers = [] }: Guide): string {
+  const answered = answers.filter(({ answer }) => answer.trim())
+  return [notes?.trim(), ...answered.map(({ question, answer }) => `Pregunta: ${question}\nRespuesta: ${answer.trim()}`)]
+    .filter(Boolean)
+    .join('\n\n')
+}
 export const badMedia = (text: string) =>
   /(?:^|[\s/_(-])(?:admin\w*|back[ -]?office|dashboard|panel interno|intranet|staff|gestión de usuarios|historia clínica)(?:$|[\s/_.?)-])/i.test(
     text,
@@ -88,6 +97,11 @@ export function parseEdition(value?: string | null): Edition | null {
       (data.guide.notes != null && typeof data.guide.notes !== 'string') ||
       (data.guide.questions != null &&
         !(Array.isArray(data.guide.questions) && data.guide.questions.every((q) => typeof q === 'string'))) ||
+      (data.guide.answers != null &&
+        !(
+          Array.isArray(data.guide.answers) &&
+          data.guide.answers.every((a) => typeof a?.question === 'string' && typeof a.answer === 'string')
+        )) ||
       typeof data.showRepo !== 'boolean' ||
       !Array.isArray(data.album) ||
       !Array.isArray(data.features) ||

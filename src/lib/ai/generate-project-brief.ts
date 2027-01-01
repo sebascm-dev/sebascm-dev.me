@@ -174,6 +174,7 @@ Escribe para alguien que no sabe nada de tecnología.
 - Frases cortas, de menos de 20 palabras cuando se pueda.
 - Español de España, tuteando y sin voseo. Los protagonistas son el negocio y sus clientes, no tú.
 - Prohibido: "robusto", "escalable", "moderno", "innovador", "integral", "solución a medida", "potente", "de vanguardia", "experiencia fluida", "sin fisuras".
+- Tampoco uses palabras de informático en los textos: "en producción" (di "ya se usa"), "sincronizar" (di "aparece también en"), "gestionar", "plataforma", "funcionalidad", "usuario", "interfaz". El campo status es la excepción.
 - Escribe como si estuvieras enseñando el proyecto a alguien que tienes al lado. Evita eslóganes, promesas que no consten y frases de plantilla. Lee los textos seguidos y elimina lo que se repita.
 - Usa texto plano, sin negritas, emojis, encabezados ni imágenes.
 </lenguaje>
@@ -206,17 +207,24 @@ links: solo URLs que aparezcan en el repositorio o en las notas. Nunca una inter
 period: AAAA-MM a partir de las fechas de commit de la entrada. Si el estado es "En desarrollo" o "En producción", end es null. No repitas las fechas en los textos.
 story.challenge: el problema. Qué le costaba al negocio (tiempo, llamadas, despistes, huecos perdidos), 45 palabras como máximo. Tiene que reconocerlo alguien que no programa. Nunca la dificultad técnica ni las condiciones de un cálculo.
   Mal: "Una hora disponible depende del tratamiento, su duración, el horario y las citas ya tomadas."
-  Bien, si consta en las notas: "Cada cita se acordaba por mensaje, también mientras la fisioterapeuta atendía a otro paciente."
+  Mal: "El taller necesita coordinar reparaciones y avisos." Una necesidad no es un problema.
+  Bien, si las notas dicen que el taller apuntaba todo en papel: "El taller apuntaba cada reparación en papel. Para saber si un coche estaba listo, había que buscar la hoja o llamar."
+  Si las notas cuentan cómo se trabajaba antes, empieza por ahí, en pasado. Puedes explicar lo que esa forma de trabajar obliga a hacer, pero no inventes errores, quejas ni pérdidas concretas.
   Si las notas no cuentan cómo se trabajaba antes, describe la necesidad del negocio que la aplicación atiende, sin afirmar cómo era su pasado, y pregúntalo.
-story.solution: la solución. Qué hace ahora cada persona, primero el negocio y después su cliente, en 45 palabras como máximo. Traduce cada función a su beneficio. Sin pasos ni nombres de botones.
-story.result: el resultado. Lo que ha mejorado según las notas; si no lo dicen, lo que funciona ya y está comprobado en el código. 30 palabras como máximo, sin repetir la solución. Si no consta nada, cadena vacía y una pregunta.
+story.solution: la solución. Qué hace ahora cada persona, primero el negocio y después su cliente, en 45 palabras como máximo. Elige las dos o tres cosas que más le cambian el día a cada uno y deja fuera el resto: las demás ya están en features. Sin pasos ni nombres de botones.
+  Mal: "El taller gestiona reparaciones, clientes, avisos y documentos, con su agenda sincronizada." Es una lista de funciones.
+  Bien: "El taller ve en una sola pantalla qué coche toca y cuál está listo. Cada cliente recibe un aviso cuando puede recogerlo, sin tener que llamar."
+story.result: el resultado. Qué es distinto ahora para el negocio, según las notas; si no lo dicen, lo que funciona ya y está comprobado en el código. 30 palabras como máximo. Compara con el problema y no vuelvas a nombrar las funciones de la solución.
+  Mal: "La aplicación funciona en producción, con avisos, documentos y sincronización."
+  Bien, si consta en las notas: "El taller ha dejado el papel: todas las reparaciones se llevan ya desde la aplicación."
+  Si no consta nada, cadena vacía y una pregunta.
 story.shots y story.videoBeats: hasta ocho capturas, ordenadas de la que mejor explica el proyecto a la que menos. La primera nunca es la pantalla de acceso. Y un guion de vídeo para el editor. Omite la arquitectura interna.
-questions: hasta 5 preguntas concretas y fáciles de contestar en una frase: cómo se trabajaba antes, qué se usa ya de verdad, qué ha cambiado. No preguntes lo que ya responden el código o las notas. No se publican.
+questions: hasta 5 preguntas concretas y fáciles de contestar en una frase: cómo se trabajaba antes, qué se usa ya de verdad, qué ha cambiado. Las notas pueden traer preguntas tuyas ya respondidas: úsalas y no las repitas. No preguntes lo que ya responden el código o las notas. No se publican.
 mockupIdeas: exactamente 3 vistas de conjunto para la portada, distintas de las capturas de la galería y con las mismas reglas de privacidad. Solo si hay reservas de citas y la función está acreditada, puedes combinar una captura móvil real de reserva con un «correo de confirmación» de ejemplo, o un portátil con citas reales de la demo y un móvil con «recordatorio de calendario» de ejemplo. Son complementos externos ficticios. Nunca inventes pantallas de la aplicación.
 </campos>
 
 Antes de responder, relee todo como si fueras el cliente: ¿aparece algún nombre, algo interno o algo que le incomodaría ver publicado? Quítalo. ¿Se entendería la aplicación solo con las capturas? Si no, falta alguna.
-Después relee como el dueño de un negocio que no programa: ¿sabe qué es con solo el título y la entrada? ¿Aparecen el negocio y sus clientes? ¿Reconoce el problema? ¿Cada afirmación sale del código o de las notas? ¿Se respetan los límites de palabras? Corrige lo que falle.
+Después relee como el dueño de un negocio que no programa: ¿sabe qué es con solo el título y la entrada? ¿Aparecen el negocio y sus clientes? ¿Reconoce el problema? ¿La solución cuenta beneficios o solo enumera funciones? ¿El resultado dice algo nuevo? ¿Cada afirmación sale del código o de las notas? ¿Se respetan los límites de palabras? Corrige lo que falle.
 `
 
 const REVIEW_PROMPT = `
