@@ -15,7 +15,7 @@ export const NOOK_PIECES = {
   rock: { x: 0, y: 0, radius: 28 },
   bush: { x: -42, y: 34, radius: 27 },
   /** Donde descansa la tortuga */
-  turtle: { x: 14, y: 36, radius: 16 },
+  turtle: { x: 16, y: 44, radius: 20 },
 } as const
 
 const PIECES = Object.values(NOOK_PIECES)

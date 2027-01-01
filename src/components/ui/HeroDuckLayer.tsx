@@ -34,14 +34,13 @@ import { sceneSky } from './scene-sky'
 import { FamilyCare } from './family-care'
 import { storkNest } from './stork-nest'
 import { scenePresence } from './scene-presence'
+import { createVoxelScene } from './voxel-scene'
 
 /** Lienzo local pixel-art del pato: 56×56 internos escalados exactamente a 2× (112×112 px CSS) */
 const SPRITE_PIXELS = 56
 const SPRITE_CSS_SIZE = 112
 const HALF_VIEW = 1.38
-/** Vista cenital (74°): coincide con la inclinación del estanque en cualquier punto de la pantalla */
-const CAMERA_ELEVATION_RAD = (74 * Math.PI) / 180
-const CAMERA_DISTANCE = 14
+const EYE_LEVEL = 0.24
 const DRAG_THRESHOLD_PX = 5
 const HOLD_TO_GRAB_MS = 140
 /** Tamaño de cada cría respecto a la madre */
@@ -240,33 +239,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
         renderer.localClippingEnabled = true
         renderer.setClearColor(0x000000, 0)
 
-        const scene = new THREE.Scene()
-
-        // Proyección ortográfica cenital centrada en el pato: mismo ángulo 74° en toda la pantalla
-        const sinElev = Math.sin(CAMERA_ELEVATION_RAD)
-        const cosElev = Math.cos(CAMERA_ELEVATION_RAD)
-        const camera = new THREE.OrthographicCamera(
-          -HALF_VIEW,
-          HALF_VIEW,
-          HALF_VIEW,
-          -HALF_VIEW,
-          0.1,
-          40
-        )
-        camera.position.set(0, 0.24 + CAMERA_DISTANCE * sinElev, CAMERA_DISTANCE * cosElev)
-        camera.lookAt(0, 0.24, 0)
-
-        // Iluminación calibrada para blanco nieve luminoso manteniendo relieve 3D en alas y flancos
-        const hemi = new THREE.HemisphereLight(0xffffff, 0x6b8da6, 1.55)
-        scene.add(hemi)
-
-        const keyLight = new THREE.DirectionalLight(0xffffff, 1.45)
-        keyLight.position.set(-4, 12, 5)
-        scene.add(keyLight)
-
-        const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.45)
-        rimLight.position.set(6, 4, -6)
-        scene.add(rimLight)
+        const { scene, camera } = createVoxelScene(THREE, HALF_VIEW, EYE_LEVEL)
 
         // Plano de agua (y >= 0): se activa gradualmente al entrar en el estanque y se quita en tierra o al agarrarlo
         const waterClipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)

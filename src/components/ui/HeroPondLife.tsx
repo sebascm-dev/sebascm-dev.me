@@ -84,7 +84,6 @@ export default function HeroPondLife({ getPondRect, getSpots, isNavigable, onRip
         },
         lilypads: spots?.lilypads ?? [],
         feeder: spots?.feeder ?? null,
-        rock: spots?.turtleRock ?? null,
         home: spots?.home ?? null,
         picnic: picnicSpot(),
         requestTurn: (id) => heroDirector.request(id),

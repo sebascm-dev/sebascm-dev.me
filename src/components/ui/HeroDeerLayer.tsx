@@ -23,7 +23,7 @@ import {
 } from './deer-model'
 import { DeerVisit, forcedVisit, nextVisit, pickVisit, RETRY_WAIT } from './deer-visit'
 import { groves } from './grove-store'
-import { ensurePondDepth, getPondDepthSync, POND_MASK_SAMPLE_H, POND_MASK_SAMPLE_W } from './pond-assets'
+import { ensurePondDepth, isPondWaterAt } from './pond-assets'
 import { riverStage } from './river-store'
 import { cancelSceneFrame, isScenePaused, sceneFrame } from './scene-clock'
 import { heroDirector } from './scene-director'
@@ -31,10 +31,8 @@ import { offsetBox, textBoxes } from './scene-measure'
 import { scenePresence } from './scene-presence'
 import { isSceneCovered } from './scene-ready'
 import { useWideScene } from './use-wide-scene'
+import { createVoxelScene } from './voxel-scene'
 
-/** La misma cámara que los patos */
-const CAMERA_ELEVATION = (74 * Math.PI) / 180
-const CAMERA_DISTANCE = 14
 const POND_ASPECT = 0.8
 /** Por encima del agua y sus orillas, y por debajo de copas (z-25) y patos (z-39) */
 const OVER_WATER = '24'
@@ -63,7 +61,6 @@ function measureScene(hero: HTMLElement, spots: DuckSceneObjects): DeerScene {
   const element = hero.querySelector<HTMLElement>('[data-hero-pond]')
   const pond = element?.offsetWidth ? { ...offsetBox(hero, element), height: element.offsetWidth * POND_ASPECT } : null
   const status = hero.querySelector<HTMLElement>('[data-hero-status]')
-  const depth = getPondDepthSync()
   const river = riverStage()
   const { home, nest, feeder, obstacles, bushes } = spots
   // La copa del árbol de la cigüeña está a ras de suelo (z-15): por ahí no se pasa. Por debajo de las demás, sí
@@ -73,12 +70,7 @@ function measureScene(hero: HTMLElement, spots: DuckSceneObjects): DeerScene {
     width: hero.offsetWidth,
     height: hero.offsetHeight,
     pond,
-    isPondWater: (x, y) => {
-      if (!pond || !depth) return false
-      const col = Math.floor(((x - pond.left) / pond.width) * POND_MASK_SAMPLE_W)
-      const row = Math.floor(((y - pond.top) / pond.height) * POND_MASK_SAMPLE_H)
-      return col >= 0 && row >= 0 && col < POND_MASK_SAMPLE_W && row < POND_MASK_SAMPLE_H && depth[row * POND_MASK_SAMPLE_W + col] > 60
-    },
+    isPondWater: (x, y) => pond !== null && isPondWaterAt(pond, x, y),
     path: river?.path ?? null,
     texts: [
       ...textBoxes(hero),
@@ -122,17 +114,7 @@ async function createPainter(): Promise<Painter> {
   renderer.setSize(DEER_SPRITE_PIXELS, DEER_SPRITE_PIXELS, false)
   renderer.setClearColor(0x000000, 0)
 
-  const scene = new THREE.Scene()
-  const camera = new THREE.OrthographicCamera(-DEER_HALF_VIEW, DEER_HALF_VIEW, DEER_HALF_VIEW, -DEER_HALF_VIEW, 0.1, 40)
-  camera.position.set(0, DEER_EYE_LEVEL + CAMERA_DISTANCE * Math.sin(CAMERA_ELEVATION), CAMERA_DISTANCE * Math.cos(CAMERA_ELEVATION))
-  camera.lookAt(0, DEER_EYE_LEVEL, 0)
-  // Las mismas luces que los patos: están en el mismo prado
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x6b8da6, 1.55))
-  const key = new THREE.DirectionalLight(0xffffff, 1.45)
-  key.position.set(-4, 12, 5)
-  const rim = new THREE.DirectionalLight(0x7dd3fc, 0.45)
-  rim.position.set(6, 4, -6)
-  scene.add(key, rim)
+  const { scene, camera } = createVoxelScene(THREE, DEER_HALF_VIEW, DEER_EYE_LEVEL)
 
   const rigs = { stag: createVoxelDeer(THREE, 'stag'), fawn: createVoxelDeer(THREE, 'fawn') }
   scene.add(rigs.stag.root, rigs.fawn.root)

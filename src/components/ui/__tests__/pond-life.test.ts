@@ -8,7 +8,6 @@ import {
   SHEETS,
   SWARM,
   Sparrow,
-  Turtle,
   createPondLife,
   threatNear,
   type Animal,
@@ -38,7 +37,6 @@ function world(overrides: Partial<LifeWorld> = {}): LifeWorld {
       { x: 1180, y: 250 },
     ],
     feeder: { x: 160, y: 500 },
-    rock: { x: 1220, y: 470 },
     home: { x: 100, y: 520, width: 160, height: 100 },
     requestTurn: () => () => {},
     splash: () => {},
@@ -144,43 +142,6 @@ describe('rana', () => {
   })
 })
 
-describe('tortuga', () => {
-  it('se esconde ante el cursor y vuelve a asomar', () => {
-    const turtle = new Turtle(seeded())
-    const [start] = turtle.step(0.05, world())
-    const [hidden] = turtle.step(0.05, world({ pointer: { x: start.x, y: start.y } }))
-    expect(turtle.isHidden).toBe(true)
-    expect(hidden.frame).toBe(4)
-
-    run(turtle, 2, world())
-    expect(turtle.isHidden).toBe(false)
-  })
-
-  it('pasea sin alejarse de su roca', () => {
-    const turtle = new Turtle(seeded())
-    for (let i = 0; i < 2000; i++) {
-      const [sprite] = turtle.step(0.05, world())
-      expect(Math.hypot(sprite.x - 1220, sprite.y - 470)).toBeLessThan(50)
-    }
-  })
-
-  it('no se mete en el arroyo que pasa junto a su roca', () => {
-    const turtle = new Turtle(seeded())
-    const wet = (x: number) => x > 1238
-    const river = {
-      sample: (x: number, y: number) => (wet(x) ? { x, y, flowX: 0, flowY: 1 } : null),
-      pickPoint: () => null,
-    }
-    const spots = new Set<number>()
-    for (let i = 0; i < 4000; i++) {
-      const [sprite] = turtle.step(0.05, world({ river }))
-      expect(wet(sprite.x)).toBe(false)
-      spots.add(Math.round(sprite.x))
-    }
-    expect(spots.size).toBeGreaterThan(8)
-  })
-})
-
 describe('gorrión', () => {
   it('llega volando, se posa junto al comedero y huye si llega mamá', () => {
     const release = vi.fn()
@@ -240,13 +201,13 @@ describe('gorrión', () => {
 describe('el conjunto', () => {
   it('sin escena no pinta nada ni falla', () => {
     const { animals } = createPondLife(seeded())
-    const empty = world({ pond: null, lilypads: [], feeder: null, rock: null, home: null })
+    const empty = world({ pond: null, lilypads: [], feeder: null, home: null })
     expect(animals.flatMap((animal) => animal.step(0.05, empty))).toEqual([])
   })
 
   it('un enjambre de colores revolotea alrededor del picnic', () => {
     const picnic = { x: 600, y: 600, width: 200, height: 126 }
-    const scene = world({ pond: null, home: null, feeder: null, rock: null, picnic })
+    const scene = world({ pond: null, home: null, feeder: null, picnic })
     const { animals } = createPondLife(seeded())
     let sprites = animals.flatMap((animal) => animal.step(0.05, scene))
     for (let i = 0; i < 200; i++) sprites = animals.flatMap((animal) => animal.step(0.05, scene))

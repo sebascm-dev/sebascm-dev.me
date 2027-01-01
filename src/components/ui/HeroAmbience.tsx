@@ -30,7 +30,7 @@ import {
 import CloudShadows from './CloudShadows'
 import { heroCritters } from './critter-layer'
 import { computeSceneLayout } from './HeroNatureScene'
-import { ensurePondDepth, getPondDepthSync, loadPondAsset, POND_MASK_SAMPLE_H, POND_MASK_SAMPLE_W } from './pond-assets'
+import { ensurePondDepth, isPondWaterAt, loadPondAsset } from './pond-assets'
 import { POND_TEXTURE_SRC } from './pond-shader'
 import { heroRiver } from './river-store'
 import { cancelSceneFrame, sceneFrame } from './scene-clock'
@@ -89,17 +89,9 @@ function loadPondMask() {
   void ensurePondDepth()
 }
 
-function isPondWater(pond: Box, x: number, y: number) {
-  const pondDepth = getPondDepthSync()
-  const col = Math.floor(((x - pond.left) / pond.width) * POND_MASK_SAMPLE_W)
-  const row = Math.floor(((y - pond.top) / pond.height) * POND_MASK_SAMPLE_H)
-  if (!pondDepth || col < 0 || row < 0 || col >= POND_MASK_SAMPLE_W || row >= POND_MASK_SAMPLE_H) return false
-  return pondDepth[row * POND_MASK_SAMPLE_W + col] > 60
-}
-
 /** Qué hay en un punto del Hero; `hero` es su caja en la ventana ahora mismo */
 function groundAt(pond: Box, hero: DOMRect, x: number, y: number): LeafGround {
-  if (isPondWater(pond, x, y)) return { kind: 'pond' }
+  if (isPondWaterAt(pond, x, y)) return { kind: 'pond' }
   const river = heroRiver.sample(x + hero.left, y + hero.top)
   return river ? { kind: 'river', flowX: river.flowX, flowY: river.flowY } : { kind: 'ground' }
 }
@@ -114,7 +106,7 @@ function groundAt(pond: Box, hero: DOMRect, x: number, y: number): LeafGround {
 const LIT_PIECES = [
   'hero-terrain', 'hero-grove', 'hero-grove-rim', 'hero-grove-image', 'hero-duck-home', 'hero-nature-scene',
   'hero-critters', 'hero-critters-floor', 'hero-critters-water', 'hero-critters-ground',
-  'hero-duck', 'hero-duckling', 'hero-deer',
+  'hero-duck', 'hero-duckling', 'hero-deer', 'hero-turtle',
 ].map((id) => `[data-testid="${id}"]`)
 
 /** Lo que se ve en todos los anchos */
