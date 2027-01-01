@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { UnrecognizedActionError } from 'next/dist/client/components/unrecognized-action-error'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { finishVideo, prepareProjectVideo, uploadVideoPart } from '@/app/actions/projects'
+import { deleteProjectImage, finishVideo, prepareProjectVideo, uploadVideoPart } from '@/app/actions/projects'
 import { toast } from '@/lib/toast'
 import { ProjectVideo } from './ProjectVideo'
 
@@ -21,7 +21,10 @@ beforeEach(() => {
   URL.createObjectURL = vi.fn(() => 'blob:demo')
   URL.revokeObjectURL = vi.fn()
 })
-afterEach(() => vi.clearAllMocks())
+afterEach(() => {
+  vi.clearAllMocks()
+  vi.unstubAllGlobals()
+})
 
 function upload() {
   render(<ProjectVideo projectId={7} slug="demo" beats={[]} />)
@@ -52,4 +55,15 @@ it('un corte de conexión se sigue explicando como tal', async () => {
   upload()
   expect(await notice()).toBe('Subida interrumpida. Comprueba el formato del archivo y la conexión.')
   expect(finishVideo).toHaveBeenCalledWith(7, 'videos/demo', 4, true)
+})
+
+it.each([
+  ['una pestaña antigua', new UnrecognizedActionError('no encontrada'), /versión nueva.*recarga la página/],
+  ['un corte de conexión', new Error('Failed to fetch'), /^Error de conexión/],
+])('al quitar el vídeo distingue %s', async (_, error, text) => {
+  vi.stubGlobal('confirm', () => true)
+  vi.mocked(deleteProjectImage).mockRejectedValueOnce(error)
+  render(<ProjectVideo projectId={7} slug="demo" videoId={3} beats={[]} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Quitar vídeo' }))
+  expect(await notice()).toMatch(text)
 })
