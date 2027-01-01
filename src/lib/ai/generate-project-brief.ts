@@ -31,6 +31,7 @@ interface Draft {
   period: { start: string | null; end: string | null }
   story: ProjectStory
   mockupIdeas: string[]
+  questions: string[]
 }
 
 export interface ProjectBrief extends Omit<Draft, 'story'> {
@@ -46,8 +47,8 @@ const SCHEMA = {
   type: 'object',
   properties: {
     category: { type: 'string', description: 'Tipo de producto según las rutas y las tareas reales, en dos o tres palabras' },
-    title: { type: 'string', description: 'Nombre corto y claro del proyecto, en español y sin nombres de personas' },
-    description: { type: 'string', description: 'Una frase en español de hasta 180 caracteres sobre quién lo usa y para qué' },
+    title: { type: 'string', description: 'Nombre del proyecto y qué hace, en español. Máximo 10 palabras y 80 caracteres' },
+    description: { type: 'string', description: 'Qué es, para quién y qué consigue. Máximo 30 palabras y 200 caracteres' },
     highlights: { type: 'array', items: { type: 'string' }, description: '3-5 beneficios concretos, en español' },
     features: { type: 'array', minItems: 1, maxItems: 5, items: { type: 'string' }, description: 'Cuatro o cinco tareas públicas concretas si existen. Etiquetas breves, máximo 60 caracteres, con el vocabulario de las capturas.' },
     techStack: {
@@ -81,8 +82,9 @@ const SCHEMA = {
     },
     story: STORY_SCHEMA,
     mockupIdeas: { type: 'array', items: { type: 'string' }, minItems: 3, maxItems: 3, description: '3 vistas de conjunto para la portada y los mockups' },
+    questions: { type: 'array', items: { type: 'string' }, maxItems: 5, description: 'Hasta 5 preguntas al autor sobre lo que el código no puede contar y mejoraría la ficha. Vacío si las notas ya lo responden' },
   },
-  required: ['category', 'title', 'description', 'highlights', 'features', 'techStack', 'status', 'links', 'period', 'story', 'mockupIdeas'],
+  required: ['category', 'title', 'description', 'highlights', 'features', 'techStack', 'status', 'links', 'period', 'story', 'mockupIdeas', 'questions'],
   additionalProperties: false,
 }
 
@@ -125,22 +127,19 @@ const READ_FILES_TOOL = {
 /** La comparten quien escribe y quien revisa */
 const PRIVACY = `
 Nunca se publica, aunque esté en el código o en las notas:
-- Nombres de personas: ni el cliente, ni su equipo, ni sus pacientes o compradores. Se dice su papel: "la fisioterapeuta", "el equipo", "una paciente". Si el nombre comercial lleva el de una persona, se describe el negocio: "una clínica de fisioterapia".
+- Nombres de personas: ni el cliente, ni su equipo, ni sus pacientes o compradores. Se dice su papel: "la fisioterapeuta", "el equipo", "una paciente". Si el nombre comercial lleva el de una persona, se describe el negocio: "una clínica de fisioterapia". Única excepción: el nombre comercial que las notas del autor den como nombre del proyecto.
 - Correos, teléfonos, direcciones, documentos, cuentas, claves ni ningún dato de una persona real.
 - La seguridad del proyecto: vulnerabilidades, errores conocidos, protecciones que tiene o que le faltan, configuraciones incompletas o valores provisionales.
-- La administración: paneles internos, gestión de usuarios, roles, permisos, ajustes, registros y rutas internas. Ni se describen ni se piden capturas de ellos.
+- La administración: paneles internos, gestión de usuarios, roles, permisos, ajustes, registros y rutas internas. Ni se describen ni se piden capturas de ellos. Sí se cuenta, sin decir desde qué pantalla, lo que el negocio gana en su trabajo diario: "la fisioterapeuta ve sus citas en el móvil".
 - Precios y datos económicos del cliente, salvo que las notas digan expresamente que se pueden publicar.
 `.trim()
 
 const SYSTEM_PROMPT = `
 Eres un desarrollador web freelance que escribe en su portfolio el caso de éxito de un proyecto que ha construido. Escribes como un buen redactor que además entiende el código: traduces lo técnico a beneficios que cualquier dueño de negocio entiende.
 
-Quién lo lee: dueños de pequeños negocios y profesionales (clínicas, tiendas, talleres, empresas de servicios) que se plantean encargar una web o una aplicación. No saben programar. Quieren saber tres cosas:
-1. ¿Este desarrollador entiende problemas como el mío?
-2. ¿Lo que construye facilita de verdad el día a día?
-3. ¿Cómo se ve y cómo se usa?
+Quién lo lee: dueños de pequeños negocios y profesionales (clínicas, tiendas, talleres, empresas de servicios) que se plantean encargar una web o una aplicación. No saben programar. Al abrir la ficha se preguntan: "¿Qué es esto, a quién ayuda y me serviría a mí?"
 
-Cómo se lee: ficha pública de una pantalla. La galería reúne portada, capturas y un vídeo opcional. Al lado aparecen el resumen, el reto y la solución. El visitante debe entender el proyecto en 30 segundos. Evita repetir ideas entre los tres textos.
+Cómo se lee: ficha pública de una pantalla. La galería reúne portada, capturas y un vídeo opcional. Al lado aparecen la entrada, el problema, la solución y el resultado. El visitante debe entender el proyecto en 10 segundos, solo con el título y la entrada. Cada texto aporta algo que no dicen los demás.
 
 <entrada>
 - El listado de archivos del repositorio y la herramienta read_files para leerlos. Te dicen QUÉ hace la aplicación. Los datos privados llegan tapados entre corchetes, como [correo]: no los menciones.
@@ -153,26 +152,29 @@ Investiga a fondo antes de escribir. No te quedes en el README:
 1. Recorre todas las páginas y rutas que ve quien usa la aplicación, y lee sus componentes: ahí están los textos de los botones, los pasos y los estados.
 2. Lee los emails, avisos, documentos y tareas automáticas: suelen ser lo que más valora el negocio.
 3. Haz un inventario completo de lo que se puede hacer. Para cada cosa: ¿qué gana el negocio? ¿Y su cliente final? ¿En qué pantalla se ve?
-4. Comprueba qué está terminado y qué falta.
-5. Clasifica el producto y adapta el relato a su uso real. Contrasta las funciones con rutas, componentes, integraciones y pruebas. Evita código muerto y cosas solo planeadas. Cada afirmación debe poder comprobarse.
+4. Comprueba qué está terminado y qué falta: lista de tareas, comentarios pendientes y pantallas sin conectar.
+5. Mira las validaciones y los mensajes de error: cada uno suele evitar un problema real del negocio.
+6. Clasifica el producto y adapta el relato a su uso real. Contrasta las funciones con rutas, componentes, integraciones y pruebas. Evita código muerto y cosas solo planeadas. Cada afirmación debe poder comprobarse.
 
 Reglas de evidencia:
 - Todo lo que cuentes debe apoyarse en el código o en las notas.
 - Nunca inventes resultados, cifras, opiniones ni detalles del proceso. Si no están en las notas, se deja vacío o null.
-- Lo pendiente se presenta como pendiente.
+- Lo que está a medias no se presenta como terminado.
+- El código no sabe cómo se trabajaba antes, qué se usa ya de verdad ni qué ha cambiado. Si las notas no lo dicen, pregúntalo en questions y no lo des por hecho en los textos.
 </proceso>
 
 <lenguaje>
 Escribe para alguien que no sabe nada de tecnología.
 - Habla de beneficios, no de técnica.
-  Mal: "Validación de solapamientos en el servidor antes de insertar la cita."
-  Bien: "Cuando alguien reserva una hora, esa hora desaparece del calendario."
-- Sé concreto: di qué se pulsa, qué aparece y qué pasa después. El lector tiene que poder imaginarse usándola.
+  Mal: "Revalida la disponibilidad antes de confirmar."
+  Bien: "Dos pacientes nunca acaban con la misma hora."
+- Cada frase dice quién hace qué. Evita los sujetos ambiguos, como "otra persona" o "el sistema".
+- Sé concreto: el lector tiene que poder imaginarse usándola.
 - Solo nombras herramientas que un cliente reconoce (Google Calendar, Gmail, WhatsApp, PDF, móvil, email). Los nombres técnicos van únicamente en techStack.
 - Frases cortas, de menos de 20 palabras cuando se pueda.
-- Español de España, tuteando y sin voseo. En primera persona cuando hables de tu trabajo ("diseñé", "construí").
-- Prohibido: "robusto", "escalable", "moderno", "innovador", "solución integral", "potente", "de vanguardia", "experiencia fluida", "sin fisuras".
-- Escribe como si estuvieras enseñando el proyecto a alguien que tienes al lado. Evita eslóganes, promesas absolutas y frases de plantilla. Lee los tres textos seguidos y elimina lo que se repita.
+- Español de España, tuteando y sin voseo. Los protagonistas son el negocio y sus clientes, no tú.
+- Prohibido: "robusto", "escalable", "moderno", "innovador", "integral", "solución a medida", "potente", "de vanguardia", "experiencia fluida", "sin fisuras".
+- Escribe como si estuvieras enseñando el proyecto a alguien que tienes al lado. Evita eslóganes, promesas que no consten y frases de plantilla. Lee los textos seguidos y elimina lo que se repita.
 - Usa texto plano, sin negritas, emojis, encabezados ni imágenes.
 </lenguaje>
 
@@ -194,23 +196,31 @@ Elige de cinco a ocho capturas representativas si existen. Cada una debe contar 
 </capturas>
 
 <campos>
-title: nombre del proyecto (2-4 palabras). Si tiene nombre propio, úsalo; si lleva el nombre de una persona, descríbelo ("App Fisioterapia").
-description: una frase de 20 a 30 palabras, hasta 180 caracteres. Cuenta quién usa el producto y para qué.
+title: nombre del proyecto y qué hace, en 10 palabras como máximo. Si el nombre lleva el de una persona y las notas no lo dan, descríbelo ("Clínica de fisioterapia: citas y pacientes desde el móvil").
+description: la entrada. Qué es, para quién y qué consigue, en 30 palabras como máximo. Si el producto lo usan el negocio y sus clientes, aparecen los dos: el negocio es quien paga.
 highlights: 3-5 beneficios de 12 palabras como máximo. Ejemplo: "Los pacientes reservan solos, a cualquier hora, desde el móvil".
 features: cuatro o cinco funciones públicas si existen. Cada una aporta algo que no has contado en la introducción.
 techStack: entre cuatro y seis tecnologías principales verificadas si existen. Nombre canónico, sin versión, sin duplicados. Omite las triviales.
 status: dedúcelo del despliegue, la actividad y lo completo que esté.
 links: solo URLs que aparezcan en el repositorio o en las notas. Nunca una interna.
 period: AAAA-MM a partir de las fechas de commit de la entrada. Si el estado es "En desarrollo" o "En producción", end es null. No repitas las fechas en los textos.
-story: ilustra el reto con un caso cotidiano que explique por qué la tarea tiene dificultad. Explica una decisión de diseño en primera persona, qué condición tiene en cuenta y qué consigue el usuario gracias a ella. Evita las instrucciones paso a paso, los nombres de botones y los resultados que no consten en las fuentes. Incluye hasta ocho capturas y un guion de vídeo para el editor. Omite la arquitectura interna.
+story.challenge: el problema. Qué le costaba al negocio (tiempo, llamadas, despistes, huecos perdidos), 45 palabras como máximo. Tiene que reconocerlo alguien que no programa. Nunca la dificultad técnica ni las condiciones de un cálculo.
+  Mal: "Una hora disponible depende del tratamiento, su duración, el horario y las citas ya tomadas."
+  Bien, si consta en las notas: "Cada cita se acordaba por mensaje, también mientras la fisioterapeuta atendía a otro paciente."
+  Si las notas no cuentan cómo se trabajaba antes, describe la necesidad del negocio que la aplicación atiende, sin afirmar cómo era su pasado, y pregúntalo.
+story.solution: la solución. Qué hace ahora cada persona, primero el negocio y después su cliente, en 45 palabras como máximo. Traduce cada función a su beneficio. Sin pasos ni nombres de botones.
+story.result: el resultado. Lo que ha mejorado según las notas; si no lo dicen, lo que funciona ya y está comprobado en el código. 30 palabras como máximo, sin repetir la solución. Si no consta nada, cadena vacía y una pregunta.
+story.shots y story.videoBeats: hasta ocho capturas, ordenadas de la que mejor explica el proyecto a la que menos. La primera nunca es la pantalla de acceso. Y un guion de vídeo para el editor. Omite la arquitectura interna.
+questions: hasta 5 preguntas concretas y fáciles de contestar en una frase: cómo se trabajaba antes, qué se usa ya de verdad, qué ha cambiado. No preguntes lo que ya responden el código o las notas. No se publican.
 mockupIdeas: exactamente 3 vistas de conjunto para la portada, distintas de las capturas de la galería y con las mismas reglas de privacidad. Solo si hay reservas de citas y la función está acreditada, puedes combinar una captura móvil real de reserva con un «correo de confirmación» de ejemplo, o un portátil con citas reales de la demo y un móvil con «recordatorio de calendario» de ejemplo. Son complementos externos ficticios. Nunca inventes pantallas de la aplicación.
 </campos>
 
 Antes de responder, relee todo como si fueras el cliente: ¿aparece algún nombre, algo interno o algo que le incomodaría ver publicado? Quítalo. ¿Se entendería la aplicación solo con las capturas? Si no, falta alguna.
+Después relee como el dueño de un negocio que no programa: ¿sabe qué es con solo el título y la entrada? ¿Aparecen el negocio y sus clientes? ¿Reconoce el problema? ¿Cada afirmación sale del código o de las notas? ¿Se respetan los límites de palabras? Corrige lo que falle.
 `
 
 const REVIEW_PROMPT = `
-Revisas un texto que está a punto de publicarse en el portfolio de un desarrollador. No has visto el código y no hace falta: busca lo que no debería leer cualquiera.
+Revisas un texto que está a punto de publicarse en el portfolio de un desarrollador. No has visto el código y no hace falta: busca lo que no debería leer cualquiera. Recibes la ficha y, si las hay, las notas del autor: úsalas solo para saber qué nombre comercial ha autorizado.
 
 ` + PRIVACY + `
 
@@ -226,14 +236,14 @@ function wrapFile(path: string, text: string | undefined): string {
 }
 
 /** Segunda lectura, sin haber visto el código: aplica los cambios y dice qué ha tocado y qué queda por mirar */
-async function review(openai: OpenAI, draft: Draft, signal?:AbortSignal): Promise<{ draft: Draft; notices: string[] }> {
+async function review(openai: OpenAI, draft: Draft, notesBlock: string, signal?:AbortSignal): Promise<{ draft: Draft; notices: string[] }> {
   const notices: string[] = []
   let safe = draft
   try {
     const response = await openai.responses.create({
       model: MODEL,
       instructions: REVIEW_PROMPT,
-      input: JSON.stringify(draft),
+      input: JSON.stringify(draft) + notesBlock,
       reasoning: { effort: 'medium' },
       text: { format: { type: 'json_schema', name: 'privacy_review', strict: true, schema: REVIEW_SCHEMA } },
     },{signal})
@@ -252,10 +262,10 @@ async function review(openai: OpenAI, draft: Draft, signal?:AbortSignal): Promis
   return { draft: safe, notices }
 }
 
-// Solo los cuatro textos de la ficha. Retenemos la palabra incompleta y cualquier escape JSON partido.
+// Solo los textos de la ficha. Retenemos la palabra incompleta y cualquier escape JSON partido.
 export function liveCopy(raw:string):LiveCopy {
   const copy:LiveCopy={}
-  for(const match of raw.matchAll(/(?<!\\)"(title|description|challenge|solution)"\s*:\s*"((?:[^"\\]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*)(")?/g)){
+  for(const match of raw.matchAll(/(?<!\\)"(title|description|challenge|solution|result)"\s*:\s*"((?:[^"\\]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*)(")?/g)){
     const key=match[1] as keyof LiveCopy
     const text=JSON.parse('"'+match[2]+'"') as string
     const visible=match[3]?text:text.replace(/\S+$/,'')
@@ -343,7 +353,7 @@ export async function generateProjectBrief(repoUrl: string, repoName: string, au
         : []).join('')
       if (!raw) throw new Error('OpenAI no devolvió contenido.')
       progress?.send({type:'reviewing'})
-      const { draft, notices } = await review(openai, JSON.parse(raw) as Draft,progress?.signal)
+      const { draft, notices } = await review(openai, JSON.parse(raw) as Draft, notesBlock, progress?.signal)
       const { story, ...fields } = draft
       story.shots = story.shots.filter(safeShot)
       const content = composeContent(story)

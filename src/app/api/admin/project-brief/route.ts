@@ -62,6 +62,7 @@ export async function POST(request: Request) {
               beats: brief.videoBeats,
               mockups: brief.mockupIdeas,
               sources: brief.sources,
+              questions: brief.questions,
               generatedAt: new Date().toISOString(),
             },
           },

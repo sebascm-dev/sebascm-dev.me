@@ -149,6 +149,7 @@ export async function setRepoVisible(repoId: string, visible: boolean): Promise<
               existing.status,
               edition.challenge,
               edition.solution,
+              edition.result,
               ...edition.features.map((f) => f.text),
               ...(existing.techStack ?? []),
             ].join(' '),
@@ -218,6 +219,7 @@ export async function saveProject(
       formData.get('description'),
       edition.challenge,
       edition.solution,
+      edition.result,
       ...edition.features.map((f) => f.text),
       ...techStack,
     ].join('\n')
