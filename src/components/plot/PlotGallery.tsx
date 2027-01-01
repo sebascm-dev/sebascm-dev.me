@@ -343,6 +343,18 @@ function ImageZoom({ media, index }: { media: GalleryItem[]; index: number }) {
                         onLoad={active ? syncHint : undefined}
                         style={{ objectFit: 'contain' }}
                       />
+                      {/* La de debajo es la de la ficha, ya en caché: abre al instante, pero aquí se vería estirada. */}
+                      {active && (
+                        <Image
+                          fill
+                          loading="eager"
+                          src={entry.src}
+                          sizes="100vw"
+                          quality={90}
+                          alt=""
+                          style={{ objectFit: 'contain' }}
+                        />
+                      )}
                       {active && zoom && (
                         <Image
                           fill

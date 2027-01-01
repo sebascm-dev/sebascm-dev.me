@@ -143,8 +143,13 @@ it('en pantalla completa amplía al tocar la imagen, cierra al tocar fuera y dif
   expect(dialog.hasAttribute('open')).toBe(true)
   expect(document.activeElement).toBe(dialog)
   expect(screen.getByText(/Toca la imagen para ampliar y moverte/i)).toBeTruthy()
+  // Encima de la imagen de la ficha va otra a la resolución del visor; solo en la abierta.
+  const opened = dialog.querySelectorAll<HTMLImageElement>('[data-slide="0"] img')
+  expect(opened).toHaveLength(2)
+  expect(opened[1].getAttribute('sizes')).toBe('100vw')
+  expect(dialog.querySelectorAll('[data-slide="1"] img')).toHaveLength(1)
   // Sin zoom no se carga todavía la copia original sin optimizar.
-  expect(dialog.querySelectorAll('[data-slide="0"] img')).toHaveLength(1)
+  expect(dialog.querySelector('img[src^="/api/images"]')).toBeNull()
 
   const zoomBtn = screen.getByRole('button', { name: 'Acercar imagen' })
   zoomBtn.getBoundingClientRect = () => new DOMRect(0, 0, 400, 800)
@@ -155,8 +160,8 @@ it('en pantalla completa amplía al tocar la imagen, cierra al tocar fuera y dif
   fireEvent.click(zoomBtn, { detail: 1, clientX: 200, clientY: 400 })
   expect(zoomBtn.getAttribute('aria-pressed')).toBe('true')
   const zoomImgs = dialog.querySelectorAll<HTMLImageElement>('[data-slide="0"] img')
-  expect(zoomImgs).toHaveLength(2)
-  expect(zoomImgs[1].getAttribute('src')).toBe('/api/images/proyectos/demo/cover.webp')
+  expect(zoomImgs).toHaveLength(3)
+  expect(zoomImgs[2].getAttribute('src')).toBe('/api/images/proyectos/demo/cover.webp')
 
   // Tocar dentro de nuevo reduce.
   fireEvent.click(zoomBtn, { detail: 1, clientX: 200, clientY: 400 })
