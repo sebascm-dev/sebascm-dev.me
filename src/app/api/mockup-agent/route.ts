@@ -3,6 +3,10 @@ import { gallery, isAgentToken, readJob, stage } from '@/lib/remote-inbox'
 import { badMedia } from '@/lib/project-editor'
 import { accessoryFor } from '@/lib/mockup-accessory.mjs'
 
+// La pantalla de acceso es pública aunque viva en /auth, que en un texto sí delata una ruta interna.
+const withoutLogin = (path: string) =>
+  path.replace(/^\/auth(?=\/(?:login|sign-?in|iniciar-sesion|acceso)\/?$)/i, '')
+
 const reply = (data: unknown, status = 200) =>
   Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } })
 
@@ -63,7 +67,7 @@ export async function POST(request: Request) {
         !/^\/[\w/-]{0,250}$/.test(path) ||
         typeof entry !== 'string' ||
         !/^(?:src\/)?app\/(?:[\w()[\].-]+\/)*page\.[jt]sx?$/.test(entry) ||
-        badMedia(path) ||
+        badMedia(withoutLogin(path)) ||
         badMedia(entry) ||
         !['ordenador', 'móvil'].includes(device)
       )

@@ -19,6 +19,33 @@ it('rechaza peticiones anónimas y códigos de revisión en la API del agente', 
   }
 })
 
+it('admite la pantalla de acceso como origen de una captura y rechaza las demás rutas internas', async () => {
+  const shot = { device: 'ordenador', caption: 'Acceso', prepare: '', avoid: '', screen: 'Acceso' }
+  const plan = { repository: 'test/demo', title: 'Demo', existing: 0, mockups: [], beats: [], shots: [shot] }
+  state.query.mockImplementation(async (sql: string) =>
+    sql.includes('INSERT') ? { rowCount: 1 } : { rows: [{ plan, project: 7, deadline: new Date(Date.now() + 60000) }] },
+  )
+  const bytes = await sharp({ create: { width: 2560, height: 1440, channels: 3, background: '#125588' } })
+    .webp()
+    .toBuffer()
+  const send = async (path: string) => {
+    const entry = 'src/app' + path + '/page.tsx'
+    const origins = [{ entry, path, device: 'ordenador', commit: 'a'.repeat(40) }]
+    const meta = { project: 7, caption: 'Acceso', kind: 'mockup', order: 1, origins }
+    const headers = {
+      authorization: 'Bearer mcp1_' + 'a'.repeat(64),
+      'content-type': 'image/webp',
+      'content-length': String(bytes.length),
+      'x-mockup-meta': Buffer.from(JSON.stringify(meta)).toString('base64url'),
+    }
+    const body = new Uint8Array(bytes)
+    return (await POST(new Request('https://example.test', { method: 'POST', headers, body }))).status
+  }
+  for (const path of ['/login', '/auth/login', '/auth/sign-in']) expect([path, await send(path)]).toEqual([path, 200])
+  for (const path of ['/auth/callback', '/auth/login/users', '/admin/login', '/admin/auth/login', '/api/auth/login', '/panel'])
+    expect([path, await send(path)]).toEqual([path, 409])
+})
+
 it.runIf(process.env.MOCKUP_TEST_DATABASE)(
   'sube a una bandeja privada aislada y respeta caducidad y revocación',
   async () => {
