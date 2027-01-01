@@ -42,6 +42,7 @@ import { ProjectMedia } from './ProjectMedia'
 import { TechStackPicker } from './TechStackPicker'
 import { Group } from './Group'
 import { ProjectPreview } from './ProjectPreview'
+import { problem } from './old-version'
 import s from './editor.module.css'
 
 type Props = {
@@ -282,8 +283,8 @@ export function ProjectForm({ initialData: p, initialTab, source, repositories, 
         setReviewed(false)
         if (!p) router.replace('/admin/projects/' + result.id)
         else router.refresh()
-      } catch {
-        toast.error('Error al guardar. Comprueba la conexión.')
+      } catch (error) {
+        toast.error(problem(error, 'Error al guardar. Comprueba la conexión.'))
       }
     })
   const onSaveKey = useEffectEvent((event: KeyboardEvent) => {

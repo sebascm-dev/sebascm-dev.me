@@ -114,9 +114,13 @@ export function ProjectVideo({
                 danger: true,
                 onConfirm: () =>
                   start(async () => {
-                    const result = await deleteProjectImage(videoId, slug)
-                    if (result.success) router.refresh()
-                    else toast.error(result.error ?? 'No se pudo quitar el vídeo.')
+                    try {
+                      const result = await deleteProjectImage(videoId, slug)
+                      if (result.success) router.refresh()
+                      else toast.error(result.error ?? 'No se pudo quitar el vídeo.')
+                    } catch (error) {
+                      toast.error(problem(error, 'Error de conexión. Recarga la página antes de reintentar.'))
+                    }
                   }),
               })
             }
