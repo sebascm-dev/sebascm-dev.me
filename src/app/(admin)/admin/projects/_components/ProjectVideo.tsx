@@ -10,6 +10,7 @@ import { toast } from '@/lib/toast'
 import { Button, Check, FileDrop } from '@/components/admin/ui'
 import { useConfirm } from '@/components/admin/ui/Confirm'
 import { Group } from './Group'
+import { problem } from './old-version'
 
 export function ProjectVideo({
   projectId,
@@ -72,7 +73,7 @@ export function ProjectVideo({
         toast.success('Vídeo guardado en la galería.')
         router.refresh()
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : 'Error al subir el vídeo.')
+        toast.error(problem(error, error instanceof Error ? error.message : 'Error al subir el vídeo.'))
       } finally {
         setPhase('')
       }
