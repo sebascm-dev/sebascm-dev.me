@@ -3,6 +3,13 @@ import type { Guide } from '@/lib/project-editor'
 
 export type Run = { token: string; target: string; interactive: boolean; expires: number; reviewOnly?: boolean }
 export const sessionKey = (id: number) => 'capture-verified-' + id
+export const approvedKey = (id: number) => 'capture-approved-' + id
+
+/** Huellas de las propuestas ya aprobadas. Solo valen para esa misma imagen: si cambia, cambia su huella. */
+export function restoreApproved(id: number): string[] {
+  if (typeof window === 'undefined') return []
+  return JSON.parse(localStorage.getItem(approvedKey(id)) ?? '[]')
+}
 
 /** Sesión del agente que sigue abierta en este navegador. La comparten los mockups y el vídeo. */
 export function restoreSession(id: number, repoUrl: string): Run | undefined {

@@ -1,7 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AgentGallery } from './AgentGallery'
-import { preparedBatch, acceptCandidate, startCapture } from '@/app/actions/mockup-agent'
+import { UnrecognizedActionError } from 'next/dist/client/components/unrecognized-action-error'
+import { candidates, preparedBatch, acceptCandidate, startCapture } from '@/app/actions/mockup-agent'
+import { approvedKey, sessionKey } from './agent-session'
 
 vi.mock('@/app/actions/mockup-agent', () => ({
   preparedBatch: vi.fn(async () => null),
@@ -13,6 +15,8 @@ vi.mock('@/app/actions/mockup-agent', () => ({
 vi.mock('@/lib/toast', () => ({ toast: { success: vi.fn() } }))
 afterEach(() => {
   sessionStorage.clear()
+  localStorage.clear()
+  vi.unstubAllEnvs()
   vi.clearAllMocks()
   vi.unstubAllGlobals()
 })
@@ -88,4 +92,71 @@ it('abre el lote local sin iniciar una captura ni publicar', async () => {
   await screen.findByText('Revisar')
   expect(startCapture).not.toHaveBeenCalled()
   expect(acceptCandidate).not.toHaveBeenCalled()
+})
+
+const repoUrl = 'https://github.com/demo/app'
+function openTray() {
+  sessionStorage.setItem(
+    sessionKey(7),
+    JSON.stringify({ token: 'demo-token', target: repoUrl, interactive: true, expires: Date.now() + 60000 }),
+  )
+  return render(
+    <AgentGallery
+      repoUrl={repoUrl}
+      id={7}
+      guide={{ shots: [], mockups: [], beats: [], sources: [] }}
+      append={vi.fn()}
+      cover={vi.fn()}
+    />,
+  )
+}
+
+it('conserva las aprobadas al recargar, pero no aprueba una imagen distinta', async () => {
+  const first = openTray()
+  const dialog = first.container.querySelector('dialog')!
+  dialog.showModal = vi.fn()
+  dialog.close = vi.fn()
+  fireEvent.click(await screen.findByText('Revisar'))
+  await screen.findByText(/Sin datos privados/)
+  fireEvent.load(first.container.querySelector('img')!)
+  fireEvent.click(screen.getByText(/Sin datos privados/))
+  first.unmount()
+
+  const second = openTray()
+  expect(await screen.findByText('Aceptada')).toBeTruthy()
+  expect(screen.getByText('Por revisar · 0')).toBeTruthy()
+  expect(screen.getByText(/Subir a la biblioteca.* · 1/)).toBeTruthy()
+  expect(acceptCandidate).not.toHaveBeenCalled()
+  second.unmount()
+
+  vi.mocked(candidates).mockResolvedValueOnce([{ order: 1, kind: 'mockup', caption: 'Agenda', hash: 'otra' }])
+  openTray()
+  expect(await screen.findByText('Revisar')).toBeTruthy()
+  expect(screen.queryByText(/Subir a la biblioteca/)).toBeNull()
+  await waitFor(() => expect(localStorage.getItem(approvedKey(7))).toBeNull())
+})
+
+it('en una pestaña anterior al despliegue pide recargar y no dice que la sesión ha caducado', async () => {
+  vi.mocked(candidates).mockRejectedValueOnce(new UnrecognizedActionError('no encontrada'))
+  openTray()
+  expect((await screen.findByRole('alert')).textContent).toMatch(/versión nueva.*recarga la página/)
+})
+
+it('mantiene las aprobadas al pasar de la sesión del agente a la bandeja privada', async () => {
+  vi.stubEnv('NODE_ENV', 'production')
+  localStorage.setItem(approvedKey(7), '["demo"]')
+  const inbox = {
+    token: 'review',
+    count: 1,
+    reviewOnly: true,
+    expires: Date.now() + 60000,
+    target: 'Bandeja privada',
+    interactive: false,
+  }
+  vi.mocked(preparedBatch).mockResolvedValueOnce(inbox).mockResolvedValueOnce(inbox)
+  vi.mocked(candidates).mockRejectedValueOnce(Error('Sesión no disponible'))
+  openTray()
+  expect(await screen.findByText(/Bandeja privada del proyecto/)).toBeTruthy()
+  expect(await screen.findByText('Aceptada')).toBeTruthy()
+  expect(candidates).toHaveBeenLastCalledWith(7, 'review')
 })
