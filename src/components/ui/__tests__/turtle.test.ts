@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { Turtle, type TurtleMood, type TurtleWorld } from '../turtle'
-import { NOOK_PIECES } from '../turtle-nook'
+import { JOURNEY_NOOK, NOOK_PIECES } from '../turtle-nook'
 import {
   applyTurtlePose,
   createVoxelTurtle,
@@ -43,6 +43,14 @@ const POSE: TurtlePose = {
 }
 
 describe('tortuga', () => {
+  it('pasea entre la descripción y los botones sin salirse del rincón móvil', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const poses = run(new Turtle(seeded(seed)), 120, world(JOURNEY_NOOK))
+      expect(poses.slice(0, 30 * 7).some(({ x }) => x > 115)).toBe(true)
+      expect(poses.every(({ x, y }) => x >= 22 && x <= 194 && y >= 22 && y <= 74)).toBe(true)
+    }
+  })
+
   it('sin roca no sale', () => {
     expect(new Turtle(seeded()).step(0.05, world({ rock: null }))).toBeNull()
   })

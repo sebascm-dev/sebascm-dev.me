@@ -19,6 +19,15 @@ export const NOOK_PIECES = {
 } as const
 
 const PIECES = Object.values(NOOK_PIECES)
+
+/** En el rincón de 216 × 96 del móvil queda una franja de hierba a la derecha de la roca. */
+export const JOURNEY_NOOK = {
+  rock: { x: 72, y: 23 },
+  isFree: (x: number, y: number) => x >= 26 && x <= 190 && y >= 26 && y <= 70,
+  // Destinos relativos a la roca. El recorrido comprueba también el arbusto.
+  strollTarget: (random: () => number) => ({ x: 16 + random() * 100, y: 6 + random() * 39 }),
+}
+
 /** Orilla que se respeta (playa y talud), en medias anchuras de agua desde el eje */
 const BANK = 1.45
 const RING = 8

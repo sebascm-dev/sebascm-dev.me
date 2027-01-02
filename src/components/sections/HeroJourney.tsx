@@ -2,17 +2,19 @@ import Image from 'next/image'
 import PlotLink from '@/components/plot/PlotLink'
 import { groveKinds, type GroveKind, type GroveTheme } from '@/components/ui/grove-theme'
 import {
-  IconArrowUp, IconArrowUpRight, IconBrandGithub, IconBrandLinkedin, IconChevronDown, IconFileDownload, IconMail, IconMapPin,
+  IconArrowUp, IconArrowUpRight, IconBrandGithub, IconBrandLinkedin, IconFileDownload, IconMail, IconMapPin,
 } from '@tabler/icons-react'
 import type { JourneyStop } from '@/lib/journey-stops'
 
-/** En el móvil va en la primera pantalla, encima de los botones; en tableta, debajo de ellos */
-export function RiverHint({ className }: { className: string }) {
+export function TurtleNook() {
   return (
-    <p className={`items-center gap-1.5 font-mono text-xs text-[var(--foreground)]/60 ${className}`}>
-      Sigue el río
-      <IconChevronDown size={14} aria-hidden="true" className="journey-hint text-[var(--accent)]" />
-    </p>
+    <div aria-hidden="true" className="pointer-events-none relative min-h-[52px] w-full max-w-[300px] flex-1 sm:mb-5 sm:h-24 lg:hidden">
+      <div className="absolute inset-0 grid content-center justify-items-center [container-type:size]">
+        <div className="journey-nook relative h-[96px] w-[216px]">
+          <span className="journey-turtle absolute left-[68px] top-[46px]" />
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -41,7 +43,10 @@ function Stop({ stop, kind }: { stop: JourneyStop; kind: GroveKind }) {
           </span>
         </span>
       )}
-      <span data-journey-text className={`relative block px-1 ${LEGIBLE}`}>
+      <span
+        data-journey-text
+        className={`relative block px-1 max-sm:group-odd:-mr-[20%] max-sm:group-even:-ml-[20%] ${LEGIBLE}`}
+      >
         <span className={`block font-mono text-[15px] font-bold leading-tight text-[#f6f9ee] [overflow-wrap:anywhere] ${stop.building ? 'pr-9' : ''}`}>
           {stop.title}
         </span>
@@ -116,9 +121,7 @@ export default function HeroJourney({ stops, email, github, location, ...footer 
 }) {
   const kinds = groveKinds(stops)
   return (
-    <div className="pointer-events-none relative z-10 mx-auto w-full max-w-[560px] px-5 max-sm:pt-9 lg:hidden">
-      <RiverHint className="hidden pb-12 pl-1 sm:flex" />
-
+    <div className="pointer-events-none relative z-10 mx-auto w-full max-w-[560px] px-5 pt-20 lg:hidden">
       {stops.length > 0 && (
         <section aria-labelledby="journey-projects">
           <h2 id="journey-projects" className="sr-only">Proyectos</h2>
@@ -132,7 +135,7 @@ export default function HeroJourney({ stops, email, github, location, ...footer 
                   data-journey-stop={side}
                   data-grove-theme={kind.theme}
                   data-grove-keepsake={kind.keepsake}
-                  className={`pointer-events-auto mb-40 w-[63%] max-w-[330px] ${side === 'right' ? 'ml-auto' : ''}`}
+                  className={`group pointer-events-auto mb-40 w-[63%] max-w-[330px] ${side === 'right' ? 'ml-auto' : ''}`}
                 >
                   <Stop stop={stop} kind={kind} />
                 </li>

@@ -17,6 +17,8 @@ export interface TurtleWorld {
   pointer: Point | null
   /** ¿Cabe aquí, en tierra firme y sin pisar nada? */
   isFree: (x: number, y: number) => boolean
+  /** En espacios estrechos, busca directamente en la zona de paseo. */
+  strollTarget?: (random: () => number) => Point
   isNight: boolean
   /** Suelta una «z» */
   onDream: (x: number, y: number) => void
@@ -298,12 +300,16 @@ export class Turtle {
   /** Un sitio cerca de la roca al que se pueda ir en línea recta; null si está rodeada */
   private pickSpot(): Point | null {
     for (let attempt = 0; attempt < 24; attempt++) {
-      const angle = this.random() * Math.PI * 2
-      const reach = RANGE.from + this.random() * (RANGE.to - RANGE.from)
-      const spot = { x: Math.cos(angle) * reach, y: Math.sin(angle) * reach }
+      const spot = this.world!.strollTarget?.(this.random) ?? this.aroundRock()
       if (distance(spot, this.offset) >= MIN_STROLL && this.isOpen(spot)) return spot
     }
     return null
+  }
+
+  private aroundRock(): Point {
+    const angle = this.random() * Math.PI * 2
+    const reach = RANGE.from + this.random() * (RANGE.to - RANGE.from)
+    return { x: Math.cos(angle) * reach, y: Math.sin(angle) * reach }
   }
 
   private isOpen(spot: Point): boolean {

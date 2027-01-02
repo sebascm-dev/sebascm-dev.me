@@ -9,7 +9,7 @@ import HeroTerrain from '@/components/ui/HeroTerrain'
 import HeroPondLoader from '@/components/ui/HeroPondLoader'
 import HeroGroves from '@/components/ui/HeroGroves'
 import JourneySceneLoader from '@/components/ui/JourneySceneLoader'
-import HeroJourney, { RiverHint } from './HeroJourney'
+import HeroJourney, { TurtleNook } from './HeroJourney'
 import { journeyStops } from '@/lib/journey-stops'
 import { buildWhatsAppUrl } from '@/lib/contact'
 import { IconMapPin, IconBrandGithub, IconBrandWhatsapp, IconMail } from '@tabler/icons-react'
@@ -152,13 +152,13 @@ export default function Hero({
 
             <p
               data-journey-bio
-              className="hero-enter text-sm sm:text-base text-[var(--foreground)]/65 lg:text-[var(--foreground)]/50 max-w-2xl leading-relaxed mb-5 max-sm:[@media(max-height:740px)]:mb-2.5 max-sm:[@media(max-height:740px)]:leading-normal sm:mb-8 sm:[@media(max-height:800px)]:mb-4"
+              className="hero-enter text-sm sm:text-base text-[var(--foreground)]/65 lg:text-[var(--foreground)]/50 max-w-2xl leading-relaxed mb-5 max-sm:[@media(max-height:740px)]:mb-0 max-sm:[@media(max-height:740px)]:leading-normal sm:mb-8 sm:[@media(max-height:800px)]:mb-4"
               style={{ animationDelay: '135ms' }}
             >
               {tagline}
             </p>
 
-            <RiverHint className="mb-5 flex sm:hidden [@media(max-height:740px)]:hidden" />
+            <TurtleNook />
 
             {/* Estado laboral en móvil y tableta; en escritorio va en la esquina de abajo */}
             <p

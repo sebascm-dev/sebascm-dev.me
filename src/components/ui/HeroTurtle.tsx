@@ -19,6 +19,7 @@ import { scenePresence, type PresencePoint } from './scene-presence'
 import { onSceneUncovered } from './scene-ready'
 import { sceneSky } from './scene-sky'
 import { Turtle, type TurtleWorld } from './turtle'
+import { JOURNEY_NOOK } from './turtle-nook'
 import {
   applyTurtlePose,
   createVoxelTurtle,
@@ -27,7 +28,7 @@ import {
   TURTLE_SPRITE_PIXELS,
   TURTLE_SPRITE_SIZE,
 } from './turtle-model'
-import { useWideScene } from './use-wide-scene'
+import { useJourney, useWideScene } from './use-wide-scene'
 import { createVoxelScene } from './voxel-scene'
 
 /** Lo que ocupa con las patas fuera, y el sitio que deja hasta el agua y los proyectos */
@@ -94,8 +95,10 @@ function createGroundChecker(hero: HTMLElement) {
 export default function HeroTurtle({ getSpots, onDream }: HeroTurtleProps) {
   const reducedMotion = useReducedMotion()
   const wide = useWideScene()
+  const journey = useJourney()
   const hydrated = useSyncExternalStore(emptySubscribe, () => true, () => false)
-  const active = hydrated && wide && !reducedMotion
+  const nook = hydrated && journey ? document.querySelector<HTMLElement>('.journey-nook') : null
+  const active = hydrated && (wide || !!nook) && !reducedMotion
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -106,16 +109,34 @@ export default function HeroTurtle({ getSpots, onDream }: HeroTurtleProps) {
     let rafId = 0
     let cleanup: (() => void) | null = null
     let pointer: PresencePoint | null = null
+    let tap: PresencePoint | null = null
+    let visible = true
+    const observer = nook && new IntersectionObserver(([entry]) => { visible = entry.isIntersecting })
+    if (nook) observer?.observe(nook)
 
     const onMove = (event: PointerEvent) => {
-      pointer = { x: event.clientX, y: event.clientY }
+      if (!visible) return
+      const box = nook?.getBoundingClientRect()
+      pointer = nook && box ? {
+        x: (event.clientX - box.left) * nook.offsetWidth / box.width,
+        y: (event.clientY - box.top) * nook.offsetHeight / box.height,
+      } : { x: event.clientX, y: event.clientY }
+      // Un toque puede empezar y terminar entre dos fotogramas.
+      if (event.type === 'pointerdown') tap = pointer
     }
     const onLeave = () => {
       pointer = null
     }
 
-    const isFree = createGroundChecker(hero)
+    const isFree = nook ? JOURNEY_NOOK.isFree : createGroundChecker(hero)
     const readWorld = (): TurtleWorld => {
+      if (nook) return {
+        ...JOURNEY_NOOK,
+        neighbours: [],
+        pointer: tap ?? pointer,
+        isNight: sceneSky.night >= BEDTIME,
+        onDream: () => {},
+      }
       const scroll = window.scrollY
       const lower = ({ x, y }: PresencePoint) => ({ x, y: y + scroll })
       return {
@@ -129,7 +150,7 @@ export default function HeroTurtle({ getSpots, onDream }: HeroTurtleProps) {
     }
 
     const start = async () => {
-      const [{ DUCK_THREE: THREE }] = await Promise.all([import('./duck-three'), ensurePondDepth()])
+      const [{ DUCK_THREE: THREE }] = await Promise.all([import('./duck-three'), !nook && ensurePondDepth()])
       if (disposed) return
       const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false, powerPreference: 'low-power' })
       renderer.setPixelRatio(1)
@@ -152,21 +173,23 @@ export default function HeroTurtle({ getSpots, onDream }: HeroTurtleProps) {
       let lastDraw = -Infinity
       const draw = (now: number) => {
         rafId = sceneFrame(draw)
-        if (now - lastDraw < TURTLE_FRAME_MS - 3) return
+        if (!visible || now - lastDraw < TURTLE_FRAME_MS - 3) return
         lastDraw = now
         // Con tope: al volver a la pestaña o de una ficha, sigue donde estaba
         const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000))
         last = now
         const world = readWorld()
         // Con la página bajada no la ve nadie: se queda como está
-        if (world.rock && window.scrollY > world.rock.y + TURTLE_SPRITE_SIZE * 2) return
+        if (!nook && world.rock && window.scrollY > world.rock.y + TURTLE_SPRITE_SIZE * 2) return
         const pose = turtle.step(dt, world)
+        tap = null
         canvas.style.opacity = pose ? '1' : '0'
         if (!pose) return
         const half = TURTLE_SPRITE_SIZE / 2
         canvas.style.transform = `translate3d(${Math.round(pose.x - half)}px, ${Math.round(pose.y - half)}px, 0)`
         applyTurtlePose(rig, pose)
         renderer.render(scene, camera)
+        if (nook && !canvas.hasAttribute('data-ready')) canvas.dataset.ready = ''
       }
       rafId = sceneFrame(draw)
     }
@@ -176,16 +199,19 @@ export default function HeroTurtle({ getSpots, onDream }: HeroTurtleProps) {
       if (!disposed) void start().catch(() => {})
     })
     window.addEventListener('pointermove', onMove, { passive: true })
+    if (nook) window.addEventListener('pointerdown', onMove, { passive: true })
     document.documentElement.addEventListener('pointerleave', onLeave)
     return () => {
       disposed = true
       cancelUncover()
       cancelSceneFrame(rafId)
+      observer?.disconnect()
+      window.removeEventListener('pointerdown', onMove)
       window.removeEventListener('pointermove', onMove)
       document.documentElement.removeEventListener('pointerleave', onLeave)
       cleanup?.()
     }
-  }, [active, getSpots, onDream])
+  }, [active, getSpots, onDream, nook])
 
   if (!active) return null
 
@@ -207,6 +233,6 @@ export default function HeroTurtle({ getSpots, onDream }: HeroTurtleProps) {
         imageRendering: 'pixelated',
       }}
     />,
-    document.body
+    nook ?? document.body
   )
 }

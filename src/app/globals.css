@@ -620,14 +620,23 @@ html[data-dive]::view-transition-new(cursor) {
   }
 }
 
-@keyframes journey-hint {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(4px); }
-}
-.journey-hint {
-  animation: journey-hint 1.4s steps(4) infinite;
+/* La roca y el arbusto del escritorio rodean a la tortuga del recorrido. */
+.journey-nook {
+  background:
+    url(/images/scene/bush.webp) 0 30px / 60px 54px no-repeat,
+    url(/images/scene/rock-cluster.webp) 40px 0 / 64px 46px no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 5px 6px rgb(0 0 0 / 50%));
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .journey-hint { animation: none; }
+@container (max-height: 95px) {
+  .journey-nook { scale: 0.75; }
+}
+
+@container (max-height: 65px) {
+  .journey-nook { scale: 0.55; }
+}
+
+.journey-nook:has(canvas[data-ready]) .journey-turtle {
+  display: none;
 }
