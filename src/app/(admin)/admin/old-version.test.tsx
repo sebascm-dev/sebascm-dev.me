@@ -135,3 +135,16 @@ it('al cerrar sesión deja pasar la redirección del servidor, que también lleg
   await waitFor(() => expect(seen.mock.calls[0]?.[0]).toBe(redirect))
   expect(toast.error).not.toHaveBeenCalled()
 })
+
+it('ante un fallo de red en logout o actualizar GitHub muestra aviso en vez de romper el panel', async () => {
+  vi.mocked(logout).mockRejectedValueOnce(new Error('Failed to fetch'))
+  const { result } = renderHook(() => useLogout())
+  act(() => result.current[1]())
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/No se pudo cerrar la sesión/)))
+
+  vi.mocked(toast.error).mockClear()
+  vi.mocked(refreshGithub).mockRejectedValueOnce(new Error('502'))
+  render(<RefreshButton />)
+  press('Actualizar')
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/No se pudo actualizar GitHub/)))
+})

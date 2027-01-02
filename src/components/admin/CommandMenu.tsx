@@ -15,11 +15,13 @@ import {
   type ReactNode,
 } from 'react'
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import { IconChartBar, IconExternalLink, IconGitBranch, IconLayoutSidebar, IconLogout, IconPlus, IconSearch, type Icon } from '@tabler/icons-react'
 import { MAIN_PAGES, PROFILE_PAGE, SETTINGS_PAGE, type AdminProject } from './pages'
 import { useSidebar } from './Sidebar'
 import { useLogout } from './useLogout'
 import { Kbd } from './ui'
+import { useConfirm } from './ui/Confirm'
 import css from './ui/ui.module.css'
 
 type Command = {
@@ -61,9 +63,11 @@ export function CommandMenuProvider({ projects, children }: { projects: AdminPro
   const dialog = useRef<HTMLDialogElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const sidebar = useSidebar()
+  const pathname = usePathname()
   const [query, setQuery] = useState('')
   const [picked, pick] = useState(0)
   const [, leave] = useLogout()
+  const ask = useConfirm()
 
   const open = useCallback(() => {
     if (dialog.current?.open) return
@@ -72,6 +76,11 @@ export function CommandMenuProvider({ projects, children }: { projects: AdminPro
     dialog.current?.showModal()
   }, [])
   const close = () => dialog.current?.close()
+
+  // Cierra el menú si el usuario navega con atrás/adelante del navegador.
+  useEffect(() => {
+    if (dialog.current?.open) dialog.current.close()
+  }, [pathname])
 
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -105,7 +114,20 @@ export function CommandMenuProvider({ projects, children }: { projects: AdminPro
             },
           ]
         : []),
-      { id: 'logout', group: 'Acciones', label: 'Cerrar sesión', words: 'salir', icon: IconLogout, run: leave },
+      {
+        id: 'logout',
+        group: 'Acciones',
+        label: 'Cerrar sesión',
+        words: 'salir',
+        icon: IconLogout,
+        run: () =>
+          ask({
+            title: '¿Cerrar sesión?',
+            description: 'Tendrás que volver a entrar para usar el panel. Si tienes cambios sin guardar, se pierden.',
+            action: 'Cerrar sesión',
+            onConfirm: leave,
+          }),
+      },
       ...projects.map(({ id, title, published }) => ({
         id: `project-${id}`,
         group: 'Fichas',
@@ -116,7 +138,7 @@ export function CommandMenuProvider({ projects, children }: { projects: AdminPro
         href: `/admin/projects/${id}`,
       })),
     ],
-    [projects, sidebar, leave],
+    [projects, sidebar, leave, ask],
   )
   const found = findCommands(commands, query)
   const current = Math.min(picked, found.length - 1)

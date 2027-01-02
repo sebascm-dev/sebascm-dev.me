@@ -5,6 +5,7 @@ import { IconChartLine } from '@tabler/icons-react'
 import type { InferSelectModel } from 'drizzle-orm'
 import { updateSettings, type SettingsActionResult } from '@/app/actions/settings'
 import { warnOldVersion } from '@/components/admin/old-version'
+import { useUnsavedGuard } from '@/components/admin/useUnsavedGuard'
 import { Button, Card, CardFooter, CardTitle, Switch } from '@/components/admin/ui'
 import type { settings } from '@/lib/schema'
 import { toast } from '@/lib/toast'
@@ -17,7 +18,7 @@ async function save(previous: SettingsActionResult, data: FormData) {
   try {
     return await updateSettings(previous, data)
   } catch (error) {
-    warnOldVersion(error)
+    warnOldVersion(error, 'Error de conexión al guardar los ajustes.')
     return initialState
   }
 }
@@ -26,6 +27,7 @@ export function SettingsForm({ initialData }: { initialData: Settings | null }) 
   const saved = initialData?.activityTooltipEnabled ?? true
   const [tooltip, setTooltip] = useState(saved)
   const [state, formAction, pending] = useActionState(save, initialState)
+  useUnsavedGuard(tooltip !== saved)
 
   useEffect(() => {
     if (state.success) toast.success('Ajustes guardados')

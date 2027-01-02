@@ -9,8 +9,10 @@ export function cvProblem(file: { type: string; size: number }) {
   return ''
 }
 
+const ALLOWED_PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif'])
+
 export function photoProblem(file: { type: string; size: number }) {
-  if (!file.type.startsWith('image/')) return 'La foto tiene que ser una imagen.'
+  if (!ALLOWED_PHOTO_TYPES.has(file.type)) return 'La foto tiene que ser PNG, JPEG, WebP o AVIF.'
   if (file.size > MAX_FILE_BYTES) return 'La foto pesa demasiado: el máximo son 4 MB.'
   return ''
 }

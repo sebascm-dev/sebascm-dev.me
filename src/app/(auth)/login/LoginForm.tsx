@@ -69,6 +69,14 @@ export default function LoginForm() {
   const busy = !editing && !enteringPassword
   const ready = isGmail(email)
 
+  // Si ya hay sesión iniciada y /login llegó desde la caché cliente (staleTimes.static),
+  // refresca para que el proxy redirija al panel sin mostrar el formulario caducado.
+  useEffect(() => {
+    if (document.cookie.split(';').some((part) => part.trim().startsWith('sb-'))) {
+      router.refresh?.()
+    }
+  }, [router])
+
   // Keep the centre above the on-screen keyboard, including on mobile Safari.
   useEffect(() => {
     const viewport = window.visualViewport

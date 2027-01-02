@@ -10,6 +10,9 @@ import { useTogglePlay } from './Transport'
 import { useClips } from './useClips'
 import { useStudio } from './useStudio'
 
+/** True when any top-layer modal dialog (confirm, command menu, mobile sheet) is open. */
+const hasOpenDialog = () => typeof document !== 'undefined' && document.querySelector('dialog[open]') !== null
+
 /** True when the event comes from a field that should keep its own keys. */
 function isTyping(event: Event): boolean {
   const target = event.target as HTMLElement | null
@@ -60,7 +63,7 @@ export function useKeyboard({ asleep, presenting, setPresenting, addSlide, expor
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Tab') tabbing.current = true
-      if (asleep || isTyping(event)) return
+      if (asleep || hasOpenDialog() || isTyping(event)) return
       const mod = event.ctrlKey || event.metaKey
       const key = event.key.toLowerCase()
       const { doc, picks } = studio
@@ -158,14 +161,14 @@ export function useKeyboard({ asleep, presenting, setPresenting, addSlide, expor
 
   useEffect(() => {
     const onCopy = (event: ClipboardEvent) => {
-      const text = asleep || isTyping(event) ? null : clips.pack()
+      const text = asleep || hasOpenDialog() || isTyping(event) ? null : clips.pack()
       if (!text) return
       event.clipboardData?.setData('text/plain', text)
       event.preventDefault()
       if (event.type === 'cut') clips.remove()
     }
     const onPaste = (event: ClipboardEvent) => {
-      if (asleep) return
+      if (asleep || hasOpenDialog()) return
       // Pasting straight from the clipboard is how a screenshot usually arrives.
       const files = Array.from(event.clipboardData?.files ?? []).filter((file) => isPictureFile(file) || isVideoFile(file) || isSoundFile(file))
       if (files.length > 0) void studio.loadFiles(files)

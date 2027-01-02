@@ -19,7 +19,7 @@ export function RefreshButton() {
           try {
             await refreshGithub()
           } catch (error) {
-            warnOldVersion(error)
+            warnOldVersion(error, 'No se pudo actualizar GitHub ahora mismo. Inténtalo de nuevo.')
           }
         })
       }

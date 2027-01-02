@@ -111,7 +111,7 @@ export async function getPublishedProjectSlugs() {
 /** La ficha se guarda dos veces: suelta y como se abre desde el Hero */
 function revalidateProjectPage(slug: string) {
   revalidatePath(`/proyectos/${slug}`)
-  revalidatePath(`/(.)proyectos/${slug}`)
+  revalidatePath('/(portfolio)/@plot/(.)proyectos/[slug]', 'page')
 }
 
 /** Refresca todo lo que depende de los proyectos: panel, portada, gráfica y ficha pública */
@@ -188,7 +188,7 @@ export async function saveProject(
     const slug = slugify(rawSlug || title)
     if (!slug) return { success: false, error: 'El slug no puede quedar vacío.' }
 
-    const techStack = (formData.get('techStack') as string)
+    const techStack = ((formData.get('techStack') as string | null) ?? '')
       .split(',')
       .map((tech) => tech.trim())
       .filter(Boolean)
@@ -523,12 +523,15 @@ export async function deleteProjectImage(imageId: number, projectSlug: string): 
     if (await db.query.projects.findFirst({ where: eq(projects.coverKey, image.key), columns: { id: true } }))
       return { success: false, error: 'Elige otra portada y guarda antes de borrar esta imagen.' }
 
-    await deleteFile(image.key)
+    // Primero la base de datos: si falla, el archivo sigue disponible y no quedan referencias rotas.
+    const [owner] = await db.select({ slug: projects.slug }).from(projects).where(eq(projects.id, image.projectId))
     await db.delete(projectImages).where(eq(projectImages.id, imageId))
+    await deleteFile(image.key)
 
     updateTag(PROJECTS_CACHE_TAG)
     revalidatePath('/admin/projects')
-    revalidateProjectPage(projectSlug)
+    revalidatePath(`/admin/projects/${image.projectId}`)
+    revalidateProjectPage(owner?.slug ?? projectSlug)
     return { success: true }
   } catch (err) {
     console.error('[deleteProjectImage error]', err)

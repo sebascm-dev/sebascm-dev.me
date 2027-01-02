@@ -20,12 +20,19 @@ const globalForDb = globalThis as typeof globalThis & {
 // con conexiones vivas 30 s para reutilizar sockets calientes entre navegaciones.
 const pool =
   globalForDb.__dbPool ??
-  new Pool({
-    connectionString,
-    max: 5,
-    idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 5_000,
-  });
+  (() => {
+    const created = new Pool({
+      connectionString,
+      max: 5,
+      idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 5_000,
+    });
+    // Evita que una desconexión inactiva del pooler de Supabase tumbe el proceso con un evento 'error' sin manejar.
+    created.on?.("error", (err) => {
+      console.error("[db pool error]", err);
+    });
+    return created;
+  })();
 
 if (process.env.NODE_ENV !== "production") {
   globalForDb.__dbPool = pool;

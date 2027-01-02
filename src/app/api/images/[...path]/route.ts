@@ -6,7 +6,14 @@ import { getObject } from '@/lib/r2'
 export async function GET(_request: Request, { params }: { params: Promise<{ path: string[] }> }) {
   const { path } = await params
   const key = path.join('/')
-  if (key.startsWith('demos/') || path.some(part => part === '..')) return new NextResponse(null, {status:404})
+  if (
+    !path.length ||
+    key.startsWith('demos/') ||
+    key.startsWith('cv/') ||
+    path.some((part) => !part || part === '.' || part === '..')
+  ) {
+    return new NextResponse(null, { status: 404 })
+  }
 
   try {
     const { body, contentType, contentLength } = await getObject(key)
@@ -15,6 +22,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pat
       headers: {
         'Content-Type': contentType,
         ...(contentLength != null ? { 'Content-Length': String(contentLength) } : {}),
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; sandbox",
         // Las keys llevan timestamp en el nombre — el contenido de una key dada nunca cambia
         'Cache-Control': 'public, max-age=31536000, immutable',
       },

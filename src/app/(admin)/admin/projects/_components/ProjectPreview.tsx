@@ -57,7 +57,8 @@ export function ProjectPreview({
 
   const mount = useCallback((frame: HTMLIFrameElement | null) => {
     const doc = frame?.contentDocument
-    if (!doc?.body || doc.documentElement.dataset.mounted) return
+    // Espera al documento de srcDoc para no montar y clonar hojas dos veces (about:blank + srcDoc).
+    if (!doc?.body || doc.documentElement.dataset.previewFrame !== 'ready' || doc.documentElement.dataset.mounted) return
     doc.documentElement.dataset.mounted = 'true'
     doc.documentElement.className = document.documentElement.className
     document
@@ -96,7 +97,7 @@ export function ProjectPreview({
       <div className={s.viewport} ref={box}>
         <iframe
           title="Ficha interactiva"
-          srcDoc="<!doctype html><html lang='es'><head></head><body></body></html>"
+          srcDoc="<!doctype html><html lang='es' data-preview-frame='ready'><head></head><body></body></html>"
           style={{
             width,
             height,

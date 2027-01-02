@@ -12,6 +12,7 @@ vi.mock('@/lib/db', () => ({
 vi.mock('@/lib/settings', () => ({ getSettings: async () => saved, SETTINGS_CACHE_TAG: 'settings' }))
 vi.mock('@/lib/auth', () => ({ getAdminUser: async () => ({ id: 'owner' }) }))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), updateTag: vi.fn() }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/lib/toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 it('guarda la ficha de actividad', async () => {

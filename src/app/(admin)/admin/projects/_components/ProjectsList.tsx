@@ -47,11 +47,21 @@ function useView() {
       window.addEventListener('storage', notify)
       return () => window.removeEventListener('storage', notify)
     },
-    () => (localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'grid'),
+    () => {
+      try {
+        return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'grid'
+      } catch {
+        return 'grid'
+      }
+    },
     () => 'grid',
   )
   const setView = (next: View) => {
-    localStorage.setItem(VIEW_KEY, next)
+    try {
+      localStorage.setItem(VIEW_KEY, next)
+    } catch {
+      return
+    }
     // El aviso del navegador solo llega a las otras pestañas.
     window.dispatchEvent(new Event('storage'))
   }

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
+import { unstable_isUnrecognizedActionError as isOldVersion } from 'next/navigation'
 import { IconTrash, IconVideo } from '@tabler/icons-react'
 import { deleteProjectImage, prepareProjectVideo, uploadVideoPart, finishVideo } from '@/app/actions/projects'
 import { acceptsProjectVideo, MAX_PROXIED_VIDEO_BYTES } from '@/lib/project-video'
@@ -11,6 +12,15 @@ import { Button, Check, FileDrop } from '@/components/admin/ui'
 import { problem } from '@/components/admin/old-version'
 import { useConfirm } from '@/components/admin/ui/Confirm'
 import { Group } from './Group'
+
+/** En Windows algunos navegadores dejan `file.type` vacío en .mp4/.webm: deducimos por extensión. */
+function resolveVideoType(file: File) {
+  if (file.type) return file.type
+  const lower = file.name.toLowerCase()
+  if (lower.endsWith('.mp4')) return 'video/mp4'
+  if (lower.endsWith('.webm')) return 'video/webm'
+  return ''
+}
 
 export function ProjectVideo({
   projectId,
@@ -37,13 +47,7 @@ export function ProjectVideo({
   const ask = useConfirm()
   const upload = (file: File) => {
     if (!projectId || !checked || pending) return
-    const type =
-      file.type ||
-      (file.name.toLowerCase().endsWith('.mp4')
-        ? 'video/mp4'
-        : file.name.toLowerCase().endsWith('.webm')
-          ? 'video/webm'
-          : '')
+    const type = resolveVideoType(file)
     if (badMedia(file.name) || !acceptsProjectVideo(type, file.size)) {
       toast.error('Elige un MP4 o WebM de hasta 100 MB.')
       return
@@ -61,8 +65,9 @@ export function ProjectVideo({
             data.set('reviewed', 'true')
             await uploadVideoPart(projectId, prepared.key, offset / MAX_PROXIED_VIDEO_BYTES, data)
           }
-        } catch {
-          await finishVideo(projectId, prepared.key, file.size, true)
+        } catch (partError) {
+          await finishVideo(projectId, prepared.key, file.size, true).catch(() => {})
+          if (isOldVersion(partError)) throw partError
           throw new Error('Subida interrumpida. Comprueba el formato del archivo y la conexión.')
         }
         setPhase('Verificando el vídeo…')
@@ -144,7 +149,7 @@ export function ProjectVideo({
               event.target.value = ''
               setChecked(false)
               if (!file) return
-              if (badMedia(file.name) || !acceptsProjectVideo(file.type, file.size)) {
+              if (badMedia(file.name) || !acceptsProjectVideo(resolveVideoType(file), file.size)) {
                 select(undefined)
                 toast.error('Revisa el nombre, tamaño y formato del vídeo.')
                 return

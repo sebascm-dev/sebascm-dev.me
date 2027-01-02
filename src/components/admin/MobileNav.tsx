@@ -2,7 +2,7 @@
 
 // En el móvil no hay barra lateral: la navegación flota abajo, al alcance del pulgar.
 
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { IconChevronRight, IconDots, IconExternalLink, IconLogout, IconSearch } from '@tabler/icons-react'
@@ -11,6 +11,7 @@ import { useCommandMenu } from './CommandMenu'
 import { MAIN_PAGES, PROFILE_PAGE, SETTINGS_PAGE, isCurrent, isWorkspace, type AdminUser } from './pages'
 import { useLogout } from './useLogout'
 import { cx } from './ui'
+import { useConfirm } from './ui/Confirm'
 import css from './ui/ui.module.css'
 
 const CELL = 'flex h-full min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl text-[11px] transition-colors'
@@ -20,6 +21,13 @@ export function MobileNav({ user }: { user: AdminUser }) {
   const sheet = useRef<HTMLDialogElement>(null)
   const openMenu = useCommandMenu()
   const [leaving, leave] = useLogout()
+  const ask = useConfirm()
+
+  // Cierra la hoja si el usuario navega con atrás/adelante del navegador.
+  useEffect(() => {
+    if (sheet.current?.open) sheet.current.close()
+  }, [pathname])
+
   if (isWorkspace(pathname)) return null
 
   const more = [PROFILE_PAGE, SETTINGS_PAGE].some(({ href }) => isCurrent(href, pathname))
@@ -83,7 +91,19 @@ export function MobileNav({ user }: { user: AdminUser }) {
           Ver la web
         </a>
         <hr />
-        <button type="button" disabled={leaving} className={css.menuItem} onClick={leave}>
+        <button
+          type="button"
+          disabled={leaving}
+          className={css.menuItem}
+          onClick={() =>
+            ask({
+              title: '¿Cerrar sesión?',
+              description: 'Tendrás que volver a entrar para usar el panel. Si tienes cambios sin guardar, se pierden.',
+              action: 'Cerrar sesión',
+              onConfirm: leave,
+            })
+          }
+        >
           <IconLogout size={18} aria-hidden="true" />
           {leaving ? 'Cerrando sesión…' : 'Cerrar sesión'}
         </button>

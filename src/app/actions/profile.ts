@@ -47,11 +47,26 @@ async function saveProfile(id: number | undefined, values: Partial<typeof profil
 
 const store = async (file: File, key: string) => uploadFile(Buffer.from(await file.arrayBuffer()), key, file.type)
 
+/** Deja solo caracteres seguros para la ruta en R2 sin cambiar nombres normales como `yo.webp`. */
+function safeFileName(name: string, fallback: string) {
+  const base = name.split(/[\\/]/).pop() ?? ''
+  const clean = base
+    .replace(/[^a-zA-Z0-9._-]+/g, '-')
+    .replace(/\.{2,}/g, '.')
+    .replace(/^[.-]+|[.-]+$/g, '')
+  return clean || fallback
+}
+
 export async function updateProfile(formData: FormData): Promise<ProfileActionResult> {
   const admin = await getAdminUser()
   if (!admin) return { success: false, error: 'No autorizado.' }
 
   const text = (name: string) => (formData.get(name) as string | null)?.trim() || null
+  const rawExperience = text('experience')
+  const parsedExperience = rawExperience ? Number(rawExperience) : null
+  if (parsedExperience !== null && (!Number.isSafeInteger(parsedExperience) || parsedExperience < 0)) {
+    return { success: false, error: 'Los años de experiencia tienen que ser un número entero.' }
+  }
   const photo = formData.get('avatar') as File | null
   const newPhoto = photo && photo.size > 0 ? photo : null
   const problem = newPhoto && photoProblem(newPhoto)
@@ -59,7 +74,7 @@ export async function updateProfile(formData: FormData): Promise<ProfileActionRe
 
   try {
     const existing = await fetchProfileRow()
-    const uploaded = newPhoto && (await store(newPhoto, `avatars/${Date.now()}-${newPhoto.name}`))
+    const uploaded = newPhoto && (await store(newPhoto, `avatars/${Date.now()}-${safeFileName(newPhoto.name, 'avatar.webp')}`))
 
     await saveProfile(existing?.id, {
       firstName: text('firstName'),
@@ -75,7 +90,7 @@ export async function updateProfile(formData: FormData): Promise<ProfileActionRe
       community: text('community'),
       country: text('country'),
       jobTitle: text('jobTitle'),
-      experience: text('experience') ? Number(text('experience')) : null,
+      experience: parsedExperience,
       degree: text('degree'),
       bio: text('bio'),
       available: formData.get('available') === 'true',
@@ -109,7 +124,7 @@ export async function updateCv(formData: FormData): Promise<ProfileActionResult>
 
   try {
     const existing = await fetchProfileRow()
-    const { url, key } = await store(file, `cv/${Date.now()}-${file.name}`)
+    const { url, key } = await store(file, `cv/${Date.now()}-${safeFileName(file.name, 'cv.pdf')}`)
     await saveProfile(existing?.id, { cvUrl: url, cvKey: key })
     if (existing?.cvKey) await deleteFile(existing.cvKey)
     return { success: true }

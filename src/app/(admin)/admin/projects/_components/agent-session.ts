@@ -8,22 +8,37 @@ export const approvedKey = (id: number) => 'capture-approved-' + id
 /** Huellas de las propuestas ya aprobadas. Solo valen para esa misma imagen: si cambia, cambia su huella. */
 export function restoreApproved(id: number): string[] {
   if (typeof window === 'undefined') return []
-  return JSON.parse(localStorage.getItem(approvedKey(id)) ?? '[]')
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(approvedKey(id)) ?? '[]')
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : []
+  } catch {
+    return []
+  }
 }
 
 /** Sesión del agente que sigue abierta en este navegador. La comparten los mockups y el vídeo. */
 export function restoreSession(id: number, repoUrl: string): Run | undefined {
   if (typeof window === 'undefined') return
-  const saved = sessionStorage.getItem(sessionKey(id))
-  if (!saved) return
-  const run: Run = JSON.parse(saved)
-  if (run.expires > Date.now() && run.target === repoUrl) return run
+  try {
+    const saved = sessionStorage.getItem(sessionKey(id))
+    if (!saved) return
+    const run = JSON.parse(saved) as Partial<Run>
+    if (typeof run.expires === 'number' && run.expires > Date.now() && run.target === repoUrl && typeof run.token === 'string') {
+      return run as Run
+    }
+  } catch {
+    return undefined
+  }
 }
 
 export async function openSession(id: number, repoUrl: string, guide: Guide): Promise<Run> {
   const { shots, mockups, beats } = guide
   const token = await startCapture(id, location.origin, repoUrl, { shots, mockups, beats })
   const run = { token, target: repoUrl, interactive: true, expires: Date.now() + 7200000 }
-  sessionStorage.setItem(sessionKey(id), JSON.stringify(run))
+  try {
+    sessionStorage.setItem(sessionKey(id), JSON.stringify(run))
+  } catch {
+    // Modo privado o cuota llena: la sesión sigue activa en memoria durante esta vista.
+  }
   return run
 }

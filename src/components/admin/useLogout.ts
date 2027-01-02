@@ -11,7 +11,7 @@ export function useLogout() {
         try {
           await logout()
         } catch (error) {
-          warnOldVersion(error)
+          warnOldVersion(error, 'No se pudo cerrar la sesión. Comprueba la conexión e inténtalo de nuevo.')
         }
       }),
     [],

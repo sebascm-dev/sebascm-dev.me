@@ -1,10 +1,10 @@
 import { Suspense } from 'react'
-import { IconKeyboard, IconLogout, IconUserShield } from '@tabler/icons-react'
-import { logout } from '@/app/actions/auth'
-import { Button, Card, CardFooter, CardTitle, Kbd, Skeleton } from '@/components/admin/ui'
+import { IconKeyboard, IconUserShield } from '@tabler/icons-react'
+import { Card, CardFooter, CardTitle, Kbd, Skeleton } from '@/components/admin/ui'
 import { Page } from '@/components/admin/ui/Page'
 import { requireAdmin } from '@/lib/auth'
 import { getSettings } from '@/lib/settings'
+import { LogoutButton } from './_components/LogoutButton'
 import { SettingsForm } from './_components/SettingsForm'
 
 const SHORTCUTS = [
@@ -56,11 +56,7 @@ export default async function SettingsPage() {
               <span className="block text-[13px] text-muted">Has entrado como</span>
               <span className="mt-0.5 block truncate font-medium">{user.email}</span>
             </p>
-            <form action={logout}>
-              <Button type="submit" icon={<IconLogout size={16} aria-hidden="true" />}>
-                Cerrar sesión
-              </Button>
-            </form>
+            <LogoutButton />
           </div>
         </Card>
       </div>

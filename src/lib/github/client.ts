@@ -78,7 +78,12 @@ export async function githubGraphql<T>(
   if (response.status === 403) throw new GithubAuthError('GitHub denied access (403)')
   if (!response.ok) throw new GithubUnavailableError(`GitHub responded ${response.status}`)
 
-  const body = (await response.json()) as GraphqlBody<T>
+  let body: GraphqlBody<T>
+  try {
+    body = (await response.json()) as GraphqlBody<T>
+  } catch {
+    throw new GithubUnavailableError('GitHub returned an invalid JSON payload')
+  }
   if (body.errors?.length) {
     if (body.errors.some((error) => error.type === 'RATE_LIMITED')) {
       throw new GithubRateLimitError('GitHub GraphQL rate limit reached')

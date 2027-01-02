@@ -46,15 +46,27 @@ export function AgentGallery({
   const [error, setError] = useState('')
   useEffect(() => {
     let active = true
-    const stored = remote ? sessionStorage.getItem(key) : null
+    let stored: string | null = null
+    if (remote) {
+      try {
+        stored = sessionStorage.getItem(key)
+      } catch {
+        stored = null
+      }
+    }
     void preparedBatch(id)
       .then((value) => {
         if (!active) return
         setBatch(value)
         if (remote) {
-          const previous: Run | null = stored ? JSON.parse(stored) : null
-          const valid = previous && previous.target === repoUrl && previous.expires > Date.now()
-          setRun(value ? (valid ? previous : value) : undefined)
+          let previous: Run | null = null
+          try {
+            previous = stored ? (JSON.parse(stored) as Run) : null
+          } catch {
+            previous = null
+          }
+          const valid = Boolean(previous && previous.target === repoUrl && previous.expires > Date.now())
+          setRun(value ? (valid && previous ? previous : value) : undefined)
         }
       })
       .catch((error) => {
@@ -72,8 +84,12 @@ export function AgentGallery({
   const [selected, select] = useState(() => restoreApproved(id))
   const approved = items.filter((item) => selected.includes(item.hash))
   useEffect(() => {
-    if (selected.length) localStorage.setItem(approvedKey(id), JSON.stringify(selected))
-    else localStorage.removeItem(approvedKey(id))
+    try {
+      if (selected.length) localStorage.setItem(approvedKey(id), JSON.stringify(selected))
+      else localStorage.removeItem(approvedKey(id))
+    } catch {
+      // Modo privado o cuota llena: mantenemos la selección en memoria.
+    }
   }, [id, selected])
   const [busy, setBusy] = useState(false)
   const [opened, open] = useState<{ item: Candidate; url: string }>()

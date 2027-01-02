@@ -11,7 +11,10 @@ interface EditProjectPageProps {
 export default async function EditProjectPage({ params, searchParams }: EditProjectPageProps) {
   await requireAdmin()
   const { id } = await params
-  const project = await getProjectWithImages(Number(id))
+  if (!/^\d+$/.test(id)) notFound()
+  const projectId = Number(id)
+  if (!Number.isSafeInteger(projectId) || projectId < 1 || projectId > 2_147_483_647) notFound()
+  const project = await getProjectWithImages(projectId)
   if (!project) notFound()
 
   return <ProjectWorkspace key={project.id} initialData={project} tab={(await searchParams).tab} />

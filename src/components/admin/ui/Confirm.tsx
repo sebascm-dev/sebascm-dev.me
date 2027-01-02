@@ -4,6 +4,7 @@
 // como hace `window.confirm`.
 
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { usePathname } from 'next/navigation'
 import { Button } from '.'
 import css from './ui.module.css'
 
@@ -29,14 +30,24 @@ const ConfirmContext = createContext<Ask>(askBrowser)
 export const useConfirm = () => useContext(ConfirmContext)
 
 export function ConfirmProvider({ children }: { children: ReactNode }) {
+  const pathname = usePathname()
   const [question, setQuestion] = useState<Question | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
+  const currentRef = useRef<Question | null>(null)
   const id = useId()
-  const ask = useCallback<Ask>((next) => setQuestion(next), [])
+  const ask = useCallback<Ask>((next) => {
+    currentRef.current = next
+    setQuestion(next)
+  }, [])
 
   useEffect(() => {
     if (question && !dialog.current?.open) dialog.current?.showModal()
   }, [question])
+
+  // Cierra el diálogo si el usuario navega con atrás/adelante del navegador (`onClose` limpia el estado).
+  useEffect(() => {
+    if (dialog.current?.open) dialog.current.close()
+  }, [pathname])
 
   return (
     <ConfirmContext.Provider value={ask}>
@@ -46,7 +57,14 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
         className={css.dialog}
         aria-labelledby={`${id}-title`}
         aria-describedby={`${id}-text`}
-        onClose={() => setQuestion(null)}
+        onClose={() => {
+          // Si `onConfirm` encadenó otra confirmación sincrónicamente, el evento `close`
+          // asíncrono de la anterior no debe vaciar la nueva.
+          if (!dialog.current?.open && currentRef.current === question) {
+            currentRef.current = null
+            setQuestion(null)
+          }
+        }}
         onClick={(event) => {
           // El propio diálogo solo recibe el clic cuando se pulsa fuera de su contenido.
           if (event.target === event.currentTarget) event.currentTarget.close()
@@ -70,8 +88,11 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
               <Button
                 variant={question.danger ? 'danger' : 'primary'}
                 onClick={() => {
+                  const confirm = question.onConfirm
+                  currentRef.current = null
+                  setQuestion(null)
                   dialog.current?.close()
-                  question.onConfirm()
+                  confirm()
                 }}
               >
                 {question.action}

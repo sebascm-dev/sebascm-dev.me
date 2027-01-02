@@ -62,13 +62,15 @@ export async function startCapture(
 
 async function check(id: number, token: string) {
   await project(id)
-  if ((await readJob(token)).projectId !== id) throw Error('Sesión de otro proyecto')
+  const job = await readJob(token)
+  if (job.projectId !== id) throw Error('Sesión de otro proyecto')
+  return job
 }
 
 export async function candidates(id: number, token: string): Promise<Candidate[]> {
-  await check(id, token)
+  const job = await check(id, token)
   const rows = await gallery(token)
-  if ((await readJob(token)).requireOrigin) return rows.filter((row) => row.origins?.length)
+  if (job.requireOrigin) return rows.filter((row) => row.origins?.length)
   return rows
 }
 export async function inspectCandidate(id: number, token: string, hash: string) {
@@ -77,9 +79,9 @@ export async function inspectCandidate(id: number, token: string, hash: string) 
   return 'data:image/webp;base64,' + (await asset(token, hash)).bytes.toString('base64')
 }
 export async function acceptCandidate(id: number, token: string, hash: string) {
-  await check(id, token)
+  const job = await check(id, token)
   const { item, bytes } = await asset(token, hash)
-  if ((await readJob(token)).requireOrigin && !item.origins?.length) throw Error('Propuesta sin origen verificado')
+  if (job.requireOrigin && !item.origins?.length) throw Error('Propuesta sin origen verificado')
   const data = new FormData()
   data.set('file', new File([new Uint8Array(bytes)], 'gallery.webp', { type: 'image/webp' }))
   data.set('reviewed', 'true')
