@@ -1,12 +1,15 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { usePathname } from 'next/navigation'
 
 export default function ScrollToTop() {
+  const pathname = usePathname()
   const [isVisible, setIsVisible] = useState(false)
   const atFooterRef = useRef(false)
 
   useEffect(() => {
+    atFooterRef.current = false
     const sync = () => {
       const next = window.scrollY > 400 && !atFooterRef.current
       setIsVisible((current) => (current === next ? current : next))
@@ -31,7 +34,7 @@ export default function ScrollToTop() {
       observer?.disconnect()
       window.removeEventListener('scroll', sync)
     }
-  }, [])
+  }, [pathname])
 
   const scrollToTop = () => {
     window.scrollTo({

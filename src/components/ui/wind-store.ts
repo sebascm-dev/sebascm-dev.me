@@ -112,12 +112,21 @@ const birth = () => (isSceneCovered() ? -Infinity : performance.now() / 1000)
 export function attachGrass(canvas: HTMLCanvasElement, layer: GrassLayer): () => void {
   let field: GrassField | null = null
   let detached = false
+  const onContextLost = () => {
+    // Si el lienzo ya salió del DOM al desmontar, no marcamos un fallo permanente para la sesión SPA.
+    if (detached || !canvas.isConnected) return
+    fail()
+  }
   const start = async () => {
     await afterPaint()
     if (detached) return
     const created = await createGrassField(canvas)
     if (detached) return created?.dispose()
     if (!created) return fail()
+    if (failed) {
+      failed = false
+      failureListeners.forEach((listener) => listener())
+    }
     field = created
     if (fields.size === 0) {
       scrollDirty = true
@@ -133,10 +142,10 @@ export function attachGrass(canvas: HTMLCanvasElement, layer: GrassLayer): () =>
     refreshGrass()
   }
   void start()
-  canvas.addEventListener('webglcontextlost', fail)
+  canvas.addEventListener('webglcontextlost', onContextLost)
   return () => {
     detached = true
-    canvas.removeEventListener('webglcontextlost', fail)
+    canvas.removeEventListener('webglcontextlost', onContextLost)
     if (!field) return
     field.dispose()
     if (fields.get(layer) === field) fields.delete(layer)

@@ -26,6 +26,7 @@ import { groves } from './grove-store'
 import { ensurePondDepth, isPondWaterAt } from './pond-assets'
 import { riverStage } from './river-store'
 import { cancelSceneFrame, isScenePaused, sceneFrame } from './scene-clock'
+import { releaseWebGLContext } from './gl-program'
 import { heroDirector } from './scene-director'
 import { offsetBox, textBoxes } from './scene-measure'
 import { scenePresence } from './scene-presence'
@@ -134,7 +135,10 @@ async function createPainter(): Promise<Painter> {
     dispose() {
       rigs.stag.dispose()
       rigs.fawn.dispose()
+      const gl = renderer.getContext()
+      const dom = renderer.domElement
       renderer.dispose()
+      releaseWebGLContext(gl, dom)
     },
   }
 }
@@ -292,7 +296,7 @@ export default function HeroDeerLayer({ getSpots, onRipple, onSplash, onHeart }:
 
   // El marco no crea capa propia (sin z-index): cada ciervo elige altura entre el agua, las letras y las copas
   return createPortal(
-    <div ref={frameRef} aria-hidden="true" className="pointer-events-none absolute left-0 top-0 w-full select-none overflow-hidden">
+    <div ref={frameRef} aria-hidden="true" data-hero-portal="" className="pointer-events-none absolute left-0 top-0 w-full select-none overflow-hidden">
       {SLOTS.map((kind) => (
         <canvas
           key={kind}

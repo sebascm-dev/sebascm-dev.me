@@ -13,6 +13,7 @@ import { groves } from './grove-store'
 import { ensurePondDepth, isPondWaterAt } from './pond-assets'
 import { documentRiver, heroRiver } from './river-store'
 import { cancelSceneFrame, sceneFrame } from './scene-clock'
+import { releaseWebGLContext } from './gl-program'
 import { offsetBox, textBoxes } from './scene-measure'
 import { scenePresence, type PresencePoint } from './scene-presence'
 import { onSceneUncovered } from './scene-ready'
@@ -35,6 +36,10 @@ const BODY = 24
 const STONES = 34
 const POND_ASPECT = 0.8
 const FADE_MS = 300
+/** Tope a 30 fps para el modelo voxel 3D de la tortuga */
+const TURTLE_FRAME_MS = 1000 / 30
+/** Caché breve de geometría del Hero para no medir textBoxes/Range cientos de veces en un mismo fotograma */
+const GROUND_CACHE_MS = 500
 
 interface HeroTurtleProps {
   getSpots: () => DuckSceneObjects | null
@@ -55,17 +60,35 @@ const touches = ({ left, top, width, height }: Box, x: number, y: number) =>
   x + BODY > left && x - BODY < left + width && y + BODY > top && y - BODY < top + height
 
 /** Tierra firme: ni agua, ni textos, ni proyectos, ni fuera de la pantalla */
-function isFreeGround(hero: HTMLElement, x: number, y: number): boolean {
-  if (x + BODY > hero.offsetWidth || y + BODY > hero.offsetHeight) return false
-  const element = hero.querySelector<HTMLElement>('[data-hero-pond]')
-  const pond = element && { ...offsetBox(hero, element), height: element.offsetWidth * POND_ASPECT }
+function createGroundChecker(hero: HTMLElement) {
+  let cachedAt = -Infinity
+  let width = 0
+  let height = 0
+  let pond: Box | null = null
+  let blocked: Box[] = []
   const river = documentRiver(heroRiver)
-  for (let i = 0; i < 8; i++) {
-    const [cos, sin] = [Math.cos((i / 8) * Math.PI * 2), Math.sin((i / 8) * Math.PI * 2)]
-    if (river.sample(x + cos * BODY, y + sin * BODY)) return false
-    if (pond && isPondWaterAt(pond, x + cos * (BODY + STONES), y + sin * (BODY + STONES))) return false
+
+  const refresh = () => {
+    const now = performance.now()
+    if (now - cachedAt < GROUND_CACHE_MS) return
+    cachedAt = now
+    width = hero.offsetWidth
+    height = hero.offsetHeight
+    const element = hero.querySelector<HTMLElement>('[data-hero-pond]')
+    pond = element?.offsetWidth ? { ...offsetBox(hero, element), height: element.offsetWidth * POND_ASPECT } : null
+    blocked = [...textBoxes(hero), ...groves().map(groveBox)]
   }
-  return ![...textBoxes(hero), ...groves().map(groveBox)].some((box) => touches(box, x, y))
+
+  return (x: number, y: number): boolean => {
+    refresh()
+    if (x + BODY > width || y + BODY > height) return false
+    for (let i = 0; i < 8; i++) {
+      const [cos, sin] = [Math.cos((i / 8) * Math.PI * 2), Math.sin((i / 8) * Math.PI * 2)]
+      if (river.sample(x + cos * BODY, y + sin * BODY)) return false
+      if (pond && isPondWaterAt(pond, x + cos * (BODY + STONES), y + sin * (BODY + STONES))) return false
+    }
+    return !blocked.some((box) => touches(box, x, y))
+  }
 }
 
 export default function HeroTurtle({ getSpots, onDream }: HeroTurtleProps) {
@@ -91,6 +114,7 @@ export default function HeroTurtle({ getSpots, onDream }: HeroTurtleProps) {
       pointer = null
     }
 
+    const isFree = createGroundChecker(hero)
     const readWorld = (): TurtleWorld => {
       const scroll = window.scrollY
       const lower = ({ x, y }: PresencePoint) => ({ x, y: y + scroll })
@@ -98,7 +122,7 @@ export default function HeroTurtle({ getSpots, onDream }: HeroTurtleProps) {
         rock: getSpots()?.turtleRock ?? null,
         neighbours: [...scenePresence.ducks, ...scenePresence.deer].map(lower),
         pointer: pointer && lower(pointer),
-        isFree: (x, y) => isFreeGround(hero, x, y),
+        isFree,
         isNight: sceneSky.night >= BEDTIME,
         onDream,
       }
@@ -117,6 +141,7 @@ export default function HeroTurtle({ getSpots, onDream }: HeroTurtleProps) {
       cleanup = () => {
         rig.dispose()
         renderer.dispose()
+        releaseWebGLContext(renderer.getContext(), canvas)
       }
       // Compilar aparte evita que el primer dibujo pare la página
       await renderer.compileAsync(scene, camera)
@@ -124,8 +149,11 @@ export default function HeroTurtle({ getSpots, onDream }: HeroTurtleProps) {
 
       const turtle = new Turtle()
       let last = performance.now()
+      let lastDraw = -Infinity
       const draw = (now: number) => {
         rafId = sceneFrame(draw)
+        if (now - lastDraw < TURTLE_FRAME_MS - 3) return
+        lastDraw = now
         // Con tope: al volver a la pestaña o de una ficha, sigue donde estaba
         const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000))
         last = now
@@ -166,6 +194,7 @@ export default function HeroTurtle({ getSpots, onDream }: HeroTurtleProps) {
     <canvas
       ref={canvasRef}
       data-testid="hero-turtle"
+      data-hero-portal=""
       width={TURTLE_SPRITE_PIXELS}
       height={TURTLE_SPRITE_PIXELS}
       aria-hidden="true"

@@ -77,6 +77,7 @@ const wait = (ms: number) => new Promise<false>((resolve) => window.setTimeout((
 
 let landed: (() => void) | null = null
 let current: ViewTransition | null = null
+let retreating = false
 
 /** La ficha avisa de que ya está puesta, o ya se ha quitado */
 export function land() {
@@ -157,8 +158,10 @@ function approachWithoutSnapshot(overlay: HTMLElement) {
     if (root.dataset.dive === 'in') delete root.dataset.dive
   }
   approach.onfinish = finish
+  approach.oncancel = finish
   return () => {
     approach.onfinish = null
+    approach.oncancel = null
     approach.cancel()
     zoom.cancel()
     fade.cancel()
@@ -169,6 +172,7 @@ function approachWithoutSnapshot(overlay: HTMLElement) {
 /** Vuelta simétrica a `approachWithoutSnapshot` para WebKit, sin capturar lienzos. */
 function retreatWithoutSnapshot(href: string, go: () => void) {
   const root = document.documentElement
+  if (root.dataset.dive === 'out') return
   const overlay = document.querySelector<HTMLElement>('[data-plot-overlay]')
   const hero = document.getElementById('hero')
   if (root.dataset.dive || !overlay?.animate || !hero || matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -222,6 +226,7 @@ function retreatWithoutSnapshot(href: string, go: () => void) {
     void Promise.race([arrival, wait(500)]).then(() => {
       animations.forEach((animation) => animation.cancel())
       if (root.dataset.dive === 'out') delete root.dataset.dive
+      retreating = false
       resumeScene('camera')
     })
   }
@@ -287,6 +292,7 @@ export function dive(direction: DiveDirection, href: string, go: () => void) {
     // Otra cámara ha empezado antes de que acabara esta: es ella la que recoge
     if (current !== transition) return
     current = null
+    retreating = false
     delete root.dataset.lift
     delete root.dataset.dive
     for (const name of ['--dive-hero', '--dive-plot', '--dive-x', '--dive-y']) root.style.removeProperty(name)
@@ -297,7 +303,19 @@ export function dive(direction: DiveDirection, href: string, go: () => void) {
 }
 
 export function returnToHero() {
+  // Evita disparar dos veces history.back() al pulsar Escape o «Volver» repetidamente durante la salida.
+  if (retreating || document.documentElement.dataset.dive === 'out') return
+  retreating = true
   const href = window.location.pathname
-  if (canDive(href)) dive('out', href, () => window.history.back())
-  else retreatWithoutSnapshot(href, () => window.history.back())
+  if (canDive(href)) {
+    dive('out', href, () => window.history.back())
+  } else {
+    retreatWithoutSnapshot(href, () => {
+      window.history.back()
+      // En fallback inmediato sin animación liberamos el cerrojo tras encolar la navegación.
+      window.setTimeout(() => {
+        if (!document.documentElement.dataset.dive) retreating = false
+      }, 300)
+    })
+  }
 }

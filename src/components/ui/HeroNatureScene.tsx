@@ -321,6 +321,8 @@ export default function HeroNatureScene({
       {/* Casa de los patos: nido, charco, árbol de la cigüeña y comida, sobre el suelo que pinta HeroTerrain */}
       <div
         data-testid="hero-duck-home"
+        data-hero-garden=""
+        data-hero-portal=""
         className="pointer-events-none absolute left-0 top-0 z-[15] hidden w-full select-none overflow-hidden xl:block"
         style={{ height: `${viewport.height}px` }}
         onDragStart={(e) => e.preventDefault()}
@@ -385,6 +387,8 @@ export default function HeroNatureScene({
       {/* Capa inferior de escena (z-15): huellas húmedas, migas, rocas y arbustos */}
       <div
         data-testid="hero-nature-scene"
+        data-hero-garden=""
+        data-hero-portal=""
         className="pointer-events-none absolute left-0 top-0 z-[15] hidden w-full select-none overflow-hidden xl:block"
         style={{ height: sceneHeight }}
         onDragStart={(e) => e.preventDefault()}
@@ -493,6 +497,7 @@ export default function HeroNatureScene({
       {/* Corazones y «z»: por encima de los patos, o los taparían (z-41) */}
       <div
         aria-hidden="true"
+        data-hero-portal=""
         className="pointer-events-none absolute left-0 top-0 z-[41] hidden w-full select-none overflow-hidden xl:block"
         style={{ height: sceneHeight }}
       >
@@ -506,6 +511,8 @@ export default function HeroNatureScene({
       {/* Capa sobre el estanque (z-25): nenúfares, juncos de orilla, árbol lateral, partículas y luciérnagas */}
       <div
         aria-hidden="true"
+        data-hero-garden=""
+        data-hero-portal=""
         className="pointer-events-none absolute left-0 top-0 z-[25] hidden w-full select-none overflow-hidden xl:block"
         style={{ height: sceneHeight }}
       >

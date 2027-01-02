@@ -36,7 +36,10 @@ export default function PlotOverlay({ children }: { children: ReactNode }) {
     land()
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) returnToHero()
+      // Si hay un <dialog open> (p. ej. el visor ampliado de la galería), Escape solo cierra ese diálogo.
+      if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('dialog[open]')) {
+        returnToHero()
+      }
     }
     document.addEventListener('keydown', onKeyDown)
     return () => {

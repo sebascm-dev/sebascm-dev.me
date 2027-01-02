@@ -97,14 +97,19 @@ export default function CustomCursor() {
       const next = cursorStateFor(elementOf(event.target));
       setState((current) => (current === next ? current : next));
     };
-    const onLeave = () => setState((current) => (current === 'hidden' ? current : 'hidden'));
-    const onDown = () => setPressed(true);
-    const onUp = () => setPressed(false);
+    const onLeave = () => {
+      setPressed(false)
+      setState((current) => (current === 'hidden' ? current : 'hidden'))
+    }
+    const onDown = () => setPressed(true)
+    const onUp = () => setPressed(false)
 
     document.addEventListener('pointermove', onMove, { passive: true });
     document.addEventListener('pointerover', onOver, { passive: true });
     document.addEventListener('pointerdown', onDown, { passive: true });
     document.addEventListener('pointerup', onUp, { passive: true });
+    document.addEventListener('pointercancel', onUp, { passive: true });
+    window.addEventListener('blur', onUp, { passive: true });
     root.addEventListener('pointerleave', onLeave, { passive: true });
     return () => {
       root.classList.remove(ACTIVE_CLASS);
@@ -112,6 +117,8 @@ export default function CustomCursor() {
       document.removeEventListener('pointerover', onOver);
       document.removeEventListener('pointerdown', onDown);
       document.removeEventListener('pointerup', onUp);
+      document.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('blur', onUp);
       root.removeEventListener('pointerleave', onLeave);
     };
   }, [enabled]);

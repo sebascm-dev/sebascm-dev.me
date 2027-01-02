@@ -47,3 +47,22 @@ export async function linkProgram(gl: WebGLRenderingContext, vertex: string, fra
   gl.deleteProgram(program)
   return null
 }
+
+/**
+ * Libera el framebuffer de GPU al desmontar y suelta el slot WebGL cuando el lienzo
+ * realmente abandona el DOM (tras un microtask), sin romper el doble montaje de StrictMode.
+ */
+export function releaseWebGLContext(
+  gl: WebGLRenderingContext | WebGL2RenderingContext | null | undefined,
+  canvas: HTMLCanvasElement | null | undefined
+) {
+  if (canvas) {
+    canvas.width = 1
+    canvas.height = 1
+  }
+  if (!gl) return
+  queueMicrotask(() => {
+    if (canvas?.isConnected || gl.isContextLost()) return
+    gl.getExtension('WEBGL_lose_context')?.loseContext()
+  })
+}

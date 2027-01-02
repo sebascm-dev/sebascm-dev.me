@@ -1,7 +1,7 @@
 // Pinta en un lienzo WebGL las briznas de una capa de hierba: la del suelo o la que crece encima (prado y
 // pozas). Cada parcela aporta su dibujo fijo, que da color a la hierba que nace en él.
 
-import { linkProgram } from './gl-program'
+import { linkProgram, releaseWebGLContext } from './gl-program'
 import { bladesBetween, BLADE_VERTICES, type Blades } from './grass'
 import { GRASS_FRAGMENT_SHADER, GRASS_VERTEX_SHADER } from './grass-shader'
 import type { GroundArea } from './ground'
@@ -53,6 +53,8 @@ export async function createGrassField(canvas: HTMLCanvasElement) {
   >
   gl.uniform1i(uniforms.uPaint, 0)
   const planted = new Map<GrassPlot, { texture: WebGLTexture | null; buffers: (WebGLBuffer | null)[] }>()
+  // Buffer reutilizable por fotograma: evita ~120 asignaciones/s de Float32Array y arrays temporales.
+  const wind = new Float32Array(MAX_GUSTS * 8)
 
   const remove = (plot: GrassPlot) => {
     const entry = planted.get(plot)
@@ -92,11 +94,20 @@ export async function createGrassField(canvas: HTMLCanvasElement) {
       gl.uniform2f(uniforms.uCanvas, canvas.width, canvas.height)
       gl.uniform1f(uniforms.uTime, time)
       gl.uniform3fv(uniforms.uLight, light)
-      const wind = new Float32Array(MAX_GUSTS * 8)
-      gusts.slice(0, MAX_GUSTS).forEach((gust, i) => {
-        const scaled = [frontAt(gust, time), gust.from, gust.to, gust.speed, gust.lane, gust.half].map((value) => value / RIVER_PIXEL)
-        wind.set([...scaled, gust.strength, gust.seed], i * 8)
-      })
+      wind.fill(0)
+      const gustCount = Math.min(gusts.length, MAX_GUSTS)
+      for (let i = 0; i < gustCount; i++) {
+        const gust = gusts[i]
+        const base = i * 8
+        wind[base] = frontAt(gust, time) / RIVER_PIXEL
+        wind[base + 1] = gust.from / RIVER_PIXEL
+        wind[base + 2] = gust.to / RIVER_PIXEL
+        wind[base + 3] = gust.speed / RIVER_PIXEL
+        wind[base + 4] = gust.lane / RIVER_PIXEL
+        wind[base + 5] = gust.half / RIVER_PIXEL
+        wind[base + 6] = gust.strength
+        wind[base + 7] = gust.seed
+      }
       gl.uniform4fv(uniforms.uGusts, wind)
 
       for (const [plot, { texture, buffers }] of planted) {
@@ -120,9 +131,7 @@ export async function createGrassField(canvas: HTMLCanvasElement) {
     dispose() {
       for (const plot of [...planted.keys()]) remove(plot)
       gl.deleteProgram(program)
-      // Libera el framebuffer de GPU al desmontar (p. ej. al cerrar la ficha en iOS) sin invalidar el contexto en StrictMode
-      canvas.width = 1
-      canvas.height = 1
+      releaseWebGLContext(gl, canvas)
     },
   }
 }

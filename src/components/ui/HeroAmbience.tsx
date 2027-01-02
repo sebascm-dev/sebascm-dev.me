@@ -33,7 +33,7 @@ import { computeSceneLayout } from './HeroNatureScene'
 import { ensurePondDepth, isPondWaterAt, loadPondAsset } from './pond-assets'
 import { POND_TEXTURE_SRC } from './pond-shader'
 import { heroRiver } from './river-store'
-import { cancelSceneFrame, sceneFrame } from './scene-clock'
+import { cancelSceneFrame, isScenePaused, sceneFrame } from './scene-clock'
 import { sceneSky } from './scene-sky'
 import { useHeroMeadow } from './use-hero-meadow'
 import { useNight } from './use-night'
@@ -184,8 +184,8 @@ function useRain(active: boolean): boolean {
       timer = window.setTimeout(start, seconds * 1000)
     }
     const start = () => {
-      // Con la pestaña oculta nadie lo vería: se deja para luego
-      if (document.hidden) return wait(20)
+      // Con la pestaña oculta o una ficha abierta nadie lo vería: se deja para luego
+      if (document.hidden || isScenePaused()) return wait(20)
       set(true)
       timer = window.setTimeout(() => {
         set(false)
@@ -391,7 +391,7 @@ export default function HeroAmbience() {
 
     const shed = (source: LeafTree) => {
       const root = rootRef.current
-      if (!root || document.hidden || removers.size >= MAX_LEAVES) return
+      if (!root || document.hidden || isScenePaused() || removers.size >= MAX_LEAVES) return
       let hero = root.getBoundingClientRect()
       const leaf = createLeaf(source, (x, y) => groundAt(box.pond, hero, x, y), Math.random)
       const remove = heroCritters.add({

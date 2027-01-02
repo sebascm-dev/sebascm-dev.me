@@ -11,6 +11,7 @@ import {
 import { createPortal } from 'react-dom'
 import { useReducedMotion } from '@/lib/use-reduced-motion'
 import { cancelSceneFrame, sceneFrame } from './scene-clock'
+import { releaseWebGLContext } from './gl-program'
 import { useWideScene } from './use-wide-scene'
 import {
   DuckController,
@@ -52,6 +53,8 @@ const CATCH_REACH = 46
 const CATCH_AFTER = 1.6
 /** Cada cuánto suelta una «z» mamá dormida */
 const MOM_DREAM_EVERY = 3.2
+/** Tope a 30 fps: los sprites voxel 56×56 lucen igual de suaves y ahorran la mitad de WebGL + copias 2D (75% en 120 Hz) */
+const DUCK_FRAME_MS = 1000 / 30
 
 const emptySubscribe = () => () => {}
 
@@ -255,9 +258,16 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
 
         // Compilar aparte evita que el primer dibujo pare la página
         await renderer.compileAsync(scene, camera)
-        if (disposed) return renderer.dispose()
+        if (disposed) {
+          rig.dispose()
+          babyRig.dispose()
+          renderer.dispose()
+          releaseWebGLContext(renderer.getContext(), canvas)
+          return
+        }
 
         let lastTime = performance.now()
+        let lastDraw = -Infinity
         let envTick = 0
 
         const renderModel = (model: typeof rig, pose: DuckPose) => {
@@ -360,6 +370,12 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
 
         const draw = (now: number) => {
           if (disposed) return
+          if (!reducedMotion && now - lastDraw < DUCK_FRAME_MS - 3) {
+            if (!document.hidden) rafId = sceneFrame(draw)
+            else rafId = 0
+            return
+          }
+          lastDraw = now
           // Con tope: al volver de la ficha de un proyecto, siguen donde estaban
           const dt = Math.min(0.1, (now - lastTime) / 1000)
           lastTime = now
@@ -409,6 +425,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
           rig.dispose()
           babyRig.dispose()
           renderer.dispose()
+          releaseWebGLContext(renderer.getContext(), canvas)
         }
       })
       .catch(() => {
@@ -437,6 +454,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
       cleanupThree?.()
       controller.releaseTurn()
       removeFox?.()
+      scenePresence.ducks = []
     }
   }, [brood, care, controller, foxSchedule, hydrated, reducedMotion, wide])
 
@@ -552,6 +570,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
           ducklingRefs.current[i] = element
         }}
         data-testid="hero-duckling"
+        data-hero-portal=""
         width={SPRITE_PIXELS}
         height={SPRITE_PIXELS}
         aria-hidden="true"
@@ -569,6 +588,7 @@ const HeroDuckLayer = forwardRef<HeroDuckHandle, HeroDuckLayerProps>(function He
     <div
       ref={spriteRef}
       data-testid="hero-duck-sprite"
+      data-hero-portal=""
       className="pointer-events-none absolute left-0 top-0 z-40 hidden select-none will-change-transform xl:block"
       style={{
         width: `${SPRITE_CSS_SIZE}px`,

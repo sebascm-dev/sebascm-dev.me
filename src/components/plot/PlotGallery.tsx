@@ -298,7 +298,10 @@ function ImageZoom({ media, index }: { media: GalleryItem[]; index: number }) {
         tabIndex={-1}
         aria-label={label}
         className={styles.zoomDialog}
-        onKeyDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          e.stopPropagation()
+          if (e.key === 'Escape') e.nativeEvent.stopImmediatePropagation()
+        }}
         onCancel={(event) => {
           event.preventDefault()
           close()

@@ -16,6 +16,7 @@ import RiverSign, { SIGN_HEIGHT, signWidth, spreadSigns } from './RiverSign';
 import HeroRiver from './HeroRiver';
 import { buildRiverPath, labelDrop, riverHalfWidth, smoothRiverLevels } from './river-geometry';
 import { offsetBox } from './scene-measure';
+import { sceneReady } from './scene-ready';
 import { POND_OUTLET } from './pond-shader';
 
 interface SvgPoint {
@@ -568,6 +569,11 @@ export default function ActivityGraph({
       cancelled = true
     }
   }, [initialPoints])
+
+  // Si no hay actividad que pintar, avisa a SceneLoader para no esperar al tope de 3,8 s
+  useEffect(() => {
+    if (!loading && data.length === 0) sceneReady('river')
+  }, [loading, data.length])
 
   // Coloca el techo del gráfico justo debajo de los botones y lo recalcula al redimensionar. Se mide con
   // offsetTop, que no ve la animación de entrada del texto: a la primera sale el sitio definitivo

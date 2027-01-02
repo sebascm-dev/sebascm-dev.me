@@ -46,7 +46,13 @@ export function useWindRustle(active: boolean) {
     if (!active) return
     return windClock.subscribe((gust) => {
       const hero = document.getElementById('hero')
-      if (hero) rustlePlants(gust, hero, hero.getBoundingClientRect())
+      if (!hero) return
+      const origin = hero.getBoundingClientRect()
+      rustlePlants(gust, hero, origin)
+      // En escritorio, los árboles, arbustos, juncos y nenúfares se portalan a document.body con data-hero-garden.
+      document.querySelectorAll<HTMLElement>('[data-hero-garden]').forEach((garden) => {
+        rustlePlants(gust, garden, origin)
+      })
     })
   }, [active])
 }

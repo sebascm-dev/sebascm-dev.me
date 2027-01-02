@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useReducedMotion } from '@/lib/use-reduced-motion'
-import { afterPaint, linkProgram } from './gl-program'
+import { afterPaint, linkProgram, releaseWebGLContext } from './gl-program'
 import { groves, noGroves, subscribeGroves } from './grove-store'
 import {
   buildRiverField,
@@ -146,17 +146,30 @@ export default function HeroRiver({
   // El shader se compila una sola vez, aparte de lo demás, para que ni los cambios de tamaño ni la carga esperen por él
   useEffect(() => {
     let cancelled = false
+    let owned: RiverGpu | null = null
+    const canvas = waterRef.current
+    const onLost = (event: Event) => {
+      event.preventDefault()
+    }
+    canvas?.addEventListener('webglcontextlost', onLost)
     void loadDecorations()
     const link = async () => {
       if (!isSceneCovered()) await afterPaint()
-      const gl = cancelled ? null : waterRef.current?.getContext('webgl', {
+      const gl = cancelled ? null : canvas?.getContext('webgl', {
         alpha: true, antialias: false, premultipliedAlpha: false,
         // Si se pinta a trozos, lo demás tiene que conservarse
         preserveDrawingBuffer: tall,
       })
       const program = gl ? await linkProgram(gl, RIVER_VERTEX_SHADER, RIVER_FRAGMENT_SHADER) : null
-      if (cancelled) return gl?.deleteProgram(program)
-      if (gl && program) return setGpu({ gl, program })
+      if (cancelled) {
+        if (gl && program) gl.deleteProgram(program)
+        releaseWebGLContext(gl, canvas)
+        return
+      }
+      if (gl && program) {
+        owned = { gl, program }
+        return setGpu(owned)
+      }
       setFailed(true)
       onReady?.(false)
       sceneReady('river')
@@ -164,6 +177,12 @@ export default function HeroRiver({
     void link()
     return () => {
       cancelled = true
+      canvas?.removeEventListener('webglcontextlost', onLost)
+      if (owned) {
+        owned.gl.deleteProgram(owned.program)
+        releaseWebGLContext(owned.gl, canvas)
+        owned = null
+      }
     }
   }, [tall, onReady])
 
@@ -229,11 +248,17 @@ export default function HeroRiver({
     let cancelled = false
     if (!startRef.current) startRef.current = last
 
-    /** Franja del río a la vista, en filas del lienzo; null si no se ve nada */
+    /** Franja del río a la vista, en filas del lienzo; evita getBoundingClientRect() en cada fotograma */
+    let canvasPageTop = canvas.getBoundingClientRect().top + window.scrollY
+    const syncTop = () => {
+      canvasPageTop = canvas.getBoundingClientRect().top + window.scrollY
+    }
+    if (tall) window.addEventListener('resize', syncTop, { passive: true })
+
     const visibleRows = () => {
-      const box = canvas.getBoundingClientRect()
-      const from = Math.max(0, Math.floor((-box.top - VIEW_MARGIN) / RIVER_PIXEL))
-      const to = Math.min(canvas.height, Math.ceil((window.innerHeight - box.top + VIEW_MARGIN) / RIVER_PIXEL))
+      const boxTop = canvasPageTop - window.scrollY
+      const from = Math.max(0, Math.floor((-boxTop - VIEW_MARGIN) / RIVER_PIXEL))
+      const to = Math.min(canvas.height, Math.ceil((window.innerHeight - boxTop + VIEW_MARGIN) / RIVER_PIXEL))
       return to > from ? { from, to } : null
     }
 
@@ -270,6 +295,7 @@ export default function HeroRiver({
 
     return () => {
       cancelled = true
+      if (tall) window.removeEventListener('resize', syncTop)
       if (rafId) cancelSceneFrame(rafId)
       gl.deleteTexture(texture)
       gl.deleteBuffer(buffer)

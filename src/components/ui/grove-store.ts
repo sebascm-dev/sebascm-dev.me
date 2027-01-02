@@ -24,8 +24,10 @@ export function subscribeGroves(listener: () => void): () => void {
 }
 
 export function publishGroves(next: GrovePlacement[], trees: Tree[] = BARE) {
-  if (next === current || (next.length === 0 && current.length === 0)) return
-  planted = trees.length > 0 ? trees : BARE
-  current = next.length > 0 ? next : NONE
+  const nextPlaces = next.length > 0 ? next : NONE
+  const nextTrees = trees.length > 0 ? trees : BARE
+  if (nextPlaces === current && nextTrees === planted) return
+  planted = nextTrees
+  current = nextPlaces
   listeners.forEach((listener) => listener())
 }

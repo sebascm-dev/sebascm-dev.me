@@ -15,10 +15,10 @@ import HeroDuckLayer, { type HeroDuckHandle } from './HeroDuckLayer'
 import HeroNatureScene, { type SceneParticle, type WetFootprint } from './HeroNatureScene'
 import HeroPondLife from './HeroPondLife'
 import HeroTurtle from './HeroTurtle'
-import { linkProgram } from './gl-program'
+import { linkProgram, releaseWebGLContext } from './gl-program'
 import { extractPondDepth, loadPondAsset, POND_MASK_SAMPLE_H, POND_MASK_SAMPLE_W } from './pond-assets'
 import { registerPondRipples } from './pond-ripples'
-import { cancelSceneFrame, sceneFrame } from './scene-clock'
+import { cancelSceneFrame, isScenePaused, sceneFrame } from './scene-clock'
 import { sceneReady } from './scene-ready'
 import {
   POND_FRAGMENT_SHADER,
@@ -88,7 +88,7 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
   const [footprints, setFootprints] = useState<WetFootprint[]>([])
   const [crumbs, setCrumbs] = useState<DuckCrumb[]>([])
   const nextFxIdRef = useRef(1)
-  const fxTimersRef = useRef<number[]>([])
+  const fxTimersRef = useRef(new Set<number>())
 
   // Ring buffer de ondas (u, v, startTimeSec, strength)
   const ripplesRef = useRef(new Float32Array(POND_MAX_RIPPLES * 4))
@@ -141,18 +141,20 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
     const ids = new Set(batch.map((p) => p.id))
     setParticles((prev) => [...prev.slice(-18), ...batch])
     const timer = window.setTimeout(() => {
+      fxTimersRef.current.delete(timer)
       setParticles((prev) => prev.filter((p) => !ids.has(p.id)))
     }, rising ? 1500 : 700)
-    fxTimersRef.current.push(timer)
+    fxTimersRef.current.add(timer)
   }, [])
 
   const handleFootprint = useCallback((x: number, y: number, heading: number) => {
     const id = nextFxIdRef.current++
     setFootprints((prev) => [...prev.slice(-12), { id, x, y, heading }])
     const timer = window.setTimeout(() => {
+      fxTimersRef.current.delete(timer)
       setFootprints((prev) => prev.filter((fp) => fp.id !== id))
     }, 4500)
-    fxTimersRef.current.push(timer)
+    fxTimersRef.current.add(timer)
   }, [])
 
   const handleBushRustle = useCallback(
@@ -222,15 +224,27 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
   // Sincroniza tamaño del viewport, rect del estanque y doble clic para lanzar migas de pan
   useEffect(() => {
     const syncLayout = () => {
-      setViewport({ width: window.innerWidth, height: window.innerHeight })
-      setPondRect(getPondRect())
+      setViewport((current) =>
+        current.width === window.innerWidth && current.height === window.innerHeight
+          ? current
+          : { width: window.innerWidth, height: window.innerHeight }
+      )
+      const nextPond = getPondRect()
+      setPondRect((current) =>
+        current?.left === nextPond?.left &&
+        current?.top === nextPond?.top &&
+        current?.width === nextPond?.width &&
+        current?.height === nextPond?.height
+          ? current
+          : nextPond
+      )
     }
     syncLayout()
 
     const onDoubleClick = (event: MouseEvent) => {
-      if (window.innerWidth < 1280) return
+      if (window.innerWidth < 1280 || isScenePaused()) return
       const target = event.target instanceof Element ? event.target : null
-      if (target?.closest(IGNORE_CRUMB_SELECTOR)) return
+      if (target?.closest('[data-plot-overlay]') || target?.closest(IGNORE_CRUMB_SELECTOR)) return
       const crumb = duckRef.current?.addCrumb(event.clientX, event.clientY)
       if (crumb) {
         setCrumbs((prev) => [...prev.slice(-5), crumb])
@@ -253,6 +267,7 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
       window.removeEventListener('resize', syncLayout)
       window.removeEventListener('dblclick', onDoubleClick)
       for (const t of timers) window.clearTimeout(t)
+      timers.clear()
     }
   }, [getPondRect])
 
@@ -390,6 +405,7 @@ const HeroPond = forwardRef<HeroPondHandle>(function HeroPond(_props, ref) {
       for (const tex of textures) gl.deleteTexture(tex)
       if (buffer) gl.deleteBuffer(buffer)
       if (program) gl.deleteProgram(program)
+      releaseWebGLContext(gl, canvas)
     }
   }, [reducedMotion])
 

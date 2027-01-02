@@ -90,6 +90,11 @@ export default function HeroGround() {
   }, [])
 
   useEffect(() => {
+    if (!live && grass.current) {
+      grass.current.remove()
+      grass.current = null
+      plantedKeyRef.current = null
+    }
     const canvas = canvasRef.current
     const ctx = canvas?.getContext('2d')
     if (!canvas || !ctx || !frame) return

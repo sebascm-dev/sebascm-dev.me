@@ -96,11 +96,9 @@ function boxOf(sprite: CritterSprite): Box {
  * Ajusta el lienzo a su tamaño en pantalla y borra solo lo pintado en el fotograma anterior:
  * limpiar tres pantallas enteras cada vez sale caro.
  */
-function reset(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, dirty: Box[]) {
+function reset(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, dirty: Box[], width: number, height: number) {
   // Los sprites son pixel-art a escala 2× (imageSmoothingEnabled = false): dpr 1 ahorra 75 % de VRAM sin perder nitidez
-  const width = Math.round(canvas.clientWidth)
-  const height = Math.round(canvas.clientHeight)
-  if (canvas.width !== width || canvas.height !== height) {
+  if (width > 0 && height > 0 && (canvas.width !== width || canvas.height !== height)) {
     canvas.width = width
     canvas.height = height
   }
@@ -117,21 +115,43 @@ export default function HeroCritters() {
     const surfaces = DEPTHS.flatMap(({ depth }, i) => {
       const canvas = canvasRefs.current[i]
       const ctx = canvas?.getContext('2d')
-      return canvas && ctx ? [{ depth, canvas, ctx, dirty: [] as Box[] }] : []
+      return canvas && ctx
+        ? [{ depth, canvas, ctx, dirty: [] as Box[], width: Math.round(canvas.clientWidth), height: Math.round(canvas.clientHeight) }]
+        : []
     })
     if (surfaces.length === 0) return
+
+    // Cachea dimensiones con ResizeObserver para evitar leer clientWidth/clientHeight en cada fotograma a 60 fps.
+    const syncSizes = () => {
+      for (const surface of surfaces) {
+        surface.width = Math.round(surface.canvas.clientWidth)
+        surface.height = Math.round(surface.canvas.clientHeight)
+      }
+    }
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncSizes) : null
+    ro?.observe(surfaces[0].canvas)
+    window.addEventListener('resize', syncSizes, { passive: true })
+
     let rafId = 0
     let last = 0
+    const byDepth: Record<CritterDepth, CritterSprite[]> = { floor: [], water: [], ground: [], air: [] }
 
     const draw = (now: number) => {
       // Con tope: al volver a la pestaña cada animal sigue donde estaba
       const dt = Math.min(0.05, Math.max(0, now - last) / 1000)
       last = now
       const sprites = heroCritters.step(dt)
+      byDepth.floor.length = 0
+      byDepth.water.length = 0
+      byDepth.ground.length = 0
+      byDepth.air.length = 0
+      for (const sprite of sprites) {
+        byDepth[sprite.layer ?? 'air'].push(sprite)
+      }
       for (const surface of surfaces) {
-        const own = sprites.filter((sprite) => (sprite.layer ?? 'air') === surface.depth)
+        const own = byDepth[surface.depth]
         if (own.length === 0 && surface.dirty.length === 0) continue
-        reset(surface.canvas, surface.ctx, surface.dirty)
+        reset(surface.canvas, surface.ctx, surface.dirty, surface.width, surface.height)
         // Todas las sombras van por debajo de todos los cuerpos
         own.forEach((sprite) => paint(surface.ctx, sprite, true))
         own.forEach((sprite) => paint(surface.ctx, sprite, false))
@@ -149,6 +169,8 @@ export default function HeroCritters() {
     const unsubscribe = heroCritters.subscribe(wake)
     wake()
     return () => {
+      ro?.disconnect()
+      window.removeEventListener('resize', syncSizes)
       unsubscribe()
       cancelSceneFrame(rafId)
     }
@@ -166,6 +188,7 @@ export default function HeroCritters() {
         width={1}
         height={1}
         data-testid={depth === 'air' ? 'hero-critters' : `hero-critters-${depth}`}
+        data-hero-portal=""
         aria-hidden="true"
         className={`pointer-events-none fixed inset-0 h-full w-full ${className}`}
       />

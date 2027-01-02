@@ -17,6 +17,7 @@ import {
 import { heroCritters, type Critter } from './critter-layer'
 import { BEDTIME } from './day-clock'
 import { heroDirector } from './scene-director'
+import { isScenePaused } from './scene-clock'
 import { sceneSky } from './scene-sky'
 import { storkNest } from './stork-nest'
 
@@ -82,7 +83,7 @@ export default function HeroBirds() {
     function launch() {
       // De noche no vuela nadie; solo vuelve la cigüeña si le ha pillado fuera
       if (sceneSky.night >= BEDTIME && storkNest.atHome) return schedule(NIGHT_RETRY_MS)
-      const release = document.hidden ? null : heroDirector.request('birds')
+      const release = document.hidden || isScenePaused() ? null : heroDirector.request('birds')
       if (!release) return schedule(RETRY_MS)
       const flight = nextFlight(first)
       first = false

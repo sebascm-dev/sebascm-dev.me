@@ -17,6 +17,8 @@ beforeEach(() => {
 afterEach(() => {
   resumeScene('plot')
   resumeScene('camera')
+  resumeScene('hidden')
+  Object.defineProperty(document, 'hidden', { configurable: true, value: false })
   vi.unstubAllGlobals()
 })
 
@@ -51,5 +53,26 @@ describe('el reloj de la escena', () => {
     paint()
     expect(during).not.toHaveBeenCalled()
     expect(after).not.toHaveBeenCalled()
+  })
+
+  it('se pausa automáticamente cuando la pestaña pasa a segundo plano y se reanuda al volver', () => {
+    const draw = vi.fn()
+    sceneFrame(draw)
+    paint()
+    expect(draw).toHaveBeenCalledTimes(1)
+
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(isScenePaused()).toBe(true)
+
+    sceneFrame(draw)
+    paint()
+    expect(draw).toHaveBeenCalledTimes(1)
+
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false })
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(isScenePaused()).toBe(false)
+    paint()
+    expect(draw).toHaveBeenCalledTimes(2)
   })
 })

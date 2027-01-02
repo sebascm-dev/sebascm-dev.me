@@ -16,6 +16,24 @@ const SHEETS: Record<GrovePlant['kind'], { src: string; frame: number; frames: n
   flowers: { src: '/images/scene/flowers-bank.webp', frame: 24, frames: 4 },
 }
 
+type RimSheets = Record<GrovePlant['kind'], HTMLImageElement | null>
+let rimSheetsPromise: Promise<RimSheets> | null = null
+
+/** Carga y cachea una única vez las hojas de sprites de las orillas de los proyectos. */
+function loadRimSheets(): Promise<RimSheets> {
+  return (rimSheetsPromise ??= Promise.all(
+    (Object.keys(SHEETS) as GrovePlant['kind'][]).map(
+      (kind) =>
+        new Promise<readonly [GrovePlant['kind'], HTMLImageElement | null]>((resolve) => {
+          const sheet = new Image()
+          sheet.onload = () => resolve([kind, sheet] as const)
+          sheet.onerror = () => resolve([kind, null] as const)
+          sheet.src = SHEETS[kind].src
+        })
+    )
+  ).then((loaded) => Object.fromEntries(loaded) as RimSheets))
+}
+
 const canvasStyle = (layer: PixelLayer, origin = { left: 0, top: 0 }) => ({
   imageRendering: 'pixelated' as const,
   width: layer.cols * RIVER_PIXEL,
@@ -59,16 +77,8 @@ export function Rim({ rim, plants, pool, filter, testId }: {
     if (!ctx) return
     let alive = true
     ctx.putImageData(new ImageData(rim.pixels, rim.cols, rim.rows), 0, 0)
-    const load = (kind: GrovePlant['kind']) =>
-      new Promise<[string, HTMLImageElement | null]>((resolve) => {
-        const sheet = new Image()
-        sheet.onload = () => resolve([kind, sheet])
-        sheet.onerror = () => resolve([kind, null])
-        sheet.src = SHEETS[kind].src
-      })
-    void Promise.all((Object.keys(SHEETS) as GrovePlant['kind'][]).map(load)).then((loaded) => {
+    void loadRimSheets().then((sheets) => {
       if (!alive) return
-      const sheets = Object.fromEntries(loaded)
       ctx.imageSmoothingEnabled = false
       ctx.shadowColor = 'rgba(0,0,0,0.55)'
       ctx.shadowOffsetY = 1.5

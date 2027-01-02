@@ -133,11 +133,12 @@ export default function HeroGroves({ projects, hasRiver }: { projects: JourneySt
   const { places, trees } = usePlaces(orders, hasRiver)
   const painted = useMemo(() => places.map((place, i) => paintGrove(place, null, i * 7 + 1)), [places])
 
-  // La tortuga y los patos les hacen sitio, y la escena planta los árboles
+  // La tortuga y los patos les hacen sitio, y la escena planta los árboles.
+  // Solo vaciamos al desmontar para no disparar reconstrucciones dobles del río en cada cambio.
   useEffect(() => {
     publishGroves(places, trees)
-    return () => publishGroves([])
   }, [places, trees])
+  useEffect(() => () => publishGroves([]), [])
 
   return (
     <>
