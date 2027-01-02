@@ -1,7 +1,6 @@
 @import "tailwindcss";
-@source not "./(admin)";
-@source not "../components/admin";
 @source not "../../scripts";
+@source not "**/*.test.*";
 
 @theme inline {
   --color-background: var(--background);
@@ -10,6 +9,22 @@
   --color-accent-muted: var(--accent-muted);
   --color-surface: var(--surface);
   --color-border: var(--border);
+  --color-canvas: var(--ds-canvas);
+  --color-card: var(--ds-card);
+  --color-raised: var(--ds-raised);
+  --color-hover: var(--ds-hover);
+  --color-active: var(--ds-active);
+  --color-line: var(--ds-line);
+  --color-line-soft: var(--ds-line-soft);
+  --color-line-strong: var(--ds-line-strong);
+  --color-ink: var(--ds-ink);
+  --color-muted: var(--ds-muted);
+  --color-faint: var(--ds-faint);
+  --color-ok: var(--ds-ok);
+  --color-warn: var(--ds-warn);
+  --color-bad: var(--ds-bad);
+  --color-data: var(--ds-data);
+  --color-data-soft: var(--ds-data-soft);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
@@ -105,181 +120,6 @@ body {
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-}
-
-/* Chrome trata las formas SVG como focuseables por click aunque no tengan tabindex;
-   sin esto, clickear la curva del hero dispara el anillo de :focus-visible de arriba. */
-.recharts-wrapper *:focus-visible {
-  outline: none;
-}
-
-/* Contenido markdown de un proyecto (página de detalle) */
-.prose-dark {
-  color: color-mix(in srgb, var(--foreground) 75%, transparent);
-  line-height: 1.75;
-}
-.prose-dark > * + * {
-  margin-top: 1.25em;
-}
-.prose-dark h1, .prose-dark h2, .prose-dark h3 {
-  color: var(--foreground);
-  font-weight: 700;
-  line-height: 1.3;
-  margin-top: 2em;
-}
-.prose-dark h1 { font-size: 1.75rem; }
-.prose-dark h2 { font-size: 1.4rem; }
-.prose-dark h3 { font-size: 1.15rem; }
-.prose-dark a {
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-.prose-dark strong { color: var(--foreground); }
-.prose-dark ul, .prose-dark ol {
-  padding-left: 1.4em;
-}
-.prose-dark ul { list-style: disc; }
-.prose-dark ol { list-style: decimal; }
-.prose-dark blockquote {
-  border-left: 2px solid var(--accent);
-  padding-left: 1em;
-  color: color-mix(in srgb, var(--foreground) 60%, transparent);
-}
-.prose-dark code {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 0.15em 0.4em;
-  font-size: 0.85em;
-}
-.prose-dark pre {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 1em;
-  overflow-x: auto;
-}
-.prose-dark pre code {
-  background: none;
-  border: none;
-  padding: 0;
-}
-.prose-dark img {
-  border-radius: 12px;
-  border: 1px solid var(--border);
-}
-.prose-dark hr {
-  border: none;
-  border-top: 1px solid var(--border);
-}
-
-/* Tablas GFM — el wrapper con scroll lo pone el componente table custom de ReactMarkdown,
-   no el propio <table>: darle display:block al table rompe su layout de columnas nativo. */
-.prose-dark .table-wrap {
-  overflow-x: auto;
-}
-.prose-dark table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.9em;
-}
-.prose-dark th, .prose-dark td {
-  padding: 0.6em 0.9em;
-  border-bottom: 1px solid var(--border);
-  text-align: left;
-  vertical-align: top;
-}
-.prose-dark th {
-  color: var(--foreground);
-  font-weight: 600;
-  background: var(--surface);
-  white-space: nowrap;
-}
-.prose-dark tbody tr:last-child td {
-  border-bottom: none;
-}
-.prose-dark tbody tr:hover {
-  background: color-mix(in srgb, var(--surface) 60%, transparent);
-}
-
-/* Listas de tareas GFM */
-.prose-dark ul.contains-task-list {
-  list-style: none;
-  padding-left: 0;
-}
-.prose-dark li.task-list-item {
-  display: flex;
-  align-items: baseline;
-  gap: 0.6em;
-}
-.prose-dark li.task-list-item input[type='checkbox'] {
-  appearance: none;
-  flex-shrink: 0;
-  width: 1em;
-  height: 1em;
-  margin-top: 0.35em;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--surface);
-  position: relative;
-  cursor: default;
-}
-.prose-dark li.task-list-item input[type='checkbox']:checked {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-.prose-dark li.task-list-item input[type='checkbox']:checked::after {
-  content: '';
-  position: absolute;
-  left: 0.3em;
-  top: 0.05em;
-  width: 0.3em;
-  height: 0.55em;
-  border: solid var(--background);
-  border-width: 0 2px 2px 0;
-  transform: rotate(45deg);
-}
-.prose-dark li.task-list-item:has(input:checked) {
-  color: color-mix(in srgb, var(--foreground) 45%, transparent);
-  text-decoration: line-through;
-  text-decoration-color: var(--border);
-}
-
-/* Secciones plegables */
-.prose-dark details {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 0.9em 1.1em;
-  background: var(--surface);
-}
-.prose-dark details + details {
-  margin-top: 0.75em;
-}
-.prose-dark details[open] summary {
-  margin-bottom: 0.9em;
-}
-.prose-dark summary {
-  cursor: pointer;
-  color: var(--foreground);
-  font-weight: 600;
-  list-style: none;
-}
-.prose-dark summary::-webkit-details-marker {
-  display: none;
-}
-.prose-dark summary::before {
-  content: '▸';
-  display: inline-block;
-  margin-right: 0.5em;
-  color: var(--accent);
-  transition: transform 0.15s ease;
-}
-.prose-dark details[open] summary::before {
-  transform: rotate(90deg);
-}
-.prose-dark details > *:first-child {
-  margin-top: 0;
 }
 
 @keyframes char-enter {
@@ -661,8 +501,8 @@ html[data-dive='warm']::view-transition-new(root) {
   display: none;
 }
 /* El Hero conserva su posición para poder volver al mismo proyecto. */
-html:not([data-dive]) #hero[inert] { visibility: hidden; }
-#hero[inert] :is(*, *::before, *::after) { animation-play-state: paused !important; }
+html:not([data-dive]) :is(#hero, [data-hero-portal])[inert] { visibility: hidden; }
+:is(#hero, [data-hero-portal])[inert] :is(*, *::before, *::after) { animation-play-state: paused !important; }
 /* El cursor no es parte del paisaje: ni crece ni se aleja */
 html[data-dive] [data-testid='custom-cursor'] {
   view-transition-name: cursor;

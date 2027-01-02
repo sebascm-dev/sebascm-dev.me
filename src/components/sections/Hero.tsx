@@ -104,7 +104,7 @@ export default function Hero({
       <JourneySceneLoader />
 
       {/* Estanque pixel-art con agua animada en WebGL — pegado al borde superior derecho por donde entra el arroyo */}
-      <div data-hero-pond className="hero-fade-in absolute inset-x-0 mx-auto -top-[min(9vw,50px)] z-[1] w-[min(100%,560px)] lg:hidden xl:mx-0 xl:left-auto xl:top-0 xl:right-2 xl:z-20 xl:block xl:w-[340px] min-[1400px]:right-8 min-[1400px]:w-[420px] 2xl:right-12 2xl:w-[480px] pointer-events-auto">
+      <div data-hero-pond className="hero-fade-in absolute inset-x-0 mx-auto -top-[min(9vw,50px)] z-[1] w-[min(100%,560px)] lg:hidden xl:mx-0 xl:left-auto xl:top-0 xl:right-2 xl:z-20 xl:block xl:w-[340px] min-[87.5rem]:right-8 min-[87.5rem]:w-[420px] 2xl:right-12 2xl:w-[480px] pointer-events-auto">
         <HeroPondLoader />
       </div>
 

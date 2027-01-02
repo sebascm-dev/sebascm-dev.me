@@ -39,7 +39,7 @@ import {
   Yellowtail,
 } from 'next/font/google'
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-studio', display: 'swap' })
+const inter = Inter({ subsets: ['latin'], variable: '--font-studio', display: 'swap', preload: false })
 const geist = Geist({ subsets: ['latin'], variable: '--font-geist-text', display: 'swap', preload: false })
 const dmSans = DM_Sans({ subsets: ['latin'], style: ['normal', 'italic'], variable: '--font-dm-sans', display: 'swap', preload: false })
 const manrope = Manrope({ subsets: ['latin'], variable: '--font-manrope', display: 'swap', preload: false })

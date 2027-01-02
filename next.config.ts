@@ -14,7 +14,13 @@ const nextConfig: NextConfig = {
       maxSize: 16384,
       maxBundleSize: 32768,
     },
-    optimizePackageImports: ['framer-motion', 'recharts', '@tabler/icons-react', 'react-icons'],
+    // Evita mezclar los módulos CSS y fuentes del estudio de mockups con las fichas públicas /proyectos/[slug]
+    cssChunking: {
+      type: 'graph',
+      requestCost: 12000,
+      weightDistribution: 0.5,
+    },
+    optimizePackageImports: ['framer-motion', '@tabler/icons-react', 'react-icons'],
     serverActions: {
       bodySizeLimit: '5mb',
     },

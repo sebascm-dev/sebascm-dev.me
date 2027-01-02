@@ -150,7 +150,7 @@ export default function HeroJourney({ stops, email, github, location, ...footer 
         <div data-ground-quiet className="pointer-events-auto mx-auto flex w-fit max-w-full flex-col items-center">
           <div className="mb-3 flex items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/images/scene/mailbox.webp" alt="" width={43} height={50} className="shrink-0" style={{ imageRendering: 'pixelated' }} />
+            <img src="/images/scene/mailbox.webp" alt="" width={43} height={50} loading="lazy" decoding="async" className="shrink-0" style={{ imageRendering: 'pixelated' }} />
             <div>
               <h2 id="journey-contact" className="text-2xl font-bold leading-tight tracking-tight">¿Hablamos?</h2>
               <p className="flex items-center gap-1 text-xs text-[var(--foreground)]/60">
